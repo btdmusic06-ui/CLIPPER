@@ -17,7 +17,7 @@ export function EditorPreview() {
   const [activeTool, setActiveTool] = useState('captions');
 
   return (
-    <div className="mt-7 rounded-[20px] border border-white/[0.09] opus-editor-frame overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.6)]">
+    <div className="mt-7 rounded-[20px] border border-white/[0.09] clipper-editor-frame overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.6)]">
       <div className="grid lg:grid-cols-12 min-h-[390px]">
         <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-white/[0.07] p-4 flex flex-col justify-between bg-black/25">
           <div>
@@ -91,8 +91,8 @@ export function EditorPreview() {
             }}
           >
             <video
-              src="/media/clipper-v1.mp4"
-              poster="/media/clipper-v1-poster.jpg"
+              src="/media/sol-agency.mp4"
+              poster="/media/sol-agency-poster.jpg"
               autoPlay
               muted
               loop

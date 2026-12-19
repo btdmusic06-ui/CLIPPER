@@ -253,13 +253,13 @@ export function SiteHeader() {
                   <div className="col-span-4 border-l border-white/[0.07] pl-4 grid grid-cols-2 gap-3">
                     {[
                       {
-                        media: VIDEOS.podcast,
+                        media: VIDEOS.solBroadcast,
                         label: 'Media & entertainment',
                         sub: 'FCPXML & archive clipping',
                         href: '/solutions/media',
                       },
                       {
-                        media: VIDEOS.vertical,
+                        media: VIDEOS.featDubbing,
                         label: 'Creators',
                         sub: 'Auto-edit & 9:16 shorts',
                         href: '/solutions/creators',

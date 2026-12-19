@@ -159,9 +159,10 @@ export function ExportXmlShowcase() {
       <div className="mt-5 grid lg:grid-cols-12 gap-5 items-stretch">
         <div className="lg:col-span-5 flex flex-col justify-between gap-3">
           <FeatureVideo
-            media={VIDEOS.podcast}
+            media={VIDEOS.solBroadcast}
             aspect="video"
             caption="FCPXML READY"
+            specBadge="FCPXML 1.9 · Local"
             label={ratio + ' · ' + fps + 'fps'}
             className="rounded-2xl border border-white/[0.09]"
           />
@@ -192,10 +193,10 @@ export function ExportXmlShowcase() {
 
 /* 9. THUMBNAIL GENERATOR SHOWCASE */
 const THUMB_FRAMES = [
-  { id: 't1', label: 'Frame @ 0.4s (Live Poster)', src: '/media/creator-female-poster.jpg', tag: 'GET /projects/{id}/poster' },
-  { id: 't2', label: 'Scene Frame A (Planned)', src: '/media/scene-0-thumb.jpg', tag: 'Vision sharpness pick' },
-  { id: 't3', label: 'Scene Frame B (Planned)', src: '/media/scene-2-thumb.jpg', tag: 'Face expression pick' },
-  { id: 't4', label: 'Scene Frame C (Planned)', src: '/media/creator-debate-poster.jpg', tag: 'Brand overlay crop' },
+  { id: 't1', label: 'Frame @ 0.4s (Live Poster)', src: '/media/sol-livestream-poster.jpg', tag: 'GET /projects/{id}/poster' },
+  { id: 't2', label: 'Scene Frame A (Planned)', src: '/media/feat-cooking-poster.jpg', tag: 'Vision sharpness pick' },
+  { id: 't3', label: 'Scene Frame B (Planned)', src: '/media/sol-broadcast-poster.jpg', tag: 'Face expression pick' },
+  { id: 't4', label: 'Scene Frame C (Planned)', src: '/media/feat-broll-poster.jpg', tag: 'Brand overlay crop' },
 ];
 
 export function ThumbnailShowcase() {
@@ -317,9 +318,10 @@ export function AiReframeShowcase() {
       <div className="mt-5 grid lg:grid-cols-12 gap-5 items-center">
         <div className="lg:col-span-7 relative">
           <FeatureVideo
-            media={VIDEOS.debate}
+            media={VIDEOS.featPodcastDuo}
             aspect="video"
             label="Source 16:9 · vision.py tracking"
+            specBadge="OpenCV · Mouth-Motion"
             className="rounded-2xl border border-white/[0.09]"
           />
           {/* Active crop frame overlay */}
@@ -377,9 +379,10 @@ export function BrandTemplateShowcase() {
         <div className="lg:col-span-5 flex justify-center">
           <div className="relative w-[235px]">
             <FeatureVideo
-              media={VIDEOS.v3}
+              media={VIDEOS.solEcommerce}
               aspect="vertical"
               caption="YOUR BRAND EVERY CLIP"
+              specBadge="/api/brand-kit"
               captionStyle={capStyle}
               captionAccent={accent}
               className="rounded-2xl border border-white/[0.1]"
@@ -560,9 +563,10 @@ export function EnhanceSpeechShowcase() {
       <div className="mt-5 grid lg:grid-cols-12 gap-5 items-center">
         <div className="lg:col-span-6">
           <FeatureVideo
-            media={VIDEOS.hero}
+            media={VIDEOS.solChurch}
             aspect="video"
-            caption={enhanced ? 'AFFTDN + −14 LUFS ACTIVE' : 'UNPROCESSED SOURCE AUDIO'}
+            caption={enhanced ? 'AFFTDN + -14 LUFS ACTIVE' : 'UNPROCESSED SOURCE AUDIO'}
+            specBadge={enhanced ? 'FFmpeg · -14 LUFS' : 'Bypass'}
             label={enhanced ? 'Enhanced Chain' : 'Bypass'}
             className="rounded-2xl border border-white/[0.09]"
           />
@@ -824,14 +828,20 @@ export function McpShowcase() {
   );
 }
 
-/* 16. INSPIRATION GALLERY SHOWCASE (LOCAL DEMO CLIPS + ROADMAP) */
+/* 16. INSPIRATION GALLERY SHOWCASE (12 DISTINCT LOCAL DEMO CLIPS) */
 const DEMO_CLIPS = [
-  { id: 'g1', category: 'Podcast', title: 'Multi-speaker debate clip', format: '16:9 -> 9:16 Active Speaker', media: VIDEOS.debate, tool: 'ai-reframe' },
-  { id: 'g2', category: 'Vertical Short', title: 'Word-timed karaoke short', format: '9:16 · libass karaoke', media: VIDEOS.vertical, tool: 'captions' },
-  { id: 'g3', category: 'Business', title: 'Founder breakdown + cutaway', format: '16:9 · Local B-Roll', media: VIDEOS.business, tool: 'ai-b-roll' },
-  { id: 'g4', category: 'Talking Head', title: 'Clean studio audio take', format: '16:9 · -14 LUFS', media: VIDEOS.hero, tool: 'enhance-speech' },
-  { id: 'g5', category: 'Vertical Short', title: 'Branded vertical template', format: '9:16 · Brand Kit', media: VIDEOS.v3, tool: 'brand-templates' },
-  { id: 'g6', category: 'Podcast', title: 'NLE handoff podcast cut', format: '16:9 · FCPXML ready', media: VIDEOS.podcast, tool: 'export-xml' },
+  { id: 'g1', category: 'Vertical Short', title: 'Culinary studio vertical short', format: '9:16 · libass karaoke', media: VIDEOS.featCooking, tool: 'captions' },
+  { id: 'g2', category: 'Vertical Short', title: 'Rooftop lifestyle ad hook', format: '9:16 · 20-seg timeline', media: VIDEOS.solAdvertiser, tool: 'editor', objectClass: 'object-cover object-top' },
+  { id: 'g3', category: 'Business', title: 'Skincare unboxing product short', format: '9:16 · Brand Kit', media: VIDEOS.solEcommerce, tool: 'brand-templates' },
+  { id: 'g4', category: 'Talking Head', title: 'Coffee studio multilingual take', format: '9:16 · Whisper timestamps', media: VIDEOS.featDubbing, tool: 'ai-dubbing' },
+  { id: 'g5', category: 'Business', title: 'Luxury listing walkthrough cut', format: '16:9 -> 9:16 Reframe', media: VIDEOS.solRealEstate, tool: 'ai-reframe' },
+  { id: 'g6', category: 'Talking Head', title: 'RGB gaming VOD highlight', format: '16:9 · Transcript rank', media: VIDEOS.solLivestream, tool: 'clip-anything' },
+  { id: 'g7', category: 'Business', title: 'Tokyo night cinema B-roll pass', format: '16:9 · Local B-Roll', media: VIDEOS.featBroll, tool: 'ai-b-roll' },
+  { id: 'g8', category: 'Podcast', title: 'Two-host walnut studio podcast', format: '16:9 -> 9:16 Active Speaker', media: VIDEOS.featPodcastDuo, tool: 'ai-reframe' },
+  { id: 'g9', category: 'Podcast', title: 'Broadcast studio anchor cut', format: '16:9 · FCPXML 1.9', media: VIDEOS.solBroadcast, tool: 'export-xml' },
+  { id: 'g10', category: 'Talking Head', title: 'Auditorium stage speech polish', format: '16:9 · afftdn + -14 LUFS', media: VIDEOS.solChurch, tool: 'enhance-speech' },
+  { id: 'g11', category: 'Vertical Short', title: 'Neon desk creator vertical clip', format: '9:16 · Bold captions', media: VIDEOS.vertical, tool: 'captions' },
+  { id: 'g12', category: 'Vertical Short', title: 'Dark studio mic talking head', format: '9:16 · Auto-edit pass', media: VIDEOS.v1, tool: 'ai-producer' },
 ];
 
 export function InspirationGalleryShowcase() {
@@ -858,7 +868,7 @@ export function InspirationGalleryShowcase() {
           ))}
         </div>
         <span className="text-[11px] font-mono text-zinc-500">
-          Local CLIPPER demo assets · Community GET /gallery planned
+          12 distinct local CLIPPER demo assets · Community GET /gallery planned
         </span>
       </div>
 
@@ -872,7 +882,8 @@ export function InspirationGalleryShowcase() {
               media={item.media}
               aspect="video"
               label={item.category}
-              caption={item.format.toUpperCase()}
+              specBadge={item.format}
+              objectClass={'objectClass' in item && item.objectClass ? item.objectClass : 'object-cover'}
               className="border-b border-white/[0.06]"
             />
             <div className="p-4 flex items-center justify-between gap-3">

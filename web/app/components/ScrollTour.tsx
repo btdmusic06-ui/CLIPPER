@@ -17,7 +17,7 @@ type AppScene = {
   specs: Spec[];
 };
 
-const VIDEO_URL = '/media/clipper-hero.mp4';
+const VIDEO_URL = '/media/feat-podcast-duo.mp4';
 const APPS: AppScene[] = [
   {
     label: 'Clip discovery',

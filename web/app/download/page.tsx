@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { CheckCircle2, Download, Terminal } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
+import { FeatureVideo } from '../components/features/FeatureVideo';
+import { VIDEOS } from '../lib/catalog';
 import '../movento.css';
 
 export default function DownloadPage() {
@@ -8,13 +10,23 @@ export default function DownloadPage() {
     <div className="movento-page min-h-screen">
       <SiteHeader />
       <main className="max-w-4xl mx-auto px-4 sm:px-6 py-16">
-        <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-zinc-500">Windows x64</p>
+        <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-zinc-500">Windows x64 · Local Electron + FastAPI</p>
         <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight mt-3">Download CLIPPER Studio</h1>
         <p className="mt-4 text-zinc-400 leading-relaxed">
-          The desktop app is built with Electron for Windows 10 and 11. A public installer is not published from this repository until distribution is explicitly approved. Until then, build the installer locally from source.
+          The desktop app is built with Electron for Windows 10 and 11, backed by the local FastAPI engine on port 8000. A public installer is not published from this repository until distribution is explicitly approved. Until then, build the installer locally from source.
         </p>
 
-        <section className="mt-10 rounded-3xl border border-white/[0.08] bg-[#141417] p-6 sm:p-8">
+        <div className="mt-8">
+          <FeatureVideo
+            media={VIDEOS.hero}
+            aspect="video"
+            label="Local Desktop Studio"
+            specBadge="FFmpeg · NVENC / libx264 · SQLite"
+            className="rounded-[22px] border border-white/[0.09]"
+          />
+        </div>
+
+        <section className="mt-8 rounded-3xl border border-white/[0.08] bg-[#141417] p-6 sm:p-8">
           <div className="flex items-center gap-3">
             <Download className="w-5 h-5 text-lime-300" />
             <h2 className="text-xl font-semibold">Local Windows installer</h2>
@@ -22,8 +34,8 @@ export default function DownloadPage() {
           <ol className="mt-5 space-y-3 text-sm text-zinc-400 list-decimal pl-5">
             <li>Install Python 3.11+, Node.js 22+, and FFmpeg with libass on PATH.</li>
             <li>From the repository root: <code className="font-mono text-white">pip install -e .</code></li>
-            <li>Optional analysis extras: <code className="font-mono text-white">pip install -e ".[analysis]"</code></li>
-            <li>Optional clip boundaries: <code className="font-mono text-white">pip install -e ".[clipsai]"</code></li>
+            <li>Optional analysis extras: <code className="font-mono text-white">pip install -e &quot;.[analysis]&quot;</code></li>
+            <li>Optional clip boundaries: <code className="font-mono text-white">pip install -e &quot;.[clipsai]&quot;</code></li>
             <li>In <code className="font-mono text-white">desktop/</code>: <code className="font-mono text-white">npm install</code> then <code className="font-mono text-white">npm run package</code></li>
             <li>The NSIS and portable artifacts are written to <code className="font-mono text-white">desktop/release/</code>.</li>
           </ol>
@@ -32,7 +44,7 @@ export default function DownloadPage() {
         <section className="mt-6 rounded-3xl border border-white/[0.08] bg-[#141417] p-6 sm:p-8">
           <div className="flex items-center gap-3">
             <Terminal className="w-5 h-5 text-lime-300" />
-            <h2 className="text-xl font-semibold">Optional engines</h2>
+            <h2 className="text-xl font-semibold">Optional engines &amp; fallbacks</h2>
           </div>
           <ul className="mt-5 space-y-3 text-sm text-zinc-400">
             <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-lime-300 shrink-0" /> Faster-Whisper enables automatic transcription. Without it, supply timed transcript JSON.</li>

@@ -100,6 +100,7 @@ export function SolutionPageView({ config }: { config: SolutionConfig }) {
               caption={config.heroCaption}
               captionStyle="karaoke"
               label={config.name}
+              specBadge={config.heroVertical ? '9:16 · Local Render' : '16:9 · Local Engine'}
               className={
                 'rounded-[22px] border border-white/[0.12] shadow-[0_24px_70px_rgba(0,0,0,0.75)] ' +
                 (config.heroVertical ? 'w-[240px] sm:w-[260px]' : 'w-full')
@@ -112,6 +113,34 @@ export function SolutionPageView({ config }: { config: SolutionConfig }) {
       {/* TAILORED INTERACTIVE SHOWCASE */}
       <section className="px-4 sm:px-6 pb-16 sm:pb-24">
         <AudienceShowcase slug={config.slug} />
+      </section>
+
+
+      {/* INPUT -> ENGINE -> EXPORT PIPELINE DETAIL */}
+      <section className="px-4 sm:px-6 pb-16 sm:pb-20">
+        <div className="max-w-5xl mx-auto grid md:grid-cols-3 gap-4">
+          <div className="rounded-[20px] border border-white/[0.08] bg-[#0e0e10] p-5">
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">01 · What goes in</p>
+            <h3 className="mt-2 text-[15px] font-semibold text-white">Local masters or public links</h3>
+            <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
+              MP4, MOV, MKV, or WebM uploads (4 GiB default via <code className="text-zinc-200">CLIPPER_MAX_UPLOAD_MB</code>) or clean URLs via <code className="text-zinc-200">yt-dlp</code> with SSRF guard.
+            </p>
+          </div>
+          <div className="rounded-[20px] border border-white/[0.08] bg-[#0e0e10] p-5">
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">02 · What CLIPPER runs</p>
+            <h3 className="mt-2 text-[15px] font-semibold text-white">Private local AI &amp; FFmpeg stack</h3>
+            <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
+              Faster-Whisper word timestamps, lexical/Ollama ranking, OpenCV active-speaker crop, <code className="text-zinc-200">afftdn</code> + −14 LUFS audio, and <code className="text-zinc-200">libass</code> captions.
+            </p>
+          </div>
+          <div className="rounded-[20px] border border-white/[0.08] bg-[#0e0e10] p-5">
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">03 · What you export</p>
+            <h3 className="mt-2 text-[15px] font-semibold text-white">MP4, batch ZIP &amp; FCPXML 1.9</h3>
+            <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
+              720p–4K MP4s (NVENC/libx264), immutable SQLite revisions, batch ZIPs, NLE-ready FCPXML timelines, and local <code className="text-zinc-200">ready_manual</code> calendar plans.
+            </p>
+          </div>
+        </div>
       </section>
 
       {/* ASYMMETRIC BENTO GRID */}

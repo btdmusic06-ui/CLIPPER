@@ -25,48 +25,48 @@ const BENTO_FEATURES: BentoCard[] = [
     kicker: '01 · Import',
     title: 'Local files or public URLs',
     body: 'Upload MP4, MOV, MKV, or WebM directly, or pull a public link through SSRF-safe yt-dlp.',
-    image: '/media/creator-business-poster.jpg',
-    video: '/media/creator-business.mp4',
+    image: '/media/sol-livestream-poster.jpg',
+    video: '/media/sol-livestream.mp4',
     badge: 'Up to 4 GiB',
   },
   {
     kicker: '02 · Clip Discovery',
     title: 'Find the windows worth keeping',
     body: 'CLIPPER ranks candidate moments from the transcript and refines boundaries when ClipsAI is installed.',
-    image: '/media/clipper-hero-poster.jpg',
-    video: '/media/clipper-hero.mp4',
+    image: '/media/feat-broll-poster.jpg',
+    video: '/media/feat-broll.mp4',
     badge: 'Score 94',
   },
   {
     kicker: '03 · Captions',
     title: 'Word-level animated captions',
     body: 'Faster-Whisper writes timed words and libass burns karaoke, clean, or bold presets right into the clip.',
-    image: '/media/creator-female-poster.jpg',
-    video: '/media/creator-female.mp4',
+    image: '/media/feat-dubbing-poster.jpg',
+    video: '/media/feat-dubbing.mp4',
     captionOverlay: 'WORD-LEVEL CAPTIONS',
   },
   {
     kicker: '04 · Reframe',
     title: 'Active-speaker 9:16 tracking',
     body: 'InsightFace + ONNX follow the active speaker across multi-host podcasts, with OpenCV tracking as fallback.',
-    image: '/media/scene-3-fg.jpg',
-    video: '/media/clipper-podcast.mp4',
+    image: '/media/sol-broadcast-poster.jpg',
+    video: '/media/sol-broadcast.mp4',
     trackBox: true,
   },
   {
     kicker: '05 · Brand Kit',
     title: 'Keep your look consistent',
     body: 'Save caption presets, hook text, and watermark settings in your local SQLite database — zero cloud uploads.',
-    image: '/media/creator-debate-poster.jpg',
-    video: '/media/creator-debate.mp4',
+    image: '/media/sol-church-poster.jpg',
+    video: '/media/sol-church.mp4',
     badge: 'SQLite Local',
   },
   {
     kicker: '06 · Export',
     title: 'MP4, batch ZIP, or FCPXML',
     body: 'Download finished vertical clips or export an FCPXML timeline for Premiere Pro and DaVinci Resolve.',
-    image: '/media/creator-vertical-poster.jpg',
-    video: '/media/creator-vertical.mp4',
+    image: '/media/sol-real-estate-poster.jpg',
+    video: '/media/sol-real-estate.mp4',
     badge: 'clip/01.mp4',
   },
 ];
@@ -90,6 +90,41 @@ export default function HomePage() {
 
           <HeroImport />
           <HeroShowcase />
+        </section>
+
+
+        <section className="py-12 px-4 sm:px-6 border-t border-white/[0.06]">
+          <div className="max-w-5xl mx-auto">
+            <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-zinc-500 text-center">
+              Local Engine Architecture · Port 8000
+            </p>
+            <h2 className="mt-2 text-2xl sm:text-3xl font-semibold tracking-[-0.03em] text-white text-center">
+              What goes in → What CLIPPER runs locally → What you export
+            </h2>
+            <div className="mt-6 grid md:grid-cols-3 gap-4">
+              <div className="rounded-[20px] border border-white/[0.08] bg-[#0e0e10] p-5">
+                <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">01 · Inputs</p>
+                <h3 className="mt-2 text-[16px] font-semibold text-white">Local files or public URLs</h3>
+                <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
+                  Upload MP4, MOV, MKV, or WebM up to 4 GiB default (<code className="text-zinc-200">CLIPPER_MAX_UPLOAD_MB</code>), or import clean public streams via <code className="text-zinc-200">yt-dlp</code> with SSRF protection.
+                </p>
+              </div>
+              <div className="rounded-[20px] border border-white/[0.08] bg-[#0e0e10] p-5">
+                <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">02 · Local Engine</p>
+                <h3 className="mt-2 text-[16px] font-semibold text-white">Transcribe, track, style &amp; render</h3>
+                <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
+                  Faster-Whisper word timestamps, lexical + Ollama reranking, OpenCV Haar/mouth-motion active-speaker reframe, FFmpeg <code className="text-zinc-200">afftdn</code> + −14 LUFS <code className="text-zinc-200">loudnorm</code>, and <code className="text-zinc-200">libass</code> captions.
+                </p>
+              </div>
+              <div className="rounded-[20px] border border-white/[0.08] bg-[#0e0e10] p-5">
+                <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">03 · Deliverables</p>
+                <h3 className="mt-2 text-[16px] font-semibold text-white">MP4, batch ZIP &amp; FCPXML 1.9</h3>
+                <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
+                  Download 720p–4K MP4 revisions (NVENC or libx264), immutable SQLite history, batch ZIP archives, FCPXML timelines for Final Cut / Resolve, and local SQLite publishing plans.
+                </p>
+              </div>
+            </div>
+          </div>
         </section>
 
         <section id="features" className="scroll-mt-28 py-16 border-t border-white/[0.06]">

@@ -13,6 +13,7 @@ export function FeatureVideo({
   captionAccent = '#a3e635',
   objectClass = 'object-cover',
   label,
+  specBadge,
 }: {
   media: Media;
   className?: string;
@@ -23,6 +24,7 @@ export function FeatureVideo({
   captionAccent?: string;
   objectClass?: string;
   label?: string;
+  specBadge?: string;
 }) {
   const reduced = useReducedMotion();
   const aspectClass =
@@ -48,11 +50,18 @@ export function FeatureVideo({
         preload="metadata"
         className={['w-full h-full', objectClass].join(' ')}
       />
-      {label ? (
-        <div className="absolute top-3 left-3 pointer-events-none">
-          <span className="inline-flex items-center rounded-full border border-white/15 bg-black/70 backdrop-blur-md px-2.5 py-1 text-[10px] font-mono uppercase tracking-[0.14em] text-zinc-200">
-            {label}
-          </span>
+      {label || specBadge ? (
+        <div className="absolute top-2.5 left-2.5 right-2.5 flex flex-wrap items-start gap-1.5 pointer-events-none">
+          {label ? (
+            <span className="inline-flex max-w-full rounded-full border border-white/15 bg-black/75 backdrop-blur-md px-2 py-0.5 text-[10px] font-mono uppercase tracking-[0.12em] text-zinc-200 whitespace-normal break-words leading-snug">
+              {label}
+            </span>
+          ) : null}
+          {specBadge ? (
+            <span className="inline-flex max-w-full rounded-full border border-lime-400/30 bg-black/80 backdrop-blur-md px-2 py-0.5 text-[10px] font-mono text-lime-300 whitespace-normal break-words leading-snug">
+              {specBadge}
+            </span>
+          ) : null}
         </div>
       ) : null}
       {caption ? (

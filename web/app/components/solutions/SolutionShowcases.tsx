@@ -23,7 +23,7 @@ import { FeatureVideo } from '../features/FeatureVideo';
 const CREATOR_PRESETS = [
   { id: 'shorts', label: 'YouTube Shorts · 9:16', media: VIDEOS.vertical, aspect: 'vertical' as const, style: 'karaoke' as const, caption: 'HOOK IN 3 SECONDS', note: 'Active-speaker 9:16 crop + word-timed libass karaoke captions + -14 LUFS audio.' },
   { id: 'tiktok', label: 'TikTok · Bold', media: VIDEOS.v1, aspect: 'vertical' as const, style: 'bold' as const, caption: 'EVERY WORD TIMED', note: 'High-contrast bold libass header preset with silence & filler removal.' },
-  { id: 'reels', label: 'Reels · Clean', media: VIDEOS.v2, aspect: 'vertical' as const, style: 'clean' as const, caption: 'RAW FOOTAGE TO READY', note: 'Minimal clean subtitles with Brand Kit watermark and music ducking.' },
+  { id: 'reels', label: 'Reels · Clean', media: VIDEOS.featDubbing, aspect: 'vertical' as const, style: 'clean' as const, caption: 'RAW FOOTAGE TO READY', note: 'Minimal clean subtitles with Brand Kit watermark and music ducking.' },
   { id: 'square', label: 'Feed · 1:1', media: VIDEOS.v3, aspect: 'square' as const, style: 'karaoke' as const, caption: 'SQUARE CUT READY', note: 'Reframed 1:1 revision saved alongside your 9:16 export in SQLite.' },
 ];
 
@@ -61,6 +61,7 @@ export function CreatorsShowcase() {
             caption={p.caption}
             captionStyle={p.style}
             label={p.label}
+            specBadge="libass · Local FFmpeg"
             className={'rounded-2xl border border-white/[0.1] ' + (p.aspect === 'vertical' ? 'w-[225px]' : 'w-[270px]')}
           />
         </div>
@@ -128,6 +129,7 @@ export function MediaShowcase() {
             aspect="video"
             caption={'MASTER -> ' + ratio + ' + FCPXML'}
             label={'Source Linked · ' + dims}
+            specBadge="FCPXML 1.9 · 30fps"
             className="rounded-2xl border border-white/[0.09]"
           />
         </div>
@@ -254,6 +256,7 @@ export function PodcastersShowcase() {
             media={VIDEOS.debate}
             aspect="video"
             label="16:9 Two-Shot · vision.py mouth-motion"
+            specBadge="OpenCV · Active Speaker"
             className="rounded-2xl border border-white/[0.09]"
           />
           <div
@@ -446,7 +449,7 @@ export function AdvertisersShowcase() {
       <div className="mt-5 grid lg:grid-cols-12 gap-5 items-center">
         <div className="lg:col-span-5 flex justify-center">
           <FeatureVideo
-            media={ratio === '9:16' ? VIDEOS.vertical : VIDEOS.female}
+            media={ratio === '9:16' ? VIDEOS.solEcommerce : VIDEOS.female}
             aspect={ratio === '9:16' ? 'vertical' : ratio === '1:1' ? 'square' : 'video'}
             caption={h.line}
             captionStyle="bold"
@@ -509,6 +512,7 @@ export function ChurchShowcase() {
             caption="ENCOURAGEMENT FOR THE WEEK AHEAD"
             captionStyle={style}
             label={'FFmpeg -14 LUFS · ' + style}
+            specBadge="afftdn + -14 LUFS"
             className="rounded-2xl border border-white/[0.09]"
           />
         </div>
@@ -557,11 +561,12 @@ export function EcommerceShowcase() {
       <div className="mt-5 grid lg:grid-cols-12 gap-5 items-center">
         <div className="lg:col-span-5 flex justify-center">
           <FeatureVideo
-            media={broll ? VIDEOS.v2 : VIDEOS.vertical}
+            media={broll ? VIDEOS.v2 : VIDEOS.solAdvertiser}
             aspect={ratio === '9:16' ? 'vertical' : 'square'}
             caption={broll ? 'PRODUCT CLOSE-UP OVERLAY' : 'FOUNDER DEMO EXPLAINER'}
             captionStyle="karaoke"
             label={ratio + ' · compose.py'}
+            specBadge="Local B-Roll"
             className={'rounded-2xl border border-white/[0.1] ' + (ratio === '9:16' ? 'w-[220px]' : 'w-[265px]')}
           />
         </div>
@@ -608,11 +613,12 @@ export function RealEstateShowcase() {
       <div className="mt-5 grid lg:grid-cols-12 gap-5 items-center">
         <div className="lg:col-span-7">
           <FeatureVideo
-            media={view === 'tour' ? VIDEOS.business : VIDEOS.hero}
+            media={view === 'tour' ? VIDEOS.solAgency : VIDEOS.business}
             aspect="video"
             caption={view === 'tour' ? 'LOCAL WALKTHROUGH CUTAWAY' : 'AGENT MARKET UPDATE'}
             captionStyle="clean"
             label={view === 'tour' ? 'B-Roll Overlay · -14 LUFS' : 'Active Speaker · 9:16 Ready'}
+            specBadge="compose.py · FFmpeg"
             className="rounded-2xl border border-white/[0.09]"
           />
         </div>

@@ -5,8 +5,8 @@ import { useEffect, useState } from 'react';
 const VERTICAL_CLIPS = [
   {
     id: 'clip-01',
-    video: '/media/clipper-v1.mp4',
-    poster: '/media/clipper-v1-poster.jpg',
+    video: '/media/feat-cooking.mp4',
+    poster: '/media/feat-cooking-poster.jpg',
     score: '94',
     tag: '9:16 · Track ON',
     words: ['SHIP', 'THE', 'FIRST', 'CUT'],
@@ -14,8 +14,8 @@ const VERTICAL_CLIPS = [
   },
   {
     id: 'clip-02',
-    video: '/media/clipper-v2.mp4',
-    poster: '/media/clipper-v2-poster.jpg',
+    video: '/media/sol-advertiser.mp4',
+    poster: '/media/sol-advertiser-poster.jpg',
     score: '91',
     tag: '9:16 · Speaker',
     words: ['KEEP', 'THE', 'BEST', 'MOMENT'],
@@ -23,8 +23,8 @@ const VERTICAL_CLIPS = [
   },
   {
     id: 'clip-03',
-    video: '/media/clipper-v3.mp4',
-    poster: '/media/clipper-v3-poster.jpg',
+    video: '/media/sol-ecommerce.mp4',
+    poster: '/media/sol-ecommerce-poster.jpg',
     score: '88',
     tag: '9:16 · Captions',
     words: ['RUNS', '100%', 'LOCAL', 'NOW'],
@@ -41,7 +41,7 @@ export function HeroShowcase() {
   }, []);
 
   return (
-    <div className="mt-9 max-w-5xl mx-auto rounded-[22px] border border-white/[0.09] opus-hero-frame p-3.5 sm:p-5 shadow-[0_24px_80px_rgba(0,0,0,0.65)] text-left">
+    <div className="mt-9 max-w-5xl mx-auto rounded-[22px] border border-white/[0.09] clipper-hero-frame p-3.5 sm:p-5 shadow-[0_24px_80px_rgba(0,0,0,0.65)] text-left">
       <div className="grid lg:grid-cols-12 gap-3.5 items-stretch">
         <div className="lg:col-span-5 rounded-2xl border border-white/[0.08] bg-[#0b0b0d]/95 overflow-hidden flex flex-col">
           <div className="px-3 py-2 border-b border-white/[0.06] flex items-center justify-between text-[11px] font-mono text-zinc-400">

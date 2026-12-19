@@ -29,7 +29,7 @@ const PRODUCER_PRESETS = [
   {
     id: 'podcast',
     name: 'Podcast Highlight',
-    media: VIDEOS.debate,
+    media: VIDEOS.featPodcastDuo,
     ratio: '16:9 -> 9:16',
     captionStyle: 'bold' as const,
     caption: 'ACTIVE SPEAKER LOCKED',
@@ -39,7 +39,7 @@ const PRODUCER_PRESETS = [
   {
     id: 'business',
     name: 'Founder Breakdown',
-    media: VIDEOS.business,
+    media: VIDEOS.solMarketer,
     ratio: '16:9 -> 1:1',
     captionStyle: 'clean' as const,
     caption: 'CLEAR TAKEAWAY IN 30S',
@@ -49,7 +49,7 @@ const PRODUCER_PRESETS = [
   {
     id: 'vertical',
     name: 'Creator Short',
-    media: VIDEOS.vertical,
+    media: VIDEOS.featCooking,
     ratio: '9:16 Native',
     captionStyle: 'karaoke' as const,
     caption: 'EVERY WORD TIMED',
@@ -61,7 +61,7 @@ const PRODUCER_PRESETS = [
 export function AiProducerShowcase() {
   const [presetIdx, setPresetIdx] = useState(0);
   const active = PRODUCER_PRESETS[presetIdx];
-  const reel = [VERTICAL[0], HORIZONTAL[0], VERTICAL[1], HORIZONTAL[2], VERTICAL[2]];
+  const reel = [VIDEOS.featCooking, VIDEOS.featBroll, VIDEOS.solAdvertiser, VIDEOS.featPodcastDuo, VIDEOS.solEcommerce];
 
   return (
     <div className="space-y-10">
@@ -159,7 +159,7 @@ const CLIP_PROMPTS = [
   {
     id: 'hook',
     prompt: 'Find the sharpest opening hook',
-    media: VIDEOS.debate,
+    media: VIDEOS.solLivestream,
     timecode: '00:04:12 – 00:04:48',
     excerpt: '“Most teams edit from the start of the recording — the real clip begins where the tension shifts.”',
     scoring: 'Lexical + Ollama semantic match',
@@ -168,7 +168,7 @@ const CLIP_PROMPTS = [
   {
     id: 'founder',
     prompt: 'Pull the founder takeaway on shipping fast',
-    media: VIDEOS.business,
+    media: VIDEOS.solMarketer,
     timecode: '00:11:05 – 00:11:41',
     excerpt: '“Keep the workflow local, cut the handoff friction, and publish every week without waiting on cloud queues.”',
     scoring: 'Lexical + Ollama semantic match',
@@ -177,7 +177,7 @@ const CLIP_PROMPTS = [
   {
     id: 'podcast',
     prompt: 'Cut a 35-second podcast teaser',
-    media: VIDEOS.podcast,
+    media: VIDEOS.featPodcastDuo,
     timecode: '00:18:30 – 00:19:05',
     excerpt: '“When two hosts disagree in real time, you do not need fancy transitions — just clean framing and tight captions.”',
     scoring: 'ClipsAI boundary + transcript rank',
@@ -186,7 +186,7 @@ const CLIP_PROMPTS = [
   {
     id: 'story',
     prompt: 'Highlight the creator story beat',
-    media: VIDEOS.female,
+    media: VIDEOS.featDubbing,
     timecode: '00:06:22 – 00:06:58',
     excerpt: '“Once we switched to text-based clip ranking, turning a forty-minute shoot into daily shorts took one pass.”',
     scoring: 'Lexical + Ollama semantic match',
@@ -267,8 +267,8 @@ export function ClipAnythingShowcase() {
 
 /* 3. AI B-ROLL SHOWCASE */
 const BROLL_RANGES = [
-  { id: 'r1', label: '00:04 – 00:09', asset: 'studio-cutaway.mp4', media: VIDEOS.business, note: 'Overlaid via compose.py:apply_finishing while speaker audio continues underneath.' },
-  { id: 'r2', label: '00:12 – 00:17', asset: 'creator-broll.mp4', media: VIDEOS.v3, note: 'Scaled cleanly to clip aspect ratio from /api/brand-kit/assets/broll.' },
+  { id: 'r1', label: '00:04 – 00:09', asset: 'tokyo-night-broll.mp4', media: VIDEOS.featBroll, note: 'Overlaid via compose.py:apply_finishing while speaker audio continues underneath.' },
+  { id: 'r2', label: '00:12 – 00:17', asset: 'product-closeup.mp4', media: VIDEOS.solEcommerce, note: 'Scaled cleanly to clip aspect ratio from /api/brand-kit/assets/broll.' },
 ];
 
 export function AiBRollShowcase() {
@@ -298,7 +298,7 @@ export function AiBRollShowcase() {
       <div className="mt-5 grid lg:grid-cols-12 gap-5 items-center">
         <div className="lg:col-span-7">
           <FeatureVideo
-            media={brollOn ? activeRange.media : VIDEOS.hero}
+            media={brollOn ? activeRange.media : VIDEOS.solRealEstate}
             aspect="video"
             caption={brollOn ? 'B-ROLL CUTAWAY ACTIVE' : 'PRIMARY A-ROLL SPEAKER'}
             label={brollOn ? 'Overlay: ' + activeRange.asset : 'A-Roll Track'}
@@ -430,7 +430,7 @@ export function EditorShowcase() {
         <div className="mt-5 grid lg:grid-cols-12 gap-5 items-center">
           <div className="lg:col-span-5 flex justify-center">
             <FeatureVideo
-              media={ratio === '9:16' ? VIDEOS.v1 : ratio === '1:1' ? VIDEOS.v2 : VIDEOS.hero}
+              media={ratio === '9:16' ? VIDEOS.v1 : ratio === '1:1' ? VIDEOS.solEcommerce : VIDEOS.podcast}
               aspect={ratio === '9:16' ? 'vertical' : ratio === '1:1' ? 'square' : 'video'}
               caption={seg.label.toUpperCase()}
               captionStyle="karaoke"
@@ -538,12 +538,13 @@ export function AiDubbingShowcase() {
       <div className="mt-5 grid lg:grid-cols-12 gap-5 items-center">
         <div className="lg:col-span-7">
           <FeatureVideo
-            media={VIDEOS.female}
-            aspect="video"
+            media={VIDEOS.featDubbing}
+            aspect="vertical"
             caption={lang.line}
             captionStyle="clean"
             label={'Roadmap Preview · ' + lang.name}
-            className="rounded-2xl border border-white/[0.09]"
+            specBadge="Whisper Live · Dub Planned"
+            className="rounded-2xl border border-white/[0.09] max-w-[260px] mx-auto"
           />
         </div>
         <div className="lg:col-span-5 space-y-2.5">
@@ -617,25 +618,27 @@ export function AnimatedCaptionsShowcase() {
         <div className="lg:col-span-7 grid sm:grid-cols-12 gap-3 items-center">
           <div className="sm:col-span-5">
             <FeatureVideo
-              media={VIDEOS.vertical}
+              media={VIDEOS.featCooking}
               aspect="vertical"
               caption="EVERY WORD TIMED"
               captionStyle={style}
               captionPosition={pos}
               captionAccent={color}
               label={'9:16 · ' + style}
+              specBadge="libass · ASS"
               className="rounded-2xl border border-white/[0.1] max-w-[230px] mx-auto"
             />
           </div>
           <div className="sm:col-span-7">
             <FeatureVideo
-              media={VIDEOS.female}
+              media={VIDEOS.solMarketer}
               aspect="video"
               caption="BURNED WITH LIBASS"
               captionStyle={style}
               captionPosition={pos}
               captionAccent={color}
               label={'16:9 · ' + style}
+              specBadge="FFmpeg Burn-In"
               className="rounded-2xl border border-white/[0.1]"
             />
           </div>

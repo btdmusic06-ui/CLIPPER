@@ -38,7 +38,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
         eyebrow: 'FFmpeg poster still',
         title: 'Automatic project poster on ingest',
         body: 'GET /projects/{id}/poster captures a clean JPEG frame directly from your local source video with zero external image services.',
-        media: VIDEOS.female,
+        media: VIDEOS.solLivestream,
         caption: 'BEST FRAME',
       },
       {
@@ -140,7 +140,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
         eyebrow: 'Smoothed keyframes',
         title: 'No jittery pans or whip cuts',
         body: 'smooth_crop_keyframes damps micro-movements before generating the FFmpeg crop expression, giving your vertical clips a steady camera feel.',
-        media: VIDEOS.v2,
+        media: VIDEOS.v3,
         vertical: true,
         caption: 'SPEAKER TRACKED',
       },
@@ -228,7 +228,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
         eyebrow: 'Visual consistency',
         title: 'Watermark logo & caption presets',
         body: 'Upload a PNG logo watermark, pick karaoke, clean, or bold captions, and set your brand accent color and safe-zone placement.',
-        media: VIDEOS.v3,
+        media: VIDEOS.solAdvertiser,
         vertical: true,
         caption: 'ON BRAND',
       },
@@ -318,7 +318,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
         eyebrow: 'Available today',
         title: 'Local account & project organization',
         body: 'Manage all your imported videos, clip rankings, revisions, and local publishing plans from a single Studio Projects dashboard.',
-        media: VIDEOS.debate,
+        media: VIDEOS.solAgency,
         caption: 'PROJECTS VIEW · LIVE',
       },
       {
@@ -407,7 +407,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
         eyebrow: 'FFmpeg filter chain',
         title: 'afftdn denoise + −14 LUFS loudnorm',
         body: 'Toggle audio cleanup in Editor or API payloads. audio_ops.py applies FFT-based noise reduction and normalizes integrated loudness to −14 LUFS for social platforms.',
-        media: VIDEOS.hero,
+        media: VIDEOS.v3,
         caption: 'CLEAN AUDIO',
       },
       {
@@ -504,7 +504,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
         eyebrow: 'OpenAPI 3.1 auto-docs',
         title: 'Every Studio action is a documented REST route',
         body: 'From importing URLs and querying ranked clips to rendering 20-segment timelines and exporting FCPXML, every operation is exposed through clipper/api.py.',
-        media: VIDEOS.business,
+        media: VIDEOS.solMarketer,
         caption: 'POST /projects',
       },
       {
@@ -602,8 +602,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
         eyebrow: 'Already built underneath',
         title: 'Backed by the local FastAPI engine',
         body: 'The ingestion, transcription, scoring, vision reframing, FFmpeg rendering, and FCPXML modules already run locally — MCP will expose them cleanly.',
-        media: VIDEOS.vertical,
-        vertical: true,
+        media: VIDEOS.debate,
         caption: 'LOCAL ENGINE READY',
       },
       {
@@ -657,13 +656,13 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     headlineLead: 'Real creator formats',
     headlineAccent: 'built with CLIPPER.',
     subtitle:
-      'Browse CLIPPER’s local demo clips across podcast, debate, talking-head, and business formats and jump straight into Studio. A curated, licensed community gallery endpoint is on the roadmap.',
+      'Browse 12 distinct local CLIPPER demo clips across culinary, podcast, broadcast, e-commerce, real estate, and talking-head formats and jump straight into Studio. A curated, licensed community gallery endpoint is on the roadmap.',
     showImportBar: false,
     ctaLabel: 'Open CLIPPER Studio (Live)',
     primaryHref: '/studio?tool=editor',
     secondaryCta: { label: 'Try AI Producer', href: '/ai-producer' },
     liveCapabilities: [
-      'Real local creator demo clips showcasing CLIPPER’s 9:16 and 16:9 framing and caption presets',
+      '12 distinct local creator demo clips showcasing CLIPPER’s 9:16 and 16:9 framing and caption presets',
       'Direct Studio deep links (?tool=...) to recreate each format with your own footage',
     ],
     plannedCapabilities: [
@@ -684,7 +683,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
         eyebrow: 'Podcast highlight',
         title: 'Multi-speaker debate → 9:16 active-speaker short',
         body: 'Combine ClipAnything transcript ranking, AI Reframe mouth-motion tracking, and karaoke captions for crisp vertical clips.',
-        media: VIDEOS.debate,
+        media: VIDEOS.podcast,
         caption: 'PODCAST FORMAT',
       },
       {

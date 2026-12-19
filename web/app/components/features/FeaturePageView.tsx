@@ -232,6 +232,34 @@ export function FeaturePageView({ config }: { config: FeatureConfig }) {
         </div>
       </section>
 
+
+      {/* INPUT -> ENGINE -> EXPORT PIPELINE DETAIL */}
+      <section className="px-4 sm:px-6 pb-16 sm:pb-20">
+        <div className="max-w-5xl mx-auto grid md:grid-cols-3 gap-4">
+          <div className="rounded-[20px] border border-white/[0.08] bg-[#0e0e10] p-5">
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">01 · What goes in</p>
+            <h3 className="mt-2 text-[15px] font-semibold text-white">Local files or clean URLs</h3>
+            <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
+              MP4, MOV, MKV, or WebM up to 4 GiB default, or public URLs via <code className="text-zinc-200">yt-dlp</code> with SSRF guard.
+            </p>
+          </div>
+          <div className="rounded-[20px] border border-white/[0.08] bg-[#0e0e10] p-5">
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">02 · What CLIPPER runs</p>
+            <h3 className="mt-2 text-[15px] font-semibold text-white">Local FastAPI + FFmpeg pipeline</h3>
+            <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
+              Faster-Whisper word timings, OpenCV active-speaker tracking, <code className="text-zinc-200">afftdn</code> + −14 LUFS audio, and <code className="text-zinc-200">libass</code> captions.
+            </p>
+          </div>
+          <div className="rounded-[20px] border border-white/[0.08] bg-[#0e0e10] p-5">
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">03 · What you export</p>
+            <h3 className="mt-2 text-[15px] font-semibold text-white">MP4, batch ZIP &amp; FCPXML 1.9</h3>
+            <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
+              720p–4K NVENC/libx264 MP4s, immutable SQLite revisions, batch ZIP downloads, and NLE-ready FCPXML timelines.
+            </p>
+          </div>
+        </div>
+      </section>
+
       {/* ASYMMETRIC BENTO GRID */}
       <section className="px-4 sm:px-6 pb-16 sm:pb-24">
         <div className="max-w-5xl mx-auto">

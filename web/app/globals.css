@@ -54,14 +54,14 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-.opus-hero-frame {
+.clipper-hero-frame {
   background:
     radial-gradient(65% 80% at 15% 20%, rgba(168, 85, 247, 0.22), transparent 60%),
     radial-gradient(60% 75% at 85% 25%, rgba(217, 119, 6, 0.2), transparent 62%),
     linear-gradient(180deg, rgba(24, 24, 28, 0.92) 0%, rgba(10, 10, 12, 0.98) 100%);
 }
 
-.opus-editor-frame {
+.clipper-editor-frame {
   background:
     radial-gradient(70% 60% at 50% 0%, rgba(217, 119, 6, 0.12), transparent 58%),
     linear-gradient(180deg, #131316 0%, #0b0b0d 100%);
