@@ -8,9 +8,9 @@ from pydantic import BaseModel, Field
 from engine import candidates
 from advanced import rank, render
 import accounts
-ROOT=Path(os.environ.get('CHASERCLIP_DATA','data')).resolve(); ROOT.mkdir(parents=True,exist_ok=True)
-app=FastAPI(title='CHASERCLIP local API'); pool=ThreadPoolExecutor(max_workers=1)
-COOKIE='chaserclip_session'
+ROOT=Path(os.environ.get('CLIPPER_DATA','data')).resolve(); ROOT.mkdir(parents=True,exist_ok=True)
+app=FastAPI(title='CLIPPER local API'); pool=ThreadPoolExecutor(max_workers=1)
+COOKIE='clipper_session'
 def db_path(): return ROOT/'jobs.db'
 def db():
     c=sqlite3.connect(db_path()); c.execute('CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,status TEXT,error TEXT)')
@@ -26,7 +26,7 @@ async def same_origin(request:Request,call_next):
         origin=request.headers.get('origin')
         if origin:
             host=request.headers.get('host','')
-            allowed={os.environ.get('CHASERCLIP_ORIGIN','http://127.0.0.1:8000'),'http://'+host,'https://'+host}
+            allowed={os.environ.get('CLIPPER_ORIGIN','http://127.0.0.1:8000'),'http://'+host,'https://'+host}
             if origin not in allowed: return JSONResponse(status_code=403,content={'detail':'Cross-origin request rejected'})
     return await call_next(request)
 
@@ -55,13 +55,13 @@ def auth_login(body:Credentials,response:Response):
     id=accounts.verify(db_path(),body.email,body.password)
     if not id: raise HTTPException(401,'Invalid email or password')
     token=accounts.create_session(db_path(),id)
-    response.set_cookie(COOKIE,token,max_age=accounts.SESSION_TTL,httponly=True,samesite='strict',path='/',secure=os.environ.get('CHASERCLIP_COOKIE_SECURE')=='1')
+    response.set_cookie(COOKIE,token,max_age=accounts.SESSION_TTL,httponly=True,samesite='strict',path='/',secure=os.environ.get('CLIPPER_COOKIE_SECURE')=='1')
     return public_account(accounts.account(db_path(),id))
 
 @app.post('/auth/logout')
 def auth_logout(request:Request,response:Response,account:dict=Depends(current_account)):
     accounts.revoke_session(db_path(),request.cookies.get(COOKIE))
-    response.delete_cookie(COOKIE,path='/',httponly=True,samesite='strict',secure=os.environ.get('CHASERCLIP_COOKIE_SECURE')=='1')
+    response.delete_cookie(COOKIE,path='/',httponly=True,samesite='strict',secure=os.environ.get('CLIPPER_COOKIE_SECURE')=='1')
     return {'status':'signed out'}
 
 @app.get('/auth/me')
@@ -94,11 +94,11 @@ def process(id,words,query):
             from faster_whisper import WhisperModel
             model=WhisperModel('small',device='cpu',compute_type='int8'); seg,_=model.transcribe(str(p/'source.mp4'),word_timestamps=True); words=[dict(start=w.start,end=w.end,text=w.word) for s in seg for w in s.words or []]
         from intelligence import ollama_embed
-        semantic=os.environ.get("CHASERCLIP_SEMANTIC")=="1" and bool(query)
+        semantic=os.environ.get("CLIPPER_SEMANTIC")=="1" and bool(query)
         clips=candidates(words,query=query,embed=ollama_embed if semantic else None)
         if not semantic: clips=rank(clips,query)
         if not clips: raise ValueError('No eligible clips')
-        for i,c in enumerate(clips,1): render(p/'source.mp4',c,p/f'clip-{i}.mp4',gpu=os.environ.get('CHASERCLIP_NVENC')=='1')
+        for i,c in enumerate(clips,1): render(p/'source.mp4',c,p/f'clip-{i}.mp4',gpu=os.environ.get('CLIPPER_NVENC')=='1')
         (p/'manifest.json').write_text(json.dumps(clips)); state(id,'complete')
     except Exception: state(id,'failed','Processing failed; inspect local dependencies and input')
 @app.get('/health')

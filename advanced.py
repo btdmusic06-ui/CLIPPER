@@ -37,7 +37,7 @@ def captions(clip):
 def render(video,clip,out,gpu=False):
     out=Path(out).resolve(); out.parent.mkdir(parents=True,exist_ok=True); ass=out.with_suffix('.ass'); ass.write_text(captions(clip),encoding='utf8')
     crop='(in_w-out_w)/2'
-    if os.environ.get('CHASERCLIP_FACE_CROP')=='1':
+    if os.environ.get('CLIPPER_FACE_CROP')=='1':
         from intelligence import face_samples,crop_expression
         samples,w,h=face_samples(video,clip['start'],clip['end'])
         if w and h and w/h>=1080/1920:

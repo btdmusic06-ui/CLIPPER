@@ -11,7 +11,7 @@ def semantic_scores(texts, query, embed):
     return [cosine(vectors[0],v) for v in vectors[1:]]
 
 def ollama_embed(texts):
-    model=os.environ.get('CHASERCLIP_EMBED_MODEL','nomic-embed-text')
+    model=os.environ.get('CLIPPER_EMBED_MODEL','nomic-embed-text')
     req=urllib.request.Request('http://127.0.0.1:11434/api/embed',data=json.dumps({'model':model,'input':texts}).encode(),headers={'Content-Type':'application/json'})
     with urllib.request.urlopen(req,timeout=60) as response: return json.load(response)['embeddings']
 

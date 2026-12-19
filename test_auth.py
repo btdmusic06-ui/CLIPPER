@@ -5,7 +5,7 @@ from datetime import datetime, timezone, timedelta
 from concurrent.futures import ThreadPoolExecutor
 
 _BASE=tempfile.TemporaryDirectory()
-os.environ['CHASERCLIP_DATA']=_BASE.name
+os.environ['CLIPPER_DATA']=_BASE.name
 import api, accounts
 from fastapi.testclient import TestClient
 
@@ -59,7 +59,7 @@ class AuthTests(unittest.TestCase):
         cookie=r.headers.get('set-cookie','').lower()
         self.assertIn('httponly',cookie); self.assertIn('samesite=strict',cookie)
         self.assertIn('path=/',cookie); self.assertIn('max-age=',cookie)
-        token=r.cookies.get('chaserclip_session'); self.assertTrue(token)
+        token=r.cookies.get('clipper_session'); self.assertTrue(token)
         with closing(accounts.connect(self.root/'jobs.db')) as db:
             stored=db.execute('SELECT token_hash FROM sessions').fetchone()['token_hash']
         self.assertNotEqual(stored,token); self.assertEqual(stored,hashlib.sha256(token.encode()).hexdigest())
@@ -68,7 +68,7 @@ class AuthTests(unittest.TestCase):
         self.assertNotIn('password',me.text.lower())
         self.assertEqual(self.c.post('/auth/logout').status_code,200)
         self.assertEqual(self.c.get('/auth/me').status_code,401)
-        old=TestClient(api.app); old.cookies.set('chaserclip_session',token)
+        old=TestClient(api.app); old.cookies.set('clipper_session',token)
         self.assertEqual(old.get('/auth/me').status_code,401)
         self.assertEqual(TestClient(api.app).post('/auth/logout').status_code,401)
 
@@ -92,14 +92,14 @@ class AuthTests(unittest.TestCase):
     def test_forged_expired_and_missing_cookie(self):
         self.register(self.c)
         self.assertEqual(self.c.get('/auth/me').status_code,401)
-        forged=TestClient(api.app); forged.cookies.set('chaserclip_session','forged-token-value')
+        forged=TestClient(api.app); forged.cookies.set('clipper_session','forged-token-value')
         self.assertEqual(forged.get('/auth/me').status_code,401)
         self.login(self.c)
-        good=self.c.cookies.get('chaserclip_session')
-        tampered=TestClient(api.app); tampered.cookies.set('chaserclip_session',good+'x')
+        good=self.c.cookies.get('clipper_session')
+        tampered=TestClient(api.app); tampered.cookies.set('clipper_session',good+'x')
         self.assertEqual(tampered.get('/auth/me').status_code,401)
         expired=accounts.create_session(self.root/'jobs.db',self.account_id(),ttl=-1)
-        old=TestClient(api.app); old.cookies.set('chaserclip_session',expired)
+        old=TestClient(api.app); old.cookies.set('clipper_session',expired)
         self.assertEqual(old.get('/auth/me').status_code,401)
         self.assertEqual(old.get('/projects').status_code,401)
 

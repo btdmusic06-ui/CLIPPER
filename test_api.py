@@ -1,14 +1,14 @@
 import os,tempfile,time,json,subprocess
 from pathlib import Path
 with tempfile.TemporaryDirectory() as d:
- os.environ['CHASERCLIP_DATA']=d
+ os.environ['CLIPPER_DATA']=d
  from api import app
  from fastapi.testclient import TestClient
  c=TestClient(app); assert c.get('/health').status_code==200
  assert c.get('/projects/missing').status_code==401
  r=c.post('/auth/register',json={'email':'api@example.com','password':'long-password-123'}); assert r.status_code==201,r.text
  r=c.post('/auth/login',json={'email':'api@example.com','password':'long-password-123'}); assert r.status_code==200,r.text
- assert 'chaserclip_session' in c.cookies
+ assert 'clipper_session' in c.cookies
  assert c.get('/projects/missing').status_code==404
  assert c.post('/projects',files={'video':('x.mp4',b'x')},data={'transcript':'bad'}).status_code==422
  p=Path(d)/'test.mp4'; subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=s=320x180:r=10','-t','16','-c:v','libx264',str(p)],check=True)
