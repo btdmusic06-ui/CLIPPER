@@ -1,624 +1,848 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="en" class="dark scroll-smooth">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#09090B">
-  <meta name="description" content="CLIPPER local studio: turn long-form video into captioned short clips.">
-  <title>CLIPPER Studio</title>
-  <link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
-  <link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/favicon-32.png">
-  <link rel="icon" type="image/png" sizes="16x16" href="/assets/brand/favicon-16.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="/assets/brand/apple-touch-icon.png">
-  <link rel="manifest" href="/assets/brand/site.webmanifest">
-  <link rel="preload" href="/assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/assets/fonts/JetBrainsMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/style.css">
-  <script defer src="/assets/app.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#09090B" />
+  <title>Clipper — AI Video Studio for Windows</title>
+  <link rel="icon" href="/assets/brand/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/brand/favicon-16.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/brand/apple-touch-icon.png" />
+  <link rel="manifest" href="/assets/brand/site.webmanifest" />
+  <link rel="preload" href="/assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/fonts/JetBrainsMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/assets/landing.css" />
+  <script defer src="/assets/landing.js"></script>
 </head>
-<body>
-  <a class="skip-link" href="#main">Skip to main content</a>
+<body class="bg-obsidian text-crisp antialiased selection:bg-white selection:text-obsidian">
 
-  <div id="authGate" class="auth-gate">
-    <div class="auth-shell">
-      <a class="brand auth-brand" href="/" aria-label="CLIPPER Studio — AI Video Repurposing Platform">
-        <img class="brand-stacked" src="/assets/brand/clipper-stacked.png" alt="Clipper — AI Video Repurposing Platform" width="720" height="921">
+  <!-- =====================================================================
+       1. STICKY TOP NAVIGATION BAR
+       ===================================================================== -->
+  <header class="sticky top-0 z-50 border-b border-white/[0.08] bg-obsidian/80 backdrop-blur-xl">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <!-- Left: Official CLIPPER Brandmark Lockup -->
+      <a href="#" class="flex items-center shrink-0 group" aria-label="CLIPPER home">
+        <img src="/assets/brand/clipper-lockup.png" alt="CLIPPER" width="558" height="160" class="h-7 sm:h-8 w-auto object-contain transition-transform group-hover:scale-[1.03]" />
       </a>
-      <section id="auth" class="auth-card" aria-labelledby="authHeading">
-        <p class="eyebrow">LOCAL ACCOUNT</p>
-        <h1 id="authHeading">Sign in to <span class="grad-text">CLIPPER.</span></h1>
-        <p class="muted">Accounts keep projects, clips and publishing plans private to each user.</p>
-        <form id="authform" novalidate>
-          <label class="field">
-            <span>Email</span>
-            <input name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required>
-          </label>
-          <label class="field">
-            <span>Password</span>
-            <input name="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" placeholder="At least 12 characters" required>
-          </label>
-          <div class="auth-actions">
-            <button type="submit" id="loginBtn" class="btn btn-primary">Log in</button>
-            <button type="button" id="register" class="btn btn-secondary">Create account</button>
-          </div>
-          <p id="authmessage" class="form-message" role="status" aria-live="polite"></p>
-        </form>
-        <div class="auth-meta">
-          <span id="healthAuth" class="health-chip" role="status">Checking local API…</span>
-          <span class="muted small">No external services. Local Studio build.</span>
-        </div>
-      </section>
-    </div>
-  </div>
 
-  <div id="appShell" class="app-shell" hidden>
-    <aside class="sidebar" aria-label="Sidebar">
-      <a class="brand" href="#/home" id="sideBrand" aria-label="CLIPPER Studio home">
-        <img class="brand-lockup" src="/assets/brand/clipper-lockup.png" alt="Clipper" width="558" height="160">
-      </a>
-      <p class="side-label">Workspace</p>
-      <nav id="sideNav" class="side-nav" aria-label="Dashboard views"></nav>
-      <div class="sidebar-foot">
-        <div id="sideAccount" class="side-account"></div>
-        <button id="sideLogout" class="btn btn-ghost btn-sm" type="button">Log out</button>
-        <p class="side-legal">LOCAL STUDIO<br><span>Private development build</span></p>
-      </div>
-    </aside>
+      <!-- Center Nav Links -->
+      <nav class="hidden md:flex items-center gap-7 text-sm font-medium text-silver">
+        <a href="#features" class="hover:text-crisp transition-colors">Features</a>
+        <a href="#before-after" class="hover:text-crisp transition-colors">Before &amp; After</a>
+        <a href="#how-it-works" class="hover:text-crisp transition-colors">How It Works</a>
+        <a href="#showcase" class="hover:text-crisp transition-colors">Showcase</a>
+        <a href="#platforms" class="hover:text-crisp transition-colors">Platforms</a>
+        <a href="#faq" class="hover:text-crisp transition-colors">FAQ</a>
+      </nav>
 
-    <div class="app-column">
-      <header id="topBar" class="topbar">
-        <button id="menuBtn" class="icon-btn mobile-only" type="button" aria-label="Open navigation menu" aria-controls="navDrawer" aria-expanded="false" aria-haspopup="dialog"></button>
-        <a class="brand mobile-brand mobile-only" href="#/home" id="mobileBrand" aria-label="CLIPPER Studio home">
-          <img class="brand-lockup" src="/assets/brand/clipper-lockup.png" alt="Clipper" width="558" height="160">
+      <!-- Right: Download Pill -->
+      <div class="flex items-center gap-3 shrink-0">
+        <a href="#download" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white text-obsidian text-xs sm:text-sm font-semibold hover:bg-zinc-200 transition-all shadow-sm">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          Download
         </a>
-        <div id="collapsingTitle" class="topbar-title">
-          <span id="topEyebrow" class="eyebrow">STUDIO / OVERVIEW</span>
-          <h1 id="viewTitle">Home</h1>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- =====================================================================
+         2. HERO SECTION
+         ===================================================================== -->
+    <section class="relative pt-16 sm:pt-24 pb-12 overflow-hidden">
+      <div class="hero-grid absolute inset-0 pointer-events-none"></div>
+      <div class="absolute top-0 left-1/2 -translate-x-1/2 w-[780px] h-[360px] bg-white/[0.04] rounded-full blur-[110px] pointer-events-none"></div>
+
+      <div class="relative max-w-5xl mx-auto px-4 sm:px-6 text-center">
+        <!-- Badge -->
+        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface border border-white/[0.1] text-[11px] font-mono font-medium tracking-widest text-silver uppercase mb-6">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          AI Video Studio for Windows
         </div>
-        <div class="topbar-actions">
-          <span id="health" class="health-chip" role="status" aria-live="polite">Connecting…</span>
-          <span id="accountChip" class="account-chip"></span>
-          <button id="openCreateTop" class="btn btn-primary btn-sm" type="button">New project</button>
+
+        <!-- Headline -->
+        <h1 class="text-4xl sm:text-6xl lg:text-[68px] font-extrabold tracking-tight leading-[1.06] text-crisp">
+          Turn Long Videos Into<br />
+          <span class="sheen-text">Viral Moments.</span>
+        </h1>
+
+        <!-- Subtitle -->
+        <p class="mt-6 max-w-2xl mx-auto text-base sm:text-lg text-silver leading-relaxed">
+          Clipper turns one long recording into a feed full of scroll-stopping shorts. AI finds the hooks, cuts the dead air, reframes every angle, writes the captions, and exports in every aspect ratio — right on your PC.
+        </p>
+
+        <!-- Action Buttons -->
+        <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <a href="#download" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-white text-obsidian text-sm font-semibold hover:bg-zinc-200 transition-all shadow-lg shadow-white/5">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"/>
+            </svg>
+            Download for Windows
+          </a>
+          <a href="#features" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-surface border border-white/[0.12] text-crisp text-sm font-semibold hover:bg-elevated hover:border-white/25 transition-all">
+            Explore Features
+            <svg class="w-4 h-4 text-silver" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>
+            </svg>
+          </a>
         </div>
-      </header>
 
-      <main id="main" class="main" tabindex="-1">
-        <section id="view-home" class="view dashboard-view" data-view-panel="home" data-title="Home" data-eyebrow="STUDIO / OVERVIEW" aria-labelledby="homeHeading" hidden>
-          <div class="hero panel">
-            <div class="hero-copy">
-              <div class="hero-brand-row">
-                <img class="hero-mark" src="/assets/brand/clipper-mark.png" alt="" width="512" height="512" aria-hidden="true">
-                <p class="eyebrow">UNIFIED STUDIO</p>
+        <!-- Metadata Line -->
+        <p class="mt-5 text-xs font-mono text-zinc-500 tracking-wide">
+          Free download &nbsp;·&nbsp; No watermarks &nbsp;·&nbsp; Windows 10 &amp; 11
+        </p>
+      </div>
+
+      <!-- =================================================================
+           3. INTERACTIVE EMBEDDED STUDIO APP WINDOW
+           ================================================================= -->
+      <div class="relative max-w-6xl mx-auto px-4 sm:px-6 mt-14">
+        <div class="rounded-2xl border border-white/[0.1] bg-[#0D0D10] shadow-[0_32px_90px_-20px_rgba(0,0,0,0.9)] overflow-hidden">
+          <!-- Window Top Bar -->
+          <div class="h-11 px-4 border-b border-white/[0.08] bg-surface flex items-center justify-between gap-3">
+            <!-- Left: Window Dots + Breadcrumb -->
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="w-2.5 h-2.5 rounded-full bg-zinc-700"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-zinc-700"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-zinc-700"></span>
               </div>
-              <h2 id="homeHeading">Welcome to <span class="grad-text">CLIPPER</span></h2>
-              <p id="homeWelcome" class="muted">Sign in to load your workspace.</p>
-            </div>
-            <div class="hero-actions">
-              <button id="homeNewBtn" class="btn btn-primary" type="button">New project</button>
-              <button id="homeProjectsBtn" class="btn btn-secondary" type="button">Projects</button>
-            </div>
-          </div>
-          <div id="homeStats" class="stat-grid" aria-label="Account and project overview"></div>
-          <div class="dashboard-grid">
-            <section class="panel" aria-labelledby="homeRecentHeading">
-              <header class="panel-head">
-                <h3 id="homeRecentHeading">Recent projects</h3>
-                <button id="homeRefresh" class="btn btn-ghost btn-sm" type="button">Refresh</button>
-              </header>
-              <div id="homeRecent" class="stack"></div>
-            </section>
-            <section class="panel" aria-labelledby="homeCapsHeading">
-              <header class="panel-head"><h3 id="homeCapsHeading">Studio capabilities</h3></header>
-              <ul class="capability-list">
-                <li><span class="dot ok" aria-hidden="true"></span>Real local upload, transcription/submit pipeline and job status</li>
-                <li><span class="dot ok" aria-hidden="true"></span>Immutable edit and timeline revisions with authenticated downloads</li>
-                <li><span class="dot ok" aria-hidden="true"></span>Caption styles, active-word color, weight, size, position and watermark</li>
-                <li><span class="dot ok" aria-hidden="true"></span>Client-decoded waveform, timed transcript and seekable preview</li>
-                <li><span class="dot ok" aria-hidden="true"></span>Manual publishing planner (metadata only; nothing is posted)</li>
-                <li><span class="dot off" aria-hidden="true"></span>Unavailable here: URL import, B-roll/audio effects, reframing controls, emoji captions, intro/outro</li>
-              </ul>
-            </section>
-          </div>
-        </section>
-
-        <section id="view-projects" class="view dashboard-view" data-view-panel="projects" data-title="Projects" data-eyebrow="WORKSPACE / PROJECTS" aria-labelledby="projectsHeading" hidden>
-          <div class="view-head">
-            <div>
-              <p class="eyebrow">WORKSPACE</p>
-              <h2 id="projectsHeading">Your projects</h2>
-              <p class="muted">Real jobs stored on this local server. Status updates from the API while jobs run.</p>
-            </div>
-            <div class="view-actions">
-              <button id="projectsNewBtn" class="btn btn-primary" type="button">New project</button>
-              <button id="refresh" class="btn btn-secondary" type="button">Refresh</button>
-            </div>
-          </div>
-          <p id="projectsMessage" class="form-message" role="status" aria-live="polite"></p>
-          <div id="jobs" class="stack"></div>
-          <section class="panel plans-panel" aria-labelledby="plansHeading">
-            <header class="panel-head">
-              <h3 id="plansHeading">Manual publishing plans</h3>
-              <button id="refreshPlans" class="btn btn-ghost btn-sm" type="button">Refresh</button>
-            </header>
-            <p class="muted small">Plans are local metadata only; nothing is posted to external platforms.</p>
-            <div id="plansList" class="stack"></div>
-          </section>
-        </section>
-
-        <section id="view-create" class="view dashboard-view" data-view-panel="create" data-title="Create" data-eyebrow="WORKSPACE / CREATE" aria-labelledby="createHeading" hidden>
-          <div class="view-head">
-            <div>
-              <p class="eyebrow">IMPORT &amp; PROCESS</p>
-              <h2 id="createHeading">Create a project</h2>
-              <p class="muted">Upload local footage and process it into captioned short clips.</p>
-            </div>
-            <button id="createImportBtn" class="btn btn-primary" type="button">Open import</button>
-          </div>
-          <div class="dashboard-grid create-grid">
-            <section class="panel" aria-labelledby="createSupportedHeading">
-              <header class="panel-head"><h3 id="createSupportedHeading">What the import really does</h3></header>
-              <ul class="capability-list">
-                <li><span class="dot ok" aria-hidden="true"></span>Uploads a local video up to 500 MiB to <code>POST /projects</code></li>
-                <li><span class="dot ok" aria-hidden="true"></span>Optional focus topic is used for lexical/optional semantic ranking</li>
-                <li><span class="dot ok" aria-hidden="true"></span>Optional timed transcript JSON avoids local Whisper transcription</li>
-                <li><span class="dot ok" aria-hidden="true"></span>Usage is billed in whole minutes at acceptance (quota checked first)</li>
-                <li><span class="dot off" aria-hidden="true"></span>No length or language preference exists in the upload API</li>
-                <li><span class="dot off" aria-hidden="true"></span>No authorized URL import endpoint exists; local files only</li>
-              </ul>
-              <button id="createImportBtn2" class="btn btn-secondary" type="button">Upload a local video</button>
-            </section>
-            <section class="panel" aria-labelledby="createJobsHeading">
-              <header class="panel-head">
-                <h3 id="createJobsHeading">Live job status</h3>
-                <button id="createRefresh" class="btn btn-ghost btn-sm" type="button">Refresh</button>
-              </header>
-              <div id="createJobs" class="stack"></div>
-            </section>
-          </div>
-        </section>
-
-        <section id="view-search" class="view dashboard-view" data-view-panel="search" data-title="Search" data-eyebrow="WORKSPACE / SEARCH" aria-labelledby="searchHeading" hidden>
-          <div class="view-head">
-            <div>
-              <p class="eyebrow">FIND CONTENT</p>
-              <h2 id="searchHeading">Search projects &amp; clips</h2>
-              <p class="muted">Searches your authorized local projects and the transcript text of their completed clips.</p>
-            </div>
-          </div>
-          <div class="search-bar panel">
-            <label class="visually-hidden" for="globalSearch">Search projects and clips</label>
-            <input id="globalSearch" type="search" placeholder="Search project IDs, clip text or transcript words…" autocomplete="off">
-            <button id="globalSearchClear" class="btn btn-secondary" type="button">Clear</button>
-          </div>
-          <p id="searchStatus" class="muted small" role="status" aria-live="polite"></p>
-          <div id="searchResults" class="stack"></div>
-        </section>
-
-        <section id="view-profile" class="view dashboard-view" data-view-panel="profile" data-title="Profile" data-eyebrow="ACCOUNT / PROFILE" aria-labelledby="profileHeading" hidden>
-          <div class="view-head">
-            <div>
-              <p class="eyebrow">LOCAL ACCOUNT</p>
-              <h2 id="profileHeading">Profile &amp; usage</h2>
-              <p class="muted">Account and allowance data from the local authenticated API.</p>
-            </div>
-            <button id="profileLogout" class="btn btn-secondary" type="button">Log out</button>
-          </div>
-          <div id="profileContent" class="profile-grid"></div>
-        </section>
-
-        <section id="view-editor" class="editor-view" data-view-panel="editor" data-title="Editor" data-eyebrow="STUDIO / EDITOR" aria-labelledby="editorProjectTitle" hidden>
-          <div id="editorCommandBar" class="editor-commandbar" data-swipe-back>
-            <div class="editor-title-group">
-              <button id="editorBack" class="btn btn-ghost btn-sm" type="button"><span aria-hidden="true">‹</span> Dashboard</button>
-              <img class="editor-brand-mark" src="/assets/brand/clipper-mark.png" alt="Clipper" width="512" height="512">
-              <div class="editor-project">
-                <p id="editorEyebrow" class="eyebrow">STUDIO EDITOR</p>
-                <h2 id="editorProjectTitle">Project</h2>
+              <div class="h-4 w-px bg-white/10 hidden sm:block"></div>
+              <div class="flex items-center gap-1.5 text-xs font-mono truncate">
+                <img src="/assets/brand/clipper-mark.png" alt="" width="512" height="512" class="w-4 h-4 object-contain shrink-0" aria-hidden="true" />
+                <span class="font-semibold text-crisp">clipper</span>
+                <span class="text-zinc-600">/</span>
+                <span class="text-silver">Home</span>
               </div>
             </div>
-            <div class="editor-command-actions" role="toolbar" aria-label="Editor commands">
-              <span id="saveStatus" class="save-status" role="status" aria-live="polite" data-state="saved">Saved</span>
-              <label class="inline-field"><span>Aspect</span><select id="ratioSelect" aria-label="Aspect ratio"></select></label>
-              <div class="cmd-group">
-                <button id="undoBtn" class="icon-btn" type="button" aria-label="Undo" title="Undo" disabled></button>
-                <button id="redoBtn" class="icon-btn" type="button" aria-label="Redo" title="Redo" disabled></button>
-              </div>
-              <button id="saveBtn" class="btn btn-primary btn-sm" type="button" disabled>Save revision</button>
-              <button id="shareBtn" class="btn btn-secondary btn-sm" type="button">Copy link</button>
-              <button id="exportBtn" class="btn btn-secondary btn-sm" type="button">Export</button>
-              <button id="batchBtn" class="btn btn-secondary btn-sm" type="button">Batch</button>
+
+            <!-- Right: Status Pills -->
+            <div class="hidden sm:flex items-center gap-1.5 font-mono text-[10px]">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                LOCAL ENGINE
+              </span>
+              <a href="/studio" class="px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-silver hover:text-crisp hover:border-white/20 transition">STUDIO</a>
+              <span class="px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-silver">360 MIN</span>
+              <span class="px-2.5 py-1 rounded-full bg-violet-500/10 border border-violet-500/25 text-violet-300">4K OUT</span>
             </div>
           </div>
-          <p id="editorHint" class="editor-hint small muted" role="status" aria-live="polite"></p>
-          <div class="editor-grid">
-            <aside id="clipQueuePanel" class="editor-panel clip-queue" aria-label="Clip queue">
-              <div class="panel-mobile-head">
-                <h3>Clip queue</h3>
-                <button id="closeQueueBtn" class="icon-btn" type="button" aria-label="Close clip queue">×</button>
+
+          <!-- Window Body: Icon Rail + Workspace -->
+          <div class="flex min-h-[430px]">
+            <!-- Left Vertical Icon Rail -->
+            <aside class="w-14 shrink-0 border-r border-white/[0.08] bg-[#0B0B0D] py-3 flex flex-col items-center justify-between">
+              <div class="flex flex-col items-center gap-2">
+                <button type="button" title="Home" class="w-9 h-9 rounded-lg bg-white/10 text-white flex items-center justify-center border border-white/10">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                </button>
+                <button type="button" title="Projects" class="w-9 h-9 rounded-lg text-zinc-500 hover:text-crisp hover:bg-white/5 flex items-center justify-center transition">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                </button>
+                <button type="button" title="Clips" class="w-9 h-9 rounded-lg text-zinc-500 hover:text-crisp hover:bg-white/5 flex items-center justify-center transition">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+                </button>
+                <button type="button" title="Captions" class="w-9 h-9 rounded-lg text-zinc-500 hover:text-crisp hover:bg-white/5 flex items-center justify-center transition">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="6" y1="11" x2="10" y2="11"/><line x1="14" y1="11" x2="18" y2="11"/><line x1="6" y1="15" x2="14" y2="15"/></svg>
+                </button>
+                <button type="button" title="Export" class="w-9 h-9 rounded-lg text-zinc-500 hover:text-crisp hover:bg-white/5 flex items-center justify-center transition">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                </button>
               </div>
-              <div class="clip-queue-head">
-                <label class="field"><span class="visually-hidden">Search clips</span><input id="clipSearch" type="search" placeholder="Search clips…" autocomplete="off"></label>
-                <label class="inline-field"><span>Sort</span>
-                  <select id="clipSort" aria-label="Sort clips">
-                    <option value="order">Source order</option>
-                    <option value="quality">Heuristic score</option>
-                    <option value="duration-desc">Longest first</option>
-                    <option value="duration-asc">Shortest first</option>
-                  </select>
-                </label>
-                <div id="queueSelectionBar" class="selection-bar">
-                  <span id="queueSelectedCount">0 selected</span>
-                  <button id="queueBatchBtn" class="btn btn-secondary btn-sm" type="button" disabled>Batch selected</button>
-                </div>
-              </div>
-              <p id="queueStatus" class="muted small" role="status"></p>
-              <ul id="clipQueueList" class="clip-list" aria-label="Clips"></ul>
+              <button type="button" title="Settings" class="w-9 h-9 rounded-lg text-zinc-500 hover:text-crisp hover:bg-white/5 flex items-center justify-center transition">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              </button>
             </aside>
 
-            <div class="editor-center">
-              <section class="panel preview-card" aria-labelledby="previewHeading">
-                <div class="preview-head">
-                  <div class="preview-title">
-                    <h3 id="previewHeading">Preview</h3>
-                    <span id="previewBadge" class="badge">Original clip</span>
+            <!-- Main Workspace -->
+            <div class="flex-1 p-5 sm:p-8 flex flex-col justify-between gap-6 overflow-hidden">
+              <div class="space-y-5">
+                <!-- Label & Heading -->
+                <div>
+                  <div class="inline-flex items-center gap-2 text-[10px] font-mono tracking-widest uppercase text-zinc-400">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                    New Clip Job
                   </div>
-                  <div class="overlay-group" role="group" aria-label="Preview overlays">
-                    <span class="muted small">Overlays</span>
-                    <button id="overlayFace" class="chip-btn" type="button" disabled aria-describedby="overlayNote">Face track</button>
-                    <button id="overlaySafe" class="chip-btn" type="button" disabled aria-describedby="overlayNote">Safe zone</button>
-                    <button id="overlayHook" class="chip-btn" type="button" disabled aria-describedby="overlayNote">Hook</button>
-                  </div>
+                  <h2 class="text-xl sm:text-3xl font-bold tracking-tight text-crisp mt-1.5">
+                    Drop in a long video. Get the best moments.
+                  </h2>
                 </div>
-                <p id="overlayNote" class="unavailable-note">Unavailable: the local backend does not expose face-track, safe-zone or hook data. Overlays are disabled instead of simulated.</p>
-                <div class="video-stage" id="videoStage">
-                  <video id="previewVideo" playsinline preload="metadata" aria-label="Clip preview"></video>
-                  <div id="videoEmpty" class="video-empty" hidden>
-                    <img class="empty-brand-mark" src="/assets/brand/clipper-mark.png" alt="" width="512" height="512" aria-hidden="true">
-                    <p>Preview unavailable.</p>
-                  </div>
-                </div>
-                <div class="transport" role="group" aria-label="Playback controls">
-                  <button id="playBtn" class="transport-btn" type="button" aria-label="Play">▶</button>
-                  <button id="back5Btn" class="transport-btn" type="button" aria-label="Skip back 5 seconds">−5s</button>
-                  <button id="fwd5Btn" class="transport-btn" type="button" aria-label="Skip forward 5 seconds">+5s</button>
-                  <input id="seekBar" class="seek-bar" type="range" min="0" max="100" step="0.01" value="0" aria-label="Seek preview">
-                  <span id="timeDisplay" class="time-display mono">0:00 / 0:00</span>
-                  <button id="muteBtn" class="transport-btn" type="button" aria-label="Mute preview" aria-pressed="false">🔊</button>
-                </div>
-                <div class="waveform-wrap">
-                  <div class="waveform-head">
-                    <span class="small muted">Waveform (decoded from preview audio)</span>
-                    <span id="waveformStatus" class="small muted" role="status">Waiting for preview…</span>
-                  </div>
-                  <canvas id="waveform" class="waveform" width="900" height="72" tabindex="0" role="slider" aria-label="Audio waveform seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
-                </div>
-              </section>
 
-              <div class="center-panels">
-                <section class="panel transcript-card" aria-labelledby="transcriptHeading">
-                  <header class="panel-head">
-                    <div>
-                      <h3 id="transcriptHeading">Transcript</h3>
-                      <p class="muted small">Timed words from the real clip manifest / rendered revision. Select a word to seek.</p>
-                    </div>
-                    <span id="transcriptCount" class="badge"></span>
-                  </header>
-                  <div id="transcriptList" class="transcript-list" role="list" aria-label="Timed transcript"></div>
-                  <p id="transcriptEmpty" class="muted small" hidden>No timed transcript words for this clip.</p>
-                </section>
+                <!-- Mode Toggle Pills -->
+                <div class="inline-flex items-center p-1 rounded-xl bg-surface border border-white/[0.08]">
+                  <button type="button" data-mode="clip" class="studio-mode-btn px-4 py-1.5 rounded-lg text-xs font-semibold bg-white text-obsidian transition">
+                    Clip long video
+                  </button>
+                  <button type="button" data-mode="auto-edit" class="studio-mode-btn px-4 py-1.5 rounded-lg text-xs font-medium text-silver hover:text-crisp transition">
+                    Auto-edit footage
+                  </button>
+                </div>
 
-                <section class="panel timeline-card" aria-labelledby="timelineHeading">
-                  <header class="panel-head">
-                    <div>
-                      <h3 id="timelineHeading">Timeline</h3>
-                      <p class="muted small">Segments render in order into one immutable revision. Minimum segment length is 0.5s; total limit 120s.</p>
-                    </div>
-                    <button id="timelineResetBtn" class="btn btn-ghost btn-sm" type="button">Reset to full clip</button>
-                  </header>
-                  <div id="timelineTrack" class="timeline-track" aria-label="Timeline segments"></div>
-                  <div id="timelineList" class="timeline-list"></div>
-                  <p id="timelineMeta" class="small muted" role="status"></p>
-                  <div class="timeline-foot">
-                    <button id="removeFillerBtn" class="btn btn-secondary btn-sm" type="button" disabled aria-describedby="fillerNote">Remove filler words</button>
-                    <span id="fillerNote" class="unavailable-note inline">Unavailable: backend edits segments only; it has no filler-word detection or word-level audio cut.</span>
+                <!-- URL Input Bar -->
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-1.5 rounded-2xl bg-surface border border-white/[0.1] focus-within:border-white/30 transition">
+                  <div class="flex items-center gap-2.5 flex-1 px-3 py-1.5">
+                    <svg class="w-4 h-4 text-zinc-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                    </svg>
+                    <input id="studioUrlInput" type="text" placeholder="Paste a YouTube link" class="w-full bg-transparent text-sm text-crisp placeholder-zinc-500 focus:outline-none" />
                   </div>
-                </section>
+                  <button type="button" id="getClipsBtn" class="px-5 py-2.5 rounded-xl bg-white text-obsidian text-xs sm:text-sm font-semibold hover:bg-zinc-200 transition shrink-0">
+                    Get clips in 1 click
+                  </button>
+                </div>
+
+                <!-- Processing Bar (Hidden until triggered) -->
+                <div id="studioProcessing" class="hidden rounded-xl bg-surface border border-white/[0.08] p-3.5 space-y-2">
+                  <div class="flex items-center justify-between text-xs font-mono">
+                    <span id="processingStatus" class="text-crisp">Analyzing audio &amp; detecting hooks...</span>
+                    <span id="processingPct" class="text-emerald-400">0%</span>
+                  </div>
+                  <div class="h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
+                    <div id="processingBar" class="h-full w-0 bg-gradient-to-r from-white to-violet-400 transition-all duration-300"></div>
+                  </div>
+                </div>
+
+                <!-- Source Buttons + Open Editor -->
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs text-zinc-500 mr-1">or bring it from</span>
+                    <button type="button" data-sample="podcast-ep42-studio-master.mp4" class="source-btn px-3 py-1.5 rounded-lg bg-surface hover:bg-elevated border border-white/[0.08] text-xs font-medium text-crisp transition">Upload</button>
+                    <button type="button" data-sample="https://drive.google.com/file/d/clipper-demo-cut" class="source-btn px-3 py-1.5 rounded-lg bg-surface hover:bg-elevated border border-white/[0.08] text-xs font-medium text-crisp transition">Google Drive</button>
+                    <button type="button" data-sample="https://twitch.tv/videos/2048193024" class="source-btn px-3 py-1.5 rounded-lg bg-surface hover:bg-elevated border border-white/[0.08] text-xs font-medium text-crisp transition">Live stream</button>
+                  </div>
+                  <a href="/studio" class="text-xs font-medium text-silver hover:text-crisp transition">Open editor →</a>
+                </div>
+
+                <!-- Presets -->
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  <span class="text-[11px] font-mono uppercase tracking-wider text-zinc-500 mr-1">Presets</span>
+                  <button type="button" class="preset-chip px-3 py-1 rounded-full bg-white text-obsidian text-xs font-semibold transition">Talking head</button>
+                  <button type="button" class="preset-chip px-3 py-1 rounded-full bg-surface border border-white/[0.08] text-silver hover:text-crisp text-xs font-medium transition">Podcast</button>
+                  <button type="button" class="preset-chip px-3 py-1 rounded-full bg-surface border border-white/[0.08] text-silver hover:text-crisp text-xs font-medium transition">Tutorial</button>
+                  <button type="button" class="preset-chip px-3 py-1 rounded-full bg-surface border border-white/[0.08] text-silver hover:text-crisp text-xs font-medium transition">Clean audio</button>
+                  <button type="button" class="preset-chip px-3 py-1 rounded-full bg-surface border border-white/[0.08] text-silver hover:text-crisp text-xs font-medium transition">Longer clips</button>
+                </div>
               </div>
 
-              <div class="mobile-editor-bar mobile-only">
-                <button id="openQueueBtn" class="btn btn-secondary" type="button">Clips</button>
-                <button id="openInspectorBtn" class="btn btn-primary" type="button">Inspector</button>
+              <!-- Recent Projects -->
+              <div class="pt-4 border-t border-white/[0.08]">
+                <div class="flex items-center justify-between mb-3">
+                  <span class="text-[11px] font-mono uppercase tracking-wider text-zinc-500">Recent Projects</span>
+                  <span class="text-[11px] text-zinc-500">Local Library</span>
+                </div>
+                <div id="recentProjectsList" class="rounded-xl border border-dashed border-white/[0.1] bg-surface/50 p-5 text-center text-xs text-zinc-500">
+                  No projects yet. Upload a file or paste a link to start.
+                </div>
               </div>
             </div>
-
-            <aside id="inspectorPanel" class="editor-panel inspector" aria-label="Inspector">
-              <div class="panel-mobile-head">
-                <h3>Inspector</h3>
-                <button id="closeInspectorBtn" class="icon-btn" type="button" aria-label="Close inspector">×</button>
-              </div>
-              <div class="inspector-tabs" role="tablist" aria-label="Inspector sections">
-                <button class="inspector-tab" role="tab" id="tab-captions" data-inspector-tab="captions" aria-selected="true" aria-controls="inspector-captions" type="button">Captions</button>
-                <button class="inspector-tab" role="tab" id="tab-reframe" data-inspector-tab="reframe" aria-selected="false" aria-controls="inspector-reframe" tabindex="-1" type="button">Reframe</button>
-                <button class="inspector-tab" role="tab" id="tab-audio" data-inspector-tab="audio" aria-selected="false" aria-controls="inspector-audio" tabindex="-1" type="button">Audio</button>
-                <button class="inspector-tab" role="tab" id="tab-brand" data-inspector-tab="brand" aria-selected="false" aria-controls="inspector-brand" tabindex="-1" type="button">Brand</button>
-              </div>
-
-              <div id="inspector-captions" class="inspector-panel" role="tabpanel" aria-labelledby="tab-captions" tabindex="0">
-                <div class="control-group">
-                  <span class="control-label">Caption presets</span>
-                  <div id="captionPresets" class="preset-grid"></div>
-                </div>
-                <div class="control-grid">
-                  <label class="field"><span>Caption style (backend value)</span>
-                    <select id="captionStyle">
-                      <option value="karaoke">Karaoke — active-word highlight</option>
-                      <option value="clean">Clean — white text</option>
-                      <option value="bold">Bold — heavier outline</option>
-                    </select>
-                  </label>
-                  <fieldset class="field">
-                    <legend>Weight (ASS bold toggle)</legend>
-                    <div class="segmented" id="captionWeight">
-                      <label><input type="radio" name="captionWeight" value="regular"><span>Regular</span></label>
-                      <label><input type="radio" name="captionWeight" value="bold" checked><span>Bold</span></label>
-                    </div>
-                  </fieldset>
-                  <label class="field"><span>Active word color</span>
-                    <span class="color-field">
-                      <input id="captionAccent" type="color" value="#a855f7" aria-label="Active word color picker">
-                      <input id="captionAccentHex" class="mono" type="text" value="#A855F7" maxlength="7" spellcheck="false" aria-label="Active word color hex value">
-                    </span>
-                  </label>
-                  <label class="field"><span>Font size <output id="captionFontSizeOut" class="mono">68</output></span>
-                    <input id="captionFontSize" type="range" min="24" max="120" step="1" value="68">
-                  </label>
-                  <div class="field" aria-describedby="emojiNote">
-                    <span class="control-label">Emoji substitution</span>
-                    <span class="disabled-control"><input id="captionEmoji" type="checkbox" disabled><span>Add emoji to captions</span></span>
-                  </div>
-                  <label class="field"><span>Vertical position</span>
-                    <select id="captionPosition">
-                      <option value="bottom">Bottom</option>
-                      <option value="middle">Middle</option>
-                      <option value="top">Top</option>
-                    </select>
-                  </label>
-                </div>
-                <p id="emojiNote" class="unavailable-note">Unavailable: the local caption renderer has no emoji substitution.</p>
-                <p id="captionAccentError" class="unavailable-note" hidden>Enter a 6-digit hex color such as #A855F7.</p>
-                <details class="caption-words-details" id="captionWordsDetails">
-                  <summary>Caption text override</summary>
-                  <p class="muted small">One line per timed word (<span id="captionWordsCount">0</span> words). Leave unedited to keep the transcript text. Length and timing are validated by the backend.</p>
-                  <label class="field"><span class="visually-hidden">Caption words, one per line</span><textarea id="captionWords" rows="5" spellcheck="false"></textarea></label>
-                  <p id="captionWordsStatus" class="small muted" role="status"></p>
-                  <button id="resetWordsBtn" class="btn btn-secondary btn-sm" type="button">Use original text</button>
-                </details>
-              </div>
-
-              <div id="inspector-reframe" class="inspector-panel" role="tabpanel" aria-labelledby="tab-reframe" tabindex="0" hidden>
-                <div class="unavailable-card"><h4>Active speaker</h4><p>Not available. The backend has no speaker diarization or active-speaker data, so it cannot reframe to who is talking.</p></div>
-                <div class="unavailable-card"><h4>Split-screen</h4><p>Not available. The renderer exports a single cropped frame; there is no split-screen layout option.</p></div>
-                <div class="unavailable-card"><h4>Manual crop</h4><p>Not available. The edit and timeline APIs have no crop region field. Automatic face crop exists only as an opt-in server-side render flag and exposes no editable data.</p></div>
-                <p class="unavailable-note">Output framing is controlled only by the selected aspect ratio.</p>
-              </div>
-
-              <div id="inspector-audio" class="inspector-panel" role="tabpanel" aria-labelledby="tab-audio" tabindex="0" hidden>
-                <div class="unavailable-card"><h4>B-roll</h4><p>Not available. There is no asset library or B-roll insertion endpoint; lexical B-roll suggestion is an unwired library helper only.</p></div>
-                <div class="unavailable-card"><h4>Denoise</h4><p>Not available. The renderer passes through source audio with no denoise processor or API field.</p></div>
-                <div class="unavailable-card"><h4>Ducking</h4><p>Not available. There is no music track or ducking option in the renderer or API.</p></div>
-                <p class="unavailable-note">Source audio is preserved as-is in rendered revisions.</p>
-              </div>
-
-              <div id="inspector-brand" class="inspector-panel" role="tabpanel" aria-labelledby="tab-brand" tabindex="0" hidden>
-                <div class="brand-mark-card">
-                  <img class="brand-lockup brand-card-lockup" src="/assets/brand/clipper-lockup.png" alt="Clipper official brandmark" width="558" height="160">
-                  <span class="muted small">Official CLIPPER primary lockup</span>
-                </div>
-                <label class="brand-toggle">
-                  <input id="brandWatermarkLogo" type="checkbox">
-                  <span>Overlay official Clipper brandmark</span>
-                </label>
-                <p class="muted small">Sent as <code>brand.watermark_logo</code> and composited onto rendered exports in the top-right corner.</p>
-                <label class="field"><span>Watermark text (max 60 chars)</span>
-                  <input id="brandWatermark" type="text" maxlength="60" placeholder="Optional text watermark" autocomplete="off">
-                </label>
-                <div class="watermark-presets" role="group" aria-label="Watermark text presets">
-                  <button type="button" class="chip-btn" data-watermark-preset="Clipper">Clipper</button>
-                  <button type="button" class="chip-btn" data-watermark-preset="Made with Clipper">Made with Clipper</button>
-                  <button type="button" class="chip-btn" data-watermark-preset="">Clear</button>
-                </div>
-                <p class="muted small">Sent as <code>brand.watermark</code> and burned into rendered captions.</p>
-                <div class="control-group">
-                  <span class="control-label">Accent palette</span>
-                  <div id="brandPalette" class="palette-row" role="group" aria-label="Accent palette"></div>
-                  <p class="muted small">Palette swatches set <code>brand.accent</code>, the same persisted accent used for the active caption word.</p>
-                </div>
-                <div class="unavailable-card"><h4>Intro / outro</h4><p>Not available. The backend has no intro/outro asset field or concatenation support for them.</p></div>
-              </div>
-            </aside>
           </div>
-        </section>
-
-      </main>
-    </div>
-
-    <nav id="adaptive" class="adaptive-nav" aria-label="Mobile studio navigation"></nav>
-
-    <div id="quickPanel" class="floating-panel create-panel" role="menu" aria-label="Create shortcuts" hidden></div>
-
-    <div id="findPanel" class="floating-panel find-panel" role="search" aria-label="Quick search" hidden>
-      <div class="panel-head">
-        <strong>Quick search</strong>
-        <button id="findClose" class="icon-btn" type="button" aria-label="Close search">×</button>
+        </div>
       </div>
-      <label class="field">
-        <span class="visually-hidden">Find projects</span>
-        <input id="projectSearch" type="search" placeholder="Find projects…" autocomplete="off">
-      </label>
-      <div id="findResults" class="find-results"></div>
-      <button id="findOpenFull" class="btn btn-secondary btn-sm" type="button">Search all clips &amp; transcripts</button>
-    </div>
+    </section>
 
-    <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
-    <aside id="navDrawer" class="push-drawer" role="dialog" aria-modal="true" aria-label="Navigation menu" aria-hidden="true">
-      <div class="drawer-head">
-        <a class="brand drawer-brand" href="#/home" id="drawerBrand" aria-label="CLIPPER Studio home">
-          <img class="brand-lockup" src="/assets/brand/clipper-lockup.png" alt="Clipper" width="558" height="160">
+    <!-- =====================================================================
+         4. PLATFORM TICKER STRIP + 4 BIG METRIC CARDS
+         ===================================================================== -->
+    <section class="py-12 border-y border-white/[0.06] bg-surface/40 overflow-hidden">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 mb-5 flex items-center justify-between">
+        <span class="text-[11px] font-mono tracking-[0.18em] text-zinc-500 uppercase">One Recording · Every Feed</span>
+        <div class="hidden sm:flex items-center gap-2 font-mono text-[11px] text-zinc-500">
+          <span class="px-2 py-0.5 rounded border border-white/[0.08] bg-obsidian">16:9</span>
+          <span class="px-2 py-0.5 rounded border border-white/[0.08] bg-obsidian">9:16</span>
+          <span class="px-2 py-0.5 rounded border border-white/[0.08] bg-obsidian">1:1</span>
+          <span class="px-2 py-0.5 rounded border border-white/[0.08] bg-obsidian">4:5</span>
+        </div>
+      </div>
+
+      <!-- Ticker -->
+      <div class="overflow-hidden py-2">
+        <div class="ticker-track gap-3 px-4">
+          <span class="px-4 py-1.5 rounded-full bg-elevated border border-white/[0.08] text-xs font-medium text-crisp">YouTube Shorts</span>
+          <span class="px-4 py-1.5 rounded-full bg-elevated border border-white/[0.08] text-xs font-medium text-crisp">Instagram Reels</span>
+          <span class="px-4 py-1.5 rounded-full bg-elevated border border-white/[0.08] text-xs font-medium text-crisp">Facebook Reels</span>
+          <span class="px-4 py-1.5 rounded-full bg-elevated border border-white/[0.08] text-xs font-medium text-crisp">LinkedIn</span>
+          <span class="px-4 py-1.5 rounded-full bg-elevated border border-white/[0.08] text-xs font-medium text-crisp">TikTok</span>
+          <span class="px-4 py-1.5 rounded-full bg-elevated border border-white/[0.08] text-xs font-medium text-crisp">X</span>
+          <span class="px-4 py-1.5 rounded-full bg-obsidian border border-white/[0.08] text-xs font-mono text-silver">9:16 Vertical</span>
+          <span class="px-4 py-1.5 rounded-full bg-obsidian border border-white/[0.08] text-xs font-mono text-silver">16:9 Wide</span>
+          <span class="px-4 py-1.5 rounded-full bg-obsidian border border-white/[0.08] text-xs font-mono text-silver">1:1 Square</span>
+          <span class="px-4 py-1.5 rounded-full bg-obsidian border border-white/[0.08] text-xs font-mono text-silver">4:5 Portrait</span>
+          <!-- Duplicate for seamless loop -->
+          <span class="px-4 py-1.5 rounded-full bg-elevated border border-white/[0.08] text-xs font-medium text-crisp">YouTube Shorts</span>
+          <span class="px-4 py-1.5 rounded-full bg-elevated border border-white/[0.08] text-xs font-medium text-crisp">Instagram Reels</span>
+          <span class="px-4 py-1.5 rounded-full bg-elevated border border-white/[0.08] text-xs font-medium text-crisp">Facebook Reels</span>
+          <span class="px-4 py-1.5 rounded-full bg-elevated border border-white/[0.08] text-xs font-medium text-crisp">LinkedIn</span>
+          <span class="px-4 py-1.5 rounded-full bg-elevated border border-white/[0.08] text-xs font-medium text-crisp">TikTok</span>
+          <span class="px-4 py-1.5 rounded-full bg-elevated border border-white/[0.08] text-xs font-medium text-crisp">X</span>
+          <span class="px-4 py-1.5 rounded-full bg-obsidian border border-white/[0.08] text-xs font-mono text-silver">9:16 Vertical</span>
+          <span class="px-4 py-1.5 rounded-full bg-obsidian border border-white/[0.08] text-xs font-mono text-silver">16:9 Wide</span>
+          <span class="px-4 py-1.5 rounded-full bg-obsidian border border-white/[0.08] text-xs font-mono text-silver">1:1 Square</span>
+          <span class="px-4 py-1.5 rounded-full bg-obsidian border border-white/[0.08] text-xs font-mono text-silver">4:5 Portrait</span>
+        </div>
+      </div>
+
+      <!-- 4 Big Metric Cards -->
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 mt-10 grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="p-6 rounded-2xl bg-surface border border-white/[0.08] hover:border-white/20 transition">
+          <div class="text-4xl sm:text-5xl font-extrabold font-mono text-crisp">10+</div>
+          <p class="text-xs sm:text-sm text-silver mt-2">post-ready clips from one long video</p>
+        </div>
+        <div class="p-6 rounded-2xl bg-surface border border-white/[0.08] hover:border-white/20 transition">
+          <div class="text-4xl sm:text-5xl font-extrabold font-mono text-crisp">3</div>
+          <p class="text-xs sm:text-sm text-silver mt-2">steps from upload to finished export</p>
+        </div>
+        <div class="p-6 rounded-2xl bg-surface border border-white/[0.08] hover:border-white/20 transition">
+          <div class="text-4xl sm:text-5xl font-extrabold font-mono text-crisp">4</div>
+          <p class="text-xs sm:text-sm text-silver mt-2">built-in aspect ratios for every feed</p>
+        </div>
+        <div class="p-6 rounded-2xl bg-surface border border-white/[0.08] hover:border-white/20 transition">
+          <div class="text-4xl sm:text-5xl font-extrabold font-mono text-crisp">0</div>
+          <p class="text-xs sm:text-sm text-silver mt-2">watermarks on any export</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         5. CAPABILITIES BENTO GRID
+         ===================================================================== -->
+    <section id="features" class="py-24 max-w-7xl mx-auto px-4 sm:px-6">
+      <div class="max-w-2xl mb-14">
+        <span class="text-[11px] font-mono uppercase tracking-[0.2em] text-silver">Capabilities</span>
+        <h2 class="text-3xl sm:text-5xl font-bold tracking-tight text-crisp mt-3">
+          An entire post-production team, in one window.
+        </h2>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <!-- Card 1: AI Hook Detection & Virality Scoring -->
+        <div class="p-6 rounded-2xl bg-surface border border-white/[0.08] flex flex-col justify-between gap-6 hover:border-white/20 transition">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between p-3 rounded-xl bg-elevated border border-white/[0.08]">
+              <div>
+                <div class="text-xs font-semibold text-crisp">The 3-second hook rule</div>
+                <div class="text-[10px] font-mono text-zinc-500">00:14 – 01:02</div>
+              </div>
+              <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 font-mono text-xs font-bold">94</span>
+            </div>
+            <div class="flex items-center justify-between p-3 rounded-xl bg-elevated border border-white/[0.08]">
+              <div>
+                <div class="text-xs font-semibold text-crisp">Why we ditched ads overnight</div>
+                <div class="text-[10px] font-mono text-zinc-500">04:21 – 04:58</div>
+              </div>
+              <span class="px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300 font-mono text-xs font-bold">89</span>
+            </div>
+            <div class="flex items-center justify-between p-3 rounded-xl bg-elevated border border-white/[0.08]">
+              <div>
+                <div class="text-xs font-semibold text-crisp">One podcast, 4M views</div>
+                <div class="text-[10px] font-mono text-zinc-500">11:05 – 11:52</div>
+              </div>
+              <span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 font-mono text-xs font-bold">86</span>
+            </div>
+          </div>
+          <div>
+            <h3 class="text-base font-semibold text-crisp">AI Hook Detection &amp; Scoring</h3>
+            <p class="text-sm text-silver mt-1.5">Finds self-contained stories and ranks every clip by hook strength and pacing.</p>
+          </div>
+        </div>
+
+        <!-- Card 2: Auto-Reframe & Speaker Tracking -->
+        <div class="p-6 rounded-2xl bg-surface border border-white/[0.08] flex flex-col justify-between gap-6 hover:border-white/20 transition">
+          <div class="h-44 rounded-xl bg-elevated border border-white/[0.08] relative flex items-center justify-center overflow-hidden">
+            <div class="w-24 h-36 rounded-lg border-2 border-white/80 relative bg-gradient-to-b from-zinc-800 to-zinc-900 flex items-center justify-center">
+              <div class="w-10 h-10 rounded-full bg-zinc-700 border border-white/30"></div>
+              <span class="absolute -top-2.5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-white text-obsidian font-mono text-[9px] font-bold">9:16 TRACK</span>
+            </div>
+            <div class="absolute inset-x-4 bottom-2 flex justify-between text-[10px] font-mono text-zinc-500">
+              <span>X: 50.4%</span>
+              <span>Active Speaker</span>
+            </div>
+          </div>
+          <div>
+            <h3 class="text-base font-semibold text-crisp">Auto-Reframe &amp; Speaker Tracking</h3>
+            <p class="text-sm text-silver mt-1.5">Keeps the active speaker smoothly centered inside 9:16, 1:1, or 4:5 frames.</p>
+          </div>
+        </div>
+
+        <!-- Card 3: Dynamic Word-by-Word Captions -->
+        <div class="p-6 rounded-2xl bg-surface border border-white/[0.08] flex flex-col justify-between gap-6 hover:border-white/20 transition">
+          <div class="h-44 rounded-xl bg-elevated border border-white/[0.08] flex flex-col items-center justify-center p-4 text-center">
+            <div class="text-xl font-extrabold uppercase tracking-tight leading-snug">
+              <span class="text-white">Stop</span>
+              <span class="text-white">losing</span>
+              <span class="px-2 py-0.5 rounded bg-white text-obsidian mx-0.5">viewers</span>
+              <span class="text-zinc-500">in</span>
+              <span class="text-zinc-500">3s</span>
+            </div>
+            <div class="mt-4 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-white"></span>
+              <span class="w-2 h-2 rounded-full bg-zinc-600"></span>
+              <span class="w-2 h-2 rounded-full bg-zinc-600"></span>
+            </div>
+          </div>
+          <div>
+            <h3 class="text-base font-semibold text-crisp">Dynamic Word-by-Word Captions</h3>
+            <p class="text-sm text-silver mt-1.5">Frame-accurate kinetic subtitles with bold keyword highlights and clean presets.</p>
+          </div>
+        </div>
+
+        <!-- Card 4: Audio Cleanup & Dead-Air Removal -->
+        <div class="p-6 rounded-2xl bg-surface border border-white/[0.08] flex flex-col justify-between gap-6 hover:border-white/20 transition">
+          <div class="h-44 rounded-xl bg-elevated border border-white/[0.08] flex items-center justify-center gap-1.5 px-6">
+            <div class="wave-bar w-1.5 h-8 bg-white/80 rounded-full"></div>
+            <div class="wave-bar w-1.5 h-16 bg-white rounded-full" style="animation-delay:0.1s"></div>
+            <div class="wave-bar w-1.5 h-12 bg-white/80 rounded-full" style="animation-delay:0.2s"></div>
+            <div class="wave-bar w-1.5 h-20 bg-white rounded-full" style="animation-delay:0.3s"></div>
+            <div class="w-8 h-4 rounded border border-dashed border-amber-400/60 bg-amber-400/10 flex items-center justify-center text-[8px] font-mono text-amber-300">CUT</div>
+            <div class="wave-bar w-1.5 h-14 bg-white rounded-full" style="animation-delay:0.15s"></div>
+            <div class="wave-bar w-1.5 h-24 bg-white rounded-full" style="animation-delay:0.25s"></div>
+            <div class="wave-bar w-1.5 h-10 bg-white/75 rounded-full" style="animation-delay:0.35s"></div>
+            <div class="wave-bar w-1.5 h-16 bg-white rounded-full" style="animation-delay:0.4s"></div>
+          </div>
+          <div>
+            <h3 class="text-base font-semibold text-crisp">Audio Cleanup &amp; Dead-Air Removal</h3>
+            <p class="text-sm text-silver mt-1.5">Automatically trims silences, filler words, and normalizes vocal loudness.</p>
+          </div>
+        </div>
+
+        <!-- Card 5: Multi-Ratio Export Queue -->
+        <div class="p-6 rounded-2xl bg-surface border border-white/[0.08] flex flex-col justify-between gap-6 hover:border-white/20 transition">
+          <div class="h-44 rounded-xl bg-elevated border border-white/[0.08] p-4 flex flex-col justify-center gap-3">
+            <div class="grid grid-cols-4 gap-2">
+              <div class="py-2.5 rounded-lg bg-white text-obsidian text-center font-mono text-xs font-bold">9:16</div>
+              <div class="py-2.5 rounded-lg bg-obsidian border border-white/10 text-crisp text-center font-mono text-xs">16:9</div>
+              <div class="py-2.5 rounded-lg bg-obsidian border border-white/10 text-crisp text-center font-mono text-xs">1:1</div>
+              <div class="py-2.5 rounded-lg bg-obsidian border border-white/10 text-crisp text-center font-mono text-xs">4:5</div>
+            </div>
+            <div class="flex items-center justify-between text-[11px] font-mono text-silver px-1">
+              <span>Batch Queue</span>
+              <span class="text-emerald-400">4K 60fps Ready</span>
+            </div>
+          </div>
+          <div>
+            <h3 class="text-base font-semibold text-crisp">Multi-Ratio Export Queue</h3>
+            <p class="text-sm text-silver mt-1.5">Render every platform ratio simultaneously with zero watermarks or re-edits.</p>
+          </div>
+        </div>
+
+        <!-- Card 6: 100% Local Processing -->
+        <div class="p-6 rounded-2xl bg-surface border border-white/[0.08] flex flex-col justify-between gap-6 hover:border-white/20 transition">
+          <div class="h-44 rounded-xl bg-elevated border border-white/[0.08] p-4 flex flex-col justify-between">
+            <div class="flex items-center justify-between">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-mono text-emerald-400">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                OFFLINE PRIVATE
+              </span>
+              <span class="font-mono text-xs text-silver">GPU 68%</span>
+            </div>
+            <div class="space-y-1.5">
+              <div class="flex justify-between text-[11px] font-mono text-zinc-400">
+                <span>Local NVENC Render</span>
+                <span class="text-crisp">Fast</span>
+              </div>
+              <div class="h-2 rounded-full bg-white/[0.08] overflow-hidden">
+                <div class="h-full w-[68%] bg-white rounded-full"></div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <h3 class="text-base font-semibold text-crisp">100% Local Processing</h3>
+            <p class="text-sm text-silver mt-1.5">Your raw footage never leaves your PC. Full GPU speed, zero cloud queues.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         6. BEFORE & AFTER INTERACTIVE SPLIT SLIDER
+         ===================================================================== -->
+    <section id="before-after" class="py-24 border-t border-white/[0.06] bg-surface/30">
+      <div class="max-w-5xl mx-auto px-4 sm:px-6">
+        <div class="text-center max-w-2xl mx-auto mb-12">
+          <span class="text-[11px] font-mono uppercase tracking-[0.2em] text-silver">Before &amp; After</span>
+          <h2 class="text-3xl sm:text-5xl font-bold tracking-tight text-crisp mt-3">
+            Same footage. Entirely different result.
+          </h2>
+          <p class="text-sm text-silver mt-3">Drag the handle to compare raw horizontal footage with Clipper’s reframed, captioned vertical output.</p>
+        </div>
+
+        <div id="compareContainer" class="relative w-full aspect-[16/9] rounded-2xl border border-white/[0.12] overflow-hidden select-none bg-obsidian shadow-2xl">
+          <!-- AFTER layer (Right / Full background) -->
+          <div class="absolute inset-0 bg-gradient-to-br from-[#18181D] via-[#0F0F14] to-[#09090B] flex items-center justify-center">
+            <div class="w-[34%] h-full bg-gradient-to-b from-zinc-800 via-zinc-900 to-black border-x border-white/15 relative flex flex-col items-center justify-center shadow-2xl">
+              <!-- Punchy vertical speaker silhouette -->
+              <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-tr from-violet-500/40 to-zinc-600 border border-white/30 mb-3"></div>
+              <div class="w-28 sm:w-36 h-16 rounded-t-3xl bg-zinc-800 border-t border-white/20"></div>
+              <!-- Bold captions -->
+              <div class="absolute bottom-6 inset-x-3 text-center">
+                <div class="inline-block px-2.5 py-1 rounded bg-white text-obsidian font-extrabold uppercase text-[10px] sm:text-xs tracking-tight">
+                  This hook wins
+                </div>
+              </div>
+              <span class="absolute top-3 left-3 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 font-mono text-[9px] text-emerald-400">AFTER · 9:16</span>
+            </div>
+          </div>
+
+          <!-- BEFORE layer (Left clipped) -->
+          <div id="beforeOverlay" class="absolute inset-y-0 left-0 w-1/2 overflow-hidden bg-[#141416] border-r border-white">
+            <div class="w-full h-full flex items-center justify-center relative" style="width: 100cqw;">
+              <div class="w-[82%] max-w-2xl aspect-video rounded-xl border border-white/10 bg-[#1B1B1F] flex items-center justify-center relative opacity-65 grayscale">
+                <div class="flex flex-col items-center">
+                  <div class="w-14 h-14 rounded-full bg-zinc-700 mb-2"></div>
+                  <div class="w-28 h-12 rounded-t-2xl bg-zinc-700"></div>
+                </div>
+                <span class="absolute top-3 left-3 px-2 py-0.5 rounded bg-black/60 font-mono text-[10px] text-zinc-400">BEFORE · RAW 16:9</span>
+                <span class="absolute bottom-3 right-3 font-mono text-[10px] text-zinc-500">Uncropped · No captions</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Draggable Handle -->
+          <div id="splitHandle" role="slider" tabindex="0" aria-label="Before and after comparison" aria-valuemin="8" aria-valuemax="92" aria-valuenow="50" class="split-handle absolute inset-y-0 left-1/2 -translate-x-1/2 w-10 flex items-center justify-center cursor-ew-resize z-20">
+            <div class="w-0.5 h-full bg-white/80"></div>
+            <div class="absolute w-9 h-9 rounded-full bg-white text-obsidian shadow-lg flex items-center justify-center font-bold text-xs">
+              ↔
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         7. HOW IT WORKS (3-STEP FLOW)
+         ===================================================================== -->
+    <section id="how-it-works" class="py-24 max-w-7xl mx-auto px-4 sm:px-6">
+      <div class="max-w-2xl mb-14">
+        <span class="text-[11px] font-mono uppercase tracking-[0.2em] text-silver">How It Works</span>
+        <h2 class="text-3xl sm:text-5xl font-bold tracking-tight text-crisp mt-3">
+          From long video to viral short in three moves.
+        </h2>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div class="p-7 rounded-2xl bg-surface border border-white/[0.08] flex flex-col gap-5 hover:border-white/20 transition">
+          <span class="font-mono text-3xl font-bold text-zinc-600">01</span>
+          <div>
+            <h3 class="text-lg font-semibold text-crisp">Drop in a long video</h3>
+            <p class="text-sm text-silver mt-2 leading-relaxed">Paste a YouTube link or drag in an MP4/MOV file straight from your PC.</p>
+          </div>
+        </div>
+        <div class="p-7 rounded-2xl bg-surface border border-white/[0.08] flex flex-col gap-5 hover:border-white/20 transition">
+          <span class="font-mono text-3xl font-bold text-zinc-600">02</span>
+          <div>
+            <h3 class="text-lg font-semibold text-crisp">AI finds &amp; reframes the best hooks</h3>
+            <p class="text-sm text-silver mt-2 leading-relaxed">Automatic virality scoring, dead-air cuts, and active-speaker tracking run locally.</p>
+          </div>
+        </div>
+        <div class="p-7 rounded-2xl bg-surface border border-white/[0.08] flex flex-col gap-5 hover:border-white/20 transition">
+          <span class="font-mono text-3xl font-bold text-zinc-600">03</span>
+          <div>
+            <h3 class="text-lg font-semibold text-crisp">Export ready for every feed</h3>
+            <p class="text-sm text-silver mt-2 leading-relaxed">Batch render in 9:16, 1:1, 4:5, or 16:9 at up to 4K with zero watermarks.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         8. CONTROL ROOM / INTERACTIVE SHOWCASE
+         ===================================================================== -->
+    <section id="showcase" class="py-24 border-t border-white/[0.06] bg-surface/30">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6">
+        <div class="max-w-2xl mb-12">
+          <span class="text-[11px] font-mono uppercase tracking-[0.2em] text-silver">Control Room</span>
+          <h2 class="text-3xl sm:text-5xl font-bold tracking-tight text-crisp mt-3">
+            A control room that feels effortless.
+          </h2>
+        </div>
+
+        <div class="rounded-2xl border border-white/[0.1] bg-obsidian overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-2xl">
+          <!-- Preview Canvas -->
+          <div class="lg:col-span-7 p-8 flex items-center justify-center bg-[#0C0C0F] border-b lg:border-b-0 lg:border-r border-white/[0.08]">
+            <div class="w-56 aspect-[9/16] rounded-2xl border border-white/15 bg-gradient-to-b from-zinc-800 via-zinc-900 to-black relative flex flex-col items-center justify-center overflow-hidden shadow-xl">
+              <div class="w-16 h-16 rounded-full bg-zinc-700 border border-white/20 mb-2"></div>
+              <div class="w-28 h-20 rounded-t-3xl bg-zinc-800 border-t border-white/15"></div>
+              <!-- Live Caption Preview -->
+              <div class="absolute bottom-10 inset-x-3 text-center">
+                <span id="showcaseCaption" class="inline-block px-3 py-1 rounded-lg bg-white text-obsidian font-extrabold uppercase text-xs tracking-tight transition-all">
+                  BUILD FASTER
+                </span>
+              </div>
+              <span id="showcaseBadge" class="absolute top-3 left-3 px-2 py-0.5 rounded bg-black/70 font-mono text-[9px] text-silver">Captions · Bold</span>
+            </div>
+          </div>
+
+          <!-- Interactive Mini Inspector -->
+          <div class="lg:col-span-5 p-6 flex flex-col gap-5">
+            <div class="grid grid-cols-3 p-1 rounded-xl bg-surface border border-white/[0.08] gap-1">
+              <button type="button" data-sc-tab="captions" class="sc-tab py-1.5 rounded-lg text-xs font-semibold bg-white text-obsidian transition">Captions</button>
+              <button type="button" data-sc-tab="reframe" class="sc-tab py-1.5 rounded-lg text-xs font-medium text-silver hover:text-crisp transition">Reframe</button>
+              <button type="button" data-sc-tab="audio" class="sc-tab py-1.5 rounded-lg text-xs font-medium text-silver hover:text-crisp transition">Audio</button>
+            </div>
+
+            <!-- Tab: Captions -->
+            <div id="sc-panel-captions" class="sc-panel space-y-3">
+              <p class="text-xs font-mono uppercase tracking-wider text-zinc-500">Live Caption Presets</p>
+              <button type="button" data-preset-class="bg-white text-obsidian font-extrabold uppercase text-xs px-3 py-1 rounded-lg" data-label="Captions · Bold" class="sc-preset w-full p-3 rounded-xl bg-elevated border border-white text-left text-xs font-semibold text-crisp">Bold Impact</button>
+              <button type="button" data-preset-class="bg-violet-500/25 border border-violet-400/50 text-violet-200 font-bold text-xs px-3 py-1 rounded-full" data-label="Captions · Kinetic" class="sc-preset w-full p-3 rounded-xl bg-surface border border-white/[0.08] hover:border-white/25 text-left text-xs font-medium text-silver">Kinetic Pill</button>
+              <button type="button" data-preset-class="bg-black/70 text-emerald-400 font-mono font-bold text-xs px-3 py-1 rounded" data-label="Captions · Emerald" class="sc-preset w-full p-3 rounded-xl bg-surface border border-white/[0.08] hover:border-white/25 text-left text-xs font-medium text-silver">Emerald Mono</button>
+            </div>
+
+            <!-- Tab: Reframe -->
+            <div id="sc-panel-reframe" class="sc-panel hidden space-y-3">
+              <p class="text-xs font-mono uppercase tracking-wider text-zinc-500">Framing Mode</p>
+              <div class="p-3 rounded-xl bg-elevated border border-white/20 text-xs text-crisp font-medium">Active Speaker Tracking</div>
+              <div class="p-3 rounded-xl bg-surface border border-white/[0.08] text-xs text-silver">Split-Screen (2 Speakers)</div>
+              <div class="p-3 rounded-xl bg-surface border border-white/[0.08] text-xs text-silver">Manual Crop Lock</div>
+            </div>
+
+            <!-- Tab: Audio -->
+            <div id="sc-panel-audio" class="sc-panel hidden space-y-3">
+              <p class="text-xs font-mono uppercase tracking-wider text-zinc-500">Voice Pipeline</p>
+              <div class="p-3 rounded-xl bg-elevated border border-white/20 flex justify-between text-xs"><span class="text-crisp">Studio Denoise</span><span class="font-mono text-emerald-400">ON</span></div>
+              <div class="p-3 rounded-xl bg-surface border border-white/[0.08] flex justify-between text-xs"><span class="text-silver">Auto Dead-Air Cut</span><span class="font-mono text-emerald-400">ON</span></div>
+              <div class="p-3 rounded-xl bg-surface border border-white/[0.08] flex justify-between text-xs"><span class="text-silver">Loudness Target</span><span class="font-mono text-crisp">-14 LUFS</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         9. PLATFORMS GRID
+         ===================================================================== -->
+    <section id="platforms" class="py-24 max-w-7xl mx-auto px-4 sm:px-6">
+      <div class="max-w-2xl mb-12">
+        <span class="text-[11px] font-mono uppercase tracking-[0.2em] text-silver">Platforms</span>
+        <h2 class="text-3xl sm:text-5xl font-bold tracking-tight text-crisp mt-3">
+          One edit. Every platform, framed and ready.
+        </h2>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div class="p-6 rounded-2xl bg-surface border border-white/[0.08] hover:border-white/20 transition flex items-center justify-between">
+          <div><h3 class="font-semibold text-crisp">YouTube Shorts</h3><p class="text-xs text-silver mt-1">Vertical high-retention preset</p></div>
+          <span class="font-mono text-xs px-2.5 py-1 rounded bg-elevated border border-white/10 text-crisp">9:16</span>
+        </div>
+        <div class="p-6 rounded-2xl bg-surface border border-white/[0.08] hover:border-white/20 transition flex items-center justify-between">
+          <div><h3 class="font-semibold text-crisp">Instagram Reels</h3><p class="text-xs text-silver mt-1">Safe-zone aware captions</p></div>
+          <span class="font-mono text-xs px-2.5 py-1 rounded bg-elevated border border-white/10 text-crisp">9:16</span>
+        </div>
+        <div class="p-6 rounded-2xl bg-surface border border-white/[0.08] hover:border-white/20 transition flex items-center justify-between">
+          <div><h3 class="font-semibold text-crisp">TikTok</h3><p class="text-xs text-silver mt-1">Fast-paced hook framing</p></div>
+          <span class="font-mono text-xs px-2.5 py-1 rounded bg-elevated border border-white/10 text-crisp">9:16</span>
+        </div>
+        <div class="p-6 rounded-2xl bg-surface border border-white/[0.08] hover:border-white/20 transition flex items-center justify-between">
+          <div><h3 class="font-semibold text-crisp">Facebook Reels</h3><p class="text-xs text-silver mt-1">Auto-leveled mobile export</p></div>
+          <span class="font-mono text-xs px-2.5 py-1 rounded bg-elevated border border-white/10 text-crisp">9:16</span>
+        </div>
+        <div class="p-6 rounded-2xl bg-surface border border-white/[0.08] hover:border-white/20 transition flex items-center justify-between">
+          <div><h3 class="font-semibold text-crisp">LinkedIn</h3><p class="text-xs text-silver mt-1">Clean portrait &amp; square feed</p></div>
+          <span class="font-mono text-xs px-2.5 py-1 rounded bg-elevated border border-white/10 text-crisp">4:5</span>
+        </div>
+        <div class="p-6 rounded-2xl bg-surface border border-white/[0.08] hover:border-white/20 transition flex items-center justify-between">
+          <div><h3 class="font-semibold text-crisp">X</h3><p class="text-xs text-silver mt-1">Crisp square &amp; widescreen</p></div>
+          <span class="font-mono text-xs px-2.5 py-1 rounded bg-elevated border border-white/10 text-crisp">16:9</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         10. BUILT FOR YOUR PC
+         ===================================================================== -->
+    <section class="py-24 border-t border-white/[0.06] bg-surface/30">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6">
+        <div class="max-w-2xl mb-12">
+          <span class="text-[11px] font-mono uppercase tracking-[0.2em] text-silver">Desktop Native</span>
+          <h2 class="text-3xl sm:text-5xl font-bold tracking-tight text-crisp mt-3">
+            Built for the PC you already own.
+          </h2>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="p-6 rounded-2xl bg-obsidian border border-white/[0.08]">
+            <h3 class="font-semibold text-crisp">Windows 10 &amp; 11 Native</h3>
+            <p class="text-sm text-silver mt-1.5">Lightweight installer engineered specifically for desktop workflows.</p>
+          </div>
+          <div class="p-6 rounded-2xl bg-obsidian border border-white/[0.08]">
+            <h3 class="font-semibold text-crisp">Local GPU Acceleration</h3>
+            <p class="text-sm text-silver mt-1.5">Hardware-accelerated encoding and transcription using your GPU.</p>
+          </div>
+          <div class="p-6 rounded-2xl bg-obsidian border border-white/[0.08]">
+            <h3 class="font-semibold text-crisp">Offline Privacy</h3>
+            <p class="text-sm text-silver mt-1.5">Keep unreleased podcasts, client footage, and raw files 100% local.</p>
+          </div>
+          <div class="p-6 rounded-2xl bg-obsidian border border-white/[0.08]">
+            <h3 class="font-semibold text-crisp">Zero Cloud Wait Times</h3>
+            <p class="text-sm text-silver mt-1.5">Never upload multi-gigabyte 4K recordings just to cut a 60-second short.</p>
+          </div>
+          <div class="p-6 rounded-2xl bg-obsidian border border-white/[0.08]">
+            <h3 class="font-semibold text-crisp">No Watermarks</h3>
+            <p class="text-sm text-silver mt-1.5">Every exported clip belongs completely to you—clean and unbranded.</p>
+          </div>
+          <div class="p-6 rounded-2xl bg-obsidian border border-white/[0.08]">
+            <h3 class="font-semibold text-crisp">Fast FFmpeg Export</h3>
+            <p class="text-sm text-silver mt-1.5">Reliable, studio-grade MP4 encoding optimized for high-bitrate feeds.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         11. FAQ ACCORDION
+         ===================================================================== -->
+    <section id="faq" class="py-24 max-w-7xl mx-auto px-4 sm:px-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12">
+        <div class="lg:col-span-5">
+          <span class="text-[11px] font-mono uppercase tracking-[0.2em] text-silver">FAQ</span>
+          <h2 class="text-3xl sm:text-5xl font-bold tracking-tight text-crisp mt-3">
+            Questions, answered.
+          </h2>
+          <p class="text-sm text-silver mt-4 leading-relaxed">
+            Everything you need to know about running Clipper locally on your Windows PC.
+          </p>
+        </div>
+
+        <div class="lg:col-span-7 divide-y divide-white/[0.08] border-y border-white/[0.08]">
+          <div class="faq-item py-5">
+            <button type="button" class="faq-btn w-full flex items-center justify-between text-left gap-4" aria-expanded="false">
+              <span class="text-sm sm:text-base font-medium text-crisp">Is Clipper free to download and use?</span>
+              <span class="faq-icon text-xl text-silver leading-none">+</span>
+            </button>
+            <div class="faq-answer text-sm text-silver pt-3 leading-relaxed">
+              Yes. You can download Clipper for Windows for free with no watermarks on exported clips.
+            </div>
+          </div>
+
+          <div class="faq-item py-5">
+            <button type="button" class="faq-btn w-full flex items-center justify-between text-left gap-4" aria-expanded="false">
+              <span class="text-sm sm:text-base font-medium text-crisp">Which video formats are supported?</span>
+              <span class="faq-icon text-xl text-silver leading-none">+</span>
+            </button>
+            <div class="faq-answer text-sm text-silver pt-3 leading-relaxed">
+              Clipper supports MP4, MOV, MKV, and WebM files as well as direct YouTube, Twitch, and Drive links.
+            </div>
+          </div>
+
+          <div class="faq-item py-5">
+            <button type="button" class="faq-btn w-full flex items-center justify-between text-left gap-4" aria-expanded="false">
+              <span class="text-sm sm:text-base font-medium text-crisp">What GPU do I need to run it smoothly?</span>
+              <span class="faq-icon text-xl text-silver leading-none">+</span>
+            </button>
+            <div class="faq-answer text-sm text-silver pt-3 leading-relaxed">
+              Any modern NVIDIA, AMD, or Intel GPU works great. Clipper also supports CPU fallback on Windows 10 and 11.
+            </div>
+          </div>
+
+          <div class="faq-item py-5">
+            <button type="button" class="faq-btn w-full flex items-center justify-between text-left gap-4" aria-expanded="false">
+              <span class="text-sm sm:text-base font-medium text-crisp">Are there any watermarks on exports?</span>
+              <span class="faq-icon text-xl text-silver leading-none">+</span>
+            </button>
+            <div class="faq-answer text-sm text-silver pt-3 leading-relaxed">
+              Zero. Every clip renders cleanly in up to 4K resolution with no forced branding.
+            </div>
+          </div>
+
+          <div class="faq-item py-5">
+            <button type="button" class="faq-btn w-full flex items-center justify-between text-left gap-4" aria-expanded="false">
+              <span class="text-sm sm:text-base font-medium text-crisp">Can I customize the animated captions?</span>
+              <span class="faq-icon text-xl text-silver leading-none">+</span>
+            </button>
+            <div class="faq-answer text-sm text-silver pt-3 leading-relaxed">
+              Yes. Choose from bold impact, kinetic pill, or minimal caption templates with word-level timing and live preview.
+            </div>
+          </div>
+
+          <div class="faq-item py-5">
+            <button type="button" class="faq-btn w-full flex items-center justify-between text-left gap-4" aria-expanded="false">
+              <span class="text-sm sm:text-base font-medium text-crisp">Which aspect ratios can I export?</span>
+              <span class="faq-icon text-xl text-silver leading-none">+</span>
+            </button>
+            <div class="faq-answer text-sm text-silver pt-3 leading-relaxed">
+              Clipper exports 9:16 (Shorts/Reels/TikTok), 1:1 (Square), 4:5 (LinkedIn/Feed), and 16:9 (Wide) in a single batch.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         12. FINAL CTA BANNER
+         ===================================================================== -->
+    <section id="download" class="py-20 max-w-5xl mx-auto px-4 sm:px-6">
+      <div class="rounded-3xl border border-white/[0.12] bg-surface p-10 sm:p-16 text-center relative overflow-hidden">
+        <div class="absolute inset-x-0 -top-24 h-48 bg-white/[0.04] blur-3xl pointer-events-none"></div>
+        <h2 class="text-3xl sm:text-5xl font-bold tracking-tight text-crisp relative">
+          Your next viral clip is already in your footage.
+        </h2>
+        <p class="mt-4 text-sm sm:text-base text-silver max-w-xl mx-auto relative">
+          Stop scrubbing timelines for hours. Drop your recording into Clipper and ship a week of shorts in minutes.
+        </p>
+        <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3 relative">
+          <a href="#" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-white text-obsidian text-sm font-semibold hover:bg-zinc-200 transition">
+            Download for Windows
+          </a>
+          <a href="#features" class="w-full sm:w-auto inline-flex items-center justify-center px-6 py-3.5 rounded-full bg-obsidian border border-white/[0.12] text-crisp text-sm font-semibold hover:border-white/30 transition">
+            Explore Features
+          </a>
+        </div>
+        <p class="mt-5 text-xs font-mono text-zinc-500 relative">
+          Free download &nbsp;·&nbsp; No watermarks &nbsp;·&nbsp; Windows 10 &amp; 11
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <!-- =====================================================================
+       13. FOOTER
+       ===================================================================== -->
+  <footer class="border-t border-white/[0.08] py-14 bg-obsidian">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col md:flex-row justify-between gap-10">
+      <div class="max-w-xs space-y-4">
+        <a href="#" class="inline-flex items-center group" aria-label="CLIPPER home">
+          <img src="/assets/brand/clipper-lockup.png" alt="CLIPPER" width="558" height="160" class="h-7 w-auto object-contain transition-transform group-hover:scale-[1.03]" />
         </a>
-        <button id="drawerClose" class="icon-btn" type="button" aria-label="Close navigation menu">×</button>
+        <p class="text-xs text-silver leading-relaxed">
+          AI Video Repurposing Studio built for Windows creators. Fast, private, and watermark-free.
+        </p>
+        <a href="#download" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white text-obsidian text-xs font-semibold hover:bg-zinc-200 transition">
+          Download
+        </a>
       </div>
-      <nav id="drawerNav" class="drawer-nav" aria-label="Dashboard views"></nav>
-      <div class="drawer-account" id="drawerAccount"></div>
-      <button id="drawerLogout" class="btn btn-secondary" type="button">Log out</button>
-    </aside>
 
-    <div id="sheetBackdrop" class="sheet-backdrop" hidden></div>
-    <div id="shortcutMenu" class="shortcut-menu" role="menu" aria-label="Shortcuts" hidden></div>
-    <div id="statusRegion" class="status-region" role="status" aria-live="polite"></div>
-  </div>
-
-  <dialog id="importModal" class="app-dialog" aria-labelledby="importTitle">
-    <form id="importForm" class="dialog-form" novalidate>
-      <header class="dialog-head">
-        <div>
-          <p class="eyebrow">IMPORT</p>
-          <h2 id="importTitle">New project</h2>
+      <div class="grid grid-cols-3 gap-8 text-xs">
+        <div class="space-y-2.5">
+          <div class="font-semibold text-crisp">Product</div>
+          <a href="#features" class="block text-silver hover:text-crisp">Features</a>
+          <a href="#before-after" class="block text-silver hover:text-crisp">Before &amp; After</a>
+          <a href="#how-it-works" class="block text-silver hover:text-crisp">How It Works</a>
         </div>
-        <button type="button" class="icon-btn" data-close-dialog aria-label="Close import dialog">×</button>
-      </header>
-      <div class="dialog-body">
-        <label class="field"><span>Video file (required)</span>
-          <input id="importVideo" name="video" type="file" accept="video/*" required>
-        </label>
-        <p class="muted small">Up to 500 MiB. Local processing only. Without a supplied transcript the server attempts local Whisper transcription, which requires faster-whisper and a model download; supplying timed transcript JSON avoids that dependency.</p>
-        <label class="field"><span>Focus topic (optional, consumed by backend)</span>
-          <input id="importQuery" name="query" type="text" maxlength="1000" placeholder="e.g. business advice" autocomplete="off">
-        </label>
-        <fieldset class="pref-fieldset">
-          <legend>Preferences</legend>
-          <label class="field" aria-describedby="lengthNote"><span>Clip length preference</span>
-            <select id="importLength" disabled><option>Not available — backend selects eligible 15–60s candidates</option></select>
-          </label>
-          <label class="field" aria-describedby="languageNote"><span>Language preference</span>
-            <select id="importLanguage" disabled><option>Not available — backend uses transcript or auto-detection</option></select>
-          </label>
-          <p id="lengthNote" class="unavailable-note">Unavailable: the upload API has no length-preference parameter.</p>
-          <p id="languageNote" class="unavailable-note">Unavailable: the upload API has no language-selection parameter.</p>
-        </fieldset>
-        <details class="advanced-details">
-          <summary>Advanced: supply timed transcript JSON</summary>
-          <label class="field"><span>Transcript JSON array</span>
-            <textarea id="importTranscript" name="transcript" rows="5" spellcheck="false" placeholder='[{"start":0,"end":1,"text":"Hello"}]'></textarea>
-          </label>
-        </details>
-        <div class="field" aria-describedby="urlImportNote">
-          <span class="control-label">Import from URL</span>
-          <button class="btn btn-secondary" type="button" id="urlImportBtn" disabled aria-describedby="urlImportNote">Authorized URL import</button>
-          <p id="urlImportNote" class="unavailable-note">Unavailable: the backend has no URL fetch/import endpoint. Upload a local file instead.</p>
+        <div class="space-y-2.5">
+          <div class="font-semibold text-crisp">Platform</div>
+          <a href="#platforms" class="block text-silver hover:text-crisp">YouTube Shorts</a>
+          <a href="#platforms" class="block text-silver hover:text-crisp">Instagram Reels</a>
+          <a href="#platforms" class="block text-silver hover:text-crisp">TikTok</a>
         </div>
-        <p id="importMessage" class="form-message" role="status" aria-live="polite"></p>
+        <div class="space-y-2.5">
+          <div class="font-semibold text-crisp">Legal</div>
+          <a href="#" class="block text-silver hover:text-crisp">Privacy</a>
+          <a href="#" class="block text-silver hover:text-crisp">Terms</a>
+          <a href="#faq" class="block text-silver hover:text-crisp">FAQ</a>
+        </div>
       </div>
-      <footer class="dialog-foot">
-        <button type="button" class="btn btn-secondary" data-close-dialog>Cancel</button>
-        <button type="submit" id="importSubmit" class="btn btn-primary">Upload &amp; process</button>
-      </footer>
-    </form>
-  </dialog>
-
-  <dialog id="exportModal" class="app-dialog wide" aria-labelledby="exportTitle">
-    <div class="dialog-shell">
-      <header class="dialog-head">
-        <div>
-          <p class="eyebrow">DELIVER</p>
-          <h2 id="exportTitle">Export &amp; deliver</h2>
-        </div>
-        <button type="button" class="icon-btn" data-close-dialog aria-label="Close export dialog">×</button>
-      </header>
-      <div class="dialog-body" id="exportBody">
-        <section class="export-section">
-          <h3>Current render</h3>
-          <p id="exportCurrentInfo" class="muted small"></p>
-          <div class="export-actions">
-            <button id="exportRenderBtn" class="btn btn-primary" type="button">Render pending changes</button>
-            <a id="exportDownloadLink" class="btn btn-success" download hidden>Download rendered MP4</a>
-            <span id="exportOriginalNote" class="muted small"></span>
-          </div>
-          <p id="exportRenderMessage" class="form-message" role="status" aria-live="polite"></p>
-        </section>
-        <section class="export-section">
-          <h3>Output resolution</h3>
-          <p class="muted small">The backend renders fixed sizes for four aspect ratios. There are no 720p/4K options; changing resolution updates the editor aspect ratio for the next render.</p>
-          <div id="exportResolutions" class="resolution-grid" role="group" aria-label="Output resolution"></div>
-          <label class="field" aria-describedby="fpsNote"><span>Frame rate</span>
-            <select id="exportFps" disabled><option>Source timing — not configurable</option></select>
-          </label>
-          <p id="fpsNote" class="unavailable-note">Unavailable: export uses source frame timing; the backend accepts no fps parameter.</p>
-        </section>
-        <section class="export-section">
-          <h3>Platform presets</h3>
-          <p class="muted small">No platform-specific render presets exist in the backend. The platform buttons below only select the manual publishing-planner platform (metadata; nothing is posted externally).</p>
-          <div id="exportPlatformNote" class="platform-presets" role="group" aria-label="Manual publishing platform"></div>
-          <p class="unavailable-note">Not render presets: platform selection affects only the plan below, not resolution or encoding.</p>
-        </section>
-        <section class="export-section">
-          <h3>Manual publishing plan</h3>
-          <form id="publishForm" class="publish-form" novalidate>
-            <div class="control-grid">
-              <label class="field"><span>Platform</span>
-                <select id="publishPlatform">
-                  <option value="tiktok">TikTok</option>
-                  <option value="instagram">Instagram</option>
-                  <option value="youtube">YouTube</option>
-                  <option value="facebook">Facebook</option>
-                </select>
-              </label>
-              <label class="field"><span>Scheduled date &amp; time (local)</span>
-                <input id="publishDate" type="datetime-local" required>
-              </label>
-            </div>
-            <label class="field"><span>Caption (max 2200 chars)</span>
-              <textarea id="publishCaption" maxlength="2200" rows="3"></textarea>
-            </label>
-            <div class="inline-actions">
-              <button id="loadCopyBtn" class="btn btn-secondary btn-sm" type="button">Load caption suggestion</button>
-              <button id="savePlanBtn" class="btn btn-primary btn-sm" type="submit">Save manual plan</button>
-            </div>
-            <p id="publishMessage" class="form-message" role="status" aria-live="polite"></p>
-          </form>
-          <div id="exportPlans" class="stack"></div>
-        </section>
-        <section class="export-section">
-          <h3>Revision history (this project)</h3>
-          <p class="muted small">Immutable rendered revisions from <code>/projects/{id}/revisions</code>. Preview and downloads use the same rendered file.</p>
-          <div id="exportRevisionList" class="stack"></div>
-        </section>
-      </div>
-      <footer class="dialog-foot">
-        <button type="button" class="btn btn-secondary" data-close-dialog>Close</button>
-      </footer>
     </div>
-  </dialog>
 
-  <dialog id="batchModal" class="app-dialog" aria-labelledby="batchTitle">
-    <div class="dialog-shell">
-      <header class="dialog-head">
-        <div>
-          <p class="eyebrow">FILES</p>
-          <h2 id="batchTitle">Batch export</h2>
-        </div>
-        <button type="button" class="icon-btn" data-close-dialog aria-label="Close batch export dialog">×</button>
-      </header>
-      <div class="dialog-body">
-        <p class="muted small">Download real files from existing authenticated routes. Each selected item triggers a separate browser download; no archive is created server-side.</p>
-        <div id="batchList" class="stack"></div>
-        <p id="batchMessage" class="form-message" role="status" aria-live="polite"></p>
-      </div>
-      <footer class="dialog-foot">
-        <button type="button" class="btn btn-secondary" data-close-dialog>Close</button>
-        <button id="batchDownloadBtn" type="button" class="btn btn-primary">Download selected</button>
-      </footer>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 mt-10 pt-6 border-t border-white/[0.06] text-xs font-mono text-zinc-500">
+      © 2026 Clipper. All rights reserved.
     </div>
-  </dialog>
+  </footer>
 </body>
 </html>

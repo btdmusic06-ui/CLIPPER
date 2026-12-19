@@ -41,14 +41,33 @@ class StudioTests(unittest.TestCase):
             db.execute('INSERT INTO jobs(id,status,error,owner) VALUES(?,?,?,?)', (pid, 'complete', None, owner))
         return pid
 
-    def test_page_and_bundled_assets(self):
-        page = self.c.get('/')
-        self.assertEqual(page.status_code, 200)
-        self.assertIn('authform', page.text)
-        self.assertIn('view-editor', page.text)
-        self.assertIn('adaptive-nav', page.text)
-        for asset in ('/assets/app.js', '/assets/style.css', '/assets/fonts/InterVariable.woff2',
+    def test_landing_and_studio_pages_and_bundled_assets(self):
+        landing = self.c.get('/')
+        self.assertEqual(landing.status_code, 200)
+        for marker in ('Turn Long Videos Into', 'Viral Moments.', 'studioUrlInput',
+                       'getClipsBtn', 'compareContainer', 'splitHandle',
+                       'sc-panel-captions', 'sc-panel-reframe', 'sc-panel-audio',
+                       'faq-btn', 'href="/studio"', '/assets/landing.css', '/assets/landing.js',
+                       '/assets/brand/clipper-lockup.png', '/assets/brand/clipper-mark.png',
+                       '/assets/brand/favicon.ico', '/assets/brand/favicon-32.png',
+                       '/assets/brand/favicon-16.png', '/assets/brand/apple-touch-icon.png',
+                       '/assets/brand/site.webmanifest', '</html>'):
+            self.assertIn(marker, landing.text, marker)
+        self.assertNotIn('fonts.googleapis', landing.text)
+        self.assertNotIn('fonts.gstatic', landing.text)
+        self.assertNotIn('cdn.tailwindcss.com', landing.text)
+
+        studio = self.c.get('/studio')
+        self.assertEqual(studio.status_code, 200)
+        self.assertIn('authform', studio.text)
+        self.assertIn('view-editor', studio.text)
+        self.assertIn('adaptive-nav', studio.text)
+        for asset in ('/assets/app.js', '/assets/style.css',
+                      '/assets/landing.js', '/assets/landing.css',
+                      '/assets/fonts/InterVariable.woff2',
                       '/assets/fonts/JetBrainsMono-Regular.woff2',
+                      '/assets/fonts/JetBrainsMono-Medium.woff2',
+                      '/assets/fonts/JetBrainsMono-Bold.woff2',
                       '/favicon.ico',
                       '/assets/brand/favicon.ico',
                       '/assets/brand/favicon-32.png',
@@ -69,15 +88,21 @@ class StudioTests(unittest.TestCase):
         for ref in ('/assets/brand/clipper-lockup.png', '/assets/brand/clipper-stacked.png',
                     '/assets/brand/clipper-mark.png', '/assets/brand/favicon.ico',
                     '/assets/brand/apple-touch-icon.png', '/assets/brand/site.webmanifest'):
-            self.assertIn(ref, page.text, ref)
-        self.assertNotIn('◈', page.text)
-        self.assertNotIn('data:image/svg+xml', page.text)
-        self.assertNotIn('fonts.googleapis', page.text)
-        self.assertNotIn('fonts.gstatic', page.text)
-        css = self.c.get('/assets/style.css').text
-        self.assertNotIn('fonts.googleapis', css)
-        self.assertNotIn('fonts.gstatic', css)
-        self.assertNotIn('cdn.', css.lower())
+            self.assertIn(ref, studio.text, ref)
+        self.assertNotIn('◈', studio.text)
+        self.assertNotIn('data:image/svg+xml', studio.text)
+        self.assertNotIn('fonts.googleapis', studio.text)
+        self.assertNotIn('fonts.gstatic', studio.text)
+        for css_url in ('/assets/style.css', '/assets/landing.css'):
+            css = self.c.get(css_url).text
+            self.assertNotIn('fonts.googleapis', css, css_url)
+            self.assertNotIn('fonts.gstatic', css, css_url)
+            self.assertNotIn('cdn.', css.lower(), css_url)
+        landing_css = self.c.get('/assets/landing.css').text
+        self.assertIn('container-type:inline-size', landing_css)
+        landing_js = self.c.get('/assets/landing.js').text
+        for snippet in ('pointerdown', 'pointermove', 'pointerup', 'sc-tab', 'sc-preset', 'faq-btn'):
+            self.assertIn(snippet, landing_js, snippet)
 
     def test_edit_revision_stores_clip_index_and_brand_validation(self):
         owner = self.sign_in()

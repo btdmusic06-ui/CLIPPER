@@ -122,8 +122,10 @@ class AuthTests(unittest.TestCase):
             with self.subTest(method=method,path=path):
                 self.assertEqual(getattr(anon,method)(path,**kwargs).status_code,401)
         self.assertEqual(anon.get('/health').status_code,200)
-        page=anon.get('/'); self.assertEqual(page.status_code,200); self.assertIn('authform',page.text)
+        landing=anon.get('/'); self.assertEqual(landing.status_code,200); self.assertIn('Turn Long Videos Into',landing.text)
+        page=anon.get('/studio'); self.assertEqual(page.status_code,200); self.assertIn('authform',page.text)
         self.assertEqual(anon.get('/assets/app.js').status_code,200)
+        self.assertEqual(anon.get('/assets/landing.js').status_code,200)
         cross=anon.post('/auth/login',json={'email':EMAIL,'password':PASSWORD},headers={'origin':'https://evil.example'})
         self.assertEqual(cross.status_code,403)
 
