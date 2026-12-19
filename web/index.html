@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="/assets/landing.css" />
   <script defer src="/assets/landing.js"></script>
 </head>
-<body class="bg-obsidian text-crisp antialiased selection:bg-white selection:text-obsidian">
+<body id="top" class="bg-obsidian text-crisp antialiased selection:bg-white selection:text-obsidian">
 
   <!-- =====================================================================
        1. STICKY TOP NAVIGATION BAR
@@ -24,7 +24,7 @@
   <header class="sticky top-0 z-50 border-b border-white/[0.08] bg-obsidian/80 backdrop-blur-xl">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
       <!-- Left: Official CLIPPER Brandmark Lockup -->
-      <a href="#" class="flex items-center shrink-0 group" aria-label="CLIPPER home">
+      <a href="#top" class="flex items-center shrink-0 group" aria-label="CLIPPER home">
         <img src="/assets/brand/clipper-lockup.png" alt="CLIPPER" width="558" height="160" class="h-7 sm:h-8 w-auto object-contain transition-transform group-hover:scale-[1.03]" />
       </a>
 
@@ -38,15 +38,13 @@
         <a href="#faq" class="hover:text-crisp transition-colors">FAQ</a>
       </nav>
 
-      <!-- Right: Download Pill -->
+      <!-- Right: Studio Launch Pill -->
       <div class="flex items-center gap-3 shrink-0">
-        <a href="#download" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white text-obsidian text-xs sm:text-sm font-semibold hover:bg-zinc-200 transition-all shadow-sm">
+        <a href="/studio" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white text-obsidian text-xs sm:text-sm font-semibold hover:bg-zinc-200 transition-all shadow-sm">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="7 10 12 15 17 10"/>
-            <line x1="12" y1="15" x2="12" y2="3"/>
+            <polygon points="5 3 19 12 5 21 5 3"/>
           </svg>
-          Download
+          Open Studio
         </a>
       </div>
     </div>
@@ -80,11 +78,11 @@
 
         <!-- Action Buttons -->
         <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-          <a href="#download" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-white text-obsidian text-sm font-semibold hover:bg-zinc-200 transition-all shadow-lg shadow-white/5">
+          <a href="/studio" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-white text-obsidian text-sm font-semibold hover:bg-zinc-200 transition-all shadow-lg shadow-white/5">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
               <path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"/>
             </svg>
-            Download for Windows
+            Launch Local Studio
           </a>
           <a href="#features" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-surface border border-white/[0.12] text-crisp text-sm font-semibold hover:bg-elevated hover:border-white/25 transition-all">
             Explore Features
@@ -95,8 +93,8 @@
         </div>
 
         <!-- Metadata Line -->
-        <p class="mt-5 text-xs font-mono text-zinc-500 tracking-wide">
-          Free download &nbsp;·&nbsp; No watermarks &nbsp;·&nbsp; Windows 10 &amp; 11
+        <p id="heroCapabilitiesLine" class="mt-5 text-xs font-mono text-zinc-500 tracking-wide">
+          100% local processing &nbsp;·&nbsp; No watermarks &nbsp;·&nbsp; Windows 10 &amp; 11
         </p>
       </div>
 
@@ -123,15 +121,15 @@
               </div>
             </div>
 
-            <!-- Right: Status Pills -->
+            <!-- Right: Live Capability Status Pills -->
             <div class="hidden sm:flex items-center gap-1.5 font-mono text-[10px]">
-              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                LOCAL ENGINE
+              <span id="capEnginePill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+                <span id="capEngineDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                <span id="capEngineText">LOCAL ENGINE</span>
               </span>
-              <a href="/studio" class="px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-silver hover:text-crisp hover:border-white/20 transition">STUDIO</a>
-              <span class="px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-silver">360 MIN</span>
-              <span class="px-2.5 py-1 rounded-full bg-violet-500/10 border border-violet-500/25 text-violet-300">4K OUT</span>
+              <a href="/studio" id="landingStudioLink" class="px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-silver hover:text-crisp hover:border-white/20 transition">STUDIO</a>
+              <span id="capAsrPill" class="px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-silver">LOCAL ASR</span>
+              <span id="capOutPill" class="px-2.5 py-1 rounded-full bg-violet-500/10 border border-violet-500/25 text-violet-300">4K OUT</span>
             </div>
           </div>
 
@@ -140,25 +138,25 @@
             <!-- Left Vertical Icon Rail -->
             <aside class="w-14 shrink-0 border-r border-white/[0.08] bg-[#0B0B0D] py-3 flex flex-col items-center justify-between">
               <div class="flex flex-col items-center gap-2">
-                <button type="button" title="Home" class="w-9 h-9 rounded-lg bg-white/10 text-white flex items-center justify-center border border-white/10">
+                <button type="button" data-rail-action="home" title="Home" aria-label="New clip job" class="w-9 h-9 rounded-lg bg-white/10 text-white flex items-center justify-center border border-white/10">
                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
                 </button>
-                <button type="button" title="Projects" class="w-9 h-9 rounded-lg text-zinc-500 hover:text-crisp hover:bg-white/5 flex items-center justify-center transition">
+                <a href="/studio#/projects" title="Projects" aria-label="Open Projects in Studio" class="w-9 h-9 rounded-lg text-zinc-500 hover:text-crisp hover:bg-white/5 flex items-center justify-center transition">
                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-                </button>
-                <button type="button" title="Clips" class="w-9 h-9 rounded-lg text-zinc-500 hover:text-crisp hover:bg-white/5 flex items-center justify-center transition">
+                </a>
+                <a href="/studio#/create" title="Clips" aria-label="Create clips in Studio" class="w-9 h-9 rounded-lg text-zinc-500 hover:text-crisp hover:bg-white/5 flex items-center justify-center transition">
                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
-                </button>
-                <button type="button" title="Captions" class="w-9 h-9 rounded-lg text-zinc-500 hover:text-crisp hover:bg-white/5 flex items-center justify-center transition">
+                </a>
+                <a href="#showcase" title="Captions" aria-label="View caption control room" class="w-9 h-9 rounded-lg text-zinc-500 hover:text-crisp hover:bg-white/5 flex items-center justify-center transition">
                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="6" y1="11" x2="10" y2="11"/><line x1="14" y1="11" x2="18" y2="11"/><line x1="6" y1="15" x2="14" y2="15"/></svg>
-                </button>
-                <button type="button" title="Export" class="w-9 h-9 rounded-lg text-zinc-500 hover:text-crisp hover:bg-white/5 flex items-center justify-center transition">
+                </a>
+                <a href="/studio#/projects" title="Export" aria-label="Open Studio exports" class="w-9 h-9 rounded-lg text-zinc-500 hover:text-crisp hover:bg-white/5 flex items-center justify-center transition">
                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                </button>
+                </a>
               </div>
-              <button type="button" title="Settings" class="w-9 h-9 rounded-lg text-zinc-500 hover:text-crisp hover:bg-white/5 flex items-center justify-center transition">
+              <a href="/studio#/profile" title="Account & Settings" aria-label="Account and settings" class="w-9 h-9 rounded-lg text-zinc-500 hover:text-crisp hover:bg-white/5 flex items-center justify-center transition">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-              </button>
+              </a>
             </aside>
 
             <!-- Main Workspace -->
@@ -177,10 +175,10 @@
 
                 <!-- Mode Toggle Pills -->
                 <div class="inline-flex items-center p-1 rounded-xl bg-surface border border-white/[0.08]">
-                  <button type="button" data-mode="clip" class="studio-mode-btn px-4 py-1.5 rounded-lg text-xs font-semibold bg-white text-obsidian transition">
+                  <button type="button" data-mode="clip" aria-pressed="true" class="studio-mode-btn px-4 py-1.5 rounded-lg text-xs font-semibold bg-white text-obsidian transition">
                     Clip long video
                   </button>
-                  <button type="button" data-mode="auto-edit" class="studio-mode-btn px-4 py-1.5 rounded-lg text-xs font-medium text-silver hover:text-crisp transition">
+                  <button type="button" data-mode="auto-edit" aria-pressed="false" class="studio-mode-btn px-4 py-1.5 rounded-lg text-xs font-medium text-silver hover:text-crisp transition">
                     Auto-edit footage
                   </button>
                 </div>
@@ -192,18 +190,22 @@
                       <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
                       <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
                     </svg>
-                    <input id="studioUrlInput" type="text" placeholder="Paste a YouTube link" class="w-full bg-transparent text-sm text-crisp placeholder-zinc-500 focus:outline-none" />
+                    <input id="studioUrlInput" type="url" placeholder="Paste a public video URL (YouTube, direct MP4)" aria-label="Public video URL" class="w-full bg-transparent text-sm text-crisp placeholder-zinc-500 focus:outline-none" />
+                    <input id="landingFileInput" type="file" accept="video/*" class="hidden" aria-label="Upload local video file" />
                   </div>
                   <button type="button" id="getClipsBtn" class="px-5 py-2.5 rounded-xl bg-white text-obsidian text-xs sm:text-sm font-semibold hover:bg-zinc-200 transition shrink-0">
                     Get clips in 1 click
                   </button>
                 </div>
 
-                <!-- Processing Bar (Hidden until triggered) -->
-                <div id="studioProcessing" class="hidden rounded-xl bg-surface border border-white/[0.08] p-3.5 space-y-2">
+                <!-- Honest Status / Auth / Connector Notice -->
+                <div id="landingNotice" role="status" aria-live="polite" class="hidden rounded-xl bg-surface border border-white/[0.1] p-3 text-xs text-silver"></div>
+
+                <!-- Real Job Processing Bar (Hidden until triggered by real backend job) -->
+                <div id="studioProcessing" class="hidden rounded-xl bg-surface border border-white/[0.08] p-3.5 space-y-2" role="status" aria-live="polite">
                   <div class="flex items-center justify-between text-xs font-mono">
-                    <span id="processingStatus" class="text-crisp">Analyzing audio &amp; detecting hooks...</span>
-                    <span id="processingPct" class="text-emerald-400">0%</span>
+                    <span id="processingStatus" class="text-crisp">Submitting job to local engine…</span>
+                    <span id="processingPct" class="text-emerald-400">QUEUED</span>
                   </div>
                   <div class="h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
                     <div id="processingBar" class="h-full w-0 bg-gradient-to-r from-white to-violet-400 transition-all duration-300"></div>
@@ -214,9 +216,9 @@
                 <div class="flex flex-wrap items-center justify-between gap-3">
                   <div class="flex flex-wrap items-center gap-2">
                     <span class="text-xs text-zinc-500 mr-1">or bring it from</span>
-                    <button type="button" data-sample="podcast-ep42-studio-master.mp4" class="source-btn px-3 py-1.5 rounded-lg bg-surface hover:bg-elevated border border-white/[0.08] text-xs font-medium text-crisp transition">Upload</button>
-                    <button type="button" data-sample="https://drive.google.com/file/d/clipper-demo-cut" class="source-btn px-3 py-1.5 rounded-lg bg-surface hover:bg-elevated border border-white/[0.08] text-xs font-medium text-crisp transition">Google Drive</button>
-                    <button type="button" data-sample="https://twitch.tv/videos/2048193024" class="source-btn px-3 py-1.5 rounded-lg bg-surface hover:bg-elevated border border-white/[0.08] text-xs font-medium text-crisp transition">Live stream</button>
+                    <button type="button" id="landingUploadBtn" data-source="upload" class="source-btn px-3 py-1.5 rounded-lg bg-surface hover:bg-elevated border border-white/[0.08] text-xs font-medium text-crisp transition">Upload</button>
+                    <button type="button" data-source="google-drive" class="source-btn px-3 py-1.5 rounded-lg bg-surface hover:bg-elevated border border-white/[0.08] text-xs font-medium text-silver transition">Google Drive</button>
+                    <button type="button" data-source="live-stream" class="source-btn px-3 py-1.5 rounded-lg bg-surface hover:bg-elevated border border-white/[0.08] text-xs font-medium text-silver transition">Live stream</button>
                   </div>
                   <a href="/studio" class="text-xs font-medium text-silver hover:text-crisp transition">Open editor →</a>
                 </div>
@@ -224,11 +226,11 @@
                 <!-- Presets -->
                 <div class="flex flex-wrap items-center gap-2 pt-1">
                   <span class="text-[11px] font-mono uppercase tracking-wider text-zinc-500 mr-1">Presets</span>
-                  <button type="button" class="preset-chip px-3 py-1 rounded-full bg-white text-obsidian text-xs font-semibold transition">Talking head</button>
-                  <button type="button" class="preset-chip px-3 py-1 rounded-full bg-surface border border-white/[0.08] text-silver hover:text-crisp text-xs font-medium transition">Podcast</button>
-                  <button type="button" class="preset-chip px-3 py-1 rounded-full bg-surface border border-white/[0.08] text-silver hover:text-crisp text-xs font-medium transition">Tutorial</button>
-                  <button type="button" class="preset-chip px-3 py-1 rounded-full bg-surface border border-white/[0.08] text-silver hover:text-crisp text-xs font-medium transition">Clean audio</button>
-                  <button type="button" class="preset-chip px-3 py-1 rounded-full bg-surface border border-white/[0.08] text-silver hover:text-crisp text-xs font-medium transition">Longer clips</button>
+                  <button type="button" data-preset="talking-head" data-target-length="auto" aria-pressed="true" class="preset-chip px-3 py-1 rounded-full bg-white text-obsidian text-xs font-semibold transition">Talking head</button>
+                  <button type="button" data-preset="podcast" data-target-length="medium" aria-pressed="false" class="preset-chip px-3 py-1 rounded-full bg-surface border border-white/[0.08] text-silver hover:text-crisp text-xs font-medium transition">Podcast</button>
+                  <button type="button" data-preset="tutorial" data-target-length="medium" aria-pressed="false" class="preset-chip px-3 py-1 rounded-full bg-surface border border-white/[0.08] text-silver hover:text-crisp text-xs font-medium transition">Tutorial</button>
+                  <button type="button" data-preset="clean-audio" data-target-length="auto" aria-pressed="false" class="preset-chip px-3 py-1 rounded-full bg-surface border border-white/[0.08] text-silver hover:text-crisp text-xs font-medium transition">Clean audio</button>
+                  <button type="button" data-preset="longer-clips" data-target-length="long" aria-pressed="false" class="preset-chip px-3 py-1 rounded-full bg-surface border border-white/[0.08] text-silver hover:text-crisp text-xs font-medium transition">Longer clips</button>
                 </div>
               </div>
 
@@ -236,10 +238,10 @@
               <div class="pt-4 border-t border-white/[0.08]">
                 <div class="flex items-center justify-between mb-3">
                   <span class="text-[11px] font-mono uppercase tracking-wider text-zinc-500">Recent Projects</span>
-                  <span class="text-[11px] text-zinc-500">Local Library</span>
+                  <span id="recentLibraryLabel" class="text-[11px] text-zinc-500">Local Library</span>
                 </div>
                 <div id="recentProjectsList" class="rounded-xl border border-dashed border-white/[0.1] bg-surface/50 p-5 text-center text-xs text-zinc-500">
-                  No projects yet. Upload a file or paste a link to start.
+                  Loading local library…
                 </div>
               </div>
             </div>
@@ -435,20 +437,20 @@
         <!-- Card 6: 100% Local Processing -->
         <div class="p-6 rounded-2xl bg-surface border border-white/[0.08] flex flex-col justify-between gap-6 hover:border-white/20 transition">
           <div class="h-44 rounded-xl bg-elevated border border-white/[0.08] p-4 flex flex-col justify-between">
-            <div class="flex items-center justify-between">
-              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-mono text-emerald-400">
+            <div class="flex items-center justify-between gap-2">
+              <span id="capCardStatus" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-mono text-emerald-400">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                 OFFLINE PRIVATE
               </span>
-              <span class="font-mono text-xs text-silver">GPU 68%</span>
+              <span id="capCardHardware" class="font-mono text-[11px] text-silver truncate">Detecting…</span>
             </div>
             <div class="space-y-1.5">
               <div class="flex justify-between text-[11px] font-mono text-zinc-400">
-                <span>Local NVENC Render</span>
-                <span class="text-crisp">Fast</span>
+                <span id="capCardEncoder">Local Encoder</span>
+                <span id="capCardSpeed" class="text-crisp">Checking</span>
               </div>
               <div class="h-2 rounded-full bg-white/[0.08] overflow-hidden">
-                <div class="h-full w-[68%] bg-white rounded-full"></div>
+                <div id="capCardBar" class="h-full w-full bg-white rounded-full"></div>
               </div>
             </div>
           </div>
@@ -657,7 +659,7 @@
     <!-- =====================================================================
          10. BUILT FOR YOUR PC
          ===================================================================== -->
-    <section class="py-24 border-t border-white/[0.06] bg-surface/30">
+    <section id="local-privacy" class="py-24 border-t border-white/[0.06] bg-surface/30">
       <div class="max-w-7xl mx-auto px-4 sm:px-6">
         <div class="max-w-2xl mb-12">
           <span class="text-[11px] font-mono uppercase tracking-[0.2em] text-silver">Desktop Native</span>
@@ -787,15 +789,15 @@
           Stop scrubbing timelines for hours. Drop your recording into Clipper and ship a week of shorts in minutes.
         </p>
         <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3 relative">
-          <a href="#" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-white text-obsidian text-sm font-semibold hover:bg-zinc-200 transition">
-            Download for Windows
+          <a href="/studio" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-white text-obsidian text-sm font-semibold hover:bg-zinc-200 transition">
+            Open Local Studio
           </a>
           <a href="#features" class="w-full sm:w-auto inline-flex items-center justify-center px-6 py-3.5 rounded-full bg-obsidian border border-white/[0.12] text-crisp text-sm font-semibold hover:border-white/30 transition">
             Explore Features
           </a>
         </div>
         <p class="mt-5 text-xs font-mono text-zinc-500 relative">
-          Free download &nbsp;·&nbsp; No watermarks &nbsp;·&nbsp; Windows 10 &amp; 11
+          100% local processing &nbsp;·&nbsp; No watermarks &nbsp;·&nbsp; Windows 10 &amp; 11
         </p>
       </div>
     </section>
@@ -807,14 +809,14 @@
   <footer class="border-t border-white/[0.08] py-14 bg-obsidian">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col md:flex-row justify-between gap-10">
       <div class="max-w-xs space-y-4">
-        <a href="#" class="inline-flex items-center group" aria-label="CLIPPER home">
+        <a href="#top" class="inline-flex items-center group" aria-label="CLIPPER home">
           <img src="/assets/brand/clipper-lockup.png" alt="CLIPPER" width="558" height="160" class="h-7 w-auto object-contain transition-transform group-hover:scale-[1.03]" />
         </a>
         <p class="text-xs text-silver leading-relaxed">
           AI Video Repurposing Studio built for Windows creators. Fast, private, and watermark-free.
         </p>
-        <a href="#download" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white text-obsidian text-xs font-semibold hover:bg-zinc-200 transition">
-          Download
+        <a href="/studio" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white text-obsidian text-xs font-semibold hover:bg-zinc-200 transition">
+          Open Studio
         </a>
       </div>
 
@@ -832,9 +834,9 @@
           <a href="#platforms" class="block text-silver hover:text-crisp">TikTok</a>
         </div>
         <div class="space-y-2.5">
-          <div class="font-semibold text-crisp">Legal</div>
-          <a href="#" class="block text-silver hover:text-crisp">Privacy</a>
-          <a href="#" class="block text-silver hover:text-crisp">Terms</a>
+          <div class="font-semibold text-crisp">Local</div>
+          <a href="#local-privacy" class="block text-silver hover:text-crisp">Offline Privacy</a>
+          <a href="/studio" class="block text-silver hover:text-crisp">Studio Workspace</a>
           <a href="#faq" class="block text-silver hover:text-crisp">FAQ</a>
         </div>
       </div>

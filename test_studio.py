@@ -101,8 +101,95 @@ class StudioTests(unittest.TestCase):
         landing_css = self.c.get('/assets/landing.css').text
         self.assertIn('container-type:inline-size', landing_css)
         landing_js = self.c.get('/assets/landing.js').text
-        for snippet in ('pointerdown', 'pointermove', 'pointerup', 'sc-tab', 'sc-preset', 'faq-btn'):
+        for snippet in ('pointerdown', 'pointermove', 'pointerup', 'sc-tab', 'sc-preset', 'faq-btn',
+                        '/api/capabilities', '/auth/session', '/projects', '/studio?project='):
             self.assertIn(snippet, landing_js, snippet)
+        # Ensure all simulated landing demos have been eliminated
+        self.assertNotIn('setInterval', landing_js)
+        self.assertNotIn('projects.unshift', landing_js)
+        self.assertNotIn('demo-podcast-ep42', landing_js)
+        self.assertNotIn('href="#"', landing.text)
+        # Verify /auth/session returns 200 without 401 console noise when unauthenticated
+        anon_sess = self.c.get('/auth/session')
+        self.assertEqual(anon_sess.status_code, 200)
+        self.assertEqual(anon_sess.json(), {'authenticated': False, 'account': None})
+
+    def test_studio_engines_ui_and_capabilities_contracts(self):
+        caps = self.c.get('/api/capabilities')
+        self.assertEqual(caps.status_code, 200)
+        body = caps.json()
+        self.assertIn('features', body)
+        self.assertIn('nvenc', body)
+        self.assertIn('faster_whisper', body)
+
+        studio = self.c.get('/studio').text
+        for marker in (
+            'homeCapsList', 'createCapsList',
+            'previewOverlayCanvas', 'overlayFace', 'overlaySafe', 'overlayHook',
+            'reframeMode', 'reframeOffsetX', 'reframeOffsetY', 'reframeZoom', 'reframeTelemetry',
+            'audioRemoveSilence', 'audioMinSilence', 'audioSilencePad', 'audioRemoveFillers', 'audioDenoise', 'audioLoudnorm',
+            'importSourceTabs', 'importUrl', 'importLength', 'importLanguage',
+            'exportResolution', 'exportFps', 'exportEncoder', 'exportEncoderNote',
+            'batchPreferLatest', 'batchZipBtn',
+        ):
+            self.assertIn(marker, studio, marker)
+
+        app_js = self.c.get('/assets/app.js').text
+        for endpoint in ('/api/capabilities', '/projects/import-url', '/tracking?ratio=', '/export-zip', 'consumeLandingQueryAndIntent'):
+            self.assertIn(endpoint, app_js, endpoint)
+
+    def test_edit_and_timeline_accept_reframe_audio_resolution_fps_encoder(self):
+        owner = self.sign_in()
+        pid = self.seed_project(owner)
+
+        def fake_export(source, spec, out):
+            spec['encoder'] = 'libx264' if spec.get('requested_encoder') == 'libx264' else 'h264_nvenc'
+            Path(out).write_bytes(b'rendered')
+
+        with patch.object(api, 'export', side_effect=fake_export):
+            r = self.c.post(f'/projects/{pid}/clips/1/edits', json={
+                'start': 0, 'end': 4, 'ratio': '9:16',
+                'resolution': '1440p', 'fps': 60, 'encoder': 'libx264',
+                'reframe': {'mode': 'manual', 'offset_x': 0.25, 'offset_y': -0.1, 'zoom': 1.25},
+                'audio': {'remove_silence': True, 'min_silence_s': 0.6, 'silence_pad_s': 0.12, 'remove_fillers': True, 'denoise': True, 'loudnorm': True},
+                'brand': {'style': 'karaoke', 'accent': '#A855F7', 'watermark': 'Clipper', 'watermark_logo': True},
+            })
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertEqual(r.json()['encoder'], 'libx264')
+        rev = r.json()['revision']
+        stored = json.loads((self.root / pid / f'edit-{rev}.json').read_text())
+        self.assertEqual(stored['resolution'], '1440p')
+        self.assertEqual(stored['fps'], 60)
+        self.assertEqual(stored['requested_encoder'], 'libx264')
+        self.assertEqual(stored['encoder'], 'libx264')
+        self.assertEqual(stored['reframe']['mode'], 'manual')
+        self.assertEqual(stored['reframe']['offset_x'], 0.25)
+        self.assertTrue(stored['audio']['denoise'])
+        self.assertTrue(stored['audio']['loudnorm'])
+        self.assertTrue(stored['audio']['remove_silence'])
+        self.assertTrue(stored['audio']['remove_fillers'])
+
+        def fake_timeline(source, spec, out):
+            for part in spec['parts']:
+                part['encoder'] = 'h264_nvenc'
+            Path(out).write_bytes(b'timeline')
+
+        with patch.object(api, 'export_timeline', side_effect=fake_timeline):
+            rt = self.c.post(f'/projects/{pid}/clips/1/timeline', json={
+                'segments': [{'start': 0, 'end': 3}, {'start': 3, 'end': 5}],
+                'ratio': '4:5', 'resolution': '720p', 'fps': 30, 'encoder': 'h264_nvenc',
+                'reframe': {'mode': 'split'},
+                'audio': {'denoise': True, 'loudnorm': True},
+            })
+            self.assertEqual(rt.status_code, 200, rt.text)
+            self.assertEqual(rt.json()['encoder'], 'h264_nvenc')
+        rev_t = rt.json()['revision']
+        stored_t = json.loads((self.root / pid / f'edit-{rev_t}.json').read_text())
+        self.assertEqual(stored_t['resolution'], '720p')
+        self.assertEqual(stored_t['fps'], 30)
+        self.assertEqual(stored_t['requested_encoder'], 'h264_nvenc')
+        self.assertEqual(stored_t['reframe']['mode'], 'split')
+        self.assertTrue(stored_t['audio']['denoise'])
 
     def test_edit_revision_stores_clip_index_and_brand_validation(self):
         owner = self.sign_in()

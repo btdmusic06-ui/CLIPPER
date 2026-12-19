@@ -110,13 +110,8 @@
             </section>
             <section class="panel" aria-labelledby="homeCapsHeading">
               <header class="panel-head"><h3 id="homeCapsHeading">Studio capabilities</h3></header>
-              <ul class="capability-list">
-                <li><span class="dot ok" aria-hidden="true"></span>Real local upload, transcription/submit pipeline and job status</li>
-                <li><span class="dot ok" aria-hidden="true"></span>Immutable edit and timeline revisions with authenticated downloads</li>
-                <li><span class="dot ok" aria-hidden="true"></span>Caption styles, active-word color, weight, size, position and watermark</li>
-                <li><span class="dot ok" aria-hidden="true"></span>Client-decoded waveform, timed transcript and seekable preview</li>
-                <li><span class="dot ok" aria-hidden="true"></span>Manual publishing planner (metadata only; nothing is posted)</li>
-                <li><span class="dot off" aria-hidden="true"></span>Unavailable here: URL import, B-roll/audio effects, reframing controls, emoji captions, intro/outro</li>
+              <ul id="homeCapsList" class="capability-list">
+                <li><span class="dot ok" aria-hidden="true"></span>Checking local hardware and AI engine capabilities…</li>
               </ul>
             </section>
           </div>
@@ -158,15 +153,13 @@
           <div class="dashboard-grid create-grid">
             <section class="panel" aria-labelledby="createSupportedHeading">
               <header class="panel-head"><h3 id="createSupportedHeading">What the import really does</h3></header>
-              <ul class="capability-list">
-                <li><span class="dot ok" aria-hidden="true"></span>Uploads a local video up to 500 MiB to <code>POST /projects</code></li>
-                <li><span class="dot ok" aria-hidden="true"></span>Optional focus topic is used for lexical/optional semantic ranking</li>
-                <li><span class="dot ok" aria-hidden="true"></span>Optional timed transcript JSON avoids local Whisper transcription</li>
+              <ul id="createCapsList" class="capability-list">
+                <li><span class="dot ok" aria-hidden="true"></span>Uploads a local video up to 500 MiB to <code>POST /projects</code> or imports a public URL via <code>yt-dlp</code></li>
+                <li><span class="dot ok" aria-hidden="true"></span>Automatic word-level transcription via local Faster-Whisper (no manual transcript required)</li>
+                <li><span class="dot ok" aria-hidden="true"></span>Target clip length, language, and optional focus topic are sent directly to the backend</li>
                 <li><span class="dot ok" aria-hidden="true"></span>Usage is billed in whole minutes at acceptance (quota checked first)</li>
-                <li><span class="dot off" aria-hidden="true"></span>No length or language preference exists in the upload API</li>
-                <li><span class="dot off" aria-hidden="true"></span>No authorized URL import endpoint exists; local files only</li>
               </ul>
-              <button id="createImportBtn2" class="btn btn-secondary" type="button">Upload a local video</button>
+              <button id="createImportBtn2" class="btn btn-secondary" type="button">Upload video or import URL</button>
             </section>
             <section class="panel" aria-labelledby="createJobsHeading">
               <header class="panel-head">
@@ -265,14 +258,15 @@
                   </div>
                   <div class="overlay-group" role="group" aria-label="Preview overlays">
                     <span class="muted small">Overlays</span>
-                    <button id="overlayFace" class="chip-btn" type="button" disabled aria-describedby="overlayNote">Face track</button>
-                    <button id="overlaySafe" class="chip-btn" type="button" disabled aria-describedby="overlayNote">Safe zone</button>
-                    <button id="overlayHook" class="chip-btn" type="button" disabled aria-describedby="overlayNote">Hook</button>
+                    <button id="overlayFace" class="chip-btn" type="button" aria-pressed="false">Face track</button>
+                    <button id="overlaySafe" class="chip-btn" type="button" aria-pressed="false">Safe zone</button>
+                    <button id="overlayHook" class="chip-btn" type="button" aria-pressed="false">Hook</button>
                   </div>
                 </div>
-                <p id="overlayNote" class="unavailable-note">Unavailable: the local backend does not expose face-track, safe-zone or hook data. Overlays are disabled instead of simulated.</p>
+                <p id="overlayNote" class="small muted" role="status" aria-live="polite">Loading tracking metadata…</p>
                 <div class="video-stage" id="videoStage">
                   <video id="previewVideo" playsinline preload="metadata" aria-label="Clip preview"></video>
+                  <canvas id="previewOverlayCanvas" class="preview-overlay" aria-hidden="true"></canvas>
                   <div id="videoEmpty" class="video-empty" hidden>
                     <img class="empty-brand-mark" src="/assets/brand/clipper-mark.png" alt="" width="512" height="512" aria-hidden="true">
                     <p>Preview unavailable.</p>
@@ -320,8 +314,8 @@
                   <div id="timelineList" class="timeline-list"></div>
                   <p id="timelineMeta" class="small muted" role="status"></p>
                   <div class="timeline-foot">
-                    <button id="removeFillerBtn" class="btn btn-secondary btn-sm" type="button" disabled aria-describedby="fillerNote">Remove filler words</button>
-                    <span id="fillerNote" class="unavailable-note inline">Unavailable: backend edits segments only; it has no filler-word detection or word-level audio cut.</span>
+                    <button id="removeFillerBtn" class="btn btn-secondary btn-sm" type="button" aria-pressed="false">Remove filler words</button>
+                    <span id="fillerNote" class="small muted">Trims filler words (um, uh, erm) and remaps captions on Save revision.</span>
                   </div>
                 </section>
               </div>
@@ -397,17 +391,62 @@
               </div>
 
               <div id="inspector-reframe" class="inspector-panel" role="tabpanel" aria-labelledby="tab-reframe" tabindex="0" hidden>
-                <div class="unavailable-card"><h4>Active speaker</h4><p>Not available. The backend has no speaker diarization or active-speaker data, so it cannot reframe to who is talking.</p></div>
-                <div class="unavailable-card"><h4>Split-screen</h4><p>Not available. The renderer exports a single cropped frame; there is no split-screen layout option.</p></div>
-                <div class="unavailable-card"><h4>Manual crop</h4><p>Not available. The edit and timeline APIs have no crop region field. Automatic face crop exists only as an opt-in server-side render flag and exposes no editable data.</p></div>
-                <p class="unavailable-note">Output framing is controlled only by the selected aspect ratio.</p>
+                <fieldset class="field">
+                  <legend>Framing mode</legend>
+                  <div class="segmented" id="reframeMode">
+                    <label><input type="radio" name="reframeMode" value="auto" checked><span>Auto track</span></label>
+                    <label><input type="radio" name="reframeMode" value="manual"><span>Manual</span></label>
+                    <label><input type="radio" name="reframeMode" value="split"><span>Split</span></label>
+                  </div>
+                </fieldset>
+                <p id="reframeModeNote" class="small muted">Active speaker tracking keeps the primary subject centered with hysteresis smoothing.</p>
+                <div class="control-grid">
+                  <label class="field"><span>Horizontal offset <output id="reframeOffsetXOut" class="mono">0.00</output></span>
+                    <input id="reframeOffsetX" type="range" min="-1" max="1" step="0.05" value="0">
+                  </label>
+                  <label class="field"><span>Vertical offset <output id="reframeOffsetYOut" class="mono">0.00</output></span>
+                    <input id="reframeOffsetY" type="range" min="-1" max="1" step="0.05" value="0">
+                  </label>
+                </div>
+                <label class="field"><span>Zoom <output id="reframeZoomOut" class="mono">1.00×</output></span>
+                  <input id="reframeZoom" type="range" min="1" max="2" step="0.05" value="1">
+                </label>
+                <div class="inline-actions">
+                  <button id="reframeResetBtn" class="btn btn-secondary btn-sm" type="button">Reset framing</button>
+                </div>
+                <div id="reframeTelemetry" class="telemetry-card">
+                  <h4>Tracking &amp; Hook Telemetry</h4>
+                  <p id="reframeTelemetryBody" class="small muted">Loading vision metadata…</p>
+                </div>
               </div>
 
               <div id="inspector-audio" class="inspector-panel" role="tabpanel" aria-labelledby="tab-audio" tabindex="0" hidden>
-                <div class="unavailable-card"><h4>B-roll</h4><p>Not available. There is no asset library or B-roll insertion endpoint; lexical B-roll suggestion is an unwired library helper only.</p></div>
-                <div class="unavailable-card"><h4>Denoise</h4><p>Not available. The renderer passes through source audio with no denoise processor or API field.</p></div>
-                <div class="unavailable-card"><h4>Ducking</h4><p>Not available. There is no music track or ducking option in the renderer or API.</p></div>
-                <p class="unavailable-note">Source audio is preserved as-is in rendered revisions.</p>
+                <label class="brand-toggle">
+                  <input id="audioRemoveSilence" type="checkbox">
+                  <span>Remove dead-air &amp; silences</span>
+                </label>
+                <div class="control-grid">
+                  <label class="field"><span>Min silence <output id="audioMinSilenceOut" class="mono">0.70s</output></span>
+                    <input id="audioMinSilence" type="range" min="0.25" max="3" step="0.05" value="0.7">
+                  </label>
+                  <label class="field"><span>Pad kept <output id="audioSilencePadOut" class="mono">0.14s</output></span>
+                    <input id="audioSilencePad" type="range" min="0" max="0.4" step="0.02" value="0.14">
+                  </label>
+                </div>
+                <label class="brand-toggle">
+                  <input id="audioRemoveFillers" type="checkbox">
+                  <span>Remove filler words (um, uh, erm)</span>
+                </label>
+                <label class="brand-toggle">
+                  <input id="audioDenoise" type="checkbox">
+                  <span>Studio denoise (FFmpeg afftdn)</span>
+                </label>
+                <label class="brand-toggle">
+                  <input id="audioLoudnorm" type="checkbox">
+                  <span>Loudness normalization (-14 LUFS)</span>
+                </label>
+                <p id="audioStatsNote" class="small muted">Audio filters and cumulative caption remapping apply when you save a revision.</p>
+                <div class="unavailable-card"><h4>B-roll &amp; music ducking</h4><p>Not available in this local build. No stock B-roll insertion or background music ducking track exists.</p></div>
               </div>
 
               <div id="inspector-brand" class="inspector-panel" role="tabpanel" aria-labelledby="tab-brand" tabindex="0" hidden>
@@ -488,35 +527,60 @@
         <button type="button" class="icon-btn" data-close-dialog aria-label="Close import dialog">×</button>
       </header>
       <div class="dialog-body">
-        <label class="field"><span>Video file (required)</span>
-          <input id="importVideo" name="video" type="file" accept="video/*" required>
-        </label>
-        <p class="muted small">Up to 500 MiB. Local processing only. Without a supplied transcript the server attempts local Whisper transcription, which requires faster-whisper and a model download; supplying timed transcript JSON avoids that dependency.</p>
-        <label class="field"><span>Focus topic (optional, consumed by backend)</span>
-          <input id="importQuery" name="query" type="text" maxlength="1000" placeholder="e.g. business advice" autocomplete="off">
+        <fieldset class="field">
+          <legend>Source</legend>
+          <div class="segmented" id="importSourceTabs">
+            <label><input type="radio" name="importSourceMode" value="file" checked><span>Local file</span></label>
+            <label><input type="radio" name="importSourceMode" value="url"><span>Public URL</span></label>
+          </div>
+        </fieldset>
+        <div id="importFileGroup" class="stack">
+          <label class="field"><span>Video file (up to 500 MiB)</span>
+            <input id="importVideo" name="video" type="file" accept="video/*">
+          </label>
+          <p id="importAsrNote" class="muted small">Local processing only. Faster-Whisper automatically generates word-level timestamps — no manual transcript JSON is required.</p>
+        </div>
+        <div id="importUrlGroup" class="stack" hidden>
+          <label class="field"><span>Public video URL</span>
+            <input id="importUrl" name="url" type="url" maxlength="2048" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off">
+          </label>
+          <p id="urlImportNote" class="muted small">SSRF-safe download via local yt-dlp. Only public http/https URLs are accepted; private and loopback addresses are blocked.</p>
+        </div>
+        <label class="field"><span>Focus topic (optional)</span>
+          <input id="importQuery" name="query" type="text" maxlength="1000" placeholder="e.g. business advice, retention tips" autocomplete="off">
         </label>
         <fieldset class="pref-fieldset">
           <legend>Preferences</legend>
-          <label class="field" aria-describedby="lengthNote"><span>Clip length preference</span>
-            <select id="importLength" disabled><option>Not available — backend selects eligible 15–60s candidates</option></select>
-          </label>
-          <label class="field" aria-describedby="languageNote"><span>Language preference</span>
-            <select id="importLanguage" disabled><option>Not available — backend uses transcript or auto-detection</option></select>
-          </label>
-          <p id="lengthNote" class="unavailable-note">Unavailable: the upload API has no length-preference parameter.</p>
-          <p id="languageNote" class="unavailable-note">Unavailable: the upload API has no language-selection parameter.</p>
+          <div class="control-grid">
+            <label class="field"><span>Target clip length</span>
+              <select id="importLength" name="target_length">
+                <option value="auto" selected>Auto (15–60s)</option>
+                <option value="short">Short (10–30s)</option>
+                <option value="medium">Medium (15–60s)</option>
+                <option value="long">Long (30–90s)</option>
+              </select>
+            </label>
+            <label class="field"><span>Speech language</span>
+              <select id="importLanguage" name="language">
+                <option value="" selected>Auto-detect</option>
+                <option value="en">English (en)</option>
+                <option value="es">Spanish (es)</option>
+                <option value="fr">French (fr)</option>
+                <option value="de">German (de)</option>
+                <option value="pt">Portuguese (pt)</option>
+                <option value="ar">Arabic (ar)</option>
+                <option value="ja">Japanese (ja)</option>
+                <option value="hi">Hindi (hi)</option>
+              </select>
+            </label>
+          </div>
         </fieldset>
         <details class="advanced-details">
-          <summary>Advanced: supply timed transcript JSON</summary>
+          <summary>Advanced: override with timed transcript JSON (optional)</summary>
           <label class="field"><span>Transcript JSON array</span>
-            <textarea id="importTranscript" name="transcript" rows="5" spellcheck="false" placeholder='[{"start":0,"end":1,"text":"Hello"}]'></textarea>
+            <textarea id="importTranscript" name="transcript" rows="4" spellcheck="false" placeholder='[{"start":0,"end":1,"text":"Hello"}]'></textarea>
           </label>
         </details>
-        <div class="field" aria-describedby="urlImportNote">
-          <span class="control-label">Import from URL</span>
-          <button class="btn btn-secondary" type="button" id="urlImportBtn" disabled aria-describedby="urlImportNote">Authorized URL import</button>
-          <p id="urlImportNote" class="unavailable-note">Unavailable: the backend has no URL fetch/import endpoint. Upload a local file instead.</p>
-        </div>
         <p id="importMessage" class="form-message" role="status" aria-live="polite"></p>
       </div>
       <footer class="dialog-foot">
@@ -547,13 +611,35 @@
           <p id="exportRenderMessage" class="form-message" role="status" aria-live="polite"></p>
         </section>
         <section class="export-section">
-          <h3>Output resolution</h3>
-          <p class="muted small">The backend renders fixed sizes for four aspect ratios. There are no 720p/4K options; changing resolution updates the editor aspect ratio for the next render.</p>
-          <div id="exportResolutions" class="resolution-grid" role="group" aria-label="Output resolution"></div>
-          <label class="field" aria-describedby="fpsNote"><span>Frame rate</span>
-            <select id="exportFps" disabled><option>Source timing — not configurable</option></select>
-          </label>
-          <p id="fpsNote" class="unavailable-note">Unavailable: export uses source frame timing; the backend accepts no fps parameter.</p>
+          <h3>Output format &amp; encoder</h3>
+          <p class="muted small">Choose aspect ratio, output resolution, frame rate, and hardware/CPU encoder for the next rendered revision.</p>
+          <div id="exportResolutions" class="resolution-grid" role="group" aria-label="Output aspect ratio"></div>
+          <div class="control-grid export-options-grid">
+            <label class="field"><span>Resolution</span>
+              <select id="exportResolution">
+                <option value="720p">720p (HD)</option>
+                <option value="1080p" selected>1080p (Full HD)</option>
+                <option value="1440p">1440p (QHD)</option>
+                <option value="4k">4K (2160p)</option>
+              </select>
+            </label>
+            <label class="field"><span>Frame rate</span>
+              <select id="exportFps">
+                <option value="" selected>Source timing</option>
+                <option value="24">24 fps</option>
+                <option value="30">30 fps</option>
+                <option value="60">60 fps</option>
+              </select>
+            </label>
+            <label class="field"><span>Video encoder</span>
+              <select id="exportEncoder">
+                <option value="auto" selected>Auto (GPU if available)</option>
+                <option value="h264_nvenc">NVIDIA NVENC (h264_nvenc)</option>
+                <option value="libx264">CPU x264 (libx264)</option>
+              </select>
+            </label>
+          </div>
+          <p id="exportEncoderNote" class="small muted"></p>
         </section>
         <section class="export-section">
           <h3>Platform presets</h3>
@@ -610,13 +696,18 @@
         <button type="button" class="icon-btn" data-close-dialog aria-label="Close batch export dialog">×</button>
       </header>
       <div class="dialog-body">
-        <p class="muted small">Download real files from existing authenticated routes. Each selected item triggers a separate browser download; no archive is created server-side.</p>
+        <p class="muted small">Download a server-built ZIP archive via <code>POST /projects/{id}/export-zip</code> (with manifest) or trigger individual MP4 downloads.</p>
+        <label class="brand-toggle">
+          <input id="batchPreferLatest" type="checkbox" checked>
+          <span>Prefer latest rendered revision for each clip</span>
+        </label>
         <div id="batchList" class="stack"></div>
         <p id="batchMessage" class="form-message" role="status" aria-live="polite"></p>
       </div>
       <footer class="dialog-foot">
         <button type="button" class="btn btn-secondary" data-close-dialog>Close</button>
-        <button id="batchDownloadBtn" type="button" class="btn btn-primary">Download selected</button>
+        <button id="batchDownloadBtn" type="button" class="btn btn-secondary">Download individual files</button>
+        <button id="batchZipBtn" type="button" class="btn btn-primary">Download ZIP archive</button>
       </footer>
     </div>
   </dialog>

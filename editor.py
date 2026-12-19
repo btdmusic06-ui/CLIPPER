@@ -30,9 +30,19 @@ class Edit(BaseModel):
     ratio: str = '9:16'
     resolution: Literal['720p', '1080p', '1440p', '4k'] | None = None
     fps: Literal[24, 30, 60] | None = None
+    encoder: Literal['auto', 'h264_nvenc', 'libx264'] | None = None
     reframe: ReframeOptions | None = None
     audio: AudioOptions | None = None
     words: list[str] = Field(default_factory=list, max_length=10000)
+
+
+def _prefer_gpu_for_clip(clip) -> bool | None:
+    req = clip.get('requested_encoder')
+    if req == 'libx264':
+        return False
+    if req == 'h264_nvenc':
+        return True
+    return None
 
 
 def prepare(original, e):
@@ -58,6 +68,8 @@ def prepare(original, e):
         spec['resolution'] = e.resolution
     if e.fps:
         spec['fps'] = e.fps
+    if e.encoder:
+        spec['requested_encoder'] = e.encoder
     if e.reframe is not None:
         spec['reframe'] = e.reframe.model_dump()
     if e.audio is not None:
@@ -171,7 +183,7 @@ def _export_with_cuts(source, clip, out, w, h, keep_segments, remapped_words, au
         cmd.append(out.name)
         return cmd
 
-    encoder = media_env.run_ffmpeg_encode(build_cmd, cwd=out.parent, timeout=240)
+    encoder = media_env.run_ffmpeg_encode(build_cmd, cwd=out.parent, timeout=240, prefer_gpu=_prefer_gpu_for_clip(clip))
     clip['encoder'] = encoder
     return encoder
 
@@ -220,7 +232,7 @@ def export(source, clip, out):
             has_audio=has_audio,
         )
 
-    encoder = media_env.run_ffmpeg_encode(build_cmd, cwd=out.parent, timeout=240)
+    encoder = media_env.run_ffmpeg_encode(build_cmd, cwd=out.parent, timeout=240, prefer_gpu=_prefer_gpu_for_clip(clip))
     clip['encoder'] = encoder
     return encoder
 
@@ -236,6 +248,7 @@ class Timeline(BaseModel):
     ratio: str = '9:16'
     resolution: Literal['720p', '1080p', '1440p', '4k'] | None = None
     fps: Literal[24, 30, 60] | None = None
+    encoder: Literal['auto', 'h264_nvenc', 'libx264'] | None = None
     reframe: ReframeOptions | None = None
     audio: AudioOptions | None = None
     words: list[str] = Field(default_factory=list, max_length=10000)
@@ -251,6 +264,7 @@ def timeline_spec(original, t):
                 ratio=t.ratio,
                 resolution=t.resolution,
                 fps=t.fps,
+                encoder=t.encoder,
                 reframe=t.reframe,
                 audio=t.audio,
                 words=t.words,
@@ -267,6 +281,8 @@ def timeline_spec(original, t):
         spec['resolution'] = t.resolution
     if t.fps:
         spec['fps'] = t.fps
+    if t.encoder:
+        spec['requested_encoder'] = t.encoder
     if t.reframe is not None:
         spec['reframe'] = t.reframe.model_dump()
     if t.audio is not None:

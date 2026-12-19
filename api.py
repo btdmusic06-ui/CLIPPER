@@ -125,6 +125,15 @@ def auth_me(account: dict = Depends(current_account)):
     return public_account(account)
 
 
+@app.get('/auth/session')
+def auth_session(request: Request):
+    token = request.cookies.get(COOKIE)
+    info = accounts.session_account(db_path(), token) if token else None
+    if not info:
+        return {'authenticated': False, 'account': None}
+    return {'authenticated': True, 'account': public_account(info)}
+
+
 def job(id, owner):
     if not re.fullmatch('[a-f0-9]{32}', id or ''):
         raise HTTPException(404, 'Project not found')
@@ -613,10 +622,16 @@ def timeline_edit(id: str, index: int, timeline: Timeline, account: dict = Depen
         out.unlink(missing_ok=True)
         raise HTTPException(500, 'Render failed')
     stored = dict(spec, index=index)
+    encoders = [part.get('encoder') for part in stored.get('parts', []) if part.get('encoder')]
+    if encoders:
+        stored['encoder'] = encoders[0]
     for part in stored.get('parts', []):
         part.pop('tracking', None)
     (p / f'edit-{rev}.json').write_text(json.dumps(stored))
-    return {'revision': rev, 'download': f'/projects/{id}/edits/{rev}/download'}
+    resp = {'revision': rev, 'download': f'/projects/{id}/edits/{rev}/download'}
+    if stored.get('encoder'):
+        resp['encoder'] = stored['encoder']
+    return resp
 
 
 @app.get('/projects/{id}/revisions')

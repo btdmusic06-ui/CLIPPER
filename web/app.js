@@ -13,6 +13,25 @@ const RATIOS = {
   '16:9': { w: 1920, h: 1080, label: '1920 × 1080' },
   '4:5':  { w: 1080, h: 1350, label: '1080 × 1350' }
 };
+const RESOLUTION_SCALES = { '720p': 720 / 1080, '1080p': 1, '1440p': 1440 / 1080, '4k': 2 };
+const VALID_RESOLUTIONS = ['720p', '1080p', '1440p', '4k'];
+const VALID_FPS = [24, 30, 60];
+const VALID_ENCODERS = ['auto', 'h264_nvenc', 'libx264'];
+const DEFAULT_REFRAME = Object.freeze({ mode: 'auto', offset_x: 0, offset_y: 0, zoom: 1 });
+const DEFAULT_AUDIO = Object.freeze({ remove_silence: false, min_silence_s: 0.7, silence_pad_s: 0.14, remove_fillers: false, denoise: false, loudnorm: false });
+const DEFAULT_SAFE_ZONES = {
+  '9:16': { top: 0.14, bottom: 0.22, left: 0.06, right: 0.16 },
+  '4:5':  { top: 0.10, bottom: 0.16, left: 0.06, right: 0.08 },
+  '1:1':  { top: 0.08, bottom: 0.14, left: 0.06, right: 0.06 },
+  '16:9': { top: 0.08, bottom: 0.12, left: 0.05, right: 0.05 }
+};
+function resolveDims(ratio, resolution) {
+  const base = RATIOS[ratio] || RATIOS['9:16'];
+  const scale = RESOLUTION_SCALES[resolution] || 1;
+  const w = Math.max(2, Math.floor(Math.round(base.w * scale) / 2) * 2);
+  const h = Math.max(2, Math.floor(Math.round(base.h * scale) / 2) * 2);
+  return { w, h, label: `${w} × ${h}` };
+}
 const VIEW_ORDER = ['home', 'projects', 'create', 'search', 'profile'];
 const VIEW_META = {
   home:     { title: 'Home',     eyebrow: 'STUDIO / OVERVIEW' },
@@ -205,6 +224,7 @@ const app = {
   user: null,
   view: 'home',
   health: 'checking',
+  capabilities: null,
   projects: [],
   plans: [],
   projectsLoaded: false,
@@ -312,11 +332,119 @@ function renderDashboardView(view) {
    ========================================================================== */
 function updateHealthUi() {
   const ok = app.health === 'ok';
-  const text = ok ? 'Local API online' : app.health === 'error' ? 'API unavailable' : 'Checking local API…';
+  const caps = app.capabilities;
+  let detail = 'Local API online';
+  if (ok && caps) {
+    if (caps.nvenc && caps.nvenc.available) detail = 'Local API · NVENC GPU';
+    else detail = 'Local API · CPU';
+  }
+  const text = ok ? detail : app.health === 'error' ? 'API unavailable' : 'Checking local API…';
   const chip = $('health');
   if (chip) { chip.textContent = text; chip.dataset.state = ok ? 'ok' : app.health === 'error' ? 'error' : ''; }
   const auth = $('healthAuth');
   if (auth) { auth.textContent = text; auth.dataset.state = ok ? 'ok' : app.health === 'error' ? 'error' : ''; }
+}
+
+function capItem(ok, text) {
+  return h('li', {}, h('span', { class: `dot ${ok ? 'ok' : 'off'}`, 'aria-hidden': 'true' }), h('span', { text }));
+}
+
+function applyCapabilitiesToUi() {
+  const caps = app.capabilities;
+  const feat = (caps && caps.features) || {};
+  const ff = (caps && caps.ffmpeg) || {};
+  const nvenc = (caps && caps.nvenc) || {};
+  const cuda = (caps && caps.cuda) || {};
+  const fw = (caps && caps.faster_whisper) || {};
+
+  updateHealthUi();
+
+  const homeCaps = $('homeCapsList');
+  if (homeCaps) {
+    clear(homeCaps);
+    if (!caps) {
+      homeCaps.appendChild(capItem(false, 'Capabilities not loaded yet from /api/capabilities.'));
+    } else {
+      const gpuLabel = cuda.gpu_name ? `${cuda.gpu_name} (${nvenc.encoder || 'h264_nvenc'})` : (nvenc.available ? 'NVENC hardware encoder' : 'CPU libx264 encoder');
+      homeCaps.append(
+        capItem(!!feat.auto_transcription, feat.auto_transcription ? `Local upload + automatic Faster-Whisper transcription (${fw.default_device || 'local'})` : 'Local upload (Faster-Whisper unavailable; supply transcript JSON)'),
+        capItem(!!feat.url_import, feat.url_import ? 'SSRF-safe public URL import via yt-dlp' : 'URL import unavailable (yt-dlp not detected)'),
+        capItem(!!feat.face_reframe, feat.face_reframe ? 'OpenCV active-speaker & face tracking reframe + live preview overlays' : 'Face tracking unavailable (manual & split reframe still available)'),
+        capItem(!!feat.audio_cleanup, feat.audio_cleanup ? 'Audio cleanup: dead-air/filler removal, FFmpeg afftdn denoise, -14 LUFS loudnorm' : 'Audio cleanup filters partially unavailable'),
+        capItem(!!nvenc.available || !!ff.available, `Video rendering: ${gpuLabel} · up to 4K 60fps & Batch ZIP export`),
+        capItem(false, 'Not in local build: stock B-roll insertion, emoji captions, intro/outro assets, auto-posting')
+      );
+    }
+  }
+
+  const createCaps = $('createCapsList');
+  if (createCaps && caps) {
+    clear(createCaps);
+    createCaps.append(
+      capItem(true, 'Uploads a local video up to 500 MiB to POST /projects'),
+      capItem(!!feat.url_import, feat.url_import ? 'Imports public http/https URLs via SSRF-safe yt-dlp (POST /projects/import-url)' : 'URL import disabled (yt-dlp not installed)'),
+      capItem(!!feat.auto_transcription, feat.auto_transcription ? `Auto-transcribes speech locally via Faster-Whisper (${fw.default_device || 'cpu'}) — no transcript JSON required` : 'Faster-Whisper unavailable; provide optional timed transcript JSON'),
+      capItem(true, 'Target clip length (auto/short/medium/long), language, and focus topic sent to backend'),
+      capItem(true, 'Usage is billed in whole minutes at acceptance (quota checked before job creation)')
+    );
+  }
+
+  // Gate import modal controls dynamically
+  const urlRadio = document.querySelector('input[name="importSourceMode"][value="url"]');
+  if (urlRadio) {
+    const urlOk = !caps || !!feat.url_import;
+    urlRadio.disabled = !urlOk;
+    if (!urlOk && urlRadio.checked) {
+      const fileRadio = document.querySelector('input[name="importSourceMode"][value="file"]');
+      if (fileRadio) { fileRadio.checked = true; syncImportSourceMode(); }
+    }
+  }
+  const urlNote = $('urlImportNote');
+  if (urlNote && caps) {
+    if (feat.url_import) {
+      urlNote.className = 'muted small';
+      urlNote.textContent = `SSRF-safe download via yt-dlp (${caps.yt_dlp && caps.yt_dlp.version ? caps.yt_dlp.version : 'local'}). Public http/https URLs only; private/loopback hosts are blocked.`;
+    } else {
+      urlNote.className = 'unavailable-note';
+      urlNote.textContent = 'Unavailable: yt-dlp is not installed on this machine. Upload a local video file instead.';
+    }
+  }
+  const asrNote = $('importAsrNote');
+  if (asrNote && caps) {
+    if (feat.auto_transcription) {
+      asrNote.textContent = `Local processing only. Faster-Whisper (${fw.default_device === 'cuda' ? 'CUDA GPU' : 'CPU'}, model ${fw.default_model || 'small'}) transcribes automatically — no manual transcript JSON required.`;
+    } else {
+      asrNote.textContent = 'Faster-Whisper is unavailable on this machine; expand Advanced below to provide a timed transcript JSON.';
+    }
+  }
+
+  // Gate export encoder option
+  const encSelect = $('exportEncoder');
+  if (encSelect && caps) {
+    const nvOpt = encSelect.querySelector('option[value="h264_nvenc"]');
+    if (nvOpt) nvOpt.disabled = !nvenc.available;
+  }
+  const encNote = $('exportEncoderNote');
+  if (encNote && caps) {
+    if (nvenc.available) {
+      encNote.textContent = `Hardware GPU ready: ${cuda.gpu_name || 'NVIDIA GPU'} · h264_nvenc verified (automatic libx264 fallback on error).`;
+    } else {
+      encNote.textContent = 'NVENC hardware encoding unavailable on this machine; renders use CPU libx264.';
+    }
+  }
+
+  // Gate batch ZIP button
+  const batchZipBtn = $('batchZipBtn');
+  if (batchZipBtn && caps) {
+    batchZipBtn.disabled = feat.batch_zip_export === false;
+  }
+
+  // Gate editor controls if active
+  if (app.editor) {
+    syncReframeControls();
+    syncAudioControls();
+    updateOverlayButtonsUi();
+  }
 }
 
 async function checkHealth() {
@@ -326,7 +454,12 @@ async function checkHealth() {
   } catch (e) {
     app.health = 'error';
   }
-  updateHealthUi();
+  try {
+    app.capabilities = await request('/api/capabilities');
+  } catch (e) {
+    app.capabilities = null;
+  }
+  applyCapabilitiesToUi();
 }
 
 function usagePercent(user) {
@@ -400,14 +533,16 @@ function handleUnauthorized() {
 
 async function loadMe() {
   try {
-    const me = await request('/auth/me');
-    setSignedIn(me);
-    return me;
+    const sess = await request('/auth/session');
+    if (sess && sess.authenticated && sess.account) {
+      setSignedIn(sess.account);
+      return sess.account;
+    }
+    setSignedIn(null);
+    return null;
   } catch (e) {
-    if (e.status === 401) {
-      setSignedIn(null);
-    } else {
-      setSignedIn(null);
+    setSignedIn(null);
+    if (e.status !== 401) {
       setMessage($('authmessage'), `Could not reach the local API: ${e.message}`, 'error');
     }
     return null;
@@ -489,11 +624,56 @@ async function refreshAccountOnly() {
   }
 }
 
+async function consumeLandingQueryAndIntent() {
+  if (!app.signedIn) return false;
+  const params = new URLSearchParams(location.search);
+  const projectParam = params.get('project');
+  if (projectParam && isValidProjectId(projectParam)) {
+    const cleanUrl = `${location.pathname}${location.hash || '#/projects'}`;
+    history.replaceState({}, '', cleanUrl);
+    const localProj = app.projects.find(p => p.id === projectParam);
+    let status = localProj ? localProj.status : null;
+    if (!status) {
+      try {
+        const fetched = await request(`/projects/${projectParam}`);
+        status = fetched && fetched.status;
+      } catch {}
+    }
+    if (status === 'complete') {
+      await enterEditor(projectParam, 1);
+      return true;
+    }
+    await navigate('projects');
+    return true;
+  }
+
+  let rawIntent = null;
+  try {
+    rawIntent = sessionStorage.getItem('clipper_pending_import');
+    if (rawIntent) sessionStorage.removeItem('clipper_pending_import');
+  } catch {}
+  if (rawIntent) {
+    try {
+      const intent = JSON.parse(rawIntent);
+      await route({ focus: false });
+      openImportModal({
+        url: typeof intent.url === 'string' ? intent.url : '',
+        target_length: intent.target_length || 'auto',
+        mode: intent.url ? 'url' : 'file'
+      });
+      return true;
+    } catch {}
+  }
+  return false;
+}
+
 async function afterLogin() {
   const me = await loadMe();
   if (!me) return;
   await refreshData({ silent: true });
-  await route({ focus: false });
+  applyCapabilitiesToUi();
+  const handled = await consumeLandingQueryAndIntent();
+  if (!handled) await route({ focus: false });
 }
 
 function initAuthEvents() {
@@ -1568,6 +1748,42 @@ function normalizeBrand(raw) {
   const position = ['bottom', 'middle', 'top'].includes(src.position) ? src.position : 'bottom';
   return { style, accent, watermark, watermark_logo, font_size: fontSize, weight, position };
 }
+function normalizeReframe(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const mode = ['auto', 'manual', 'split'].includes(src.mode) ? src.mode : DEFAULT_REFRAME.mode;
+  const ox = Number.isFinite(Number(src.offset_x)) ? clamp(Number(src.offset_x), -1, 1) : 0;
+  const oy = Number.isFinite(Number(src.offset_y)) ? clamp(Number(src.offset_y), -1, 1) : 0;
+  const zoom = Number.isFinite(Number(src.zoom)) ? clamp(Number(src.zoom), 1, 2) : 1;
+  return {
+    mode,
+    offset_x: Math.round(ox * 100) / 100,
+    offset_y: Math.round(oy * 100) / 100,
+    zoom: Math.round(zoom * 100) / 100
+  };
+}
+function normalizeAudio(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const minSil = Number.isFinite(Number(src.min_silence_s)) ? clamp(Number(src.min_silence_s), 0.25, 5) : DEFAULT_AUDIO.min_silence_s;
+  const padSil = Number.isFinite(Number(src.silence_pad_s)) ? clamp(Number(src.silence_pad_s), 0, 0.5) : DEFAULT_AUDIO.silence_pad_s;
+  return {
+    remove_silence: !!src.remove_silence,
+    min_silence_s: Math.round(minSil * 100) / 100,
+    silence_pad_s: Math.round(padSil * 100) / 100,
+    remove_fillers: !!src.remove_fillers,
+    denoise: !!src.denoise,
+    loudnorm: !!src.loudnorm
+  };
+}
+function normalizeResolution(raw) {
+  return VALID_RESOLUTIONS.includes(raw) ? raw : '1080p';
+}
+function normalizeFps(raw) {
+  const n = Number(raw);
+  return VALID_FPS.includes(n) ? n : null;
+}
+function normalizeEncoder(raw) {
+  return VALID_ENCODERS.includes(raw) ? raw : 'auto';
+}
 function normalizeSpecWord(w) {
   if (!w || typeof w.text !== 'string') return null;
   const start = Number(w.start), end = Number(w.end);
@@ -1593,7 +1809,14 @@ function originalDescriptor(ed, clip) {
     download: originalClipDownload(ed.projectId, ed.clipIndex),
     index: ed.clipIndex,
     ratio: '9:16',
+    resolution: '1080p',
+    fps: null,
+    encoder: 'auto',
+    actualEncoder: null,
     brand: normalizeBrand(DEFAULT_BRAND),
+    reframe: normalizeReframe(DEFAULT_REFRAME),
+    audio: normalizeAudio(DEFAULT_AUDIO),
+    audioStats: null,
     segments: [{ start, end }],
     parts: [{ start, end, words }],
     wordsOverride: null
@@ -1660,12 +1883,20 @@ function descriptorFromRevision(revObj, ed, clip) {
     brandRaw = spec.brand;
   }
   if (!RATIOS[ratio]) return null;
+  const firstPart = Array.isArray(spec.parts) && spec.parts.length ? spec.parts[0] : null;
   return {
     revision: revObj.revision,
     download,
     index: spec.index,
     ratio,
+    resolution: normalizeResolution(spec.resolution || (firstPart && firstPart.resolution)),
+    fps: normalizeFps(spec.fps ?? (firstPart && firstPart.fps)),
+    encoder: normalizeEncoder(spec.requested_encoder || (firstPart && firstPart.requested_encoder) || 'auto'),
+    actualEncoder: spec.encoder || (firstPart && firstPart.encoder) || null,
     brand: normalizeBrand(brandRaw),
+    reframe: normalizeReframe(spec.reframe || (firstPart && firstPart.reframe)),
+    audio: normalizeAudio(spec.audio || (firstPart && firstPart.audio)),
+    audioStats: spec.audio_stats || (firstPart && firstPart.audio_stats) || null,
     segments,
     parts,
     wordsOverride: recoverWordsFromSpec(clip, spec)
@@ -1675,7 +1906,12 @@ function descriptorToPending(entry) {
   return {
     segments: (entry.segments || []).map(s => ({ start: s.start, end: s.end })),
     ratio: entry.ratio,
+    resolution: normalizeResolution(entry.resolution),
+    fps: normalizeFps(entry.fps),
+    encoder: normalizeEncoder(entry.encoder),
     brand: normalizeBrand(entry.brand),
+    reframe: normalizeReframe(entry.reframe),
+    audio: normalizeAudio(entry.audio),
     wordsOverride: entry.wordsOverride === null || entry.wordsOverride === undefined ? null : entry.wordsOverride.slice()
   };
 }
@@ -1683,7 +1919,12 @@ function pendingSignature(pending) {
   return JSON.stringify({
     segments: pending.segments.map(s => [s.start, s.end]),
     ratio: pending.ratio,
+    resolution: normalizeResolution(pending.resolution),
+    fps: normalizeFps(pending.fps),
+    encoder: normalizeEncoder(pending.encoder),
     brand: normalizeBrand(pending.brand),
+    reframe: normalizeReframe(pending.reframe),
+    audio: normalizeAudio(pending.audio),
     wordsOverride: pending.wordsOverride
   });
 }
@@ -1760,6 +2001,9 @@ function validatePending(ed) {
       if (p.wordsOverride[i].length > 500) return { ok: false, error: `Caption word ${i + 1} exceeds 500 characters.` };
     }
   }
+  if (!VALID_RESOLUTIONS.includes(normalizeResolution(p.resolution))) return { ok: false, error: 'Select a supported output resolution.' };
+  if (p.fps !== null && p.fps !== undefined && !VALID_FPS.includes(Number(p.fps))) return { ok: false, error: 'Select a supported frame rate (24, 30, or 60 fps).' };
+  if (!VALID_ENCODERS.includes(normalizeEncoder(p.encoder))) return { ok: false, error: 'Select a supported video encoder.' };
   return { ok: true, error: null };
 }
 function preparedWords(clip, segment, override) {
@@ -1880,6 +2124,8 @@ async function openEditor(projectId, index) {
       pending: null, wordsText: '',
       saving: false, saveError: null, validationError: null, notice: '',
       lastRenderMessage: '', exportMessage: '', exportMessageTone: '',
+      overlays: { face: false, safe: false, hook: false },
+      tracking: null, trackingLoading: false, trackingError: null, trackingCache: new Map(),
       media: { url: null, duration: 0, ready: false, error: null, token: 0, currentTime: 0 },
       wave: { token: 0, abort: null, peaks: null, duration: 0, loading: false, error: null },
       transcriptWords: [], transcriptButtons: [], playheadMarker: null
@@ -1891,6 +2137,7 @@ async function openEditor(projectId, index) {
     syncWordsTextFromPending(ed);
     renderEditorAll();
     loadPreviewMedia();
+    loadClipTracking(ed);
     updateActiveView('editor');
     document.title = `Clip ${index} · Project ${projectId.slice(0, 8)} · CLIPPER Studio`;
   } catch (e) {
@@ -1918,6 +2165,7 @@ async function switchEditorClip(index) {
   ed.clipIndex = index;
   ed.saving = false; ed.saveError = null; ed.notice = '';
   ed.lastRenderMessage = ''; ed.exportMessage = ''; ed.exportMessageTone = '';
+  ed.tracking = null; ed.trackingLoading = false; ed.trackingError = null;
   const backHash = history.state && history.state.backHash ? history.state.backHash : '#/projects';
   history.replaceState({ ...(history.state || {}), backHash }, '', `#/editor/${ed.projectId}/${index}`);
   buildClipHistory(ed);
@@ -1925,6 +2173,7 @@ async function switchEditorClip(index) {
   syncWordsTextFromPending(ed);
   renderEditorAll();
   loadPreviewMedia();
+  loadClipTracking(ed);
   updateActiveView('editor');
   document.title = `Clip ${index} · Project ${ed.projectId.slice(0, 8)} · CLIPPER Studio`;
 }
@@ -1980,6 +2229,8 @@ function cleanupEditor() {
     if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
     canvas.setAttribute('aria-valuenow', '0');
   }
+  const ov = $('previewOverlayCanvas');
+  if (ov) { ov.width = 1; ov.height = 1; ov.style.display = 'none'; }
   const empty = $('videoEmpty');
   if (empty) empty.hidden = true;
   const wfStatus = $('waveformStatus');
@@ -1992,7 +2243,21 @@ function serializePending(ed) {
   const pending = ed.pending;
   const segments = pending.segments.map(s => ({ start: s.start, end: s.end }));
   const brand = normalizeBrand(pending.brand);
-  const body = { ratio: pending.ratio, brand, ...(pending.wordsOverride !== null ? { words: pending.wordsOverride.slice() } : {}) };
+  const reframe = normalizeReframe(pending.reframe);
+  const audio = normalizeAudio(pending.audio);
+  const resolution = normalizeResolution(pending.resolution);
+  const fps = normalizeFps(pending.fps);
+  const encoder = normalizeEncoder(pending.encoder);
+  const body = {
+    ratio: pending.ratio,
+    resolution,
+    ...(fps ? { fps } : {}),
+    encoder,
+    brand,
+    reframe,
+    audio,
+    ...(pending.wordsOverride !== null ? { words: pending.wordsOverride.slice() } : {})
+  };
   if (!RATIOS[pending.ratio]) throw new Error('Unsupported aspect ratio.');
   if (segments.length === 1) {
     body.start = segments[0].start;
@@ -2000,7 +2265,12 @@ function serializePending(ed) {
   } else {
     body.segments = segments;
   }
-  return { body, segments, brand, ratio: pending.ratio, wordsOverride: pending.wordsOverride === null ? null : pending.wordsOverride.slice(), single: segments.length === 1 };
+  return {
+    body, segments, brand, reframe, audio, ratio: pending.ratio,
+    resolution, fps, encoder,
+    wordsOverride: pending.wordsOverride === null ? null : pending.wordsOverride.slice(),
+    single: segments.length === 1
+  };
 }
 
 async function savePending() {
@@ -2047,15 +2317,22 @@ async function savePending() {
         spec = {
           start: payload.segments[0].start, end: payload.segments[0].end,
           words: preparedWords(clip, payload.segments[0], payload.wordsOverride),
-          ratio: payload.ratio, brand: payload.brand, index: ed.clipIndex
+          ratio: payload.ratio, resolution: payload.resolution, fps: payload.fps,
+          requested_encoder: payload.encoder, encoder: res.encoder || null,
+          brand: payload.brand, reframe: payload.reframe, audio: payload.audio,
+          audio_stats: res.audio_stats || null, index: ed.clipIndex
         };
       } else {
         spec = {
           parts: payload.segments.map(seg => ({
             start: seg.start, end: seg.end, words: preparedWords(clip, seg, payload.wordsOverride),
-            ratio: payload.ratio, brand: payload.brand
+            ratio: payload.ratio, resolution: payload.resolution, fps: payload.fps,
+            requested_encoder: payload.encoder, brand: payload.brand,
+            reframe: payload.reframe, audio: payload.audio
           })),
-          ratio: payload.ratio,
+          ratio: payload.ratio, resolution: payload.resolution, fps: payload.fps,
+          requested_encoder: payload.encoder, encoder: res.encoder || null,
+          reframe: payload.reframe, audio: payload.audio,
           duration: payload.segments.reduce((sum, seg) => sum + (seg.end - seg.start), 0),
           index: ed.clipIndex
         };
@@ -2073,10 +2350,14 @@ async function savePending() {
       syncWordsTextFromPending(ed);
     }
     ed.saving = false; ed.saveError = null;
-    ed.lastRenderMessage = `Rendered immutable revision ${res.revision.slice(0, 8)}.`;
+    const encTag = res.encoder ? ` via ${res.encoder}` : '';
+    const cutTag = res.audio_stats && res.audio_stats.removed_seconds > 0
+      ? ` · trimmed ${Number(res.audio_stats.removed_seconds).toFixed(1)}s`
+      : '';
+    ed.lastRenderMessage = `Rendered immutable revision ${res.revision.slice(0, 8)}${encTag}${cutTag}.`;
     ed.notice = unchanged
-      ? `Saved new immutable revision ${res.revision.slice(0, 8)}.`
-      : `Saved revision ${res.revision.slice(0, 8)}; newer edits remain pending.`;
+      ? `Saved revision ${res.revision.slice(0, 8)}${encTag}${cutTag}.`
+      : `Saved revision ${res.revision.slice(0, 8)}${encTag}; newer edits remain pending.`;
     if ($('exportModal').open) { ed.exportMessage = ed.lastRenderMessage; ed.exportMessageTone = 'ok'; }
     renderEditorAll();
     loadPreviewMedia();
@@ -2289,6 +2570,7 @@ function loadPreviewMedia() {
   renderTranscript();
   updatePreviewBadge();
   resetWaveform(ed);
+  drawPreviewOverlay();
   if (!url) {
     ed.media.error = 'No validated preview media route is available for this entry.';
     ed.media.duration = 0;
@@ -2361,6 +2643,237 @@ function updateTransportUi() {
   }
   updatePlayhead(current);
   drawWaveform();
+  drawPreviewOverlay();
+}
+
+/* ==========================================================================
+   Engine 3: Real Tracking Metadata & Preview Overlays (Face, Safe Zone, Hook)
+   ========================================================================== */
+function updateOverlayButtonsUi() {
+  const ed = app.editor;
+  const caps = app.capabilities;
+  const faceAvailable = !!(ed && ed.tracking) || !!(caps && caps.features && caps.features.face_reframe);
+  const fBtn = $('overlayFace'), sBtn = $('overlaySafe'), hBtn = $('overlayHook');
+  if (fBtn) {
+    fBtn.disabled = !ed || !faceAvailable;
+    fBtn.setAttribute('aria-pressed', ed && ed.overlays.face ? 'true' : 'false');
+  }
+  if (sBtn) {
+    sBtn.disabled = !ed;
+    sBtn.setAttribute('aria-pressed', ed && ed.overlays.safe ? 'true' : 'false');
+  }
+  if (hBtn) {
+    hBtn.disabled = !ed;
+    hBtn.setAttribute('aria-pressed', ed && ed.overlays.hook ? 'true' : 'false');
+  }
+  const note = $('overlayNote');
+  if (!note || !ed) return;
+  const clip = ed.clips[ed.clipIndex - 1];
+  const tr = ed.tracking;
+  const hw = (tr && tr.hook_window) || (clip && clip.hook_window) || null;
+  const parts = [];
+  if (ed.trackingLoading) {
+    parts.push('Loading OpenCV tracking metadata…');
+  } else if (tr) {
+    const conf = Math.round((Number(tr.tracking_confidence) || 0) * 100);
+    parts.push(`Vision: ${tr.frames_sampled || 0} frames · face conf ${conf}% · est ${tr.speaker_count_estimate || 0} speaker(s)`);
+  } else if (ed.trackingError) {
+    parts.push(`Face tracking unavailable (${ed.trackingError}); safe zone & hook overlays active.`);
+  } else {
+    parts.push('Safe zone & hook overlays ready.');
+  }
+  if (hw && Number.isFinite(Number(hw.end))) {
+    parts.push(`Hook ${Number(hw.start || 0).toFixed(1)}–${Number(hw.end).toFixed(1)}s${hw.label ? ' (' + hw.label + ')' : ''}`);
+  }
+  note.className = 'small muted';
+  note.textContent = parts.join(' · ');
+}
+
+async function loadClipTracking(ed, ratioOverride) {
+  if (!ed) return;
+  const ratio = ratioOverride || (ed.pending && ed.pending.ratio) || '9:16';
+  const cacheKey = `${ed.clipIndex}:${ratio}`;
+  const clip = ed.clips[ed.clipIndex - 1];
+  if (ed.trackingCache.has(cacheKey)) {
+    ed.tracking = ed.trackingCache.get(cacheKey);
+    ed.trackingLoading = false;
+    ed.trackingError = null;
+    updateOverlayButtonsUi();
+    syncReframeControls();
+    drawPreviewOverlay();
+    return;
+  }
+  if (clip && clip.tracking && ratio === '9:16') {
+    ed.trackingCache.set(cacheKey, clip.tracking);
+    ed.tracking = clip.tracking;
+    ed.trackingLoading = false;
+    ed.trackingError = null;
+    updateOverlayButtonsUi();
+    syncReframeControls();
+    drawPreviewOverlay();
+    return;
+  }
+  ed.trackingLoading = true;
+  ed.trackingError = null;
+  updateOverlayButtonsUi();
+  syncReframeControls();
+  try {
+    const tr = await request(`/projects/${ed.projectId}/clips/${ed.clipIndex}/tracking?ratio=${encodeURIComponent(ratio)}`);
+    if (app.editor !== ed) return;
+    ed.trackingCache.set(cacheKey, tr);
+    ed.tracking = tr;
+    ed.trackingLoading = false;
+    ed.trackingError = null;
+  } catch (err) {
+    if (app.editor !== ed) return;
+    ed.tracking = null;
+    ed.trackingLoading = false;
+    ed.trackingError = err && err.message ? err.message : 'unavailable';
+  }
+  updateOverlayButtonsUi();
+  syncReframeControls();
+  drawPreviewOverlay();
+}
+
+function findTrackingKeyframe(tracking, time) {
+  const kfs = tracking && Array.isArray(tracking.keyframes) ? tracking.keyframes : [];
+  if (!kfs.length) return null;
+  let best = kfs[0];
+  let bestDist = Math.abs((Number(best.t) || 0) - time);
+  for (let i = 1; i < kfs.length; i++) {
+    const dist = Math.abs((Number(kfs[i].t) || 0) - time);
+    if (dist < bestDist) { best = kfs[i]; bestDist = dist; }
+  }
+  return best;
+}
+
+function drawPreviewOverlay() {
+  const canvas = $('previewOverlayCanvas');
+  const video = $('previewVideo');
+  const stage = $('videoStage');
+  if (!canvas || !video || !stage) return;
+  const ed = app.editor;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const anyActive = !!(ed && (ed.overlays.face || ed.overlays.safe || ed.overlays.hook));
+  const vw = video.clientWidth || 0;
+  const vh = video.clientHeight || 0;
+  if (!ed || !anyActive || !ed.media.ready || vw < 20 || vh < 20) {
+    canvas.width = 1;
+    canvas.height = 1;
+    canvas.style.display = 'none';
+    return;
+  }
+  const stageRect = stage.getBoundingClientRect();
+  const vidRect = video.getBoundingClientRect();
+  const left = Math.max(0, Math.round(vidRect.left - stageRect.left));
+  const top = Math.max(0, Math.round(vidRect.top - stageRect.top));
+  const W = Math.round(vidRect.width);
+  const H = Math.round(vidRect.height);
+  canvas.style.display = 'block';
+  canvas.style.left = `${left}px`;
+  canvas.style.top = `${top}px`;
+  canvas.style.width = `${W}px`;
+  canvas.style.height = `${H}px`;
+  if (canvas.width !== W || canvas.height !== H) {
+    canvas.width = W;
+    canvas.height = H;
+  }
+  ctx.clearRect(0, 0, W, H);
+
+  const clip = ed.clips[ed.clipIndex - 1];
+  const tr = ed.tracking;
+  const ratio = (ed.pending && ed.pending.ratio) || '9:16';
+  const t = Number(ed.media.currentTime) || 0;
+
+  // 1. Safe Zone Overlay
+  if (ed.overlays.safe) {
+    const sz = (tr && tr.safe_zone) || DEFAULT_SAFE_ZONES[ratio] || DEFAULT_SAFE_ZONES['9:16'];
+    const sx = Math.round(W * sz.left);
+    const sy = Math.round(H * sz.top);
+    const sw = Math.round(W * (1 - sz.left - sz.right));
+    const sh = Math.round(H * (1 - sz.top - sz.bottom));
+
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.10)';
+    ctx.fillRect(0, 0, W, sy);
+    ctx.fillRect(0, sy + sh, W, H - (sy + sh));
+    ctx.fillRect(0, sy, sx, sh);
+    ctx.fillRect(sx + sw, sy, W - (sx + sw), sh);
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(sx + 0.5, sy + 0.5, sw - 1, sh - 1);
+    ctx.restore();
+
+    ctx.fillStyle = 'rgba(9, 9, 11, 0.78)';
+    ctx.fillRect(sx + 6, sy + 6, 118, 20);
+    ctx.fillStyle = '#FCD34D';
+    ctx.font = '600 10px "JetBrains Mono", monospace';
+    ctx.fillText(`SAFE ZONE · ${ratio}`, sx + 12, sy + 19);
+  }
+
+  // 2. Face Track Overlay
+  if (ed.overlays.face) {
+    const kf = findTrackingKeyframe(tr, t);
+    const detected = !!(kf && kf.face_detected);
+    if (kf && kf.box) {
+      const bx = kf.box.x * W;
+      const by = kf.box.y * H;
+      const bw = kf.box.w * W;
+      const bh = kf.box.h * H;
+      ctx.strokeStyle = '#10B981';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+      ctx.fillRect(bx, by, bw, bh);
+    }
+    if (kf && kf.secondary_box) {
+      const sb = kf.secondary_box;
+      ctx.strokeStyle = '#A855F7';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(sb.x * W, sb.y * H, sb.w * W, sb.h * H);
+    }
+    const cx = (kf ? Number(kf.center_x) : 0.5) * W;
+    const cy = (kf ? Number(kf.center_y) : 0.5) * H;
+    ctx.strokeStyle = detected ? '#10B981' : '#A855F7';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - 10, cy); ctx.lineTo(cx + 10, cy);
+    ctx.moveTo(cx, cy - 10); ctx.lineTo(cx, cy + 10);
+    ctx.stroke();
+
+    const conf = tr ? Math.round((Number(tr.tracking_confidence) || 0) * 100) : 0;
+    const label = detected ? `FACE TRACK · ${conf}%` : `TRACK CENTER · ${conf}%`;
+    ctx.fillStyle = 'rgba(9, 9, 11, 0.82)';
+    ctx.fillRect(10, H - 30, 146, 20);
+    ctx.fillStyle = detected ? '#34D399' : '#C084FC';
+    ctx.font = '600 10px "JetBrains Mono", monospace';
+    ctx.fillText(label, 16, H - 17);
+  }
+
+  // 3. Hook Window Overlay
+  if (ed.overlays.hook) {
+    const hw = (tr && tr.hook_window) || (clip && clip.hook_window) || { start: 0, end: Math.min(3.5, ed.media.duration || 3.5), label: 'Opening' };
+    const hStart = Number(hw.start) || 0;
+    const hEnd = Math.max(hStart + 0.1, Number(hw.end) || 3.5);
+    const inHook = t >= hStart && t <= hEnd;
+    const dur = Math.max(0.1, Number(ed.media.duration) || hEnd);
+    const barStart = clamp(hStart / dur, 0, 1) * W;
+    const barW = Math.max(8, clamp((hEnd - hStart) / dur, 0, 1) * W);
+
+    ctx.fillStyle = inHook ? 'rgba(168, 85, 247, 0.92)' : 'rgba(168, 85, 247, 0.35)';
+    ctx.fillRect(barStart, 0, barW, 5);
+
+    const scoreTxt = hw.score != null ? ` · ${Math.round(Number(hw.score))}` : '';
+    const pillTxt = inHook ? `HOOK ACTIVE ${hStart.toFixed(1)}–${hEnd.toFixed(1)}s${scoreTxt}` : `HOOK ${hStart.toFixed(1)}–${hEnd.toFixed(1)}s${scoreTxt}`;
+    ctx.fillStyle = inHook ? 'rgba(124, 58, 237, 0.92)' : 'rgba(9, 9, 11, 0.78)';
+    ctx.fillRect(10, 10, 178, 22);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '600 10px "JetBrains Mono", monospace';
+    ctx.fillText(pillTxt, 16, 24);
+  }
 }
 function seekPreview(time) {
   const ed = app.editor;
@@ -3076,6 +3589,126 @@ function setInspectorTab(tab, opts = {}) {
     if (btn) btn.focus();
   }
 }
+function syncReframeControls() {
+  const ed = app.editor;
+  if (!ed) return;
+  const rf = normalizeReframe(ed.pending.reframe);
+  const caps = app.capabilities;
+  const canAuto = !caps || !caps.features || caps.features.face_reframe !== false;
+  document.querySelectorAll('input[name="reframeMode"]').forEach(r => {
+    r.checked = r.value === rf.mode;
+    if (r.value === 'auto') r.disabled = !canAuto;
+  });
+  const ox = $('reframeOffsetX'), oy = $('reframeOffsetY'), zm = $('reframeZoom');
+  const oxOut = $('reframeOffsetXOut'), oyOut = $('reframeOffsetYOut'), zmOut = $('reframeZoomOut');
+  const isManual = rf.mode === 'manual';
+  const isSplit = rf.mode === 'split';
+  if (ox) { ox.value = String(rf.offset_x); ox.disabled = !isManual; }
+  if (oy) { oy.value = String(rf.offset_y); oy.disabled = !isManual; }
+  if (zm) { zm.value = String(rf.zoom); zm.disabled = isSplit; }
+  if (oxOut) oxOut.textContent = rf.offset_x.toFixed(2);
+  if (oyOut) oyOut.textContent = rf.offset_y.toFixed(2);
+  if (zmOut) zmOut.textContent = `${rf.zoom.toFixed(2)}×`;
+
+  const modeNote = $('reframeModeNote');
+  if (modeNote) {
+    if (rf.mode === 'auto') modeNote.textContent = 'Active-speaker tracking smoothly pans the crop across detected faces with hysteresis smoothing.';
+    else if (rf.mode === 'manual') modeNote.textContent = 'Manual crop offset and zoom lock the viewport for the rendered export.';
+    else modeNote.textContent = 'Split-screen stacks top/bottom panels for vertical ratios (9:16, 4:5, 1:1).';
+  }
+
+  const tele = $('reframeTelemetryBody');
+  if (tele) {
+    const clip = ed.clips[ed.clipIndex - 1];
+    const tr = ed.tracking;
+    const sub = clip && clip.subscores ? clip.subscores : null;
+    clear(tele);
+    const grid = h('div', { class: 'telemetry-grid' });
+    if (ed.trackingLoading) {
+      tele.textContent = 'Analyzing frames with OpenCV…';
+    } else {
+      if (tr) {
+        const conf = Math.round((Number(tr.tracking_confidence) || 0) * 100);
+        grid.append(
+          h('span', {}, 'Detector ', h('strong', { text: 'OpenCV' })),
+          h('span', {}, 'Confidence ', h('strong', { text: `${conf}%` })),
+          h('span', {}, 'Sampled ', h('strong', { text: `${tr.frames_sampled || 0}f` })),
+          h('span', {}, 'Speakers ', h('strong', { text: String(tr.speaker_count_estimate || 0) }))
+        );
+      } else {
+        grid.append(h('span', {}, 'Tracking ', h('strong', { text: ed.trackingError || 'Pending' })));
+      }
+      if (sub) {
+        for (const k of ['hook', 'story', 'pacing', 'clarity', 'visual']) {
+          if (sub[k] != null) grid.append(h('span', {}, `${k} `, h('strong', { text: `${Math.round(Number(sub[k]))}` })));
+        }
+      }
+      tele.appendChild(grid);
+      if (clip && Array.isArray(clip.reasons) && clip.reasons.length) {
+        tele.appendChild(h('p', { class: 'small muted', style: { marginTop: '6px' }, text: clip.reasons.slice(0, 3).join(' · ') }));
+      }
+    }
+  }
+}
+
+function syncAudioControls() {
+  const ed = app.editor;
+  if (!ed) return;
+  const au = normalizeAudio(ed.pending.audio);
+  const caps = app.capabilities;
+  const ff = (caps && caps.ffmpeg) || {};
+  const hasFf = !caps || ff.available !== false;
+  const hasAfftdn = !caps || ff.afftdn !== false;
+  const hasLoudnorm = !caps || ff.loudnorm !== false;
+
+  const remSil = $('audioRemoveSilence');
+  const minSil = $('audioMinSilence');
+  const padSil = $('audioSilencePad');
+  const remFill = $('audioRemoveFillers');
+  const denoise = $('audioDenoise');
+  const loud = $('audioLoudnorm');
+  const fillerBtn = $('removeFillerBtn');
+
+  if (remSil) { remSil.checked = au.remove_silence; remSil.disabled = !hasFf; }
+  if (minSil) { minSil.value = String(au.min_silence_s); minSil.disabled = !hasFf || !au.remove_silence; }
+  if (padSil) { padSil.value = String(au.silence_pad_s); padSil.disabled = !hasFf || !au.remove_silence; }
+  if ($('audioMinSilenceOut')) $('audioMinSilenceOut').textContent = `${au.min_silence_s.toFixed(2)}s`;
+  if ($('audioSilencePadOut')) $('audioSilencePadOut').textContent = `${au.silence_pad_s.toFixed(2)}s`;
+  if (remFill) { remFill.checked = au.remove_fillers; remFill.disabled = !hasFf; }
+  if (denoise) { denoise.checked = au.denoise; denoise.disabled = !hasAfftdn; }
+  if (loud) { loud.checked = au.loudnorm; loud.disabled = !hasLoudnorm; }
+  if (fillerBtn) {
+    fillerBtn.disabled = !hasFf;
+    fillerBtn.setAttribute('aria-pressed', au.remove_fillers ? 'true' : 'false');
+    fillerBtn.textContent = au.remove_fillers ? 'Filler removal: ON' : 'Remove filler words';
+  }
+  const fillerNote = $('fillerNote');
+  if (fillerNote) {
+    fillerNote.className = 'small muted';
+    fillerNote.textContent = au.remove_fillers
+      ? 'Filler words (um, uh, erm, …) will be cut with cumulative caption remapping when you save a revision.'
+      : 'Enables backend filler-word cutting and cumulative caption remapping on Save revision.';
+  }
+
+  const statsNote = $('audioStatsNote');
+  if (statsNote) {
+    const entry = activeEntry(ed);
+    if (entry && entry.audioStats && entry.audioStats.removed_seconds > 0) {
+      const s = entry.audioStats;
+      statsNote.textContent = `Active revision cut ${Number(s.removed_seconds).toFixed(2)}s across ${s.segment_count} segment(s) (${s.removed_fillers || 0} filler(s) removed).`;
+    } else {
+      const enabled = [];
+      if (au.remove_silence) enabled.push(`dead-air ≥${au.min_silence_s.toFixed(2)}s`);
+      if (au.remove_fillers) enabled.push('filler removal');
+      if (au.denoise) enabled.push('afftdn denoise');
+      if (au.loudnorm) enabled.push('-14 LUFS loudnorm');
+      statsNote.textContent = enabled.length
+        ? `Pending audio pipeline: ${enabled.join(' + ')}. Save revision to render.`
+        : 'Audio cleanup filters and cumulative caption remapping apply when you save a revision.';
+    }
+  }
+}
+
 function renderInspectorFromPending() {
   const ed = app.editor;
   if (!ed) return;
@@ -3091,6 +3724,9 @@ function renderInspectorFromPending() {
   const err = $('captionAccentError');
   if (err) err.hidden = true;
   syncBrandControls();
+  syncReframeControls();
+  syncAudioControls();
+  updateOverlayButtonsUi();
   renderCaptionPresets();
   renderBrandPalette();
   updateCaptionWordsStatus();
@@ -3183,6 +3819,7 @@ function initEditorEvents() {
     if (!ed || ed.saving) return;
     ed.pending.ratio = event.currentTarget.value;
     ed.saveError = null; ed.exportMessage = ''; ed.notice = '';
+    loadClipTracking(ed, ed.pending.ratio);
     updateEditorChrome();
   });
   undoBtn.addEventListener('click', () => { if (!suppressClickActive()) undoEditor(); });
@@ -3317,6 +3954,148 @@ function initEditorEvents() {
     openBatchModal(Array.from(ed.selected).sort((a, b) => a - b));
   });
   $('timelineResetBtn').addEventListener('click', () => { if (!suppressClickActive()) resetTimelinePending(); });
+
+  // Preview overlay toggle buttons
+  const bindOverlayBtn = (id, key) => {
+    const btn = $(id);
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      const ed = app.editor;
+      if (!ed || btn.disabled) return;
+      ed.overlays[key] = !ed.overlays[key];
+      updateOverlayButtonsUi();
+      drawPreviewOverlay();
+    });
+  };
+  bindOverlayBtn('overlayFace', 'face');
+  bindOverlayBtn('overlaySafe', 'safe');
+  bindOverlayBtn('overlayHook', 'hook');
+  window.addEventListener('resize', () => { if (app.editor) drawPreviewOverlay(); });
+
+  // Reframe inspector controls
+  document.querySelectorAll('input[name="reframeMode"]').forEach(radio => {
+    radio.addEventListener('change', () => {
+      const ed = app.editor;
+      if (!ed || ed.saving || !radio.checked) return;
+      ed.pending.reframe.mode = radio.value;
+      ed.saveError = null; ed.exportMessage = ''; ed.notice = `Reframe mode set to ${radio.value}.`;
+      syncReframeControls();
+      updateEditorChrome();
+    });
+  });
+  if ($('reframeOffsetX')) {
+    $('reframeOffsetX').addEventListener('input', event => {
+      const ed = app.editor;
+      if (!ed || ed.saving) return;
+      ed.pending.reframe.offset_x = clamp(Number(event.currentTarget.value) || 0, -1, 1);
+      ed.saveError = null; ed.exportMessage = ''; ed.notice = '';
+      syncReframeControls();
+      updateEditorChrome();
+    });
+  }
+  if ($('reframeOffsetY')) {
+    $('reframeOffsetY').addEventListener('input', event => {
+      const ed = app.editor;
+      if (!ed || ed.saving) return;
+      ed.pending.reframe.offset_y = clamp(Number(event.currentTarget.value) || 0, -1, 1);
+      ed.saveError = null; ed.exportMessage = ''; ed.notice = '';
+      syncReframeControls();
+      updateEditorChrome();
+    });
+  }
+  if ($('reframeZoom')) {
+    $('reframeZoom').addEventListener('input', event => {
+      const ed = app.editor;
+      if (!ed || ed.saving) return;
+      ed.pending.reframe.zoom = clamp(Number(event.currentTarget.value) || 1, 1, 2);
+      ed.saveError = null; ed.exportMessage = ''; ed.notice = '';
+      syncReframeControls();
+      updateEditorChrome();
+    });
+  }
+  if ($('reframeResetBtn')) {
+    $('reframeResetBtn').addEventListener('click', () => {
+      const ed = app.editor;
+      if (!ed || ed.saving) return;
+      ed.pending.reframe = normalizeReframe(DEFAULT_REFRAME);
+      ed.saveError = null; ed.exportMessage = ''; ed.notice = 'Reframe settings reset to auto tracking.';
+      syncReframeControls();
+      updateEditorChrome();
+    });
+  }
+
+  // Audio inspector controls & timeline filler toggle
+  if ($('audioRemoveSilence')) {
+    $('audioRemoveSilence').addEventListener('change', event => {
+      const ed = app.editor;
+      if (!ed || ed.saving) return;
+      ed.pending.audio.remove_silence = !!event.currentTarget.checked;
+      ed.saveError = null; ed.exportMessage = ''; ed.notice = '';
+      syncAudioControls();
+      updateEditorChrome();
+    });
+  }
+  if ($('audioMinSilence')) {
+    $('audioMinSilence').addEventListener('input', event => {
+      const ed = app.editor;
+      if (!ed || ed.saving) return;
+      ed.pending.audio.min_silence_s = clamp(Number(event.currentTarget.value) || 0.7, 0.25, 5);
+      ed.saveError = null; ed.exportMessage = ''; ed.notice = '';
+      syncAudioControls();
+      updateEditorChrome();
+    });
+  }
+  if ($('audioSilencePad')) {
+    $('audioSilencePad').addEventListener('input', event => {
+      const ed = app.editor;
+      if (!ed || ed.saving) return;
+      ed.pending.audio.silence_pad_s = clamp(Number(event.currentTarget.value) || 0.14, 0, 0.5);
+      ed.saveError = null; ed.exportMessage = ''; ed.notice = '';
+      syncAudioControls();
+      updateEditorChrome();
+    });
+  }
+  if ($('audioRemoveFillers')) {
+    $('audioRemoveFillers').addEventListener('change', event => {
+      const ed = app.editor;
+      if (!ed || ed.saving) return;
+      ed.pending.audio.remove_fillers = !!event.currentTarget.checked;
+      ed.saveError = null; ed.exportMessage = ''; ed.notice = '';
+      syncAudioControls();
+      updateEditorChrome();
+    });
+  }
+  if ($('removeFillerBtn')) {
+    $('removeFillerBtn').addEventListener('click', () => {
+      const ed = app.editor;
+      if (!ed || ed.saving) return;
+      ed.pending.audio.remove_fillers = !ed.pending.audio.remove_fillers;
+      ed.saveError = null; ed.exportMessage = '';
+      ed.notice = ed.pending.audio.remove_fillers ? 'Filler-word removal enabled for next revision.' : 'Filler-word removal disabled.';
+      syncAudioControls();
+      updateEditorChrome();
+    });
+  }
+  if ($('audioDenoise')) {
+    $('audioDenoise').addEventListener('change', event => {
+      const ed = app.editor;
+      if (!ed || ed.saving) return;
+      ed.pending.audio.denoise = !!event.currentTarget.checked;
+      ed.saveError = null; ed.exportMessage = ''; ed.notice = '';
+      syncAudioControls();
+      updateEditorChrome();
+    });
+  }
+  if ($('audioLoudnorm')) {
+    $('audioLoudnorm').addEventListener('change', event => {
+      const ed = app.editor;
+      if (!ed || ed.saving) return;
+      ed.pending.audio.loudnorm = !!event.currentTarget.checked;
+      ed.saveError = null; ed.exportMessage = ''; ed.notice = '';
+      syncAudioControls();
+      updateEditorChrome();
+    });
+  }
 
   const tabs = Array.from(document.querySelectorAll('[data-inspector-tab]'));
   tabs.forEach((tab, index) => {
@@ -3483,54 +4262,123 @@ function closeDialog(dialog) {
   dialog.removeAttribute('open');
 }
 
-function openImportModal() {
+function getImportSourceMode() {
+  const checked = document.querySelector('input[name="importSourceMode"]:checked');
+  return checked && checked.value === 'url' ? 'url' : 'file';
+}
+
+function syncImportSourceMode() {
+  const mode = getImportSourceMode();
+  const fileGroup = $('importFileGroup');
+  const urlGroup = $('importUrlGroup');
+  const submit = $('importSubmit');
+  if (fileGroup) fileGroup.hidden = mode !== 'file';
+  if (urlGroup) urlGroup.hidden = mode !== 'url';
+  if (submit) submit.textContent = mode === 'url' ? 'Import URL & process' : 'Upload & process';
+}
+
+function openImportModal(prefill = {}) {
   if (!app.signedIn) return;
   closeTransientPanels();
   closeDrawer(false);
   const form = $('importForm');
   if (form) form.reset();
+  const mode = prefill && prefill.mode === 'url' ? 'url' : 'file';
+  const radio = document.querySelector(`input[name="importSourceMode"][value="${mode}"]`);
+  if (radio && !radio.disabled) radio.checked = true;
+  if (prefill && typeof prefill.url === 'string' && $('importUrl')) {
+    $('importUrl').value = prefill.url;
+  }
+  if (prefill && prefill.target_length && $('importLength')) {
+    $('importLength').value = prefill.target_length;
+  }
+  syncImportSourceMode();
+  applyCapabilitiesToUi();
   setMessage($('importMessage'), '', '');
   const submit = $('importSubmit');
-  if (submit) { submit.disabled = false; submit.textContent = 'Upload & process'; }
+  if (submit) submit.disabled = false;
   openDialog($('importModal'));
-  window.setTimeout(() => { const video = $('importVideo'); if (video) video.focus(); }, reduceMotion ? 0 : 30);
+  window.setTimeout(() => {
+    const focusEl = getImportSourceMode() === 'url' ? $('importUrl') : $('importVideo');
+    if (focusEl) focusEl.focus();
+  }, reduceMotion ? 0 : 30);
 }
+
 async function submitImport() {
   if (!app.signedIn) return;
   const form = $('importForm');
-  const fileInput = $('importVideo');
   const submit = $('importSubmit');
   const msg = $('importMessage');
-  const file = fileInput.files && fileInput.files[0];
-  if (!file) {
-    setMessage(msg, 'Choose a local video file to upload.', 'error');
-    fileInput.focus();
-    return;
-  }
-  if (file.size === 0) {
-    setMessage(msg, 'The selected video file is empty.', 'error');
-    fileInput.focus();
-    return;
-  }
-  if (file.size > 500 * 1024 * 1024) {
-    setMessage(msg, 'The selected video exceeds the 500 MiB upload limit.', 'error');
-    return;
-  }
+  const mode = getImportSourceMode();
   const query = $('importQuery').value.trim();
+  const targetLength = $('importLength') ? $('importLength').value || 'auto' : 'auto';
+  const language = $('importLanguage') ? $('importLanguage').value.trim() : '';
+  const transcriptText = $('importTranscript').value.trim();
+
   if (query.length > 1000) {
     setMessage(msg, 'Focus topic must be 1000 characters or fewer.', 'error');
     return;
   }
-  const transcriptText = $('importTranscript').value.trim();
-  const fd = new FormData();
-  fd.append('video', file, file.name);
-  fd.append('query', query);
-  if (transcriptText) fd.append('transcript', transcriptText);
-  submit.disabled = true;
-  submit.textContent = 'Uploading…';
-  setMessage(msg, 'Uploading local video to the backend… real upload progress events are not exposed by this API.', '');
+
+  let reqPromise;
+  if (mode === 'url') {
+    const urlInput = $('importUrl');
+    const urlVal = urlInput ? urlInput.value.trim() : '';
+    if (!urlVal || !/^https?:\/\//i.test(urlVal)) {
+      setMessage(msg, 'Enter a valid public http:// or https:// video URL.', 'error');
+      if (urlInput) urlInput.focus();
+      return;
+    }
+    submit.disabled = true;
+    submit.textContent = 'Importing URL…';
+    setMessage(msg, 'Validating URL and downloading media via local yt-dlp…', '');
+    if (transcriptText) {
+      const fd = new FormData();
+      fd.append('url', urlVal);
+      fd.append('query', query);
+      fd.append('target_length', targetLength);
+      if (language) fd.append('language', language);
+      fd.append('transcript', transcriptText);
+      reqPromise = request('/projects', { method: 'POST', body: fd });
+    } else {
+      reqPromise = jsonRequest('/projects/import-url', 'POST', {
+        url: urlVal,
+        query,
+        language: language || null,
+        target_length: targetLength
+      });
+    }
+  } else {
+    const fileInput = $('importVideo');
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) {
+      setMessage(msg, 'Choose a local video file to upload.', 'error');
+      fileInput.focus();
+      return;
+    }
+    if (file.size === 0) {
+      setMessage(msg, 'The selected video file is empty.', 'error');
+      fileInput.focus();
+      return;
+    }
+    if (file.size > 500 * 1024 * 1024) {
+      setMessage(msg, 'The selected video exceeds the 500 MiB upload limit.', 'error');
+      return;
+    }
+    const fd = new FormData();
+    fd.append('video', file, file.name);
+    fd.append('query', query);
+    fd.append('target_length', targetLength);
+    if (language) fd.append('language', language);
+    if (transcriptText) fd.append('transcript', transcriptText);
+    submit.disabled = true;
+    submit.textContent = 'Uploading…';
+    setMessage(msg, 'Uploading local video to the backend… Faster-Whisper will transcribe automatically.', '');
+    reqPromise = request('/projects', { method: 'POST', body: fd });
+  }
+
   try {
-    const result = await request('/projects', { method: 'POST', body: fd });
+    const result = await reqPromise;
     if (!app.signedIn) return;
     if (!result || !isValidProjectId(result.id)) throw new Error('Server returned an invalid project id.');
     closeDialog($('importModal'));
@@ -3541,10 +4389,10 @@ async function submitImport() {
     if (app.view !== 'projects') await navigate('projects');
     else renderProjects();
   } catch (e) {
-    setMessage(msg, e && e.message ? e.message : 'Upload failed.', 'error');
+    setMessage(msg, e && e.message ? e.message : 'Import failed.', 'error');
   } finally {
     submit.disabled = false;
-    submit.textContent = 'Upload & process';
+    syncImportSourceMode();
   }
 }
 
@@ -3620,8 +4468,10 @@ function renderExportRevisions() {
     const duration = parts.reduce((sum, part) => sum + Math.max(0, Number(part.end) - Number(part.start)), 0);
     const current = !!(active && active.revision === rev.revision);
     const url = safeMediaUrl(rev.download, ed.projectId);
+    const encTxt = spec.encoder ? ` · ${spec.encoder}` : '';
+    const resTxt = spec.resolution ? ` · ${spec.resolution}` : '';
     const meta = h('div', { class: 'rev-meta' },
-      h('span', { text: `Revision ${rev.revision.slice(0, 8)} · Clip ${idx === null ? 'unknown' : idx} · ${RATIOS[spec.ratio] ? spec.ratio : 'unknown ratio'} · ${formatDuration(duration)}` }),
+      h('span', { text: `Revision ${rev.revision.slice(0, 8)} · Clip ${idx === null ? 'unknown' : idx} · ${RATIOS[spec.ratio] ? spec.ratio : 'unknown ratio'}${resTxt}${encTxt} · ${formatDuration(duration)}` }),
       h('span', { class: 'small muted mono', text: rev.revision })
     );
     const actions = h('div', { class: 'card-actions' });
@@ -3675,7 +4525,9 @@ function renderExportModal() {
   if (info) {
     if (entry && entry.revision) {
       const brand = normalizeBrand(entry.brand);
-      info.textContent = `Active revision ${entry.revision.slice(0, 8)} · clip ${ed.clipIndex} · ${formatDuration(computedEntryDuration(entry))} · ${entry.ratio} · ${brand.style}/${brand.weight}/${brand.position}.`;
+      const encMeta = entry.actualEncoder ? ` · ${entry.actualEncoder}` : '';
+      const resMeta = entry.resolution ? ` · ${entry.resolution}` : '';
+      info.textContent = `Active revision ${entry.revision.slice(0, 8)} · clip ${ed.clipIndex} · ${formatDuration(computedEntryDuration(entry))} · ${entry.ratio}${resMeta}${encMeta} · ${brand.style}/${brand.weight}/${brand.position}.`;
     } else {
       info.textContent = `Original clip ${ed.clipIndex} of ${ed.clips.length} · source ${formatSeconds(clip.start)}–${formatSeconds(clip.end)} · no rendered revision is active.`;
     }
@@ -3719,28 +4571,38 @@ function renderExportModal() {
     else setMessage(renderMessage, 'Showing the original clip; render to create an immutable MP4 revision.', '');
   }
   const resolutions = $('exportResolutions');
+  const activeRes = normalizeResolution(ed.pending.resolution);
   if (resolutions) {
     clear(resolutions);
     for (const key of Object.keys(RATIOS)) {
+      const dims = resolveDims(key, activeRes);
       const btn = h('button', {
         type: 'button', class: 'resolution-btn', 'data-ratio': key,
         'aria-pressed': ed.pending.ratio === key ? 'true' : 'false',
-        'aria-label': `Use ${key} ${RATIO_NAMES[key]} output ${RATIOS[key].label}`
+        'aria-label': `Use ${key} ${RATIO_NAMES[key]} output ${dims.label}`
       },
         h('span', { text: `${key} · ${RATIO_NAMES[key]}` }),
-        h('small', { text: `${RATIOS[key].label} px` })
+        h('small', { text: `${dims.label} px` })
       );
       btn.addEventListener('click', () => {
         const e = app.editor;
         if (!e || e.saving) return;
         e.pending.ratio = key;
         e.saveError = null; e.exportMessage = ''; e.exportMessageTone = ''; e.notice = '';
+        loadClipTracking(e, key);
         updateEditorChrome();
         renderExportModal();
       });
       resolutions.appendChild(btn);
     }
   }
+  const resSel = $('exportResolution');
+  if (resSel) resSel.value = activeRes;
+  const fpsSel = $('exportFps');
+  if (fpsSel) fpsSel.value = ed.pending.fps ? String(ed.pending.fps) : '';
+  const encSel = $('exportEncoder');
+  if (encSel) encSel.value = normalizeEncoder(ed.pending.encoder);
+  applyCapabilitiesToUi();
   const platformRoot = $('exportPlatformNote');
   const platformSelect = $('publishPlatform');
   if (platformRoot && platformSelect) {
@@ -3925,7 +4787,57 @@ function downloadBatchSelected() {
     return;
   }
   const extra = problems.length ? ` ${problems.length} item(s) skipped: ${problems[0]}` : '';
-  setMessage(msg, `Triggered ${started} authenticated download${started === 1 ? '' : 's'}. Your browser may ask permission for multiple downloads; no archive is created server-side.${extra}`, problems.length ? 'error' : 'ok');
+  setMessage(msg, `Triggered ${started} authenticated download${started === 1 ? '' : 's'}.${extra}`, problems.length ? 'error' : 'ok');
+}
+
+async function downloadBatchZip() {
+  const dialog = $('batchModal');
+  const msg = $('batchMessage');
+  const zipBtn = $('batchZipBtn');
+  const projectId = dialog.dataset.projectId;
+  if (!isValidProjectId(projectId)) {
+    setMessage(msg, 'Open a project editor before exporting a ZIP archive.', 'error');
+    return;
+  }
+  const checks = Array.from(document.querySelectorAll('#batchList input[type="checkbox"]:checked'));
+  const clips = checks.map(cb => Number(cb.dataset.batchIndex)).filter(i => Number.isInteger(i) && i >= 1);
+  if (!clips.length) {
+    setMessage(msg, 'Select at least one clip to include in the ZIP archive.', 'error');
+    return;
+  }
+  const preferLatest = !$('batchPreferLatest') || !!$('batchPreferLatest').checked;
+  if (zipBtn) { zipBtn.disabled = true; zipBtn.textContent = 'Building ZIP…'; }
+  setMessage(msg, `Building server-side ZIP archive for ${clips.length} clip(s)…`, '');
+  try {
+    const resp = await fetch(`/projects/${projectId}/export-zip`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clips, prefer_latest_revision: preferLatest })
+    });
+    if (!resp.ok) {
+      let detail = '';
+      try { detail = escapeErrorDetail(await resp.json()); } catch {}
+      if (resp.status === 401) handleUnauthorized();
+      throw new Error(detail || `ZIP export failed (${resp.status})`);
+    }
+    const blob = await resp.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objUrl;
+    a.download = `clipper-${projectId.slice(0, 8)}.zip`;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objUrl), 10000);
+    setMessage(msg, `Downloaded clipper-${projectId.slice(0, 8)}.zip (${formatBytes(blob.size)}, ${clips.length} clip${clips.length === 1 ? '' : 's'} + manifest.json).`, 'ok');
+  } catch (e) {
+    setMessage(msg, e && e.message ? e.message : 'ZIP export failed.', 'error');
+  } finally {
+    if (zipBtn) { zipBtn.disabled = false; zipBtn.textContent = 'Download ZIP archive'; }
+  }
 }
 
 function initDialogEvents() {
@@ -3945,6 +4857,9 @@ function initDialogEvents() {
       setMessage($('batchMessage'), '', '');
     });
   });
+  document.querySelectorAll('input[name="importSourceMode"]').forEach(radio => {
+    radio.addEventListener('change', syncImportSourceMode);
+  });
   $('importForm').addEventListener('submit', event => { event.preventDefault(); submitImport(); });
   $('exportRenderBtn').addEventListener('click', async () => {
     if (suppressClickActive()) return;
@@ -3953,15 +4868,43 @@ function initDialogEvents() {
     if (ed && ok) { ed.exportMessage = ed.lastRenderMessage; ed.exportMessageTone = 'ok'; }
     if (app.editor) renderExportModal();
   });
+  if ($('exportResolution')) {
+    $('exportResolution').addEventListener('change', event => {
+      const ed = app.editor;
+      if (!ed || ed.saving) return;
+      ed.pending.resolution = normalizeResolution(event.currentTarget.value);
+      ed.saveError = null; ed.exportMessage = ''; ed.exportMessageTone = ''; ed.notice = '';
+      updateEditorChrome();
+      renderExportModal();
+    });
+  }
+  if ($('exportFps')) {
+    $('exportFps').addEventListener('change', event => {
+      const ed = app.editor;
+      if (!ed || ed.saving) return;
+      ed.pending.fps = normalizeFps(event.currentTarget.value);
+      ed.saveError = null; ed.exportMessage = ''; ed.exportMessageTone = ''; ed.notice = '';
+      updateEditorChrome();
+    });
+  }
+  if ($('exportEncoder')) {
+    $('exportEncoder').addEventListener('change', event => {
+      const ed = app.editor;
+      if (!ed || ed.saving) return;
+      ed.pending.encoder = normalizeEncoder(event.currentTarget.value);
+      ed.saveError = null; ed.exportMessage = ''; ed.exportMessageTone = ''; ed.notice = '';
+      updateEditorChrome();
+    });
+  }
   $('publishForm').addEventListener('submit', submitPublishPlan);
   $('loadCopyBtn').addEventListener('click', () => { if (!suppressClickActive()) loadPublishCopy(); });
   $('publishPlatform').addEventListener('change', updateExportPlatformButtons);
   $('batchDownloadBtn').addEventListener('click', () => { if (!suppressClickActive()) downloadBatchSelected(); });
-  /* Explicitly keep backend-unsupported controls disabled with their visible notes. */
-  ['exportFps', 'importLength', 'importLanguage', 'urlImportBtn', 'captionEmoji', 'removeFillerBtn', 'overlayFace', 'overlaySafe', 'overlayHook'].forEach(id => {
-    const el = $(id);
-    if (el) el.disabled = true;
-  });
+  if ($('batchZipBtn')) {
+    $('batchZipBtn').addEventListener('click', () => { if (!suppressClickActive()) downloadBatchZip(); });
+  }
+  /* Only keep genuinely unsupported caption emoji checkbox disabled. */
+  if ($('captionEmoji')) $('captionEmoji').disabled = true;
 }
 
 /* ==========================================================================
@@ -3992,7 +4935,9 @@ async function init() {
   const me = await loadMe();
   if (me) {
     await refreshData({ silent: true });
-    await route({ focus: false });
+    applyCapabilitiesToUi();
+    const handled = await consumeLandingQueryAndIntent();
+    if (!handled) await route({ focus: false });
   }
 }
 init();
