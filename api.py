@@ -166,6 +166,8 @@ def list_projects(account:dict=Depends(current_account)):
 from fastapi.staticfiles import StaticFiles
 @app.get('/')
 def dashboard(): return FileResponse(Path(__file__).parent/'web'/'index.html')
+@app.get('/favicon.ico')
+def favicon(): return FileResponse(Path(__file__).parent/'web'/'brand'/'favicon.ico',media_type='image/x-icon')
 app.mount('/assets',StaticFiles(directory=Path(__file__).parent/'web'),name='assets')
 
 from editor import Edit, prepare, export

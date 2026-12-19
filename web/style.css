@@ -56,7 +56,7 @@ small,.small{font-size:12.5px}
 .icon-btn{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0;border-radius:11px;border:1px solid transparent;background:transparent;color:var(--muted);transition:background .2s,color .2s,border-color .2s,transform .15s}
 .icon-btn:not(:disabled):hover{background:rgba(255,255,255,.07);color:var(--text);border-color:var(--border)}
 .icon-btn:not(:disabled):active{transform:scale(.94)}
-.icon-btn svg{width:19px;height:19px}
+.icon-btn svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .field{display:grid;gap:6px;font-size:13px;color:var(--muted);min-width:0}
 .field>span:first-child,.control-label{font-size:12.5px;font-weight:600;color:var(--muted);letter-spacing:.01em}
 input[type=text],input[type=email],input[type=password],input[type=search],input[type=datetime-local],select,textarea{width:100%;background:var(--canvas);border:1px solid var(--border-strong);border-radius:10px;padding:10px 12px;color:var(--text);outline:none;transition:border-color .2s,box-shadow .2s;min-width:0}
@@ -75,9 +75,17 @@ legend{font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:6px}
 /* Auth */
 .auth-gate{position:relative;z-index:1;min-height:100vh;display:grid;place-items:center;padding:32px 18px}
 .auth-shell{width:min(100%,460px);display:grid;gap:22px;justify-items:center}
-.brand{display:inline-flex;align-items:center;gap:10px;font-weight:820;letter-spacing:.04em;font-size:18px}
-.brand-mark{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--gradient);color:#fff;font-size:16px;box-shadow:0 8px 24px rgba(124,58,237,.4)}
-.brand-name{font-weight:800}
+.brand{display:inline-flex;align-items:center;gap:10px;line-height:0;flex:none}
+.brand-lockup{display:block;height:30px;width:auto;max-width:100%;object-fit:contain;user-select:none}
+.brand-stacked{display:block;height:clamp(112px,18vh,148px);width:auto;max-width:min(240px,72vw);object-fit:contain;user-select:none}
+.auth-brand{padding:2px 0}
+.sidebar .brand{padding:2px 6px}
+.mobile-brand .brand-lockup{height:20px}
+.drawer-brand .brand-lockup{height:26px}
+.hero-brand-row{display:inline-flex;align-items:center;gap:8px}
+.hero-mark{display:block;width:22px;height:22px;object-fit:contain;flex:none;opacity:.92}
+.editor-brand-mark{display:block;width:22px;height:22px;object-fit:contain;flex:none;opacity:.9}
+.empty-brand-mark{display:block;width:36px;height:36px;object-fit:contain;opacity:.45;margin-bottom:2px}
 .auth-card{width:100%;background:color-mix(in srgb,var(--panel) 90%,transparent);border:1px solid var(--border);border-radius:var(--radius-lg);padding:clamp(22px,5vw,34px);box-shadow:var(--shadow);backdrop-filter:blur(18px);display:grid;gap:12px}
 .auth-card h1{font-size:clamp(28px,5vw,38px);font-weight:780;letter-spacing:-.04em}
 #authform{display:grid;gap:14px;margin-top:8px}
@@ -231,7 +239,10 @@ legend{font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:6px}
   .mobile-only{display:inline-flex !important}
   .app-shell{grid-template-columns:minmax(0,1fr)}
   .sidebar{display:none}
-  .topbar{padding:12px 16px;gap:10px}
+  .topbar{padding:11px 14px;gap:10px}
+  .mobile-brand{padding-right:10px;border-right:1px solid var(--border-strong)}
+  .topbar-title .eyebrow{display:none}
+  .topbar-title h1{font-size:15px;font-weight:650;color:var(--muted)}
   .topbar-actions .account-chip,.topbar-actions #openCreateTop{display:none}
   .topbar-actions .health-chip{font-size:11px;padding:4px 8px}
   .main{padding:16px 14px 112px}
@@ -307,7 +318,7 @@ legend{font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:6px}
 .video-stage{position:relative;display:flex;align-items:center;justify-content:center;background:#040405;border:1px solid var(--border);border-radius:12px;min-height:300px;max-height:62vh;overflow:hidden}
 .video-stage video{display:block;max-width:100%;max-height:62vh;width:auto;height:auto;background:#000;outline:none}
 .video-stage video:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.video-empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px;background:rgba(4,4,5,.72);text-align:center;padding:16px}
+.video-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--muted);font-size:13px;background:rgba(4,4,5,.72);text-align:center;padding:16px}
 .transport{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .transport-btn{display:inline-flex;align-items:center;justify-content:center;min-width:38px;height:36px;padding:0 9px;border-radius:10px;border:1px solid var(--border);background:var(--elevated);color:var(--text);font-size:13px;font-weight:600;transition:background .2s,border-color .2s,transform .15s}
 .transport-btn:hover{background:var(--panel-2);border-color:rgba(168,85,247,.4)}
@@ -377,6 +388,11 @@ legend{font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:6px}
 .unavailable-card h4::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--warning)}
 .unavailable-card p{font-size:12.5px;color:var(--muted);line-height:1.45}
 .palette-row{display:flex;gap:8px;flex-wrap:wrap}
+.brand-mark-card{display:grid;place-items:center;gap:8px;padding:16px 14px;border-radius:12px;background:#09090B;border:1px solid var(--border-strong);text-align:center}
+.brand-card-lockup{height:28px}
+.brand-toggle{display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:10px;background:var(--elevated);border:1px solid var(--border-strong);font-size:13px;font-weight:560;color:var(--text);cursor:pointer;transition:border-color .2s,background .2s}
+.brand-toggle:hover{border-color:rgba(168,85,247,.45);background:var(--panel-2)}
+.watermark-presets{display:flex;flex-wrap:wrap;gap:6px}
 .swatch{width:32px;height:32px;border-radius:10px;border:2px solid transparent;padding:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);transition:transform .15s,border-color .2s}
 .swatch:hover{transform:translateY(-2px)}
 .swatch[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px var(--accent-soft)}

@@ -4,9 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#09090B">
   <meta name="description" content="CLIPPER local studio: turn long-form video into captioned short clips.">
   <title>CLIPPER Studio</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%237C3AED'/%3E%3Cpath d='M12 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2z' fill='%23F4F4F5'/%3E%3C/svg%3E">
+  <link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/brand/favicon-16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/brand/apple-touch-icon.png">
+  <link rel="manifest" href="/assets/brand/site.webmanifest">
   <link rel="preload" href="/assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/fonts/JetBrainsMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/style.css">
@@ -17,9 +22,8 @@
 
   <div id="authGate" class="auth-gate">
     <div class="auth-shell">
-      <a class="brand auth-brand" href="/" aria-label="CLIPPER Studio">
-        <span class="brand-mark" aria-hidden="true">◈</span>
-        <span class="brand-name">CLIPPER</span>
+      <a class="brand auth-brand" href="/" aria-label="CLIPPER Studio — AI Video Repurposing Platform">
+        <img class="brand-stacked" src="/assets/brand/clipper-stacked.png" alt="Clipper — AI Video Repurposing Platform" width="720" height="921">
       </a>
       <section id="auth" class="auth-card" aria-labelledby="authHeading">
         <p class="eyebrow">LOCAL ACCOUNT</p>
@@ -51,8 +55,7 @@
   <div id="appShell" class="app-shell" hidden>
     <aside class="sidebar" aria-label="Sidebar">
       <a class="brand" href="#/home" id="sideBrand" aria-label="CLIPPER Studio home">
-        <span class="brand-mark" aria-hidden="true">◈</span>
-        <span class="brand-name">CLIP<span class="grad-text">PER</span></span>
+        <img class="brand-lockup" src="/assets/brand/clipper-lockup.png" alt="Clipper" width="558" height="160">
       </a>
       <p class="side-label">Workspace</p>
       <nav id="sideNav" class="side-nav" aria-label="Dashboard views"></nav>
@@ -66,6 +69,9 @@
     <div class="app-column">
       <header id="topBar" class="topbar">
         <button id="menuBtn" class="icon-btn mobile-only" type="button" aria-label="Open navigation menu" aria-controls="navDrawer" aria-expanded="false" aria-haspopup="dialog"></button>
+        <a class="brand mobile-brand mobile-only" href="#/home" id="mobileBrand" aria-label="CLIPPER Studio home">
+          <img class="brand-lockup" src="/assets/brand/clipper-lockup.png" alt="Clipper" width="558" height="160">
+        </a>
         <div id="collapsingTitle" class="topbar-title">
           <span id="topEyebrow" class="eyebrow">STUDIO / OVERVIEW</span>
           <h1 id="viewTitle">Home</h1>
@@ -81,7 +87,10 @@
         <section id="view-home" class="view dashboard-view" data-view-panel="home" data-title="Home" data-eyebrow="STUDIO / OVERVIEW" aria-labelledby="homeHeading" hidden>
           <div class="hero panel">
             <div class="hero-copy">
-              <p class="eyebrow">UNIFIED STUDIO</p>
+              <div class="hero-brand-row">
+                <img class="hero-mark" src="/assets/brand/clipper-mark.png" alt="" width="512" height="512" aria-hidden="true">
+                <p class="eyebrow">UNIFIED STUDIO</p>
+              </div>
               <h2 id="homeHeading">Welcome to <span class="grad-text">CLIPPER</span></h2>
               <p id="homeWelcome" class="muted">Sign in to load your workspace.</p>
             </div>
@@ -202,6 +211,7 @@
           <div id="editorCommandBar" class="editor-commandbar" data-swipe-back>
             <div class="editor-title-group">
               <button id="editorBack" class="btn btn-ghost btn-sm" type="button"><span aria-hidden="true">‹</span> Dashboard</button>
+              <img class="editor-brand-mark" src="/assets/brand/clipper-mark.png" alt="Clipper" width="512" height="512">
               <div class="editor-project">
                 <p id="editorEyebrow" class="eyebrow">STUDIO EDITOR</p>
                 <h2 id="editorProjectTitle">Project</h2>
@@ -263,7 +273,10 @@
                 <p id="overlayNote" class="unavailable-note">Unavailable: the local backend does not expose face-track, safe-zone or hook data. Overlays are disabled instead of simulated.</p>
                 <div class="video-stage" id="videoStage">
                   <video id="previewVideo" playsinline preload="metadata" aria-label="Clip preview"></video>
-                  <div id="videoEmpty" class="video-empty" hidden><p>Preview unavailable.</p></div>
+                  <div id="videoEmpty" class="video-empty" hidden>
+                    <img class="empty-brand-mark" src="/assets/brand/clipper-mark.png" alt="" width="512" height="512" aria-hidden="true">
+                    <p>Preview unavailable.</p>
+                  </div>
                 </div>
                 <div class="transport" role="group" aria-label="Playback controls">
                   <button id="playBtn" class="transport-btn" type="button" aria-label="Play">▶</button>
@@ -398,9 +411,23 @@
               </div>
 
               <div id="inspector-brand" class="inspector-panel" role="tabpanel" aria-labelledby="tab-brand" tabindex="0" hidden>
+                <div class="brand-mark-card">
+                  <img class="brand-lockup brand-card-lockup" src="/assets/brand/clipper-lockup.png" alt="Clipper official brandmark" width="558" height="160">
+                  <span class="muted small">Official CLIPPER primary lockup</span>
+                </div>
+                <label class="brand-toggle">
+                  <input id="brandWatermarkLogo" type="checkbox">
+                  <span>Overlay official Clipper brandmark</span>
+                </label>
+                <p class="muted small">Sent as <code>brand.watermark_logo</code> and composited onto rendered exports in the top-right corner.</p>
                 <label class="field"><span>Watermark text (max 60 chars)</span>
                   <input id="brandWatermark" type="text" maxlength="60" placeholder="Optional text watermark" autocomplete="off">
                 </label>
+                <div class="watermark-presets" role="group" aria-label="Watermark text presets">
+                  <button type="button" class="chip-btn" data-watermark-preset="Clipper">Clipper</button>
+                  <button type="button" class="chip-btn" data-watermark-preset="Made with Clipper">Made with Clipper</button>
+                  <button type="button" class="chip-btn" data-watermark-preset="">Clear</button>
+                </div>
                 <p class="muted small">Sent as <code>brand.watermark</code> and burned into rendered captions.</p>
                 <div class="control-group">
                   <span class="control-label">Accent palette</span>
@@ -436,7 +463,9 @@
     <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
     <aside id="navDrawer" class="push-drawer" role="dialog" aria-modal="true" aria-label="Navigation menu" aria-hidden="true">
       <div class="drawer-head">
-        <span class="brand-text">CLIP<span class="grad-text">PER</span></span>
+        <a class="brand drawer-brand" href="#/home" id="drawerBrand" aria-label="CLIPPER Studio home">
+          <img class="brand-lockup" src="/assets/brand/clipper-lockup.png" alt="Clipper" width="558" height="160">
+        </a>
         <button id="drawerClose" class="icon-btn" type="button" aria-label="Close navigation menu">×</button>
       </div>
       <nav id="drawerNav" class="drawer-nav" aria-label="Dashboard views"></nav>

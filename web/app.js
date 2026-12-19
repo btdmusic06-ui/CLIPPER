@@ -21,7 +21,7 @@ const VIEW_META = {
   search:   { title: 'Search',   eyebrow: 'WORKSPACE / SEARCH' },
   profile:  { title: 'Profile',  eyebrow: 'ACCOUNT / PROFILE' }
 };
-const DEFAULT_BRAND = Object.freeze({ style: 'karaoke', accent: '#A855F7', watermark: '', font_size: 68, weight: 'bold', position: 'bottom' });
+const DEFAULT_BRAND = Object.freeze({ style: 'karaoke', accent: '#A855F7', watermark: '', watermark_logo: false, font_size: 68, weight: 'bold', position: 'bottom' });
 const CAPTION_PRESETS = [
   { id: 'boldpop', name: 'Bold Pop', desc: 'Bold style · 76px', style: 'bold', font_size: 76 },
   { id: 'kinetic', name: 'Kinetic', desc: 'Karaoke highlight · 68px', style: 'karaoke', font_size: 68 },
@@ -978,6 +978,8 @@ function initNavigation() {
     btn.addEventListener('click', () => { if (suppressClickActive()) return; });
   });
   $('sideBrand').addEventListener('click', event => { event.preventDefault(); navigate('home'); });
+  if ($('mobileBrand')) $('mobileBrand').addEventListener('click', event => { event.preventDefault(); navigate('home'); });
+  if ($('drawerBrand')) $('drawerBrand').addEventListener('click', event => { event.preventDefault(); closeDrawer(false); navigate('home'); });
 
   $('quickPanel').addEventListener('keydown', event => {
     const items = Array.from($('quickPanel').querySelectorAll('[role=menuitem]'));
@@ -1114,6 +1116,7 @@ function renderHome() {
   }
   if (!app.projects.length) {
     const empty = h('div', { class: 'empty-state' },
+      h('img', { class: 'empty-brand-mark', src: '/assets/brand/clipper-mark.png', alt: '', width: 36, height: 36, 'aria-hidden': 'true' }),
       h('strong', { text: 'No projects yet' }),
       h('span', { text: 'Upload a local video to create your first project.' })
     );
@@ -1194,6 +1197,7 @@ function renderProjects() {
     root.appendChild(h('div', { class: 'empty-state' }, h('span', { text: app.lastRefreshError ? `Could not load projects: ${app.lastRefreshError}` : 'Loading projects…' })));
   } else if (!app.projects.length) {
     const empty = h('div', { class: 'empty-state' },
+      h('img', { class: 'empty-brand-mark', src: '/assets/brand/clipper-mark.png', alt: '', width: 36, height: 36, 'aria-hidden': 'true' }),
       h('strong', { text: 'No projects yet' }),
       h('span', { text: 'Upload a local video to generate clips. Projects are private to your account.' })
     );
@@ -1253,7 +1257,11 @@ function renderCreate() {
   clear(root);
   if (!app.projectsLoaded) { root.appendChild(h('p', { class: 'muted small', text: 'Loading jobs…' })); return; }
   if (!app.projects.length) {
-    const empty = h('div', { class: 'empty-state' }, h('strong', { text: 'No jobs yet' }), h('span', { text: 'Open import to upload a local video.' }));
+    const empty = h('div', { class: 'empty-state' },
+      h('img', { class: 'empty-brand-mark', src: '/assets/brand/clipper-mark.png', alt: '', width: 36, height: 36, 'aria-hidden': 'true' }),
+      h('strong', { text: 'No jobs yet' }),
+      h('span', { text: 'Open import to upload a local video.' })
+    );
     const btn = h('button', { class: 'btn btn-primary btn-sm', type: 'button', text: 'Open import' });
     btn.addEventListener('click', openImportModal);
     empty.appendChild(btn);
@@ -1552,12 +1560,13 @@ function normalizeBrand(raw) {
   const style = ['karaoke', 'clean', 'bold'].includes(src.style) ? src.style : DEFAULT_BRAND.style;
   const accent = typeof src.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(src.accent) ? src.accent.toUpperCase() : DEFAULT_BRAND.accent;
   const watermark = typeof src.watermark === 'string' ? src.watermark.slice(0, 60) : '';
+  const watermark_logo = !!src.watermark_logo;
   let fontSize = Number(src.font_size);
   if (!Number.isFinite(fontSize)) fontSize = DEFAULT_BRAND.font_size;
   fontSize = clamp(Math.round(fontSize), 24, 120);
   const weight = src.weight === 'regular' ? 'regular' : 'bold';
   const position = ['bottom', 'middle', 'top'].includes(src.position) ? src.position : 'bottom';
-  return { style, accent, watermark, font_size: fontSize, weight, position };
+  return { style, accent, watermark, watermark_logo, font_size: fontSize, weight, position };
 }
 function normalizeSpecWord(w) {
   if (!w || typeof w.text !== 'string') return null;
@@ -2955,6 +2964,8 @@ function syncBrandControls() {
   if (pos) pos.value = brand.position;
   const wm = $('brandWatermark');
   if (wm && document.activeElement !== wm) wm.value = brand.watermark;
+  const wmLogo = $('brandWatermarkLogo');
+  if (wmLogo) wmLogo.checked = !!brand.watermark_logo;
   updateCaptionPresetPressed();
   updateBrandPalettePressed();
 }
@@ -3071,6 +3082,8 @@ function renderInspectorFromPending() {
   const brand = normalizeBrand(ed.pending.brand);
   const wm = $('brandWatermark');
   if (wm) wm.value = brand.watermark;
+  const wmLogo = $('brandWatermarkLogo');
+  if (wmLogo) wmLogo.checked = !!brand.watermark_logo;
   const words = $('captionWords');
   if (words) words.value = ed.wordsText;
   const emoji = $('captionEmoji');
@@ -3425,6 +3438,29 @@ function initEditorEvents() {
     ed.pending.brand.watermark = input.value;
     ed.saveError = null; ed.exportMessage = ''; ed.notice = '';
     updateEditorChrome();
+  });
+  if ($('brandWatermarkLogo')) {
+    $('brandWatermarkLogo').addEventListener('change', event => {
+      const ed = app.editor;
+      if (!ed || ed.saving) return;
+      ed.pending.brand.watermark_logo = !!event.currentTarget.checked;
+      ed.saveError = null; ed.exportMessage = '';
+      ed.notice = ed.pending.brand.watermark_logo ? 'Official Clipper brandmark overlay enabled.' : 'Official Clipper brandmark overlay disabled.';
+      updateEditorChrome();
+    });
+  }
+  document.querySelectorAll('[data-watermark-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const ed = app.editor;
+      if (!ed || ed.saving) return;
+      const val = btn.dataset.watermarkPreset || '';
+      ed.pending.brand.watermark = val;
+      const input = $('brandWatermark');
+      if (input) input.value = val;
+      ed.saveError = null; ed.exportMessage = '';
+      ed.notice = val ? `Watermark text set to "${val}".` : 'Watermark text cleared.';
+      updateEditorChrome();
+    });
   });
 }
 

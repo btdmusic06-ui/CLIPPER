@@ -48,10 +48,30 @@ class StudioTests(unittest.TestCase):
         self.assertIn('view-editor', page.text)
         self.assertIn('adaptive-nav', page.text)
         for asset in ('/assets/app.js', '/assets/style.css', '/assets/fonts/InterVariable.woff2',
-                      '/assets/fonts/JetBrainsMono-Regular.woff2'):
+                      '/assets/fonts/JetBrainsMono-Regular.woff2',
+                      '/favicon.ico',
+                      '/assets/brand/favicon.ico',
+                      '/assets/brand/favicon-32.png',
+                      '/assets/brand/favicon-16.png',
+                      '/assets/brand/apple-touch-icon.png',
+                      '/assets/brand/icon-192.png',
+                      '/assets/brand/icon-512.png',
+                      '/assets/brand/clipper-mark.png',
+                      '/assets/brand/clipper-lockup.png',
+                      '/assets/brand/clipper-stacked.png',
+                      '/assets/brand/site.webmanifest'):
             r = self.c.get(asset)
             self.assertEqual(r.status_code, 200, asset)
             self.assertGreater(len(r.content), 100, asset)
+        manifest = self.c.get('/assets/brand/site.webmanifest').json()
+        self.assertEqual(manifest['short_name'], 'Clipper')
+        self.assertEqual(len(manifest['icons']), 2)
+        for ref in ('/assets/brand/clipper-lockup.png', '/assets/brand/clipper-stacked.png',
+                    '/assets/brand/clipper-mark.png', '/assets/brand/favicon.ico',
+                    '/assets/brand/apple-touch-icon.png', '/assets/brand/site.webmanifest'):
+            self.assertIn(ref, page.text, ref)
+        self.assertNotIn('◈', page.text)
+        self.assertNotIn('data:image/svg+xml', page.text)
         self.assertNotIn('fonts.googleapis', page.text)
         self.assertNotIn('fonts.gstatic', page.text)
         css = self.c.get('/assets/style.css').text
@@ -75,6 +95,7 @@ class StudioTests(unittest.TestCase):
             r = self.c.post(base, json={
                 'start': 1, 'end': 4, 'ratio': '1:1', 'words': ['Edited', 'Finish.'],
                 'brand': {'style': 'bold', 'accent': '#7C3AED', 'watermark': 'Studio',
+                          'watermark_logo': True,
                           'font_size': 76, 'weight': 'regular', 'position': 'top'},
             })
             self.assertEqual(r.status_code, 200, r.text)
@@ -85,6 +106,7 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(stored['index'], 1)
         self.assertEqual(stored['brand']['weight'], 'regular')
         self.assertEqual(stored['brand']['position'], 'top')
+        self.assertTrue(stored['brand']['watermark_logo'])
         self.assertEqual(stored['ratio'], '1:1')
         self.assertEqual(body['download'], f'/projects/{pid}/edits/{rev}/download')
         self.assertEqual(self.c.get(body['download']).status_code, 200)

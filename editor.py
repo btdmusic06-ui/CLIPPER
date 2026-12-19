@@ -3,7 +3,7 @@ from pathlib import Path
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from advanced import captions
-from branding import Brand, branded_captions
+from branding import Brand, branded_captions, ffmpeg_export_args
 class Edit(BaseModel):
     start: float
     end: float
@@ -23,7 +23,7 @@ def prepare(original,e):
     return dict(start=e.start,end=e.end,words=ws,ratio=e.ratio,brand=e.brand.model_dump())
 def export(source,clip,out):
     w,h=RATIOS[clip['ratio']]; ass=out.with_suffix('.ass'); ass.write_text(branded_captions(clip,Brand(**clip.get("brand",{}))).replace('PlayResX: 1080',f'PlayResX: {w}').replace('PlayResY: 1920',f'PlayResY: {h}'),encoding='utf8')
-    subprocess.run(['ffmpeg','-v','error','-y','-ss',str(clip['start']),'-i',str(source),'-t',str(clip['end']-clip['start']),'-vf',f'scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,ass={ass.name}','-c:v','libx264','-preset','ultrafast','-threads','2','-c:a','aac','-pix_fmt','yuv420p',out.name],cwd=out.parent,check=True,timeout=180)
+    subprocess.run(ffmpeg_export_args(source,clip,out,ass.name,w,h),cwd=out.parent,check=True,timeout=180)
 
 class Segment(BaseModel):
     start: float
