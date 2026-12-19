@@ -1,55 +1,69 @@
-# CLIPPER — Phase 5 experimental modules
-Phase 4 CLI remains in engine.py. advanced.py adds lexical query reranking, crop smoothing from externally supplied subject centers, word-highlight ASS captions and optional NVENC rendering. These modules are not wired into the original CLI. No semantic model, speaker detector or dynamic crop renderer is implemented yet. Run python -m unittest -v. FFmpeg with libass is required for rendering; GPU mode requires a working NVIDIA driver and NVENC. No automatic fallback. Test with owned footage.
+# CLIPPER
 
-## Phase 6 local API
-Install FFmpeg with libass, Python 3.10+, then `pip install -r requirements.txt`. Optional automatic transcription: `pip install faster-whisper` (downloads model on first use). Start `uvicorn api:app --host 127.0.0.1 --port 8000`; open http://127.0.0.1:8000/docs. Set CLIPPER_DATA to a local data directory (F drive on target PC). POST multipart video, optional transcript JSON and query. Poll project status then list/download clips. Run `python test_api.py` for synthetic integration test. Local development only: no authentication, durable worker recovery, quota enforcement, GPU or real transcription validation. Do not expose publicly.
+Local AI video repurposing studio. This repository upgrades Meshack Osei’s CLIPPER platform with a packaged Python engine, a Windows Electron Studio, and a Next.js marketing site.
 
-## Phase 7 dashboard
-Start the same local API and open http://127.0.0.1:8000/ (not /docs). Dashboard uploads real files, polls the project list, displays generated clips and provides downloads. No demo clips. Optional transcript JSON avoids model download for tests. Local only; no authentication or production hosting. 
+Public deployment is intentionally disabled. Do not publish installers or host the apps without explicit approval.
 
-## Phase 8 editor
-Edit clip opens trim sliders, caption text and aspect ratio controls. Render creates a separate immutable output revision. Original remains unchanged. Local only; no auth, split/reorder or persistent undo history. Preview shows original until rendering; trim sliders seek original only. Run python test_api.py for synthetic integration checks.
+## Layout
 
-## Phase 9 private server setup (Ubuntu/WSL)
-Install ffmpeg and python3-venv if missing. Extract on drive F, create `.venv` with `python3 -m venv .venv`, install requirements using `.venv/bin/pip install -r requirements.txt`. Optional transcription: install faster-whisper separately (model download required). Set a strong password interactively using `read -rs CLIPPER_PASSWORD; export CLIPPER_PASSWORD` and run `./start-private.sh`. Login as clipper. Loopback only; use an authorized SSH tunnel for remote access, not public HTTP. Set CLIPPER_DATA to a writable private directory if /mnt/f is unavailable. Use filesystem permissions appropriate to your account. Set CLIPPER_NVENC=1 only after a real NVENC smoke test. Interrupted jobs are marked failed, not resumed. Single worker only. Basic authentication is suitable only over loopback or encrypted transport; not production multi-user authentication. No automatic startup or firewall changes included.
+- `clipper/` — FastAPI engine, analysis adapters, and the original vanilla Studio assets
+- `apps/api/` — ASGI entry point (`clipper.api:app`)
+- `desktop/` — Electron + Vite + React 19 + TypeScript + Tailwind CSS v4 Studio
+- `web/` — Next.js App Router marketing site
+- `tests/` — pytest suite for API, accounts, engine, timeline, branding, publishing, and analysis fallbacks
 
-## Phase 10 hardening
-Persisted job input permits restart reprocessing (not checkpoint resume). Transcript validation rejects nonfinite timestamps, reversed ordering, oversized text and empty transcripts. Query relevance is applied before overlap suppression. Rendering has a five-minute timeout. Local regression: 3 advanced unit tests and 11 synthetic API checks passed. Do not expose publicly: authentication is single-user, upload limits apply after multipart parsing, and queue/storage quotas and real footage/GPU tests remain outstanding.
+## Backend
 
-## Phase 11 optional intelligence
-Set CLIPPER_SEMANTIC=1 to enable local Ollama embeddings (requires an installed embedding model, default nomic-embed-text). Set CLIPPER_FACE_CROP=1 after installing opencv-python-headless to enable largest/continuity-weighted face tracking and interpolated crop. This is not active-speaker recognition. Both flags default off. Semantic ranking tests use mock embeddings; real Ollama and face detection/rendering require verification. Existing CPU API regression passes.
+```bash
+python3 -m venv .venv
+source .venv/bin/activate  # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+# optional:
+# pip install -e ".[analysis]"
+# pip install -e ".[clipsai]"
+# export HF_TOKEN=...   # required before pyannote.audio can load models
+uvicorn clipper.api:app --host 127.0.0.1 --port 8000
+```
 
-## Phase 12
-Timeline endpoint accepts ordered source segments, renders each with remapped captions, concatenates exports, and stores revision metadata. Dashboard supports midpoint split, remove, move up, session undo/redo and rendered preview. Revision listing API is available. Unit tests cover reorder and invalid bounds; actual timeline render and browser interaction still need verification. No live preview, persistent undo or multitrack editing.
+Open `http://127.0.0.1:8000/studio` for the original HTML studio, or run the React desktop renderer.
 
-## Phase 13
-Editor supports three caption styles, accent color and text watermark. Brand settings persist in rendered revision specs. branding.py offers lexical B-roll suggestions for tagged assets; no asset upload or insertion yet. Ten unit tests passed; browser and render regression not verified.
+`GET /api/capabilities` reports the real install state of FFmpeg, Faster-Whisper, pyannote, InsightFace, ONNX Runtime, ClipsAI, OpenCV, and yt-dlp.
 
-## Phase 14
-Local publishing planner for TikTok, Instagram, YouTube and Facebook. Plans are stored in SQLite, dates normalized to UTC, and due plans displayed as ready_manual. Caption suggestions extract transcript text and keywords. No external accounts, OAuth, automatic publishing or notifications are implemented. Use the existing private server; never expose this prototype publicly. Run `python -m unittest test_publishing`.
+## Desktop Studio
 
-## Phase 15 — Account foundation
-`accounts.py` provides a local registry, salted scrypt password verification, proposed plan allowances and atomic credit debits, and a password-free administrative listing. This is a standalone foundation, not wired to HTTP or project ownership. Existing private single-user mode is unchanged. No Stripe, checkout, session management, subscription renewals, or real billing. Proposed allowances are not approved prices. Run `python -m unittest test_accounts`.
+```bash
+cd desktop
+npm install
+npm run typecheck
+npm test
+npm run build
+npm run dev          # Electron
+npm run dev:web      # Vite renderer on http://127.0.0.1:5273 with API proxy
+npm run package      # Windows x64 NSIS + portable, --publish never
+```
 
-## Phase 16 — Accounts, sessions, ownership and allowances
-Accounts and sessions are stored in SQLite at `$CLIPPER_DATA/jobs.db` (override `CLIPPER_DATA`, as tests do with temp dirs). Existing `accounts.py` helpers (`register`, `verify`, `charge`, `overview`, `PLANS`, `connect`) remain and session/refund helpers were added. Passwords keep salted scrypt hashing and plaintext/hashes are never returned.
+## Marketing site
 
-Auth endpoints: `POST /auth/register` returns 201 with email/plan/usage (invalid email or password 422; duplicate email 409); `POST /auth/login` returns 200 and sets the cookie, or generic 401 `Invalid email or password` for wrong password and unknown email alike; `POST /auth/logout` requires a session and revokes it server-side; `GET /auth/me` returns the signed-in account's email, plan, used minutes, allowance and remaining minutes. Sessions use a random 256-bit token in the HttpOnly `clipper_session` cookie with SameSite=Strict, Path=/, Max-Age=7 days (`secure` opt-in via `CLIPPER_COOKIE_SECURE=1`; off for local HTTP). Only the SHA-256 hash is stored server-side; missing, forged, expired and revoked cookies return 401. Unsafe requests with a mismatched `Origin` return 403; `/health`, `/`, `/assets`, login page and auth endpoints stay public. `serve.py` now simply exposes the account-protected API (the old Basic-auth middleware and password check in `start-private.sh` were removed).
+```bash
+cd web
+npm install
+npm run build
+npm run dev
+```
 
-Ownership: every project and publishing plan is tied to an owning account id. All project, clip, edit, timeline, revision, social-copy and create/list/cancel publishing routes require a session. List endpoints filter by owner and every read/write/render/download path checks ownership; another account's resource returns 404 (not 403), including direct download URLs. Project ids are validated as 32-char hex and revisions by the existing hex regex; legacy rows without an owner are invisible.
+The `/download` page documents the local Windows build. It does not host a public installer.
 
-Allowance: before creating a project or leaving files, billable whole minutes are `max(1, ceil(duration/60))`, taken from ffprobe source duration when available, otherwise from the transcript maximum end timestamp. Missing, zero or negative durations are rejected 422. `accounts.charge` uses an atomic `BEGIN IMMEDIATE` SQLite debit; exceeding the plan allowance returns 402 Payment Required before any project directory or job row is created. Failed validation (invalid transcript, empty/invalid upload, long query) never charges. Minutes are charged at acceptance and are not refunded when processing later fails; if local project creation fails after charging, the charge is refunded. Concurrent charges cannot exceed the plan allowance (`PLANS`: free 30, creator 150, pro 500, agency 1500).
+`/studio` serves the same React Studio used by the desktop app. Next.js rewrites `/auth`, `/projects`, `/api`, `/health`, and `/publishing` to `CLIPPER_API_URL` (default `http://127.0.0.1:8000`) so browser sessions stay first-party.
 
-Tests: `test_auth.py` covers register/login/me/logout, generic login errors, duplicate/weak input, forged/expired cookies, 401 on protected routes, cross-account 404 isolation including direct downloads and publishing plans, quota rejection/no orphans, concurrent charges, hashed password storage and no-charge validation failures. `test_api.py` registers and logs in before its synthetic render flow (requires ffmpeg/ffprobe). Run `python -m unittest test_auth test_accounts test_advanced test_branding test_intelligence test_publishing test_timeline` and `python test_api.py`.
+## Tests
 
-Limitations: no Stripe/checkout, subscription renewals or real billing; no password reset/change; no email verification; no login rate limiting or lockout; no admin UI; upload size is still bounded only after multipart parsing; quota is charged in whole minutes at upload acceptance rather than measured GPU time.
+```bash
+pytest -q
+```
 
-## Phase 17 — Unified CLIPPER Studio
+## Windows notes
 
-The authenticated app at `/` is now a unified dashboard and editor shell using local Inter and JetBrains Mono WOFF2 files from `web/fonts/` (no runtime font CDN). The dashboard provides Home, Projects, Create, Search and Profile views backed by the existing authenticated API. Desktop uses a sidebar; narrow screens use a floating adaptive pill with a fixed Create action menu, bottom search panel, push-over navigation drawer, scroll-collapsing topbar, compacting nav, swipe navigation between views and long-press shortcut menus. Swipes ignore form controls, buttons, the editor command bar buttons and open dialogs; the editor has a gesture-safe swipe-back on its header. Reduced-motion preferences disable animations and transitions while leaving navigation functional.
-
-The unified editor opens a project clip without altering existing ownership, revision or download routes. It includes a clip queue with real thumbnails and backend heuristic scores, multi-select batch export, real video preview/transport, a waveform decoded from preview audio, timed transcript seeking, timeline split/cut rendering, and an inspector for captions, reframe, audio and brand controls. Captions support clean, bold and karaoke styles, accent color, watermark, bold weight and top/middle/bottom position; brand captions are passed to the existing libass renderer. Undo/redo and revision previews are limited to immutable revisions already rendered by the backend for that clip; the active preview always matches the selected/rendered revision. Saves create immutable revisions through the existing `/edits` (single segment) and `/timeline` endpoints. Import performs real multipart upload with optional transcript; export uses the four backend aspect-ratio sizes and real revision downloads, while publishing remains a manual plan.
-
-Unsupported controls are visibly disabled with reasons instead of simulated: URL import, import length/language preferences, custom resolutions/fps/frame-rate/platform render presets, reframe/manual crop/face-safe hook, emoji, B-roll, audio denoise/ducking/active speaker/split-screen, filler-word removal, and Neon caption preset (backend captions are karaoke/clean/bold only). Overlay toggles (face track/safe zone/hook) are disabled because the backend exposes no such data. No server-side ZIP batch export is offered; batch export triggers separate authenticated per-file downloads of each selected clip's latest rendered revision (or original clip if unrendered).
-
-Rendering needs FFmpeg with libass on PATH. Import billing duration uses ffprobe when available; otherwise the transcript maximum end timestamp is required. `test_studio.py` checks the studio asset routes, bundled fonts and the new branding weight/position/caption output. Run `python -m unittest test_accounts test_advanced test_branding test_intelligence test_publishing test_timeline test_auth test_studio` and `node --check web/app.js`.
+- FFmpeg with libass must be on PATH.
+- `pip install -e ".[analysis]"` installs Faster-Whisper, PyAV, pyannote.audio, InsightFace, and ONNX Runtime.
+- Set `HF_TOKEN` before expecting pyannote speaker diarization to become active.
+- Cookie sessions use `SameSite=Strict`. The Vite renderer and Electron `app://clipper` protocol proxy API calls so the session cookie stays first-party.

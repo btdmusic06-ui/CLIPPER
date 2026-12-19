@@ -1,0 +1,51 @@
+import Link from 'next/link';
+import { CheckCircle2, Download, Terminal } from 'lucide-react';
+import { SiteHeader } from '../components/SiteHeader';
+import '../movento.css';
+
+export default function DownloadPage() {
+  return (
+    <div className="movento-page min-h-screen">
+      <SiteHeader />
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-16">
+        <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-zinc-500">Windows x64</p>
+        <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight mt-3">Download CLIPPER Studio</h1>
+        <p className="mt-4 text-zinc-400 leading-relaxed">
+          The desktop app is built with Electron for Windows 10 and 11. A public installer is not published from this repository until distribution is explicitly approved. Until then, build the installer locally from source.
+        </p>
+
+        <section className="mt-10 rounded-3xl border border-white/[0.08] bg-[#141417] p-6 sm:p-8">
+          <div className="flex items-center gap-3">
+            <Download className="w-5 h-5 text-lime-300" />
+            <h2 className="text-xl font-semibold">Local Windows installer</h2>
+          </div>
+          <ol className="mt-5 space-y-3 text-sm text-zinc-400 list-decimal pl-5">
+            <li>Install Python 3.11+, Node.js 22+, and FFmpeg with libass on PATH.</li>
+            <li>From the repository root: <code className="font-mono text-white">pip install -e .</code></li>
+            <li>Optional analysis extras: <code className="font-mono text-white">pip install -e ".[analysis]"</code></li>
+            <li>Optional clip boundaries: <code className="font-mono text-white">pip install -e ".[clipsai]"</code></li>
+            <li>In <code className="font-mono text-white">desktop/</code>: <code className="font-mono text-white">npm install</code> then <code className="font-mono text-white">npm run package</code></li>
+            <li>The NSIS and portable artifacts are written to <code className="font-mono text-white">desktop/release/</code>.</li>
+          </ol>
+        </section>
+
+        <section className="mt-6 rounded-3xl border border-white/[0.08] bg-[#141417] p-6 sm:p-8">
+          <div className="flex items-center gap-3">
+            <Terminal className="w-5 h-5 text-lime-300" />
+            <h2 className="text-xl font-semibold">Optional engines</h2>
+          </div>
+          <ul className="mt-5 space-y-3 text-sm text-zinc-400">
+            <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-lime-300 shrink-0" /> Faster-Whisper enables automatic transcription. Without it, supply timed transcript JSON.</li>
+            <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-lime-300 shrink-0" /> pyannote.audio requires HF_TOKEN and accepted model terms. Without the token, diarization stays unavailable.</li>
+            <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-lime-300 shrink-0" /> InsightFace needs ONNX Runtime. Otherwise CLIPPER uses OpenCV Haar tracking and mouth-activity scoring.</li>
+            <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-lime-300 shrink-0" /> ClipsAI is optional. CLIPPER’s own candidate windows remain the default boundary finder.</li>
+          </ul>
+        </section>
+
+        <p className="mt-8 text-sm text-zinc-400">
+          After the engine is running, open web Studio at <Link className="text-white underline" href="/studio">/studio</Link>, the Vite renderer at <a className="text-white underline" href="http://127.0.0.1:5273">127.0.0.1:5273</a>, or the original browser studio at <a className="text-white underline" href="http://127.0.0.1:8000/studio">127.0.0.1:8000/studio</a>. <Link href="/" className="text-white underline">Back to home</Link>
+        </p>
+      </main>
+    </div>
+  );
+}

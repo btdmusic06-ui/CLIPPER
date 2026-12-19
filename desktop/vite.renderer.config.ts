@@ -1,0 +1,30 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+import { resolve } from 'node:path';
+
+export default defineConfig({
+  root: resolve('src/renderer'),
+  plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: {
+      '@': resolve('src/renderer/src'),
+      '@shared': resolve('src/shared'),
+    },
+  },
+  publicDir: resolve('src/renderer/public'),
+  server: {
+    host: '127.0.0.1',
+    port: 5273,
+    strictPort: true,
+    proxy: {
+      '/auth': 'http://127.0.0.1:8000',
+      '/projects': 'http://127.0.0.1:8000',
+      '/api': 'http://127.0.0.1:8000',
+      '/health': 'http://127.0.0.1:8000',
+      '/publishing': 'http://127.0.0.1:8000',
+      '/assets': 'http://127.0.0.1:8000',
+      '/favicon.ico': 'http://127.0.0.1:8000',
+    },
+  },
+});

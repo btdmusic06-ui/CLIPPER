@@ -1,0 +1,86 @@
+@import "tailwindcss";
+@source "../../../desktop/src/renderer/src";
+
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMono-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMono-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  --color-obsidian: #000000;
+  --color-surface: #141417;
+  --color-elevated: #1b1b20;
+  --color-crisp: #f4f4f5;
+  --color-silver: #a1a1aa;
+  --color-accent: #a3e635;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  background: #0a0a0b;
+  color: #f7f7f8;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 999px;
+}
+
+.glow-card {
+  background:
+    radial-gradient(120% 80% at 10% 0%, rgba(168, 85, 247, 0.18), transparent 46%),
+    radial-gradient(90% 70% at 90% 100%, rgba(245, 158, 11, 0.12), transparent 42%),
+    #141417;
+}

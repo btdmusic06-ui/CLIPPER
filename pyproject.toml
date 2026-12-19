@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=70", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clipper"
+version = "1.0.0"
+description = "CLIPPER — local AI video repurposing studio"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "pydantic>=2.6",
+  "python-multipart",
+  "httpx",
+  "yt-dlp",
+  "opencv-python-headless",
+  "numpy",
+]
+
+[project.optional-dependencies]
+analysis = [
+  "faster-whisper>=1.0",
+  "av>=11,<19",
+  "pyannote.audio>=3.1",
+  "insightface>=0.7",
+  "onnxruntime>=1.18",
+  "opencv-python-headless",
+  "numpy",
+]
+clipsai = [
+  "clipsai>=0.2",
+]
+dev = [
+  "pytest>=8",
+  "httpx",
+]
+
+[project.scripts]
+clipper = "clipper.serve:main"
+
+[tool.setuptools.packages.find]
+include = ["clipper*", "apps*"]
+
+[tool.setuptools.package-data]
+"clipper" = ["web/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

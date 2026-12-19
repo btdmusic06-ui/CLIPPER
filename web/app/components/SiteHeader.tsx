@@ -1,0 +1,307 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import {
+  ChevronDown,
+  Wand2,
+  Search,
+  Film,
+  Scissors,
+  Languages,
+  Captions,
+  CalendarDays,
+  FileCode2,
+  ImageIcon,
+  Crop,
+  Palette,
+  Users,
+  AudioLines,
+  Code2,
+  Bot,
+  LayoutGrid,
+  Sparkles,
+  Clapperboard,
+  TrendingUp,
+  Mic,
+  Briefcase,
+  Radio,
+  Megaphone,
+  HeartHandshake,
+  ShoppingBag,
+  Building2,
+  type LucideIcon,
+} from 'lucide-react';
+import { ClipperLogo } from './ClipperLogo';
+import { FEATURES, RESOURCES, SOLUTIONS, VIDEOS } from '../lib/catalog';
+
+const FEATURE_META: Record<string, { icon: LucideIcon; desc: string }> = {
+  'ai-producer': { icon: Wand2, desc: 'Auto-edit raw footage into a first finished clip.' },
+  'clip-anything': { icon: Search, desc: 'Rank transcript moments against your prompt.' },
+  'ai-b-roll': { icon: Film, desc: 'Overlay your own cutaway footage on the timeline.' },
+  editor: { icon: Scissors, desc: 'Timeline segments, ratios and saved revisions.' },
+  'ai-dubbing': { icon: Languages, desc: 'Multilingual dubbing pipeline. In development.' },
+  captions: { icon: Captions, desc: 'Word-timed karaoke, clean and bold captions.' },
+  scheduler: { icon: CalendarDays, desc: 'Plan posts in a local publishing calendar.' },
+  'export-xml': { icon: FileCode2, desc: 'Hand off FCPXML timelines to your NLE.' },
+  thumbnails: { icon: ImageIcon, desc: 'Extract clean poster frames with FFmpeg.' },
+  'ai-reframe': { icon: Crop, desc: 'Active-speaker tracking for 9:16 and 1:1.' },
+  'brand-templates': { icon: Palette, desc: 'Logo, captions, music and intro in one kit.' },
+  workspace: { icon: Users, desc: 'Shared roles and team projects. In development.' },
+  'enhance-speech': { icon: AudioLines, desc: 'Denoise and normalise voice to -14 LUFS.' },
+  api: { icon: Code2, desc: 'Local FastAPI REST endpoints with OpenAPI docs.' },
+  mcp: { icon: Bot, desc: 'Agent tool server for CLIPPER. In development.' },
+  gallery: { icon: LayoutGrid, desc: 'Demo formats you can recreate in Studio.' },
+};
+
+const SOLUTION_ORDER = [
+  'creators',
+  'media',
+  'marketers',
+  'podcasters',
+  'agencies',
+  'livestreamers',
+  'advertisers',
+  'church',
+  'ecommerce',
+  'real-estate',
+] as const;
+
+const SOLUTION_META: Record<string, { icon: LucideIcon; desc: string }> = {
+  creators: { icon: Sparkles, desc: 'Turn long shoots into a week of captioned vertical shorts.' },
+  media: { icon: Clapperboard, desc: 'Repurpose shows and archives with FCPXML NLE handoff.' },
+  marketers: { icon: TrendingUp, desc: 'Feed every social channel from one webinar or launch.' },
+  podcasters: { icon: Mic, desc: 'Active-speaker framing and -14 LUFS audio for episodes.' },
+  agencies: { icon: Briefcase, desc: 'Deliver versioned client clips and batch ZIP exports.' },
+  livestreamers: { icon: Radio, desc: 'Search multi-hour VOD transcripts for top highlights.' },
+  advertisers: { icon: Megaphone, desc: 'Cut multi-hook ad variations across 9:16, 1:1 and 16:9.' },
+  church: { icon: HeartHandshake, desc: 'Share Sunday sermon moments with readable captions.' },
+  ecommerce: { icon: ShoppingBag, desc: 'Clip product demos with local close-up B-roll overlays.' },
+  'real-estate': { icon: Building2, desc: 'Turn property walkthroughs into vertical listing shorts.' },
+};
+
+function Badge({ kind }: { kind?: 'New' | 'Updated' }) {
+  if (!kind) return null;
+  return (
+    <span
+      className={
+        'ml-1.5 rounded px-1 py-px text-[9px] font-semibold ' +
+        (kind === 'New' ? 'bg-yellow-300 text-black' : 'bg-white/15 text-zinc-200')
+      }
+    >
+      {kind}
+    </span>
+  );
+}
+
+type Menu = 'features' | 'solutions' | 'resources' | null;
+
+export function SiteHeader() {
+  const [open, setOpen] = useState<Menu>(null);
+  const trigger = (id: Exclude<Menu, null>, label: string) => (
+    <button
+      type="button"
+      onMouseEnter={() => setOpen(id)}
+      onClick={() => setOpen(open === id ? null : id)}
+      className={
+        'flex items-center gap-1 cursor-pointer transition-colors ' +
+        (open === id ? 'text-white' : 'hover:text-white')
+      }
+    >
+      {label}
+      <ChevronDown className="w-3 h-3" />
+    </button>
+  );
+  const item = (href: string, name: string, badge?: 'New' | 'Updated') => (
+    <Link
+      key={href}
+      href={href}
+      onClick={() => setOpen(null)}
+      className="flex items-center rounded-lg px-2 py-1.5 text-[13px] text-zinc-300 hover:bg-white/[0.06] hover:text-white"
+    >
+      {name}
+      <Badge kind={badge} />
+    </Link>
+  );
+  const featureItem = (f: (typeof FEATURES)[number]) => {
+    const meta = FEATURE_META[f.slug];
+    const Icon = meta?.icon ?? Wand2;
+    const href = f.slug === 'ai-producer' ? '/ai-producer' : '/features/' + f.slug;
+    return (
+      <Link
+        key={f.slug}
+        href={href}
+        onClick={() => setOpen(null)}
+        className="flex items-start gap-2.5 rounded-lg px-2 py-2 hover:bg-white/[0.06] group"
+      >
+        <span className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-zinc-300 group-hover:text-white">
+          <Icon className="w-4 h-4" />
+        </span>
+        <span className="min-w-0">
+          <span className="flex items-center text-[13px] text-zinc-200 group-hover:text-white">
+            {f.name}
+            <Badge kind={f.badge} />
+          </span>
+          <span className="block text-[11px] leading-snug text-zinc-400 line-clamp-2">{meta?.desc}</span>
+        </span>
+      </Link>
+    );
+  };
+
+  const orderedSolutions = SOLUTION_ORDER.map((slug) => SOLUTIONS.find((s) => s.slug === slug)).filter(
+    (s): s is (typeof SOLUTIONS)[number] => Boolean(s)
+  );
+
+  return (
+    <header className="sticky top-0 z-50" onMouseLeave={() => setOpen(null)}>
+      <Link
+        href="/ai-producer"
+        className="block bg-[#0d0d10] border-b border-white/[0.06] text-center text-[12px] text-zinc-300 py-1.5 hover:text-white"
+      >
+        CLIPPER 2.0 is here. Local AI video clipping &amp; editing.{' '}
+        <span className="text-white font-medium">See what&apos;s new →</span>
+      </Link>
+      <div className="bg-black/85 backdrop-blur-xl border-b border-white/[0.06]">
+        <div className="max-w-6xl mx-auto h-14 px-4 sm:px-6 flex items-center justify-between gap-4">
+          <Link href="/" aria-label="CLIPPER home" className="flex items-center">
+            <ClipperLogo size={22} />
+          </Link>
+          <nav aria-label="Primary" className="hidden lg:flex items-center gap-6 text-[13px] text-zinc-400">
+            {trigger('features', 'Features')}
+            {trigger('solutions', 'Solutions')}
+            {trigger('resources', 'Resources')}
+            <Link href="/pricing" onMouseEnter={() => setOpen(null)} className="hover:text-white">
+              Pricing
+            </Link>
+            <Link href="/business" onMouseEnter={() => setOpen(null)} className="hover:text-white">
+              For business
+            </Link>
+            <Link
+              href="/ai-producer"
+              onMouseEnter={() => setOpen(null)}
+              className="hover:text-white flex items-center"
+            >
+              AI Producer
+              <Badge kind="New" />
+            </Link>
+          </nav>
+          <div className="flex items-center gap-3">
+            <Link href="/studio?auth=signin" className="text-[13px] text-zinc-300 hover:text-white px-2 py-1">
+              Sign in
+            </Link>
+            <Link
+              href="/studio?auth=signup"
+              className="rounded-full bg-white text-black text-[13px] font-semibold px-4 py-1.5 hover:bg-zinc-200"
+            >
+              Sign up - It&apos;s FREE
+            </Link>
+          </div>
+        </div>
+        {open ? (
+          <div className="absolute inset-x-0 top-full">
+            <div className="max-w-6xl mx-auto mt-1 rounded-2xl border border-white/[0.09] bg-[#0e0e10] shadow-[0_24px_70px_rgba(0,0,0,0.7)] p-4">
+              {open === 'features' ? (
+                <div className="grid grid-cols-4 gap-3">
+                  <p className="col-span-3 px-2 text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500">
+                    Features
+                  </p>
+                  <p className="px-2 pl-6 text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500">
+                    Agentic workflows
+                  </p>
+                  {[1, 2, 3].map((col) => (
+                    <div key={col}>{FEATURES.filter((f) => f.col === col).map(featureItem)}</div>
+                  ))}
+                  <div className="border-l border-white/[0.07] pl-4">
+                    {FEATURES.filter((f) => f.col === 4).map(featureItem)}
+                  </div>
+                </div>
+              ) : null}
+
+              {open === 'solutions' ? (
+                <div className="grid grid-cols-12 gap-4 items-stretch">
+                  <div className="col-span-8">
+                    <p className="px-2 pb-1.5 text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500">
+                      Solutions by audience
+                    </p>
+                    <div className="grid grid-cols-3 gap-x-2 gap-y-1">
+                      {orderedSolutions.map((s) => {
+                        const meta = SOLUTION_META[s.slug];
+                        const Icon = meta?.icon ?? Sparkles;
+                        return (
+                          <Link
+                            key={s.slug}
+                            href={'/solutions/' + s.slug}
+                            onClick={() => setOpen(null)}
+                            className="flex items-start gap-2.5 rounded-lg px-2 py-2 hover:bg-white/[0.06] group"
+                          >
+                            <span className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-zinc-300 group-hover:text-white">
+                              <Icon className="w-4 h-4" />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block text-[13px] text-zinc-200 group-hover:text-white">
+                                {s.name}
+                              </span>
+                              <span className="block text-[11px] leading-snug text-zinc-400 line-clamp-2">
+                                {meta?.desc ?? s.tagline}
+                              </span>
+                            </span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="col-span-4 border-l border-white/[0.07] pl-4 grid grid-cols-2 gap-3">
+                    {[
+                      {
+                        media: VIDEOS.podcast,
+                        label: 'Media & entertainment',
+                        sub: 'FCPXML & archive clipping',
+                        href: '/solutions/media',
+                      },
+                      {
+                        media: VIDEOS.vertical,
+                        label: 'Creators',
+                        sub: 'Auto-edit & 9:16 shorts',
+                        href: '/solutions/creators',
+                      },
+                    ].map((card) => (
+                      <Link
+                        key={card.href}
+                        href={card.href}
+                        onClick={() => setOpen(null)}
+                        className="group rounded-xl overflow-hidden border border-white/[0.08] bg-black hover:border-white/25 transition-colors flex flex-col justify-between"
+                      >
+                        <div className="px-3 pt-3 pb-2">
+                          <p className="text-[12px] font-semibold text-white group-hover:text-lime-300 transition-colors">
+                            {card.label}
+                          </p>
+                          <p className="text-[11px] text-zinc-400 mt-0.5">{card.sub}</p>
+                        </div>
+                        <video
+                          src={card.media.video}
+                          poster={card.media.poster}
+                          autoPlay
+                          muted
+                          loop
+                          playsInline
+                          preload="metadata"
+                          className="w-full h-36 object-cover"
+                        />
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {open === 'resources' ? (
+                <div className="grid grid-cols-4 gap-2">
+                  {RESOURCES.map((r) => item('/resources/' + r.slug, r.name))}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </header>
+  );
+}

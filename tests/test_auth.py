@@ -1,0 +1,225 @@
+import os, json, time, uuid, tempfile, unittest, hashlib
+from contextlib import closing
+from pathlib import Path
+from datetime import datetime, timezone, timedelta
+from concurrent.futures import ThreadPoolExecutor
+
+_BASE=tempfile.TemporaryDirectory()
+os.environ['CLIPPER_DATA']=_BASE.name
+from clipper import api, accounts
+from fastapi.testclient import TestClient
+
+EMAIL='alice@example.com'; PASSWORD='long-password-123'
+WORDS=[{'start':0,'end':3,'text':'Hello world.'},{'start':3,'end':5,'text':'Finish.'}]
+FUTURE=(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat()
+
+class AuthTests(unittest.TestCase):
+    def setUp(self):
+        self._root=tempfile.TemporaryDirectory()
+        self.root=Path(self._root.name)
+        api.ROOT=self.root
+        self.c=TestClient(api.app)
+    def tearDown(self):
+        self._root.cleanup()
+    def register(self,c,email=EMAIL,password=PASSWORD):
+        r=c.post('/auth/register',json={'email':email,'password':password})
+        self.assertEqual(r.status_code,201,r.text)
+        return r
+    def login(self,c,email=EMAIL,password=PASSWORD):
+        r=c.post('/auth/login',json={'email':email,'password':password})
+        self.assertEqual(r.status_code,200,r.text)
+        return r
+    def account_id(self,email=EMAIL):
+        with closing(accounts.connect(self.root/'jobs.db')) as db:
+            return db.execute('SELECT id FROM accounts WHERE email=?',(email,)).fetchone()['id']
+    def seed_project(self,owner):
+        pid=uuid.uuid4().hex; rev=uuid.uuid4().hex; p=self.root/pid; p.mkdir()
+        manifest=[{'start':0,'end':5,'score':80,'rank':80,'words':WORDS}]
+        (p/'manifest.json').write_text(json.dumps(manifest))
+        (p/'clip-1.mp4').write_bytes(b'clipdata'); (p/'source.mp4').write_bytes(b'source')
+        spec={'start':0,'end':5,'words':WORDS,'ratio':'9:16','brand':{}}
+        (p/f'edit-{rev}.mp4').write_bytes(b'editdata'); (p/f'edit-{rev}.json').write_text(json.dumps(spec))
+        with closing(api.db()) as db, db: db.execute('INSERT INTO jobs(id,status,error,owner) VALUES(?,?,?,?)',(pid,'complete',None,owner))
+        return pid,rev
+    def wait_terminal(self,c,pid):
+        for _ in range(120):
+            s=c.get('/projects/'+pid).json()['status']
+            if s in ('complete','failed'): return s
+            time.sleep(.05)
+        self.fail('job did not finish')
+
+    def test_register_login_me_logout(self):
+        r=self.register(self.c)
+        body=r.json()
+        self.assertEqual(body['email'],EMAIL); self.assertEqual(body['plan'],'free')
+        self.assertEqual(body['used'],0); self.assertEqual(body['allowance'],30)
+        self.assertNotIn('password',r.text.lower()); self.assertNotIn('scrypt',r.text.lower())
+        r=self.login(self.c)
+        self.assertEqual(r.json()['email'],EMAIL)
+        cookie=r.headers.get('set-cookie','').lower()
+        self.assertIn('httponly',cookie); self.assertIn('samesite=strict',cookie)
+        self.assertIn('path=/',cookie); self.assertIn('max-age=',cookie)
+        token=r.cookies.get('clipper_session'); self.assertTrue(token)
+        with closing(accounts.connect(self.root/'jobs.db')) as db:
+            stored=db.execute('SELECT token_hash FROM sessions').fetchone()['token_hash']
+        self.assertNotEqual(stored,token); self.assertEqual(stored,hashlib.sha256(token.encode()).hexdigest())
+        me=self.c.get('/auth/me'); self.assertEqual(me.status_code,200)
+        self.assertEqual(me.json()['email'],EMAIL); self.assertEqual(me.json()['allowance'],30)
+        self.assertNotIn('password',me.text.lower())
+        self.assertEqual(self.c.post('/auth/logout').status_code,200)
+        self.assertEqual(self.c.get('/auth/me').status_code,401)
+        old=TestClient(api.app); old.cookies.set('clipper_session',token)
+        self.assertEqual(old.get('/auth/me').status_code,401)
+        self.assertEqual(TestClient(api.app).post('/auth/logout').status_code,401)
+
+    def test_duplicate_email_and_login_errors(self):
+        self.register(self.c)
+        self.c.post('/auth/logout')
+        dup=self.c.post('/auth/register',json={'email':'ALICE@example.com','password':PASSWORD})
+        self.assertEqual(dup.status_code,409); self.assertNotIn('password',dup.text.lower())
+        wrong=TestClient(api.app).post('/auth/login',json={'email':EMAIL,'password':'wrong-password-123'})
+        unknown=TestClient(api.app).post('/auth/login',json={'email':'nobody@example.com','password':'wrong-password-123'})
+        self.assertEqual(wrong.status_code,401); self.assertEqual(unknown.status_code,401)
+        self.assertEqual(wrong.json()['detail'],unknown.json()['detail'])
+        self.assertNotIn('set-cookie',wrong.headers)
+        weak=TestClient(api.app).post('/auth/register',json={'email':'weak@example.com','password':'short'})
+        self.assertTrue(400<=weak.status_code<500)
+        bad=TestClient(api.app).post('/auth/register',json={'email':'not-an-email','password':PASSWORD})
+        self.assertTrue(400<=bad.status_code<500)
+        with closing(accounts.connect(self.root/'jobs.db')) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) AS n FROM accounts').fetchone()['n'],1)
+
+    def test_forged_expired_and_missing_cookie(self):
+        self.register(self.c)
+        self.assertEqual(self.c.get('/auth/me').status_code,401)
+        forged=TestClient(api.app); forged.cookies.set('clipper_session','forged-token-value')
+        self.assertEqual(forged.get('/auth/me').status_code,401)
+        self.login(self.c)
+        good=self.c.cookies.get('clipper_session')
+        tampered=TestClient(api.app); tampered.cookies.set('clipper_session',good+'x')
+        self.assertEqual(tampered.get('/auth/me').status_code,401)
+        expired=accounts.create_session(self.root/'jobs.db',self.account_id(),ttl=-1)
+        old=TestClient(api.app); old.cookies.set('clipper_session',expired)
+        self.assertEqual(old.get('/auth/me').status_code,401)
+        self.assertEqual(old.get('/projects').status_code,401)
+
+    def test_protected_routes_require_session(self):
+        pid='a'*32; rev='b'*32; plan='c'*32
+        checks=[
+            ('get','/projects',{}),('post','/projects',{'files':{'video':('x.mp4',b'x')},'data':{'transcript':json.dumps(WORDS)}}),
+            ('get','/projects/'+pid,{}),('get',f'/projects/{pid}/clips',{}),
+            ('get',f'/projects/{pid}/clips/1/download',{}),
+            ('post',f'/projects/{pid}/clips/1/edits',{'json':{'start':0,'end':2}}),
+            ('get',f'/projects/{pid}/edits/{rev}/download',{}),
+            ('post',f'/projects/{pid}/clips/1/timeline',{'json':{'segments':[{'start':0,'end':2}]}}),
+            ('get',f'/projects/{pid}/revisions',{}),
+            ('get',f'/projects/{pid}/clips/1/social-copy',{}),
+            ('post',f'/projects/{pid}/clips/1/publishing',{'json':{'platform':'youtube','caption':'x','scheduled_at':FUTURE}}),
+            ('get','/publishing',{}),('delete','/publishing/'+plan,{})
+        ]
+        anon=TestClient(api.app)
+        for method,path,kwargs in checks:
+            with self.subTest(method=method,path=path):
+                self.assertEqual(getattr(anon,method)(path,**kwargs).status_code,401)
+        self.assertEqual(anon.get('/health').status_code,200)
+        landing=anon.get('/'); self.assertEqual(landing.status_code,200); self.assertIn('Turn Long Videos Into',landing.text)
+        page=anon.get('/studio'); self.assertEqual(page.status_code,200); self.assertIn('authform',page.text)
+        self.assertEqual(anon.get('/assets/app.js').status_code,200)
+        self.assertEqual(anon.get('/assets/landing.js').status_code,200)
+        cross=anon.post('/auth/login',json={'email':EMAIL,'password':PASSWORD},headers={'origin':'https://evil.example'})
+        self.assertEqual(cross.status_code,403)
+
+    def test_cross_account_isolation(self):
+        a=TestClient(api.app); b=TestClient(api.app)
+        self.register(a,'a@example.com'); self.register(b,'b@example.com')
+        self.login(a,'a@example.com'); self.login(b,'b@example.com')
+        aid=self.account_id('a@example.com'); self.seed_project(aid)
+        pid,rev=self.seed_project(aid)
+        self.assertEqual(a.get('/projects/'+pid).status_code,200)
+        self.assertEqual(a.get('/projects/'+pid+'/clips').status_code,200)
+        self.assertEqual(a.get('/projects/'+pid+'/clips/1/download').status_code,200)
+        self.assertEqual(a.get('/projects/'+pid+'/edits/'+rev+'/download').status_code,200)
+        self.assertEqual(a.get('/projects/'+pid+'/revisions').status_code,200)
+        self.assertEqual(a.get('/projects/'+pid+'/clips/1/social-copy').status_code,200)
+        self.assertIn(pid,[x['id'] for x in a.get('/projects').json()])
+        for method,path,kwargs in [
+            ('get',f'/projects/{pid}',{}),('get',f'/projects/{pid}/clips',{}),
+            ('get',f'/projects/{pid}/clips/1/download',{}),
+            ('post',f'/projects/{pid}/clips/1/edits',{'json':{'start':0,'end':2}}),
+            ('get',f'/projects/{pid}/edits/{rev}/download',{}),
+            ('post',f'/projects/{pid}/clips/1/timeline',{'json':{'segments':[{'start':0,'end':2}]}}),
+            ('get',f'/projects/{pid}/revisions',{}),
+            ('get',f'/projects/{pid}/clips/1/social-copy',{}),
+            ('post',f'/projects/{pid}/clips/1/publishing',{'json':{'platform':'youtube','caption':'x','scheduled_at':FUTURE}}),
+        ]:
+            with self.subTest(method=method,path=path):
+                self.assertEqual(getattr(b,method)(path,**kwargs).status_code,404)
+        self.assertEqual(b.get('/projects').json(),[])
+        self.assertEqual(b.get('/projects/not-a-valid-id').status_code,404)
+        self.assertEqual(b.get(f'/projects/{pid}/edits/not-a-revision/download').status_code,404)
+        r=a.post(f'/projects/{pid}/clips/1/publishing',json={'platform':'youtube','caption':'hi','scheduled_at':FUTURE})
+        self.assertEqual(r.status_code,201,r.text); plan=r.json()['id']
+        self.assertEqual([x['id'] for x in a.get('/publishing').json()],[plan])
+        self.assertEqual(b.get('/publishing').json(),[])
+        self.assertEqual(b.delete('/publishing/'+plan).status_code,404)
+        self.assertEqual(a.get('/publishing').json()[0]['status'],'planned')
+        self.assertEqual(a.delete('/publishing/'+plan).status_code,200)
+        self.assertEqual(a.get('/publishing').json()[0]['status'],'cancelled')
+
+    def test_quota_enforcement_before_creation(self):
+        self.register(self.c); self.login(self.c)
+        aid=self.account_id()
+        long_words=json.dumps([{'start':0,'end':1860,'text':'Long.'}])
+        r=self.c.post('/projects',files={'video':('x.mp4',b'x')},data={'transcript':long_words})
+        self.assertEqual(r.status_code,402,r.text)
+        self.assertEqual(self.c.get('/auth/me').json()['used'],0)
+        self.assertEqual(self.c.get('/projects').json(),[])
+        self.assertEqual([p.name for p in self.root.iterdir()],['jobs.db'])
+        with closing(api.db()) as db: self.assertEqual(db.execute('SELECT COUNT(*) FROM jobs').fetchone()[0],0)
+        ok_words=json.dumps([{'start':0,'end':1800,'text':'Exactly.'}])
+        r=self.c.post('/projects',files={'video':('x.mp4',b'x')},data={'transcript':ok_words})
+        self.assertEqual(r.status_code,202,r.text); pid=r.json()['id']
+        self.assertEqual(r.json()['billed_minutes'],30)
+        self.assertEqual(self.c.get('/auth/me').json()['used'],30)
+        self.assertIn(self.wait_terminal(self.c,pid),('failed','complete'))
+        over=self.c.post('/projects',files={'video':('x.mp4',b'x')},data={'transcript':json.dumps([{'start':0,'end':60,'text':'More.'}])})
+        self.assertEqual(over.status_code,402)
+        self.assertEqual(self.c.get('/auth/me').json()['used'],30)
+        self.assertEqual(len(self.c.get('/projects').json()),1)
+        self.assertEqual(len([p for p in self.root.iterdir() if p.is_dir()]),1)
+        bad=self.c.post('/projects',files={'video':('x.mp4',b'x')},data={'transcript':json.dumps([{'start':0,'end':0,'text':'Zero.'}])})
+        self.assertEqual(bad.status_code,422)
+        self.assertEqual(self.c.get('/auth/me').json()['used'],30)
+
+    def test_concurrent_charges_never_exceed_allowance(self):
+        path=self.root/'jobs.db'; uid=accounts.register(path,'race@example.com',PASSWORD)
+        with ThreadPoolExecutor(max_workers=16) as ex:
+            results=list(ex.map(lambda _:accounts.charge(path,uid,1),range(60)))
+        self.assertEqual(sum(1 for x in results if x),30)
+        self.assertEqual(accounts.account(path,uid)['used'],30)
+        self.assertFalse(accounts.charge(path,uid,1))
+
+    def test_passwords_hashed_and_invalid_inputs_not_charged(self):
+        self.register(self.c); self.login(self.c)
+        with closing(accounts.connect(self.root/'jobs.db')) as db:
+            stored=db.execute('SELECT password FROM accounts').fetchone()['password']
+        salt,hashed=stored.split(':')
+        self.assertNotEqual(stored,PASSWORD); self.assertNotIn(PASSWORD,stored)
+        self.assertEqual(len(salt),32); self.assertEqual(len(hashed),128)
+        self.assertNotIn(PASSWORD.encode(),(self.root/'jobs.db').read_bytes())
+        empty=self.c.post('/projects',files={'video':('x.mp4',b'')},data={'transcript':json.dumps(WORDS)})
+        self.assertEqual(empty.status_code,422)
+        bad_transcript=self.c.post('/projects',files={'video':('x.mp4',b'x')},data={'transcript':'not json'})
+        self.assertEqual(bad_transcript.status_code,422)
+        reversed_ts=self.c.post('/projects',files={'video':('x.mp4',b'x')},data={'transcript':json.dumps([{'start':5,'end':3,'text':'x'}])})
+        self.assertEqual(reversed_ts.status_code,422)
+        long_query=self.c.post('/projects',files={'video':('x.mp4',b'x')},data={'transcript':json.dumps(WORDS),'query':'a'*1001})
+        self.assertEqual(long_query.status_code,422)
+        no_transcript=self.c.post('/projects',files={'video':('x.mp4',b'x')},data={})
+        self.assertEqual(no_transcript.status_code,422)
+        self.assertEqual(self.c.get('/auth/me').json()['used'],0)
+        self.assertEqual(self.c.get('/projects').json(),[])
+        self.assertEqual([p.name for p in self.root.iterdir()],['jobs.db'])
+
+if __name__=='__main__':
+    unittest.main()

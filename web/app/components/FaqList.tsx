@@ -1,0 +1,66 @@
+'use client';
+
+import { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+
+export type FaqItem = {
+  q: string;
+  a: string;
+};
+
+const DEFAULT_FAQS: FaqItem[] = [
+  {
+    q: 'Does CLIPPER upload my footage to a cloud service?',
+    a: 'No. The web studio talks to your local FastAPI engine. Accounts, jobs, brand kits, and publishing plans stay in your local SQLite database and data directory.',
+  },
+  {
+    q: 'What happens if optional AI packages are missing?',
+    a: 'The engine reports the real install state on /api/capabilities and uses deterministic fallbacks: manual transcript JSON, OpenCV tracking, and CLIPPER’s own clip windows.',
+  },
+  {
+    q: 'Which export formats are supported?',
+    a: 'Rendered MP4 clips, a batch ZIP, and an FCPXML timeline file for Premiere Pro or DaVinci Resolve.',
+  },
+  {
+    q: 'Does publishing post to TikTok or YouTube?',
+    a: 'No. The calendar stores a local plan with platform, caption, and schedule. Nothing is sent to external networks.',
+  },
+  {
+    q: 'How large can an import be?',
+    a: 'The default upload and download cap is 4 GiB, configurable with CLIPPER_MAX_UPLOAD_MB. URL import prefers clean MP4 streams up to 1080p.',
+  },
+];
+
+export function FaqList({ items = DEFAULT_FAQS }: { items?: FaqItem[] }) {
+  const [open, setOpen] = useState(0);
+  return (
+    <div className="mt-6 divide-y divide-white/[0.07] rounded-[20px] border border-white/[0.08] bg-[#0e0e10] px-5 sm:px-6">
+      {items.map((item, index) => {
+        const isOpen = open === index;
+        return (
+          <div key={item.q} className="py-4 sm:py-5">
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              className="w-full flex items-center justify-between gap-4 text-left text-[14px] sm:text-[15px] font-medium text-white cursor-pointer"
+              onClick={() => setOpen(isOpen ? -1 : index)}
+            >
+              <span>{item.q}</span>
+              <ChevronDown
+                className={[
+                  'w-4 h-4 shrink-0 text-zinc-400 transition-transform duration-200',
+                  isOpen ? 'rotate-180 text-white' : '',
+                ].join(' ')}
+              />
+            </button>
+            {isOpen ? (
+              <p className="text-[13px] sm:text-[14px] text-zinc-400 mt-3 leading-relaxed pr-6">
+                {item.a}
+              </p>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

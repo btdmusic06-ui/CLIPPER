@@ -1,0 +1,77 @@
+import { useEffect, useState } from 'react';
+import * as api from '../lib/api';
+import { pickLocalFile } from '../lib/files';
+import type { BrandKit } from '../lib/types';
+
+export function BrandKitView() {
+  const [kit, setKit] = useState<BrandKit | null>(null);
+  const [status, setStatus] = useState('Loading brand kit…');
+
+  useEffect(() => {
+    void api.getBrandKit().then((next) => {
+      setKit(next);
+      setStatus('Brand kit loaded from the local engine');
+    }).catch((error: unknown) => setStatus(error instanceof Error ? error.message : 'Could not load brand kit'));
+  }, []);
+
+  async function save() {
+    if (!kit) return;
+    try {
+      setKit(await api.saveBrandKit(kit));
+      setStatus('Brand kit saved');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Save failed');
+    }
+  }
+
+  async function upload(kind: 'logo' | 'intro' | 'outro' | 'music' | 'broll') {
+    const file = await pickLocalFile(kind === 'logo' ? 'logo' : kind === 'music' ? 'audio' : 'media');
+    if (!file) return;
+    try {
+      setKit(await api.uploadBrandAsset(kind, file));
+      setStatus(`${kind} uploaded`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Upload failed');
+    }
+  }
+
+  if (!kit) return <p className="text-zinc-400">{status}</p>;
+
+  return (
+    <div className="max-w-4xl space-y-4">
+      <div>
+        <h2 className="text-2xl font-bold">Brand Kit</h2>
+        <p className="text-sm text-zinc-500">Saved templates persist in the local CLIPPER data directory and can be applied in the editor.</p>
+      </div>
+      <p className="text-xs text-zinc-500">{status}</p>
+      <div className="grid md:grid-cols-2 gap-4">
+        <label className="text-sm space-y-1"><span>Template name</span><input className="w-full rounded-xl bg-[#141417] border border-white/[0.08] px-3 py-2" value={kit.name} onChange={(e) => setKit({ ...kit, name: e.target.value })} /></label>
+        <label className="text-sm space-y-1"><span>Caption preset</span>
+          <select className="w-full rounded-xl bg-[#141417] border border-white/[0.08] px-3 py-2" value={kit.caption_style} onChange={(e) => setKit({ ...kit, caption_style: e.target.value as BrandKit['caption_style'] })}>
+            <option value="karaoke">Karaoke</option>
+            <option value="clean">Clean</option>
+            <option value="bold">Bold</option>
+          </select>
+        </label>
+        <label className="text-sm space-y-1"><span>Primary color</span><input type="color" value={kit.accent} onChange={(e) => setKit({ ...kit, accent: e.target.value.toUpperCase() })} /></label>
+        <label className="text-sm space-y-1"><span>Highlight color</span><input type="color" value={kit.highlight} onChange={(e) => setKit({ ...kit, highlight: e.target.value.toUpperCase() })} /></label>
+        <label className="text-sm space-y-1"><span>Font</span><input className="w-full rounded-xl bg-[#141417] border border-white/[0.08] px-3 py-2" value={kit.font} onChange={(e) => setKit({ ...kit, font: e.target.value })} /></label>
+        <label className="text-sm space-y-1"><span>Font size {kit.font_size}</span><input className="w-full" type="range" min={24} max={120} value={kit.font_size} onChange={(e) => setKit({ ...kit, font_size: Number(e.target.value) })} /></label>
+      </div>
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        {(['logo', 'intro', 'outro', 'music', 'broll'] as const).map((kind) => (
+          <article key={kind} className="rounded-2xl border border-white/[0.08] bg-[#141417] p-4 space-y-2">
+            <p className="font-semibold capitalize">{kind}</p>
+            <p className="text-xs text-zinc-500">{kit.assets[kind] || 'No file uploaded'}</p>
+            {kind === 'logo' && kit.assets.logo ? <img src="/api/brand-kit/assets/logo" alt="" className="h-10 object-contain" /> : null}
+            <div className="flex gap-2">
+              <button type="button" className="rounded-full bg-white text-black px-3 py-1.5 text-xs font-semibold" onClick={() => void upload(kind)}>Upload</button>
+              {kit.assets[kind] ? <button type="button" className="rounded-full border border-white/10 px-3 py-1.5 text-xs" onClick={() => void api.deleteBrandAsset(kind).then(setKit)}>Remove</button> : null}
+            </div>
+          </article>
+        ))}
+      </div>
+      <button type="button" className="rounded-full bg-white text-black px-5 py-2.5 font-semibold" onClick={() => void save()}>Save brand kit</button>
+    </div>
+  );
+}

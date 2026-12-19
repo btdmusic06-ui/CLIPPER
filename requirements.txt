@@ -1,8 +1,0 @@
-fastapi
-uvicorn
-python-multipart
-httpx
-faster-whisper
-yt-dlp
-opencv-python-headless
-numpy
