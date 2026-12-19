@@ -1,0 +1,373 @@
+"""Engine 1 — SSRF-safe URL ingestion (yt-dlp) and local Faster-Whisper transcription."""
+from __future__ import annotations
+
+import atexit
+import ipaddress
+import json
+import math
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+import media_env
+
+MAX_UPLOAD_BYTES = 500 * 1024 * 1024  # 500 MiB
+MAX_DURATION_SECONDS = 4 * 3600       # 4 hours
+MAX_VIDEO_DIMENSION = 4096
+
+_BLOCKED_HOST_SUFFIXES = (
+    '.localhost',
+    '.local',
+    '.internal',
+    '.home.arpa',
+    '.localdomain',
+)
+_BLOCKED_EXACT_HOSTS = {
+    'localhost',
+    'metadata.google.internal',
+    'metadata',
+    'instance-data',
+}
+
+_WHISPER_CACHE: dict[tuple[str, str, str], Any] = {}
+atexit.register(_WHISPER_CACHE.clear)
+
+
+class UnsafeURLError(ValueError):
+    """Raised when a URL fails scheme, host, or SSRF IP policy checks."""
+
+
+def _is_ip_blocked(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        ip_obj = ip_obj.ipv4_mapped
+    return bool(
+        ip_obj.is_private
+        or ip_obj.is_loopback
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_reserved
+        or ip_obj.is_unspecified
+        or not ip_obj.is_global
+    )
+
+
+def validate_public_url(url: str, *, resolve_dns: bool = True) -> str:
+    """Validate an HTTP/HTTPS URL and block loopback, private, link-local, and metadata IPs."""
+    if not isinstance(url, str):
+        raise UnsafeURLError('URL must be a string')
+    cleaned = url.strip()
+    if not cleaned or len(cleaned) > 2048:
+        raise UnsafeURLError('URL is empty or exceeds maximum length')
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+        raise UnsafeURLError('URL contains control characters')
+
+    parsed = urlparse(cleaned)
+    if parsed.scheme.lower() not in ('http', 'https'):
+        raise UnsafeURLError('Only http and https URLs are allowed')
+    if parsed.username or parsed.password:
+        raise UnsafeURLError('URLs with embedded credentials are not allowed')
+    host = (parsed.hostname or '').strip().lower().rstrip('.')
+    if not host:
+        raise UnsafeURLError('URL is missing a hostname')
+    if host in _BLOCKED_EXACT_HOSTS or any(host.endswith(suf) for suf in _BLOCKED_HOST_SUFFIXES):
+        raise UnsafeURLError(f'Blocked internal or loopback host: {host}')
+
+    # Reject literal IPs in blocked ranges directly
+    try:
+        literal = ipaddress.ip_address(host)
+    except ValueError:
+        literal = None
+    if literal is not None:
+        if _is_ip_blocked(literal):
+            raise UnsafeURLError(f'Blocked IP address: {host}')
+        return cleaned
+
+    if resolve_dns:
+        port = parsed.port or (443 if parsed.scheme.lower() == 'https' else 80)
+        try:
+            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except socket.gaierror as exc:
+            raise UnsafeURLError(f'Could not resolve hostname: {host}') from exc
+        if not infos:
+            raise UnsafeURLError(f'Hostname resolved to no addresses: {host}')
+        for info in infos:
+            sockaddr = info[4]
+            ip_str = sockaddr[0]
+            try:
+                ip_obj = ipaddress.ip_address(ip_str)
+            except ValueError as exc:
+                raise UnsafeURLError(f'Invalid resolved IP: {ip_str}') from exc
+            if _is_ip_blocked(ip_obj):
+                raise UnsafeURLError(f'Hostname resolved to blocked IP range: {ip_str}')
+
+    return cleaned
+
+
+def _yt_dlp_base_cmd() -> list[str]:
+    exe = media_env.yt_dlp_bin()
+    if exe:
+        return [exe]
+    return [sys.executable, '-m', 'yt_dlp']
+
+
+def inspect_remote_media(url: str) -> dict[str, Any]:
+    """Extract metadata without downloading and re-verify extracted direct media URLs for SSRF."""
+    safe_url = validate_public_url(url, resolve_dns=True)
+    cmd = _yt_dlp_base_cmd() + [
+        '--no-playlist',
+        '--skip-download',
+        '--dump-single-json',
+        '--no-warnings',
+        '--socket-timeout', '20',
+        '--proto', 'https,http',
+        safe_url,
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or 'yt-dlp metadata extraction failed').strip()
+        raise ValueError(f'Unable to inspect URL: {err[:300]}')
+    try:
+        info = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise ValueError('Invalid metadata returned by yt-dlp') from exc
+
+    # Re-validate resolved stream/webpage URLs against SSRF before downloading
+    urls_to_check = []
+    for key in ('webpage_url', 'url'):
+        if isinstance(info.get(key), str) and info[key].startswith(('http://', 'https://')):
+            urls_to_check.append(info[key])
+    for fmt in (info.get('requested_formats') or [])[:4]:
+        u = fmt.get('url') if isinstance(fmt, dict) else None
+        if isinstance(u, str) and u.startswith(('http://', 'https://')):
+            urls_to_check.append(u)
+    for u in urls_to_check:
+        validate_public_url(u, resolve_dns=True)
+
+    duration = info.get('duration')
+    if duration is not None:
+        try:
+            duration = float(duration)
+            if not math.isfinite(duration) or duration <= 0:
+                duration = None
+        except (TypeError, ValueError):
+            duration = None
+    if duration is not None and duration > MAX_DURATION_SECONDS:
+        raise ValueError(f'Media duration exceeds {MAX_DURATION_SECONDS // 3600}-hour limit')
+
+    filesize = info.get('filesize') or info.get('filesize_approx')
+    if filesize is not None and int(filesize) > MAX_UPLOAD_BYTES:
+        raise ValueError('Media file size exceeds 500 MiB limit')
+
+    return {
+        'url': safe_url,
+        'title': str(info.get('title') or '')[:200],
+        'duration': duration,
+        'width': info.get('width'),
+        'height': info.get('height'),
+        'extractor': info.get('extractor'),
+    }
+
+
+def download_remote_media(url: str, dest_dir: Path) -> tuple[Path, dict[str, Any]]:
+    """SSRF-safe download via yt-dlp into dest_dir, enforcing size, duration, and dimension limits."""
+    meta = inspect_remote_media(url)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    out_tpl = str(dest_dir / 'downloaded.%(ext)s')
+    ff_dir = str(Path(media_env.ffmpeg_bin()).parent) if media_env.find_binary('ffmpeg') else None
+
+    cmd = _yt_dlp_base_cmd() + [
+        '--no-playlist',
+        '--no-warnings',
+        '--socket-timeout', '20',
+        '--max-filesize', f'{MAX_UPLOAD_BYTES}',
+        '--proto', 'https,http',
+        '-f', 'bv*[ext=mp4][height<=2160]+ba[ext=m4a]/b[ext=mp4][height<=2160]/bv*[height<=2160]+ba/b',
+        '--merge-output-format', 'mp4',
+        '-o', out_tpl,
+    ]
+    if ff_dir:
+        cmd += ['--ffmpeg-location', ff_dir]
+    cmd.append(meta['url'])
+
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or 'Download failed').strip()
+        raise ValueError(f'URL download failed: {err[:300]}')
+
+    files = [p for p in dest_dir.glob('downloaded.*') if p.is_file() and not p.name.endswith('.part')]
+    if not files:
+        raise ValueError('Download completed but produced no media file')
+    media_file = max(files, key=lambda p: p.stat().st_size)
+
+    size = media_file.stat().st_size
+    if size <= 0:
+        raise ValueError('Downloaded file is empty')
+    if size > MAX_UPLOAD_BYTES:
+        media_file.unlink(missing_ok=True)
+        raise ValueError('Downloaded media exceeds 500 MiB limit')
+
+    probe = media_env.probe_media(media_file)
+    if probe.get('available') and not probe.get('valid'):
+        media_file.unlink(missing_ok=True)
+        raise ValueError('Downloaded file does not contain a valid video stream')
+    if probe.get('duration') and probe['duration'] > MAX_DURATION_SECONDS:
+        media_file.unlink(missing_ok=True)
+        raise ValueError(f'Media duration exceeds {MAX_DURATION_SECONDS // 3600}-hour limit')
+    w, h = probe.get('width') or 0, probe.get('height') or 0
+    if w > MAX_VIDEO_DIMENSION or h > MAX_VIDEO_DIMENSION:
+        media_file.unlink(missing_ok=True)
+        raise ValueError(f'Media dimensions ({w}x{h}) exceed {MAX_VIDEO_DIMENSION}px limit')
+
+    meta['probe'] = probe
+    if probe.get('duration'):
+        meta['duration'] = probe['duration']
+    return media_file, meta
+
+
+def sanitize_words(raw_words: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ensure finite, non-empty, monotonic word timestamps (start < end)."""
+    cleaned: list[dict[str, Any]] = []
+    last_start = 0.0
+    for w in raw_words:
+        text = str(w.get('text', '')).strip()
+        if not text:
+            continue
+        try:
+            start = float(w['start'])
+            end = float(w['end'])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (math.isfinite(start) and math.isfinite(end)):
+            continue
+        start = max(0.0, start)
+        if start < last_start:
+            start = last_start
+        if end <= start:
+            end = round(start + 0.04, 3)
+        entry: dict[str, Any] = {
+            'start': round(start, 3),
+            'end': round(end, 3),
+            'text': text[:500],
+        }
+        if 'prob' in w and isinstance(w['prob'], (int, float)) and math.isfinite(w['prob']):
+            entry['prob'] = round(float(w['prob']), 4)
+        cleaned.append(entry)
+        last_start = entry['start']
+    return cleaned
+
+
+def _get_whisper_model(model_size: str, device: str, compute_type: str):
+    key = (model_size, device, compute_type)
+    if key in _WHISPER_CACHE:
+        return _WHISPER_CACHE[key]
+    from faster_whisper import WhisperModel
+    mdir = media_env.configure_model_cache_env()
+    model = WhisperModel(
+        model_size,
+        device=device,
+        compute_type=compute_type,
+        download_root=str(mdir / 'faster-whisper'),
+    )
+    _WHISPER_CACHE[key] = model
+    return model
+
+
+def _decode_audio_16k_mono(video_path: str):
+    """Decode audio to 16kHz mono float32 numpy array via FFmpeg (avoids PyAV version issues)."""
+    ff = media_env.find_binary('ffmpeg')
+    if not ff:
+        return video_path
+    import numpy as np
+    proc = subprocess.run(
+        [
+            ff, '-hide_banner', '-loglevel', 'error',
+            '-i', str(video_path),
+            '-vn', '-ac', '1', '-ar', '16000',
+            '-f', 's16le', '-acodec', 'pcm_s16le', 'pipe:1',
+        ],
+        capture_output=True, timeout=180,
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        raise ValueError('Unable to decode audio track for transcription')
+    return np.frombuffer(proc.stdout, dtype=np.int16).astype(np.float32) / 32768.0
+
+
+def _run_whisper(video_path: str, model_size: str, device: str, compute_type: str, language: str | None):
+    t0 = time.perf_counter()
+    model = _get_whisper_model(model_size, device, compute_type)
+    audio_input = _decode_audio_16k_mono(video_path)
+    kwargs: dict[str, Any] = {'word_timestamps': True, 'vad_filter': True}
+    if language and language.lower() != 'auto':
+        kwargs['language'] = language.lower()
+    segments_gen, info = model.transcribe(audio_input, **kwargs)
+    raw_words: list[dict[str, Any]] = []
+    for seg in segments_gen:
+        seg_words = getattr(seg, 'words', None) or []
+        if seg_words:
+            for w in seg_words:
+                raw_words.append({
+                    'start': float(w.start),
+                    'end': float(w.end),
+                    'text': str(w.word),
+                    'prob': float(getattr(w, 'probability', 1.0)),
+                })
+        elif getattr(seg, 'text', '').strip():
+            raw_words.append({
+                'start': float(seg.start),
+                'end': float(seg.end),
+                'text': str(seg.text).strip(),
+            })
+    elapsed = round(time.perf_counter() - t0, 3)
+    words = sanitize_words(raw_words)
+    meta = {
+        'engine': 'faster-whisper',
+        'model': model_size,
+        'device': device,
+        'compute_type': compute_type,
+        'language': getattr(info, 'language', language or 'unknown'),
+        'language_probability': round(float(getattr(info, 'language_probability', 0.0)), 4),
+        'duration_s': round(float(getattr(info, 'duration', 0.0)), 3),
+        'elapsed_s': elapsed,
+        'word_count': len(words),
+    }
+    return words, meta
+
+
+def transcribe_video(
+    video_path: str | Path,
+    *,
+    model_size: str | None = None,
+    language: str | None = None,
+    device: str | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Transcribe a local video with Faster-Whisper using RTX 5070 CUDA float16 + clean CPU int8 fallback."""
+    media_env.configure_cuda_dlls()
+    media_env.configure_model_cache_env()
+
+    size = (model_size or os.environ.get('CLIPPER_WHISPER_MODEL') or 'small').strip()
+    forced_device = (device or os.environ.get('CLIPPER_WHISPER_DEVICE') or 'auto').strip().lower()
+
+    caps = media_env.capabilities()
+    can_cuda = bool(caps.get('cuda', {}).get('available'))
+
+    if forced_device == 'cpu' or not can_cuda:
+        return _run_whisper(str(video_path), size, 'cpu', 'int8', language)
+
+    # Try RTX 5070 CUDA float16 first under GPU_LOCK, falling back cleanly to CPU int8 on any CUDA/cuDNN error
+    cuda_error: str | None = None
+    try:
+        with media_env.GPU_LOCK:
+            return _run_whisper(str(video_path), size, 'cuda', 'float16', language)
+    except Exception as exc:
+        cuda_error = str(exc)
+
+    words, meta = _run_whisper(str(video_path), size, 'cpu', 'int8', language)
+    meta['fallback_from_cuda'] = True
+    meta['cuda_error'] = cuda_error[:240] if cuda_error else None
+    return words, meta
