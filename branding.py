@@ -1,11 +1,14 @@
+from typing import Literal
 import re
 from pydantic import BaseModel, Field
 from advanced import captions
 class Brand(BaseModel):
     style: str = 'karaoke'
-    accent: str = Field(default='#C6FF3D',pattern=r'^#[0-9a-fA-F]{6}$')
+    accent: str = Field(default='#A855F7',pattern=r'^#[0-9a-fA-F]{6}$')
     watermark: str = Field(default='',max_length=60)
     font_size: int = Field(default=68,ge=24,le=120)
+    weight: Literal['regular','bold'] = 'bold'
+    position: Literal['bottom','middle','top'] = 'bottom'
 
 def branded_captions(clip, brand):
     if brand.style not in ('karaoke','clean','bold'): raise ValueError('Unknown style')
@@ -14,6 +17,9 @@ def branded_captions(clip, brand):
     ass=ass.replace(r'\c&H00FFFF&',r'\c&H'+color+'&')
     if brand.style=='clean': ass=ass.replace(r'\c&H'+color+'&',r'\c&HFFFFFF&')
     if brand.style=='bold': ass=ass.replace(',1,5,0,2,',',1,9,2,2,')
+    if brand.weight=='regular': ass=ass.replace(',-1,0,0,0,',',0,0,0,0,')
+    if brand.position=='middle': ass=ass.replace(',2,70,70,280,1\n',',5,70,70,0,1\n')
+    elif brand.position=='top': ass=ass.replace(',2,70,70,280,1\n',',8,70,70,70,1\n')
     if brand.watermark:
         safe=re.sub(r'[\\{}\r\n\x00-\x1f]',' ',brand.watermark)
         from advanced import ass_time

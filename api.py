@@ -177,7 +177,7 @@ def edit_clip(id:str,index:int,edit:Edit,account:dict=Depends(current_account)):
     try: export(p/'source.mp4',spec,out)
     except Exception:
         out.unlink(missing_ok=True); raise HTTPException(500,'Render failed')
-    (p/f'edit-{rev}.json').write_text(json.dumps(spec))
+    (p/f'edit-{rev}.json').write_text(json.dumps(dict(spec,index=index)))
     return {'revision':rev,'download':f'/projects/{id}/edits/{rev}/download'}
 @app.get('/projects/{id}/edits/{rev}/download')
 def edit_download(id:str,rev:str,account:dict=Depends(current_account)):
