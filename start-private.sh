@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-: "${CHASERCLIP_PASSWORD:?Set a private password first}"
 export CHASERCLIP_DATA="${CHASERCLIP_DATA:-/mnt/f/CHASERCLIP/data}"
 command -v ffmpeg >/dev/null
 command -v ffprobe >/dev/null
