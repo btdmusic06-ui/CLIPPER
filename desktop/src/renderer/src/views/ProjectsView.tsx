@@ -57,6 +57,7 @@ export function ProjectsView({
   const [newCollectionName, setNewCollectionName] = useState('');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [zippingId, setZippingId] = useState<string | null>(null);
+  const [deletedIds, setDeletedIds] = useState<string[]>([]);
   const [previewItem, setPreviewItem] = useState<PreviewModalItem | null>(null);
 
   useEffect(() => {
@@ -71,9 +72,10 @@ export function ProjectsView({
   );
 
   const visibleProjects = useMemo(() => {
-    if (!favoritesOnly) return projects;
-    return projects.filter((p) => favorites.includes(p.id));
-  }, [projects, favorites, favoritesOnly]);
+    const alive = projects.filter((p) => !deletedIds.includes(p.id));
+    if (!favoritesOnly) return alive;
+    return alive.filter((p) => favorites.includes(p.id));
+  }, [projects, favorites, favoritesOnly, deletedIds]);
 
   const latestCompleted = useMemo(
     () => projects.find((p) => p.status === 'complete'),
@@ -382,6 +384,25 @@ export function ProjectsView({
                           </button>
                         </>
                       ) : null}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!window.confirm('Delete this project and all generated clips?')) return;
+                          void api
+                            .deleteProject(project.id)
+                            .then(() => {
+                              setDeletedIds((prev) => [...prev, project.id]);
+                              onNotify?.('Project deleted.', 'success');
+                            })
+                            .catch((err) => {
+                              onNotify?.(err instanceof Error ? err.message : 'Delete failed', 'error');
+                            });
+                        }}
+                        aria-label="Delete project"
+                        className="grid h-7 w-7 place-items-center rounded-lg bg-black/75 text-rose-300 backdrop-blur-sm hover:bg-rose-600/80 hover:text-white"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   </div>
                   <button

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from clipper import media_env
 from clipper import ingestion
 from clipper import vision
-from clipper import accounts, api_keys, audio_ops, auth, billing, branding, catalog, dubbing, gallery, producer, publishing, teams, thumbnails, video_gen, visual_index
+from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, producer, publishing, queue_worker, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index
 from clipper.engine import candidates
 from clipper.advanced import rank, render
 from clipper.intelligence import ollama_embed, ollama_rerank_clips, score_candidate
@@ -102,7 +102,7 @@ async def same_origin(request: Request, call_next):
     if rl is not None:
         response.headers['X-RateLimit-Limit'] = str(rl[0])
         response.headers['X-RateLimit-Remaining'] = str(rl[1])
-    return response
+    return gateway_security.apply_security_headers(response)
 
 
 class Credentials(BaseModel):
@@ -190,9 +190,19 @@ def _clear_session_cookie(response: Response) -> None:
     )
 
 
+def require_admin(account: dict = Depends(current_account)):
+    if account.get('role') != 'admin':
+        raise HTTPException(403, 'Administrator access required')
+    return account
+
+
 def public_account(info):
     out = {k: info[k] for k in ('email', 'plan', 'used', 'allowance', 'remaining')}
     out['display_name'] = info.get('display_name', '')
+    out['role'] = info.get('role', 'user')
+    out['extra_credits'] = info.get('extra_credits', 0)
+    out['base_allowance'] = info.get('base_allowance', info.get('allowance', 0))
+    out['retention_days'] = info.get('retention_days', 90)
     out['entitlements'] = auth.entitlements_for_plan(info.get('plan'))
     sub = billing.get_subscription(db_path(), info['id']) if info.get('id') else None
     out['subscription'] = (
@@ -211,6 +221,8 @@ def public_account(info):
 
 @app.post('/auth/register', status_code=201)
 def auth_register(body: Credentials, request: Request):
+    if not billing.is_feature_flag_enabled(db_path(), 'public_signup', default=True):
+        raise HTTPException(403, 'New registrations are temporarily paused.')
     if os.environ.get('CLIPPER_AUTH_RATELIMIT', '1') != '0':
         ok, retry = auth.auth_rate_limiter.check(f'{db_path()}:reg:{_client_ip(request)}', limit=10, window=900.0)
         if not ok:
@@ -406,8 +418,25 @@ def _enqueue_project(media_file: Path, *, account: dict, words, query: str, lang
         teams.log_audit(db_path(), account['id'], 'project.created', 'project', id, {'query': query, 'billed_minutes': minutes}, team_id=team_id)
     except Exception:
         pass
-    pool.submit(process, id, words, query, language, target_length, auto_edit)
-    out = {'id': id, 'status': 'queued', 'billed_minutes': minutes}
+    try:
+        billing.record_credit_tx(path, account['id'], -minutes, 'project_charge', f'Video processing ({minutes} min)', project_id=id)
+    except Exception:
+        pass
+    try:
+        queue_worker.enqueue_job(
+            path,
+            owner=account['id'],
+            project_id=id,
+            job_type='clip_project',
+            plan=account.get('plan'),
+            gpu_required=True,
+            payload={'query': query, 'language': language, 'target_length': target_length, 'auto_edit': bool(auto_edit)},
+            job_id=id,
+        )
+    except Exception:
+        pass
+    pool.submit(process, id, words, query, language, target_length, auto_edit, id)
+    out = {'id': id, 'job_id': id, 'status': 'queued', 'billed_minutes': minutes}
     if team_id:
         out['team_id'] = team_id
     return out
@@ -489,17 +518,44 @@ def _auto_edit_first_clip(id, clip):
     (p / f'edit-{rev}.json').write_text(json.dumps(stored))
 
 
-def process(id, words, query, language=None, target_length='auto', auto_edit=False):
+def _enrich_clip_metadata(clip: dict, index: int) -> dict:
+    words = clip.get('words') or []
+    preview = ' '.join(str(w.get('text') or '').strip() for w in words[:12]).strip()
+    if not clip.get('title'):
+        clip['title'] = (preview[:64] + ('…' if len(preview) > 64 else '')) if preview else f'Clip {index}'
+    if not clip.get('description'):
+        full = ' '.join(str(w.get('text') or '').strip() for w in words[:36]).strip()
+        clip['description'] = full[:220]
+    score = clip.get('score')
+    clip['estimated_engagement_score'] = score
+    clip['score_is_estimate'] = True
+    clip['score_label'] = 'AI Engagement Estimate'
+    clip['score_disclaimer'] = 'AI estimate only — not a guaranteed performance prediction.'
+    return clip
+
+
+def process(id, words, query, language=None, target_length='auto', auto_edit=False, job_id=None):
     p = ROOT / id
+    qid = job_id or id
+    qdb = db_path()
+    if queue_worker.is_canceled(qdb, qid):
+        state(id, 'canceled', 'Canceled before start')
+        return
     state(id, 'processing')
+    queue_worker.mark_running(qdb, qid, 'Starting video clipping pipeline')
     try:
         transcription_meta = {'engine': 'provided'}
         if words is None:
+            queue_worker.update_progress(qdb, qid, progress_pct=12, step='transcribing', message='Transcribing audio')
             words, transcription_meta = ingestion.transcribe_video(p / 'source.mp4', language=language)
             if not words:
                 raise ValueError('No speech detected in video')
             (p / 'transcript.json').write_text(json.dumps({'words': words, 'meta': transcription_meta}))
+        if queue_worker.is_canceled(qdb, qid):
+            state(id, 'canceled', 'Canceled by user')
+            return
 
+        queue_worker.update_progress(qdb, qid, progress_pct=25, step='diarizing', message='Analyzing speaker turns')
         from clipper.analysis.diarization import assign_speakers, diarize_speakers
         diarization = diarize_speakers(p / 'source.mp4')
         if diarization.get('available') and diarization.get('turns'):
@@ -520,6 +576,11 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         (p / 'transcript.json').write_text(json.dumps({'words': words, 'meta': transcription_meta}))
         (p / 'diarization.json').write_text(json.dumps(diarization))
 
+        if queue_worker.is_canceled(qdb, qid):
+            state(id, 'canceled', 'Canceled by user')
+            return
+
+        queue_worker.update_progress(qdb, qid, progress_pct=45, step='analyzing_highlights', message='Extracting engaging moments')
         min_d, max_d = TARGET_LENGTH_BOUNDS.get(target_length or 'auto', (15, 60))
         total_span = (words[-1]['end'] - words[0]['start']) if words else 0
         if 0 < total_span < min_d:
@@ -565,6 +626,15 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         caps = media_env.capabilities()
         run_vision = bool(caps['opencv']['available']) and os.environ.get('CLIPPER_FACE_CROP', '1') != '0'
         for i, c in enumerate(clips, 1):
+            if queue_worker.is_canceled(qdb, qid):
+                state(id, 'canceled', 'Canceled by user')
+                return
+            queue_worker.update_progress(
+                qdb, qid,
+                progress_pct=55 + int(30 * (i / max(1, len(clips)))),
+                step='rendering_clips',
+                message=f'Tracking & rendering clip {i}/{len(clips)}',
+            )
             tracking = None
             if run_vision:
                 try:
@@ -574,7 +644,6 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
                     )
                     if tracking.get('frames_sampled', 0) > 0:
                         c['tracking'] = tracking
-                        # Update visual subscore from real detected face confidence while preserving Ollama metadata
                         qwen_reasons = [r for r in c.get('reasons', []) if r.startswith('Qwen:')]
                         rescored = score_candidate(
                             c['words'], query=query,
@@ -588,12 +657,15 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
                 except Exception:
                     tracking = None
 
-            render(p / 'source.mp4', c, p / f'clip-{i}.mp4', tracking=tracking)
+            _enrich_clip_metadata(c, i)
+            with queue_worker.gpu_slot():
+                render(p / 'source.mp4', c, p / f'clip-{i}.mp4', tracking=tracking)
 
         meta = {
             'transcription': transcription_meta,
             'source': media_env.probe_media(p / 'source.mp4'),
             'clip_count': len(clips),
+            'score_disclaimer': 'Engagement scores are AI estimates, not guaranteed performance predictions.',
             'clipsai': {
                 'engine': clipsai_result.get('engine'),
                 'available': bool(clipsai_result.get('available')),
@@ -604,20 +676,44 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         (p / 'meta.json').write_text(json.dumps(meta))
         (p / 'manifest.json').write_text(json.dumps(clips))
         if auto_edit and clips:
+            queue_worker.update_progress(qdb, qid, progress_pct=92, step='auto_editing', message='Applying auto-edit pass')
             _auto_edit_first_clip(id, clips[0])
         state(id, 'complete')
+        queue_worker.mark_complete(qdb, qid, f'Generated {len(clips)} clip(s)')
         owner_id = _owner_of(id)
         if owner_id:
             try:
-                catalog.index_project(db_path(), ROOT, id, owner_id)
+                catalog.index_project(qdb, ROOT, id, owner_id)
             except Exception:
                 pass
             try:
-                api_keys.dispatch_event(db_path(), owner_id, 'project.completed', {'project_id': id, 'clip_count': len(clips)})
+                billing.create_notification(
+                    qdb, owner_id, 'project_complete',
+                    'Clips ready',
+                    f'Your project finished processing with {len(clips)} clip(s).',
+                    project_id=id,
+                )
+            except Exception:
+                pass
+            try:
+                api_keys.dispatch_event(qdb, owner_id, 'project.completed', {'project_id': id, 'clip_count': len(clips)})
             except Exception:
                 pass
     except Exception as exc:
-        state(id, 'failed', f'Processing failed: {str(exc)[:220]}')
+        msg = f'Processing failed: {str(exc)[:220]}'
+        state(id, 'failed', msg)
+        queue_worker.mark_failed(qdb, qid, msg)
+        owner_id = _owner_of(id)
+        if owner_id:
+            try:
+                billing.create_notification(
+                    qdb, owner_id, 'project_failed',
+                    'Processing failed',
+                    msg[:240],
+                    project_id=id,
+                )
+            except Exception:
+                pass
 
 
 @app.get('/health')
@@ -685,7 +781,8 @@ def create(
         raise HTTPException(422, 'Either video file or URL is required')
 
     with tempfile.TemporaryDirectory() as tmp:
-        upload = Path(tmp) / 'upload'
+        suffix = Path(video.filename or '').suffix.lower() or '.mp4'
+        upload = Path(tmp) / f'upload{suffix}'
         try:
             with upload.open('wb') as f:
                 size = 0
@@ -696,6 +793,7 @@ def create(
                     f.write(chunk)
             if not size:
                 raise HTTPException(422, 'Empty upload')
+            gateway_security.validate_uploaded_media(upload, video.filename)
         except HTTPException:
             raise
         except Exception:
@@ -734,6 +832,13 @@ def status(id: str, account: dict = Depends(current_account)):
             info['meta'] = json.loads(meta_file.read_text())
         except Exception:
             pass
+    pj = queue_worker.get_job_for_project(db_path(), id)
+    if pj:
+        info['job_id'] = pj['id']
+        info['progress_pct'] = pj['progress_pct']
+        info['current_step'] = pj['current_step']
+        info['eta_seconds'] = pj['eta_seconds']
+        info['attempts'] = pj['attempts']
     return info
 
 
@@ -993,15 +1098,38 @@ def edit_download(id: str, rev: str, account: dict = Depends(current_account)):
 
 @app.on_event('startup')
 def recover_interrupted():
+    qdb = db_path()
+    try:
+        storage.cleanup_expired_temp_files(qdb, ROOT)
+    except Exception:
+        pass
+    recovered_set: set[str] = set()
+    try:
+        def _resubmit(item: dict):
+            pid = item.get('project_id')
+            if not pid:
+                return
+            req = json.loads((ROOT / pid / 'request.json').read_text())
+            pool.submit(
+                process, pid, req.get('words'), req.get('query', ''),
+                req.get('language'), req.get('target_length', 'auto'),
+                bool(req.get('auto_edit')), item['id'],
+            )
+            recovered_set.add(pid)
+        queue_worker.recover_interrupted_jobs(qdb, _resubmit)
+    except Exception:
+        pass
     with closing(db()) as c:
         ids = [r[0] for r in c.execute("SELECT id FROM jobs WHERE status IN ('queued','processing')")]
     for id in ids:
+        if id in recovered_set:
+            continue
         try:
             req = json.loads((ROOT / id / 'request.json').read_text())
             pool.submit(
                 process, id, req.get('words'), req.get('query', ''),
                 req.get('language'), req.get('target_length', 'auto'),
-                bool(req.get('auto_edit')),
+                bool(req.get('auto_edit')), id,
             )
         except Exception:
             state(id, 'failed', 'Recovery metadata unavailable')
@@ -2098,7 +2226,7 @@ def publishing_bundle(id: str, account: dict = Depends(current_account)):
 
 @app.get('/api/billing/status')
 def api_billing_status():
-    return billing.billing_status()
+    return billing.billing_status(db_path())
 
 
 @app.get('/api/billing/me')
@@ -2243,3 +2371,706 @@ def api_video_gen_open_in_editor(job_id: str, account: dict = Depends(current_ac
 @app.delete('/api/video-gen/jobs/{job_id}')
 def api_video_gen_delete(job_id: str, account: dict = Depends(current_account)):
     return video_gen.delete_job(db_path(), ROOT, job_id, account['id'])
+
+
+# =============================================================================
+# Password Recovery, Profile, GDPR Export & Account/Project Deletion
+# =============================================================================
+
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(min_length=8, max_length=512)
+    new_password: str = Field(min_length=12, max_length=128)
+
+
+class ProfileUpdateRequest(BaseModel):
+    display_name: str | None = Field(default=None, max_length=80)
+    retention_days: int | None = Field(default=None, ge=1, le=3650)
+
+
+class DeleteAccountRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=1024)
+
+
+@app.post('/auth/forgot-password')
+def auth_forgot_password(body: ForgotPasswordRequest):
+    email = body.email.strip().lower()
+    raw_token = accounts.create_password_reset(db_path(), email)
+    supa_sent = supabase_store.send_password_reset(email) if raw_token else False
+    out: dict = {
+        'status': 'ok',
+        'message': 'If an account matches that email, a password reset link has been issued.',
+        'email_dispatched': bool(supa_sent),
+    }
+    if raw_token and os.environ.get('CLIPPER_EXPOSE_RESET_TOKEN', '0') == '1':
+        out['reset_token'] = raw_token
+    return out
+
+
+@app.post('/auth/reset-password')
+def auth_reset_password(body: ResetPasswordRequest):
+    try:
+        account_id = accounts.consume_password_reset(db_path(), body.token, body.new_password)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    if not account_id:
+        raise HTTPException(400, 'Reset token is invalid or expired')
+    return {'status': 'password reset'}
+
+
+@app.patch('/auth/profile')
+def auth_update_profile(body: ProfileUpdateRequest, account: dict = Depends(current_account)):
+    try:
+        updated = accounts.update_profile(
+            db_path(),
+            account['id'],
+            display_name=body.display_name,
+            retention_days=body.retention_days,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    if not updated:
+        raise HTTPException(404, 'Account not found')
+    return public_account(updated)
+
+
+@app.delete('/projects/{id}')
+def delete_project(id: str, account: dict = Depends(current_account)):
+    job(id, account['id'], require_write=True)
+    proj_dir = ROOT / id
+    if proj_dir.is_dir():
+        shutil.rmtree(proj_dir, ignore_errors=True)
+    storage.delete_project_objects(db_path(), ROOT, account['id'], id)
+    queue_worker.delete_project_jobs(db_path(), id)
+    with closing(db()) as c, c:
+        c.execute('DELETE FROM jobs WHERE id=?', (id,))
+        try:
+            c.execute('DELETE FROM exports WHERE project_id=? AND account_id=?', (id, account['id']))
+        except Exception:
+            pass
+    try:
+        teams.log_audit(db_path(), account['id'], 'project.deleted', 'project', id, {})
+    except Exception:
+        pass
+    return {'deleted': True, 'id': id}
+
+
+@app.get('/api/account/export')
+def api_account_export(account: dict = Depends(current_account)):
+    aid = account['id']
+    qdb = db_path()
+    with closing(db()) as c:
+        projects = [dict(id=r[0], status=r[1], error=r[2]) for r in c.execute('SELECT id, status, error FROM jobs WHERE owner=?', (aid,))]
+    data = {
+        'exported_at': accounts._utc_now(),
+        'account': public_account(account),
+        'projects': projects,
+        'exports': billing.list_exports(qdb, aid, limit=100),
+        'jobs': queue_worker.list_jobs(qdb, owner=aid, limit=100),
+        'usage_ledger': billing.list_usage_ledger(qdb, aid, limit=100),
+        'credit_transactions': billing.list_credit_transactions(qdb, aid, limit=100),
+        'invoices': billing.list_invoices(qdb, aid, limit=100),
+        'notifications': billing.list_notifications(qdb, aid, limit=100),
+        'support_tickets': billing.list_support_tickets(qdb, account_id=aid, limit=100),
+        'storage_usage': storage.user_storage_usage(qdb, aid, account.get('plan')),
+    }
+    return JSONResponse(
+        content=data,
+        headers={'Content-Disposition': f'attachment; filename="clipper-data-export-{aid[:8]}.json"'},
+    )
+
+
+@app.delete('/api/account')
+def api_delete_account(body: DeleteAccountRequest, response: Response, account: dict = Depends(current_account)):
+    aid = account['id']
+    if not accounts.verify_by_id(db_path(), aid, body.password):
+        raise HTTPException(401, 'Password confirmation failed')
+    qdb = db_path()
+    with closing(db()) as c:
+        pids = [r[0] for r in c.execute('SELECT id FROM jobs WHERE owner=?', (aid,))]
+    for pid in pids:
+        shutil.rmtree(ROOT / pid, ignore_errors=True)
+        queue_worker.delete_project_jobs(qdb, pid)
+    storage.delete_user_objects(qdb, ROOT, aid)
+    with closing(db()) as c, c:
+        c.execute('DELETE FROM jobs WHERE owner=?', (aid,))
+        for tbl in ('subscriptions', 'usage_ledger', 'credit_transactions', 'invoices', 'notifications', 'exports', 'editing_templates', 'support_tickets'):
+            try:
+                c.execute(f'DELETE FROM {tbl} WHERE account_id=?', (aid,))
+            except Exception:
+                pass
+    admin.log_admin_action(qdb, aid, 'gdpr.account_deleted', target_user_id=aid, resource_type='account', resource_id=aid)
+    accounts.delete_account(qdb, aid)
+    _clear_session_cookie(response)
+    return {'deleted': True}
+
+
+# =============================================================================
+# Private Cloudflare R2 Storage & Resumable Multipart Uploads
+# =============================================================================
+
+class SignedUploadRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=200)
+    content_type: str = Field(default='video/mp4', max_length=100)
+    size_bytes: int = Field(default=0, ge=0)
+    project_id: str | None = Field(default=None, max_length=64)
+    kind: str = Field(default='uploads', max_length=32)
+
+
+class InitMultipartRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=200)
+    content_type: str = Field(default='video/mp4', max_length=100)
+    total_size: int = Field(default=0, ge=0)
+    project_id: str | None = Field(default=None, max_length=64)
+
+
+@app.get('/api/storage/status')
+def api_storage_status():
+    return storage.storage_status()
+
+
+@app.get('/api/storage/usage')
+def api_storage_usage(account: dict = Depends(current_account)):
+    return storage.user_storage_usage(db_path(), account['id'], account.get('plan'))
+
+
+@app.post('/api/storage/signed-upload')
+def api_storage_signed_upload(body: SignedUploadRequest, account: dict = Depends(current_account)):
+    return storage.create_signed_upload(
+        db_path(), account['id'], account.get('plan'), body.filename,
+        content_type=body.content_type, size_bytes=body.size_bytes,
+        project_id=body.project_id, kind=body.kind,
+    )
+
+
+@app.get('/api/storage/signed-download')
+def api_storage_signed_download(key: str, account: dict = Depends(current_account)):
+    return storage.create_signed_download(db_path(), account['id'], key)
+
+
+@app.put('/api/storage/upload/{token}')
+async def api_storage_local_put(token: str, request: Request):
+    payload = storage.verify_token(token)
+    if payload.get('op') != 'put':
+        raise HTTPException(403, 'Invalid upload token')
+    data = await request.body()
+    ctype = request.headers.get('content-type') or 'application/octet-stream'
+    return storage.put_bytes_private(
+        db_path(), ROOT, payload['owner'], payload['key'], data, content_type=ctype
+    )
+
+
+@app.get('/api/storage/download/{token}')
+def api_storage_local_get(token: str):
+    payload = storage.verify_token(token)
+    if payload.get('op') != 'get':
+        raise HTTPException(403, 'Invalid download token')
+    target = storage.resolve_local_file(db_path(), ROOT, payload['key'], payload['owner'])
+    return FileResponse(target, filename=target.name)
+
+
+@app.post('/api/storage/uploads/init')
+def api_storage_multipart_init(body: InitMultipartRequest, account: dict = Depends(current_account)):
+    return storage.init_multipart_upload(
+        db_path(), ROOT, account['id'], account.get('plan'), body.filename,
+        content_type=body.content_type, total_size=body.total_size, project_id=body.project_id,
+    )
+
+
+@app.put('/api/storage/uploads/{upload_id}/parts/{part_number}')
+async def api_storage_multipart_part(upload_id: str, part_number: int, request: Request, account: dict = Depends(current_account)):
+    data = await request.body()
+    return storage.upload_part(db_path(), ROOT, account['id'], upload_id, part_number, data)
+
+
+@app.post('/api/storage/uploads/{upload_id}/complete')
+def api_storage_multipart_complete(upload_id: str, account: dict = Depends(current_account)):
+    return storage.complete_multipart_upload(db_path(), ROOT, account['id'], account.get('plan'), upload_id)
+
+
+@app.delete('/api/storage/uploads/{upload_id}')
+def api_storage_multipart_abort(upload_id: str, account: dict = Depends(current_account)):
+    return storage.abort_multipart_upload(db_path(), ROOT, account['id'], upload_id)
+
+
+# =============================================================================
+# Persistent Job Queue Endpoints
+# =============================================================================
+
+@app.get('/api/jobs')
+def api_list_jobs(status: str | None = None, limit: int = 50, account: dict = Depends(current_account)):
+    return {
+        'queue': queue_worker.queue_status(),
+        'jobs': queue_worker.list_jobs(db_path(), owner=account['id'], status=status, limit=limit),
+    }
+
+
+@app.get('/api/jobs/{job_id}')
+def api_get_job(job_id: str, account: dict = Depends(current_account)):
+    item = queue_worker.get_job(db_path(), job_id)
+    if not item:
+        raise HTTPException(404, 'Job not found')
+    if item['owner'] != account['id'] and account.get('role') != 'admin':
+        raise HTTPException(403, 'Access denied')
+    return item
+
+
+@app.post('/api/jobs/{job_id}/cancel')
+def api_cancel_job(job_id: str, account: dict = Depends(current_account)):
+    try:
+        item = queue_worker.cancel_job(db_path(), job_id, owner=account['id'], is_admin=(account.get('role') == 'admin'))
+    except PermissionError:
+        raise HTTPException(403, 'Access denied')
+    if not item:
+        raise HTTPException(404, 'Job not found')
+    if item.get('project_id'):
+        state(item['project_id'], 'canceled', 'Canceled by user')
+    return item
+
+
+@app.post('/api/jobs/{job_id}/retry')
+def api_retry_job(job_id: str, account: dict = Depends(current_account)):
+    try:
+        item = queue_worker.retry_job(db_path(), job_id, owner=account['id'], is_admin=(account.get('role') == 'admin'))
+    except PermissionError:
+        raise HTTPException(403, 'Access denied')
+    if not item:
+        raise HTTPException(404, 'Job not found')
+    pid = item.get('project_id')
+    if pid and (ROOT / pid / 'request.json').is_file():
+        req = json.loads((ROOT / pid / 'request.json').read_text())
+        state(pid, 'queued', None)
+        pool.submit(
+            process, pid, req.get('words'), req.get('query', ''),
+            req.get('language'), req.get('target_length', 'auto'),
+            bool(req.get('auto_edit')), item['id'],
+        )
+    return item
+
+
+# =============================================================================
+# Natural-Language AI Auto-Edit, Social Formats, Exports & Templates
+# =============================================================================
+
+class AutoEditRequest(BaseModel):
+    prompt: str = Field(min_length=3, max_length=2000)
+    clip_index: int = Field(default=1, ge=1)
+    aspect_ratio: str | None = Field(default=None, max_length=8)
+    resolution: Literal['720p', '1080p', '1440p', '4k'] | None = None
+    broll_asset_ids: list[str] = Field(default_factory=list, max_length=6)
+
+
+class TemplateCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    description: str = Field(default='', max_length=400)
+    aspect_ratio: str = Field(default='9:16', max_length=8)
+    prompt_preset: str = Field(default='', max_length=1000)
+    brand_config: dict = Field(default_factory=dict)
+
+
+@app.get('/api/social-formats')
+def api_social_formats():
+    return list(auto_edit.SOCIAL_FORMATS.values())
+
+
+@app.post('/projects/{id}/auto-edit')
+def project_auto_edit(id: str, body: AutoEditRequest, account: dict = Depends(current_account)):
+    if not billing.is_feature_flag_enabled(db_path(), 'auto_edit', default=True):
+        raise HTTPException(403, 'AI Auto-Edit is temporarily disabled.')
+    auth.enforce_resolution(account, body.resolution)
+    originals = clip_list(id, account['id'], require_write=True)
+    if not 1 <= body.clip_index <= len(originals):
+        raise HTTPException(404, 'Clip not found')
+    clip = originals[body.clip_index - 1]
+    p = ROOT / id
+    source = p / 'source.mp4'
+    probe = media_env.probe_media(source)
+    from clipper import brandkit
+    try:
+        bk = brandkit.load_brand(ROOT, account['id']) if hasattr(brandkit, 'load_brand') else None
+    except Exception:
+        bk = None
+    try:
+        broll_items = brandkit.list_broll_assets(ROOT, account['id']) if hasattr(brandkit, 'list_broll_assets') else []
+    except Exception:
+        broll_items = []
+    music_avail = brandkit.asset_file(ROOT, account['id'], 'music') is not None
+    plan = auto_edit.compile_auto_edit_plan(
+        body.prompt,
+        clip=clip,
+        source_duration=float(probe.get('duration') or clip.get('end') or 10.0),
+        brand_kit=bk,
+        available_broll=broll_items,
+        broll_asset_ids=body.broll_asset_ids or None,
+        music_available=music_avail,
+        aspect_ratio=body.aspect_ratio,
+        resolution=body.resolution,
+    )
+    rev = uuid.uuid4().hex
+    out = p / f'edit-{rev}.mp4'
+    try:
+        with queue_worker.gpu_slot():
+            rendered = auto_edit.render_auto_edit(source, clip, plan, out, root=ROOT, account_id=account['id'])
+    except Exception as exc:
+        out.unlink(missing_ok=True)
+        raise HTTPException(500, f'Auto-Edit render failed: {str(exc)[:220]}')
+
+    stored = {
+        'index': body.clip_index,
+        'kind': 'auto_edit',
+        'prompt': body.prompt,
+        'ratio': plan['ratio'],
+        'resolution': plan['resolution'],
+        'encoder': rendered['encoder'],
+        'duration': rendered['duration'],
+        'width': rendered['width'],
+        'height': rendered['height'],
+        'effects_applied': rendered['effects_applied'],
+        'plan': plan,
+    }
+    (p / f'edit-{rev}.json').write_text(json.dumps(stored))
+    billing.record_export(
+        db_path(), account['id'], id, rev,
+        kind='auto_edit',
+        aspect_ratio=plan['ratio'],
+        resolution=plan['resolution'],
+        encoder=rendered['encoder'],
+        duration_seconds=rendered['duration'],
+        size_bytes=rendered['size_bytes'],
+        effects_applied=rendered['effects_applied'],
+    )
+    billing.create_notification(
+        db_path(), account['id'], 'export_complete',
+        'Auto-Edit finished',
+        f"Rendered {plan['ratio']} MP4 ({rendered['duration']}s) with {len(rendered['effects_applied'])} effect(s).",
+        project_id=id,
+    )
+    return {
+        'revision': rev,
+        'download': f'/projects/{id}/edits/{rev}/download',
+        'encoder': rendered['encoder'],
+        'duration': rendered['duration'],
+        'width': rendered['width'],
+        'height': rendered['height'],
+        'size_bytes': rendered['size_bytes'],
+        'effects_applied': rendered['effects_applied'],
+        'plan': plan,
+    }
+
+
+@app.get('/api/exports')
+def api_list_exports(limit: int = 50, account: dict = Depends(current_account)):
+    return billing.list_exports(db_path(), account['id'], limit=limit)
+
+
+@app.get('/api/templates')
+def api_list_templates(account: dict = Depends(current_account)):
+    with closing(billing.connect(db_path())) as c:
+        rows = c.execute(
+            'SELECT * FROM editing_templates WHERE account_id=? ORDER BY updated_at DESC',
+            (account['id'],),
+        ).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        try:
+            d['brand_config'] = json.loads(d.pop('brand_json', '{}') or '{}')
+        except Exception:
+            d['brand_config'] = {}
+        out.append(d)
+    return out
+
+
+@app.post('/api/templates', status_code=201)
+def api_create_template(body: TemplateCreateRequest, account: dict = Depends(current_account)):
+    tid = uuid.uuid4().hex
+    now = accounts._utc_now()
+    with closing(billing.connect(db_path())) as c, c:
+        c.execute(
+            'INSERT INTO editing_templates(id, account_id, name, description, aspect_ratio, prompt_preset, brand_json, created_at, updated_at) '
+            'VALUES(?,?,?,?,?,?,?,?,?)',
+            (tid, account['id'], body.name.strip(), body.description.strip(), body.aspect_ratio, body.prompt_preset.strip(), json.dumps(body.brand_config), now, now),
+        )
+    return {'id': tid, 'name': body.name.strip(), 'aspect_ratio': body.aspect_ratio, 'prompt_preset': body.prompt_preset.strip(), 'created_at': now}
+
+
+@app.delete('/api/templates/{template_id}')
+def api_delete_template(template_id: str, account: dict = Depends(current_account)):
+    with closing(billing.connect(db_path())) as c, c:
+        cur = c.execute('DELETE FROM editing_templates WHERE id=? AND account_id=?', (template_id, account['id']))
+        if cur.rowcount == 0:
+            raise HTTPException(404, 'Template not found')
+    return {'deleted': True, 'id': template_id}
+
+
+# =============================================================================
+# Billing Extensions, Notifications & Support Tickets
+# =============================================================================
+
+class CreditPackCheckoutRequest(BaseModel):
+    pack_id: str = Field(min_length=1, max_length=64)
+    currency: str = Field(default='usd', min_length=3, max_length=3)
+
+
+class SupportTicketRequest(BaseModel):
+    subject: str = Field(min_length=3, max_length=160)
+    message: str = Field(min_length=10, max_length=3000)
+
+
+@app.post('/api/billing/credits/checkout')
+def api_billing_credits_checkout(body: CreditPackCheckoutRequest, account: dict = Depends(current_account)):
+    return billing.create_credit_pack_checkout(db_path(), account, body.pack_id, currency=body.currency)
+
+
+@app.get('/api/billing/invoices')
+def api_billing_invoices(limit: int = 50, account: dict = Depends(current_account)):
+    return billing.list_invoices(db_path(), account['id'], limit=limit)
+
+
+@app.get('/api/billing/credit-transactions')
+def api_billing_credit_txs(limit: int = 50, account: dict = Depends(current_account)):
+    return billing.list_credit_transactions(db_path(), account['id'], limit=limit)
+
+
+@app.get('/api/notifications')
+def api_notifications_list(limit: int = 40, account: dict = Depends(current_account)):
+    items = billing.list_notifications(db_path(), account['id'], limit=limit)
+    unread = sum(1 for n in items if not n.get('read_at'))
+    return {'unread_count': unread, 'items': items}
+
+
+@app.post('/api/notifications/{notification_id}/read')
+def api_notification_read(notification_id: str, account: dict = Depends(current_account)):
+    ok = billing.mark_notification_read(db_path(), account['id'], notification_id)
+    if not ok:
+        raise HTTPException(404, 'Notification not found')
+    return {'read': True}
+
+
+@app.post('/api/notifications/read-all')
+def api_notifications_read_all(account: dict = Depends(current_account)):
+    return {'marked': billing.mark_all_notifications_read(db_path(), account['id'])}
+
+
+@app.get('/api/support/tickets')
+def api_support_list(account: dict = Depends(current_account)):
+    return billing.list_support_tickets(db_path(), account_id=account['id'])
+
+
+@app.post('/api/support/tickets', status_code=201)
+def api_support_create(body: SupportTicketRequest, account: dict = Depends(current_account)):
+    return billing.create_support_ticket(db_path(), account['id'], account['email'], body.subject, body.message)
+
+
+# =============================================================================
+# Role-Protected Admin Panel Endpoints
+# =============================================================================
+
+class AdminCreditAdjustRequest(BaseModel):
+    delta: int = Field(ge=-100000, le=100000)
+    reason: str = Field(default='Admin adjustment', max_length=240)
+
+
+class AdminUserUpdateRequest(BaseModel):
+    role: Literal['user', 'admin'] | None = None
+    plan: Literal['free', 'starter', 'pro', 'business'] | None = None
+
+
+class AdminPlanUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    monthly_price_cents: int | None = Field(default=None, ge=0)
+    annual_price_cents: int | None = Field(default=None, ge=0)
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    minutes_allowance: int | None = Field(default=None, ge=0)
+    storage_quota_gb: int | None = Field(default=None, ge=1)
+    max_resolution: Literal['720p', '1080p', '1440p', '4k'] | None = None
+    watermark_free: bool | None = None
+    max_team_seats: int | None = Field(default=None, ge=1)
+    api_rate_limit: int | None = Field(default=None, ge=0)
+    stripe_price_month: str | None = None
+    stripe_price_year: str | None = None
+    features: list[str] | None = None
+
+
+class AdminFeatureUpdateRequest(BaseModel):
+    enabled: bool
+    description: str | None = None
+
+
+class AdminSupportReplyRequest(BaseModel):
+    status: Literal['open', 'in_progress', 'resolved', 'closed'] | None = None
+    admin_reply: str | None = Field(default=None, max_length=3000)
+
+
+@app.get('/api/admin/overview')
+def api_admin_overview(account: dict = Depends(require_admin)):
+    return admin.overview_stats(db_path(), ROOT)
+
+
+@app.get('/api/admin/users')
+def api_admin_users(account: dict = Depends(require_admin)):
+    return admin.list_users_admin(db_path())
+
+
+@app.post('/api/admin/users/{user_id}/credits')
+def api_admin_adjust_credits(user_id: str, body: AdminCreditAdjustRequest, request: Request, account: dict = Depends(require_admin)):
+    if body.delta == 0:
+        raise HTTPException(422, 'Credit delta must be non-zero')
+    updated = accounts.grant_extra_credits(db_path(), user_id, body.delta)
+    if not updated:
+        raise HTTPException(404, 'User not found')
+    billing.record_credit_tx(db_path(), user_id, body.delta, 'admin_adjustment', body.reason)
+    billing.create_notification(
+        db_path(), user_id, 'credits',
+        'Credit balance updated',
+        f"An administrator adjusted your credits by {body.delta:+d} min: {body.reason}",
+    )
+    admin.log_admin_action(
+        db_path(), account['id'], 'user.credits_adjusted',
+        target_user_id=user_id, resource_type='account', resource_id=user_id,
+        metadata={'delta': body.delta, 'reason': body.reason}, ip_address=_client_ip(request),
+    )
+    return updated
+
+
+@app.patch('/api/admin/users/{user_id}')
+def api_admin_update_user(user_id: str, body: AdminUserUpdateRequest, request: Request, account: dict = Depends(require_admin)):
+    target = accounts.account(db_path(), user_id)
+    if not target:
+        raise HTTPException(404, 'User not found')
+    if body.role is not None:
+        target = accounts.set_role(db_path(), user_id, body.role) or target
+    if body.plan is not None:
+        target = accounts.set_plan(db_path(), user_id, body.plan) or target
+    admin.log_admin_action(
+        db_path(), account['id'], 'user.updated',
+        target_user_id=user_id, resource_type='account', resource_id=user_id,
+        metadata=body.model_dump(exclude_none=True), ip_address=_client_ip(request),
+    )
+    return target
+
+
+@app.get('/api/admin/revenue')
+def api_admin_revenue(account: dict = Depends(require_admin)):
+    return admin.revenue_report(db_path())
+
+
+@app.get('/api/admin/queue')
+def api_admin_queue(status: str | None = None, limit: int = 100, account: dict = Depends(require_admin)):
+    return {
+        'queue': queue_worker.queue_status(),
+        'jobs': queue_worker.list_jobs(db_path(), status=status, limit=limit),
+    }
+
+
+@app.post('/api/admin/jobs/{job_id}/retry')
+def api_admin_retry_job(job_id: str, request: Request, account: dict = Depends(require_admin)):
+    item = queue_worker.retry_job(db_path(), job_id, is_admin=True)
+    if not item:
+        raise HTTPException(404, 'Job not found')
+    pid = item.get('project_id')
+    if pid and (ROOT / pid / 'request.json').is_file():
+        req = json.loads((ROOT / pid / 'request.json').read_text())
+        state(pid, 'queued', None)
+        pool.submit(
+            process, pid, req.get('words'), req.get('query', ''),
+            req.get('language'), req.get('target_length', 'auto'),
+            bool(req.get('auto_edit')), item['id'],
+        )
+    admin.log_admin_action(
+        db_path(), account['id'], 'job.retried',
+        target_user_id=item.get('owner'), resource_type='job', resource_id=job_id,
+        ip_address=_client_ip(request),
+    )
+    return item
+
+
+@app.post('/api/admin/jobs/{job_id}/cancel')
+def api_admin_cancel_job(job_id: str, request: Request, account: dict = Depends(require_admin)):
+    item = queue_worker.cancel_job(db_path(), job_id, is_admin=True)
+    if not item:
+        raise HTTPException(404, 'Job not found')
+    if item.get('project_id'):
+        state(item['project_id'], 'canceled', 'Canceled by administrator')
+    admin.log_admin_action(
+        db_path(), account['id'], 'job.canceled',
+        target_user_id=item.get('owner'), resource_type='job', resource_id=job_id,
+        ip_address=_client_ip(request),
+    )
+    return item
+
+
+@app.get('/api/admin/system')
+def api_admin_system(account: dict = Depends(require_admin)):
+    return telemetry.collect_system_telemetry(ROOT, db_path())
+
+
+@app.get('/api/admin/plans')
+def api_admin_plans(account: dict = Depends(require_admin)):
+    return billing.get_plan_configs(db_path())
+
+
+@app.put('/api/admin/plans/{plan_id}')
+def api_admin_update_plan(plan_id: str, body: AdminPlanUpdateRequest, request: Request, account: dict = Depends(require_admin)):
+    try:
+        updated = billing.update_plan_config(db_path(), plan_id, body.model_dump(exclude_none=True))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    if not updated:
+        raise HTTPException(404, 'Plan not found')
+    admin.log_admin_action(
+        db_path(), account['id'], 'plan.updated',
+        resource_type='plan', resource_id=plan_id,
+        metadata=body.model_dump(exclude_none=True), ip_address=_client_ip(request),
+    )
+    return updated
+
+
+@app.get('/api/admin/features')
+def api_admin_features(account: dict = Depends(require_admin)):
+    return billing.get_feature_flags(db_path())
+
+
+@app.put('/api/admin/features/{flag_key}')
+def api_admin_update_feature(flag_key: str, body: AdminFeatureUpdateRequest, request: Request, account: dict = Depends(require_admin)):
+    updated = billing.set_feature_flag(db_path(), flag_key, body.enabled, description=body.description)
+    admin.log_admin_action(
+        db_path(), account['id'], 'feature.updated',
+        resource_type='feature_flag', resource_id=flag_key,
+        metadata=body.model_dump(exclude_none=True), ip_address=_client_ip(request),
+    )
+    return updated
+
+
+@app.get('/api/admin/audit-logs')
+def api_admin_audit_logs(limit: int = 100, account: dict = Depends(require_admin)):
+    return admin.list_audit_logs(db_path(), limit=limit)
+
+
+@app.get('/api/admin/support')
+def api_admin_support(account: dict = Depends(require_admin)):
+    return billing.list_support_tickets(db_path())
+
+
+@app.patch('/api/admin/support/{ticket_id}')
+def api_admin_support_reply(ticket_id: str, body: AdminSupportReplyRequest, request: Request, account: dict = Depends(require_admin)):
+    try:
+        updated = billing.update_support_ticket(db_path(), ticket_id, status=body.status, admin_reply=body.admin_reply)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    if not updated:
+        raise HTTPException(404, 'Ticket not found')
+    billing.create_notification(
+        db_path(), updated['account_id'], 'support',
+        f"Support update: {updated['subject']}",
+        (body.admin_reply or f"Ticket status updated to {updated['status']}")[:300],
+    )
+    admin.log_admin_action(
+        db_path(), account['id'], 'support.updated',
+        target_user_id=updated['account_id'], resource_type='support_ticket', resource_id=ticket_id,
+        metadata={'status': updated['status']}, ip_address=_client_ip(request),
+    )
+    return updated

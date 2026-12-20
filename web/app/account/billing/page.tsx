@@ -22,10 +22,18 @@ import {
   ApiError,
   changePassword,
   createPortal,
+  createSupportTicket,
+  deleteAccount,
+  exportAccountData,
   fetchBillingMe,
+  fetchInvoices,
+  fetchNotifications,
+  listSupportTickets,
   logoutAll,
+  markAllNotificationsRead,
   normalizePlan,
   planLabel,
+  updateProfile,
   type BillingMe,
 } from '../../lib/authClient';
 
@@ -106,6 +114,17 @@ function BillingDashboard() {
   const [pwMessage, setPwMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const [logoutAllLoading, setLogoutAllLoading] = useState(false);
+  const [displayName, setDisplayName] = useState('');
+  const [retentionDays, setRetentionDays] = useState(90);
+  const [profileMsg, setProfileMsg] = useState<string | null>(null);
+  const [invoices, setInvoices] = useState<Array<{ id: string; amount_cents: number; currency: string; status: string; description?: string; created_at: string }>>([]);
+  const [notifications, setNotifications] = useState<Array<{ id: string; title: string; body: string; read_at?: string | null; created_at: string }>>([]);
+  const [tickets, setTickets] = useState<Array<{ id: string; subject: string; status: string; admin_reply?: string | null; created_at: string }>>([]);
+  const [ticketSubject, setTicketSubject] = useState('');
+  const [ticketMessage, setTicketMessage] = useState('');
+  const [ticketNotice, setTicketNotice] = useState<string | null>(null);
+  const [deletePw, setDeletePw] = useState('');
+  const [deleteErr, setDeleteErr] = useState<string | null>(null);
   const pollStarted = useRef(false);
 
   const loadBilling = useCallback(async () => {
@@ -113,6 +132,13 @@ function BillingDashboard() {
     try {
       const res = await fetchBillingMe();
       setData(res);
+      setDisplayName(res.account.display_name || '');
+      setRetentionDays(res.account.retention_days || 90);
+      void Promise.all([
+        fetchInvoices().then(setInvoices).catch(() => undefined),
+        fetchNotifications().then((n) => setNotifications(n.items || [])).catch(() => undefined),
+        listSupportTickets().then(setTickets).catch(() => undefined),
+      ]);
       return res;
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -582,7 +608,7 @@ function BillingDashboard() {
                 Sign out of every browser and desktop session associated with this account. You will need to sign in again.
               </p>
             </div>
-            <div className="mt-4">
+            <div className="mt-4 flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={handleLogoutAll}
@@ -592,9 +618,199 @@ function BillingDashboard() {
                 {logoutAllLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LogOut className="w-3.5 h-3.5" />}
                 Sign out all devices
               </button>
+              {data.account.role === 'admin' ? (
+                <Link
+                  href="/admin"
+                  className="inline-flex items-center gap-2 rounded-full bg-lime-300 text-black text-[13px] font-semibold px-4 py-2 hover:bg-lime-200"
+                >
+                  Open Admin Panel
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </Link>
+              ) : null}
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Profile, Notifications, Invoices & Support */}
+      <div className="grid md:grid-cols-2 gap-6">
+        <div className="rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-6 space-y-3">
+          <h2 className="text-[16px] font-semibold text-white">Profile &amp; data retention</h2>
+          <input
+            type="text"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            placeholder="Display name"
+            className="w-full rounded-xl border border-white/[0.1] bg-black/70 px-3.5 py-2 text-[13px] text-white"
+          />
+          <label className="block text-[12px] text-zinc-400">
+            Data retention (days)
+            <input
+              type="number"
+              min={1}
+              max={3650}
+              value={retentionDays}
+              onChange={(e) => setRetentionDays(Number(e.target.value) || 90)}
+              className="mt-1 w-full rounded-xl border border-white/[0.1] bg-black/70 px-3.5 py-2 text-[13px] text-white"
+            />
+          </label>
+          {profileMsg ? <p className="text-[12px] text-lime-300">{profileMsg}</p> : null}
+          <button
+            type="button"
+            onClick={() => {
+              void updateProfile({ display_name: displayName, retention_days: retentionDays })
+                .then(() => { setProfileMsg('Profile saved.'); void refresh(); })
+                .catch(() => setProfileMsg('Could not save profile.'));
+            }}
+            className="rounded-full bg-white text-black text-[13px] font-semibold px-4 py-2 hover:bg-zinc-200 cursor-pointer"
+          >
+            Save preferences
+          </button>
+        </div>
+
+        <div className="rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-6 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-[16px] font-semibold text-white">Notifications</h2>
+            {notifications.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  void markAllNotificationsRead().then(() =>
+                    setNotifications((prev) => prev.map((n) => ({ ...n, read_at: n.read_at || new Date().toISOString() })))
+                  );
+                }}
+                className="text-[11px] text-lime-300 hover:underline cursor-pointer"
+              >
+                Mark all read
+              </button>
+            ) : null}
+          </div>
+          <div className="space-y-2 max-h-48 overflow-y-auto text-[12px]">
+            {notifications.length === 0 ? <p className="text-zinc-500">No notifications yet.</p> : null}
+            {notifications.map((n) => (
+              <div key={n.id} className="rounded-xl border border-white/[0.06] bg-black/40 p-3">
+                <p className="font-medium text-white">{n.title}</p>
+                <p className="text-zinc-400 mt-0.5">{n.body}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Invoices & Support */}
+      <div className="grid md:grid-cols-2 gap-6">
+        <div className="rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-6 space-y-3">
+          <h2 className="text-[16px] font-semibold text-white">Invoices</h2>
+          {invoices.length === 0 ? (
+            <p className="text-[12px] text-zinc-500">No invoices yet.</p>
+          ) : (
+            <div className="space-y-2 text-[12px]">
+              {invoices.map((inv) => (
+                <div key={inv.id} className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-black/40 px-3 py-2">
+                  <span>{inv.description || 'Invoice'}</span>
+                  <span className="text-white font-medium">${(inv.amount_cents / 100).toFixed(2)} · {inv.status}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-6 space-y-3">
+          <h2 className="text-[16px] font-semibold text-white">Help &amp; Support</h2>
+          <input
+            type="text"
+            value={ticketSubject}
+            onChange={(e) => setTicketSubject(e.target.value)}
+            placeholder="Subject"
+            className="w-full rounded-xl border border-white/[0.1] bg-black/70 px-3.5 py-2 text-[13px] text-white"
+          />
+          <textarea
+            value={ticketMessage}
+            onChange={(e) => setTicketMessage(e.target.value)}
+            placeholder="Describe your question or issue..."
+            rows={2}
+            className="w-full rounded-xl border border-white/[0.1] bg-black/70 px-3.5 py-2 text-[13px] text-white"
+          />
+          {ticketNotice ? <p className="text-[12px] text-lime-300">{ticketNotice}</p> : null}
+          <button
+            type="button"
+            onClick={() => {
+              if (ticketSubject.trim().length < 3 || ticketMessage.trim().length < 10) {
+                setTicketNotice('Please enter a subject and message (10+ characters).');
+                return;
+              }
+              void createSupportTicket(ticketSubject, ticketMessage)
+                .then(() => {
+                  setTicketSubject('');
+                  setTicketMessage('');
+                  setTicketNotice('Support ticket submitted.');
+                  void listSupportTickets().then(setTickets);
+                })
+                .catch(() => setTicketNotice('Could not submit ticket.'));
+            }}
+            className="rounded-full border border-white/15 px-4 py-1.5 text-[12px] font-medium text-white hover:bg-white/[0.06] cursor-pointer"
+          >
+            Submit ticket
+          </button>
+          {tickets.length > 0 ? (
+            <div className="pt-2 space-y-1.5 text-[11px] text-zinc-400">
+              {tickets.slice(0, 3).map((t) => (
+                <p key={t.id}>• {t.subject} — <span className="text-zinc-200">{t.status}</span>{t.admin_reply ? ` (${t.admin_reply})` : ''}</p>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      {/* GDPR Data Export & Account Deletion */}
+      <div className="rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-[16px] font-semibold text-white">GDPR Privacy &amp; Data Controls</h2>
+            <p className="text-[12px] text-zinc-400 mt-0.5">Export all account metadata as JSON or permanently delete your account and media.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              void exportAccountData().then((payload) => {
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'clipper-data-export.json';
+                a.click();
+                URL.revokeObjectURL(url);
+              });
+            }}
+            className="rounded-full border border-white/15 px-4 py-2 text-[12px] font-medium text-white hover:bg-white/[0.08] cursor-pointer"
+          >
+            Export my data (JSON)
+          </button>
+        </div>
+        <div className="pt-3 border-t border-white/[0.07] flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+          <input
+            type="password"
+            value={deletePw}
+            onChange={(e) => setDeletePw(e.target.value)}
+            placeholder="Confirm password to permanently delete account"
+            className="flex-1 rounded-xl border border-rose-500/25 bg-black/70 px-3.5 py-2 text-[13px] text-white"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              setDeleteErr(null);
+              if (!deletePw) { setDeleteErr('Enter your password to confirm deletion.'); return; }
+              if (!window.confirm('Permanently delete your account and all projects? This cannot be undone.')) return;
+              void deleteAccount(deletePw)
+                .then(() => { void refresh(); router.push('/'); })
+                .catch((err) => setDeleteErr(err instanceof ApiError ? err.message : 'Account deletion failed.'));
+            }}
+            className="rounded-full border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-[12px] font-medium text-rose-200 hover:bg-rose-500/20 cursor-pointer"
+          >
+            Delete account
+          </button>
+        </div>
+        {deleteErr ? <p className="text-[12px] text-rose-300">{deleteErr}</p> : null}
       </div>
     </section>
   );

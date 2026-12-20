@@ -1176,8 +1176,8 @@ export function Editor({
             <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
               <div className="rounded-xl border border-violet-500/30 bg-violet-500/10 p-3 flex items-center justify-between">
                 <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-violet-200">Virality Score</p>
-                  <p className="mt-0.5 text-[11px] text-zinc-300">{clip?.scoring_mode || 'CLIPPER scoring'}</p>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-violet-200">AI Engagement Estimate</p>
+                  <p className="mt-0.5 text-[11px] text-zinc-300">{clip?.scoring_mode || 'Estimate only — not a guarantee'}</p>
                 </div>
                 <span className="font-mono text-3xl font-extrabold text-lime-300">{breakdown.overall}</span>
               </div>

@@ -19,6 +19,9 @@ export function SiteFooter() {
           <Link href="/pricing" className="hover:text-white transition-colors">Pricing</Link>
           <Link href="/business" className="hover:text-white transition-colors">For business</Link>
           <Link href="/resources/help-center" className="hover:text-white transition-colors">Help</Link>
+          <Link href="/privacy" className="hover:text-white transition-colors">Privacy</Link>
+          <Link href="/terms" className="hover:text-white transition-colors">Terms</Link>
+          <Link href="/account/billing" className="hover:text-white transition-colors">Account</Link>
           <Link href="/download" className="hover:text-white transition-colors">Desktop App</Link>
           <Link
             href="/studio"

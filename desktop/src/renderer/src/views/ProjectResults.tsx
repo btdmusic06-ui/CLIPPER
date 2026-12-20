@@ -175,6 +175,9 @@ export function ProjectResults({
   const [sortBy, setSortBy] = useState<'score' | 'time' | 'duration'>('score');
   const [filterMode, setFilterMode] = useState<'all' | 'liked'>('all');
   const [showDisliked, setShowDisliked] = useState(false);
+  const [autoEditPrompt, setAutoEditPrompt] = useState('');
+  const [autoEditBusy, setAutoEditBusy] = useState(false);
+  const [autoEditResult, setAutoEditResult] = useState<{ download: string; effects_applied: string[]; duration: number; encoder: string } | null>(null);
   const [reactions, setReactions] = useState<Record<number, ClipReaction>>({});
   const [playTimes, setPlayTimes] = useState<Record<number, number>>({});
   const [searchQuery, setSearchQuery] = useState('');
@@ -569,7 +572,7 @@ export function ProjectResults({
             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
             className="rounded-xl border border-white/10 bg-[#111115] px-3 py-1.5 text-xs text-white outline-none"
           >
-            <option value="score">Sort: Virality Score</option>
+            <option value="score">Sort: AI Engagement Estimate</option>
             <option value="time">Sort: Chronological</option>
             <option value="duration">Sort: Duration</option>
           </select>
@@ -593,6 +596,53 @@ export function ProjectResults({
           </div>
         </div>
       </div>
+
+      {/* AI Auto-Edit Prompt Bar */}
+      <div className="rounded-2xl border border-white/[0.08] bg-[#111115] p-3.5 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+        <input
+          type="text"
+          value={autoEditPrompt}
+          onChange={(e) => setAutoEditPrompt(e.target.value)}
+          placeholder="AI Auto-Edit prompt, e.g. Turn this into a cinematic 30s TikTok with animated captions, smooth transitions & background music"
+          className="flex-1 rounded-xl border border-white/10 bg-black/60 px-3.5 py-2 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-lime-400/50"
+        />
+        <button
+          type="button"
+          disabled={autoEditBusy || autoEditPrompt.trim().length < 3}
+          onClick={() => {
+            setAutoEditBusy(true);
+            setAutoEditResult(null);
+            void api
+              .autoEditProject(projectId, { prompt: autoEditPrompt.trim(), clip_index: 1 })
+              .then((res) => {
+                setAutoEditResult({
+                  download: res.download,
+                  effects_applied: res.effects_applied,
+                  duration: res.duration,
+                  encoder: res.encoder,
+                });
+                onNotify?.(`Auto-Edit rendered (${res.duration}s via ${res.encoder}).`, 'success');
+              })
+              .catch((err) => {
+                onNotify?.(err instanceof Error ? err.message : 'Auto-Edit failed', 'error');
+              })
+              .finally(() => setAutoEditBusy(false));
+          }}
+          className="shrink-0 rounded-xl bg-white text-black text-xs font-semibold px-4 py-2 hover:bg-zinc-200 disabled:opacity-50 cursor-pointer"
+        >
+          {autoEditBusy ? 'Rendering…' : 'Run Auto-Edit'}
+        </button>
+      </div>
+      {autoEditResult ? (
+        <div className="rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-4 py-2.5 text-xs text-emerald-200 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Rendered {autoEditResult.duration}s MP4 ({autoEditResult.encoder}) · {autoEditResult.effects_applied.join(', ')}
+          </span>
+          <a href={autoEditResult.download} download className="font-semibold text-white underline underline-offset-4">
+            Download MP4
+          </a>
+        </div>
+      ) : null}
 
       {/* Clips */}
       {!orderedEntries.length ? (
@@ -643,10 +693,10 @@ export function ProjectResults({
                           {clipHookTitle(clip)}
                         </h3>
                       </div>
-                      <div className={`shrink-0 rounded-2xl border px-3.5 py-2 text-center ${tone.badge}`}>
+                      <div className={`shrink-0 rounded-2xl border px-3.5 py-2 text-center ${tone.badge}`} title="AI estimate only — not a guaranteed performance prediction.">
                         <p className="font-mono text-2xl font-extrabold leading-none">{breakdown.overall}</p>
                         <p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.14em] opacity-80">
-                          Score / 100
+                          AI Estimate
                         </p>
                       </div>
                     </div>

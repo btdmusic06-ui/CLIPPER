@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
 import re
 import secrets
 import sqlite3
@@ -22,6 +23,8 @@ PLANS = {
 }
 PLAN_ALIASES = {'creator': 'starter', 'agency': 'business'}
 SESSION_TTL = 7 * 24 * 3600
+RESET_TOKEN_TTL = 1800
+VALID_ROLES = ('user', 'admin')
 
 
 def _utc_now() -> str:
@@ -34,11 +37,41 @@ def normalize_plan(plan: str | None) -> str:
     return key if key in ('free', 'starter', 'pro', 'business') else 'free'
 
 
+def _admin_emails() -> set[str]:
+    raw = os.environ.get('CLIPPER_ADMIN_EMAILS', '')
+    return {item.strip().lower() for item in raw.split(',') if item.strip()}
+
+
+def _plan_allowance(c: sqlite3.Connection, canonical: str) -> int:
+    try:
+        has_cfg = c.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='plan_configs'"
+        ).fetchone()
+        if has_cfg:
+            row = c.execute(
+                'SELECT minutes_allowance FROM plan_configs WHERE plan_id=?',
+                (canonical,),
+            ).fetchone()
+            if row and row[0] is not None:
+                return int(row[0])
+    except Exception:
+        pass
+    return PLANS.get(canonical, PLANS['free'])
+
+
 def connect(path):
-    c = sqlite3.connect(path)
+    c = sqlite3.connect(path, timeout=30.0)
     c.row_factory = sqlite3.Row
+    try:
+        c.execute('PRAGMA journal_mode=WAL')
+    except Exception:
+        pass
     c.execute('CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY,email TEXT UNIQUE,password TEXT,plan TEXT,used INTEGER DEFAULT 0)')
     c.execute('CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,account TEXT NOT NULL,expires INTEGER NOT NULL)')
+    c.execute(
+        'CREATE TABLE IF NOT EXISTS password_reset_tokens('
+        'token_hash TEXT PRIMARY KEY,account_id TEXT NOT NULL,expires INTEGER NOT NULL,used INTEGER DEFAULT 0)'
+    )
     cols = {r[1] for r in c.execute('PRAGMA table_info(accounts)')}
     migrations = [
         ('display_name', "TEXT DEFAULT ''"),
@@ -47,11 +80,16 @@ def connect(path):
         ('updated_at', 'TEXT'),
         ('period_start', 'INTEGER'),
         ('period_end', 'INTEGER'),
+        ('role', "TEXT DEFAULT 'user'"),
+        ('extra_credits', 'INTEGER DEFAULT 0'),
+        ('retention_days', 'INTEGER DEFAULT 90'),
+        ('last_active_at', 'TEXT'),
     ]
     for col, col_def in migrations:
         if col not in cols:
             c.execute(f'ALTER TABLE accounts ADD COLUMN {col} {col_def}')
     c.execute('CREATE INDEX IF NOT EXISTS idx_sessions_account ON sessions(account)')
+    c.execute('CREATE INDEX IF NOT EXISTS idx_reset_tokens_account ON password_reset_tokens(account_id)')
     c.execute(
         'CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_stripe_customer '
         'ON accounts(stripe_customer_id) WHERE stripe_customer_id IS NOT NULL'
@@ -64,18 +102,30 @@ def digest(password, salt):
     return hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=16384, r=8, p=1).hex()
 
 
-def _format_account(r) -> dict:
+def _format_account(r, c: sqlite3.Connection | None = None) -> dict:
+    keys = set(r.keys())
     raw_plan = r['plan'] or 'free'
     canonical = normalize_plan(raw_plan)
-    allowance = PLANS.get(canonical, PLANS['free'])
+    base_allowance = _plan_allowance(c, canonical) if c is not None else PLANS.get(canonical, PLANS['free'])
+    extra_credits = int(r['extra_credits'] or 0) if 'extra_credits' in keys else 0
+    total_allowance = base_allowance + extra_credits
+    used = int(r['used'] or 0)
+    role_val = (r['role'] or 'user') if 'role' in keys else 'user'
+    if role_val not in VALID_ROLES:
+        role_val = 'user'
     return {
         'id': r['id'],
         'email': r['email'],
         'display_name': r['display_name'] or '',
         'plan': canonical,
-        'used': int(r['used'] or 0),
-        'allowance': allowance,
-        'remaining': allowance - int(r['used'] or 0),
+        'used': used,
+        'allowance': total_allowance,
+        'base_allowance': base_allowance,
+        'extra_credits': extra_credits,
+        'remaining': max(0, total_allowance - used),
+        'role': role_val,
+        'retention_days': int(r['retention_days'] or 90) if 'retention_days' in keys else 90,
+        'last_active_at': r['last_active_at'] if 'last_active_at' in keys else None,
         'stripe_customer_id': r['stripe_customer_id'],
         'period_start': r['period_start'],
         'period_end': r['period_end'],
@@ -87,13 +137,15 @@ def register(path, email, password, display_name: str = ''):
     if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email) or len(email) > 254 or not 12 <= len(password) <= 128:
         raise ValueError('Invalid email or password length')
     clean_name = (display_name or '').strip()[:80]
+    role = 'admin' if email in _admin_emails() else 'user'
     salt = secrets.token_hex(16)
     id = uuid.uuid4().hex
     now = _utc_now()
     with closing(connect(path)) as c, c:
         c.execute(
-            'INSERT INTO accounts(id,email,password,plan,used,display_name,created_at,updated_at) VALUES(?,?,?,?,0,?,?,?)',
-            (id, email, salt + ':' + digest(password, salt), 'free', clean_name, now, now),
+            'INSERT INTO accounts(id,email,password,plan,used,display_name,role,extra_credits,retention_days,last_active_at,created_at,updated_at) '
+            'VALUES(?,?,?,?,0,?,?,0,90,?,?,?)',
+            (id, email, salt + ':' + digest(password, salt), 'free', clean_name, role, now, now, now),
         )
     return id
 
@@ -101,12 +153,18 @@ def register(path, email, password, display_name: str = ''):
 def verify(path, email, password):
     if len(password) > 128:
         return None
-    with closing(connect(path)) as c:
+    with closing(connect(path)) as c, c:
         r = c.execute('SELECT * FROM accounts WHERE email=?', (email.strip().lower(),)).fetchone()
-    if not r:
-        return None
-    salt, stored = r['password'].split(':')
-    return r['id'] if hmac.compare_digest(stored, digest(password, salt)) else None
+        if not r:
+            return None
+        salt, stored = r['password'].split(':')
+        if not hmac.compare_digest(stored, digest(password, salt)):
+            return None
+        if r['email'] in _admin_emails() and (r['role'] or 'user') != 'admin':
+            c.execute("UPDATE accounts SET role='admin', last_active_at=?, updated_at=? WHERE id=?", (_utc_now(), _utc_now(), r['id']))
+        else:
+            c.execute('UPDATE accounts SET last_active_at=? WHERE id=?', (_utc_now(), r['id']))
+        return r['id']
 
 
 def verify_by_id(path, account_id: str, password: str) -> bool:
@@ -138,13 +196,14 @@ def charge(path, id, minutes):
         raise ValueError('Positive integer minutes required')
     with closing(connect(path)) as c, c:
         c.execute('BEGIN IMMEDIATE')
-        r = c.execute('SELECT plan,used FROM accounts WHERE id=?', (id,)).fetchone()
+        r = c.execute('SELECT plan,used,extra_credits FROM accounts WHERE id=?', (id,)).fetchone()
         if not r:
             return False
-        allowance = PLANS.get(normalize_plan(r['plan']), PLANS['free'])
-        if r['used'] + minutes > allowance:
+        canonical = normalize_plan(r['plan'])
+        allowance = _plan_allowance(c, canonical) + int(r['extra_credits'] or 0)
+        if int(r['used'] or 0) + minutes > allowance:
             return False
-        c.execute('UPDATE accounts SET used=used+? WHERE id=?', (minutes, id))
+        c.execute('UPDATE accounts SET used=used+?, last_active_at=? WHERE id=?', (minutes, _utc_now(), id))
         return True
 
 
@@ -159,18 +218,120 @@ def refund(path, id, minutes):
 
 def overview(path):
     with closing(connect(path)) as c:
-        return [dict(r) for r in c.execute('SELECT id,email,plan,used FROM accounts ORDER BY email')]
+        return [dict(r) for r in c.execute('SELECT id,email,display_name,plan,role,used,extra_credits,last_active_at,created_at FROM accounts ORDER BY email')]
 
 
 def account(path, id):
     with closing(connect(path)) as c:
         r = c.execute(
-            'SELECT id,email,display_name,plan,used,stripe_customer_id,period_start,period_end FROM accounts WHERE id=?',
+            'SELECT id,email,display_name,plan,used,extra_credits,role,retention_days,last_active_at,stripe_customer_id,period_start,period_end '
+            'FROM accounts WHERE id=?',
             (id,),
         ).fetchone()
-    if not r:
+        if not r:
+            return None
+        return _format_account(r, c)
+
+
+def set_role(path, account_id: str, role: str) -> dict | None:
+    clean_role = (role or '').strip().lower()
+    if clean_role not in VALID_ROLES:
+        raise ValueError('Role must be user or admin')
+    now = _utc_now()
+    with closing(connect(path)) as c, c:
+        cur = c.execute('UPDATE accounts SET role=?, updated_at=? WHERE id=?', (clean_role, now, account_id))
+        if cur.rowcount == 0:
+            return None
+    return account(path, account_id)
+
+
+def update_profile(path, account_id: str, *, display_name: str | None = None, retention_days: int | None = None) -> dict | None:
+    updates: list[str] = []
+    params: list[object] = []
+    if display_name is not None:
+        updates.append('display_name=?')
+        params.append(display_name.strip()[:80])
+    if retention_days is not None:
+        if not isinstance(retention_days, int) or not 1 <= retention_days <= 3650:
+            raise ValueError('Retention days must be between 1 and 3650')
+        updates.append('retention_days=?')
+        params.append(retention_days)
+    if not updates:
+        return account(path, account_id)
+    updates.append('updated_at=?')
+    params.append(_utc_now())
+    params.append(account_id)
+    with closing(connect(path)) as c, c:
+        cur = c.execute(f"UPDATE accounts SET {', '.join(updates)} WHERE id=?", params)
+        if cur.rowcount == 0:
+            return None
+    return account(path, account_id)
+
+
+def grant_extra_credits(path, account_id: str, delta: int) -> dict | None:
+    if not isinstance(delta, int) or delta == 0:
+        raise ValueError('Non-zero integer credit delta required')
+    now = _utc_now()
+    with closing(connect(path)) as c, c:
+        c.execute('BEGIN IMMEDIATE')
+        row = c.execute('SELECT extra_credits FROM accounts WHERE id=?', (account_id,)).fetchone()
+        if not row:
+            return None
+        new_extra = max(0, int(row['extra_credits'] or 0) + delta)
+        c.execute('UPDATE accounts SET extra_credits=?, updated_at=? WHERE id=?', (new_extra, now, account_id))
+    return account(path, account_id)
+
+
+def create_password_reset(path, email: str, *, ttl: int = RESET_TOKEN_TTL) -> str | None:
+    clean_email = (email or '').strip().lower()
+    if not clean_email:
         return None
-    return _format_account(r)
+    now = int(time.time())
+    with closing(connect(path)) as c, c:
+        row = c.execute('SELECT id FROM accounts WHERE email=?', (clean_email,)).fetchone()
+        if not row:
+            return None
+        c.execute('DELETE FROM password_reset_tokens WHERE expires<=? OR used=1', (now,))
+        raw_token = secrets.token_urlsafe(32)
+        c.execute(
+            'INSERT INTO password_reset_tokens(token_hash, account_id, expires, used) VALUES(?,?,?,0)',
+            (_token_hash(raw_token), row['id'], now + ttl),
+        )
+        return raw_token
+
+
+def consume_password_reset(path, token: str, new_password: str) -> str | None:
+    if not token or not isinstance(token, str) or len(token) > 512:
+        raise ValueError('Invalid reset token')
+    if not isinstance(new_password, str) or not 12 <= len(new_password) <= 128:
+        raise ValueError('Password must be between 12 and 128 characters')
+    now = int(time.time())
+    token_h = _token_hash(token)
+    with closing(connect(path)) as c, c:
+        c.execute('BEGIN IMMEDIATE')
+        row = c.execute(
+            'SELECT account_id, expires, used FROM password_reset_tokens WHERE token_hash=?',
+            (token_h,),
+        ).fetchone()
+        if not row or row['used'] or int(row['expires']) <= now:
+            return None
+        account_id = row['account_id']
+        salt = secrets.token_hex(16)
+        c.execute(
+            'UPDATE accounts SET password=?, updated_at=? WHERE id=?',
+            (salt + ':' + digest(new_password, salt), _utc_now(), account_id),
+        )
+        c.execute('UPDATE password_reset_tokens SET used=1 WHERE token_hash=?', (token_h,))
+        c.execute('DELETE FROM sessions WHERE account=?', (account_id,))
+        return account_id
+
+
+def delete_account(path, account_id: str) -> bool:
+    with closing(connect(path)) as c, c:
+        c.execute('DELETE FROM sessions WHERE account=?', (account_id,))
+        c.execute('DELETE FROM password_reset_tokens WHERE account_id=?', (account_id,))
+        cur = c.execute('DELETE FROM accounts WHERE id=?', (account_id,))
+        return cur.rowcount == 1
 
 
 def set_stripe_customer(path, account_id: str, customer_id: str) -> None:
@@ -187,10 +348,11 @@ def find_by_stripe_customer(path, customer_id: str) -> dict | None:
         return None
     with closing(connect(path)) as c:
         r = c.execute(
-            'SELECT id,email,display_name,plan,used,stripe_customer_id,period_start,period_end FROM accounts WHERE stripe_customer_id=?',
+            'SELECT id,email,display_name,plan,used,extra_credits,role,retention_days,last_active_at,stripe_customer_id,period_start,period_end '
+            'FROM accounts WHERE stripe_customer_id=?',
             (customer_id,),
         ).fetchone()
-    return _format_account(r) if r else None
+        return _format_account(r, c) if r else None
 
 
 def set_plan(
@@ -242,7 +404,8 @@ def session_account(path, token):
     now = int(time.time())
     with closing(connect(path)) as c:
         r = c.execute(
-            'SELECT a.id,a.email,a.display_name,a.plan,a.used,a.stripe_customer_id,a.period_start,a.period_end,s.expires '
+            'SELECT a.id,a.email,a.display_name,a.plan,a.used,a.extra_credits,a.role,a.retention_days,a.last_active_at,'
+            'a.stripe_customer_id,a.period_start,a.period_end,s.expires '
             'FROM sessions s JOIN accounts a ON a.id=s.account WHERE s.token_hash=?',
             (_token_hash(token),),
         ).fetchone()
@@ -251,7 +414,7 @@ def session_account(path, token):
                 c.execute('DELETE FROM sessions WHERE token_hash=?', (_token_hash(token),))
                 c.commit()
             return None
-    return _format_account(r)
+        return _format_account(r, c)
 
 
 def revoke_session(path, token):

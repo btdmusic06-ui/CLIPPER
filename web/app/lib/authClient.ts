@@ -31,9 +31,13 @@ export const AccountSchema = z.object({
   email: z.string(),
   display_name: z.string().optional().default(''),
   plan: z.string(),
+  role: z.enum(['user', 'admin']).optional().default('user'),
   used: z.number(),
   allowance: z.number(),
+  base_allowance: z.number().optional(),
+  extra_credits: z.number().optional().default(0),
   remaining: z.number(),
+  retention_days: z.number().optional().default(90),
   entitlements: EntitlementsSchema.optional(),
   subscription: SubscriptionSummarySchema.nullable().optional(),
 });
@@ -476,4 +480,83 @@ export async function createPortal(): Promise<PortalResponse> {
     method: 'POST',
   });
   return PortalResponseSchema.parse(data);
+}
+
+export async function forgotPassword(email: string): Promise<{ status: string; message: string; email_dispatched?: boolean }> {
+  const data = await requestJson('/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email: email.trim() }),
+  });
+  return (data && typeof data === 'object' ? data : { status: 'ok', message: 'Reset requested.' }) as {
+    status: string;
+    message: string;
+    email_dispatched?: boolean;
+  };
+}
+
+export async function resetPassword(token: string, newPassword: string): Promise<void> {
+  await requestJson('/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ token: token.trim(), new_password: newPassword }),
+  });
+}
+
+export async function updateProfile(payload: { display_name?: string; retention_days?: number }): Promise<Account> {
+  const data = await requestJson('/auth/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  return AccountSchema.parse(data);
+}
+
+export async function createCreditPackCheckout(packId: string, currency = 'usd'): Promise<CheckoutResponse> {
+  const data = await requestJson('/api/billing/credits/checkout', {
+    method: 'POST',
+    body: JSON.stringify({ pack_id: packId, currency }),
+  });
+  return CheckoutResponseSchema.parse(data);
+}
+
+export async function fetchInvoices(): Promise<Array<{ id: string; amount_cents: number; currency: string; status: string; description?: string; hosted_invoice_url?: string | null; created_at: string }>> {
+  const data = await requestJson('/api/billing/invoices', { method: 'GET' });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function fetchNotifications(): Promise<{ unread_count: number; items: Array<{ id: string; kind: string; title: string; body: string; read_at?: string | null; created_at: string }> }> {
+  const data = await requestJson('/api/notifications', { method: 'GET' });
+  return (data && typeof data === 'object' ? data : { unread_count: 0, items: [] }) as {
+    unread_count: number;
+    items: Array<{ id: string; kind: string; title: string; body: string; read_at?: string | null; created_at: string }>;
+  };
+}
+
+export async function markAllNotificationsRead(): Promise<void> {
+  await requestJson('/api/notifications/read-all', { method: 'POST' });
+}
+
+export async function listSupportTickets(): Promise<Array<{ id: string; subject: string; message: string; status: string; admin_reply?: string | null; created_at: string }>> {
+  const data = await requestJson('/api/support/tickets', { method: 'GET' });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function createSupportTicket(subject: string, message: string): Promise<void> {
+  await requestJson('/api/support/tickets', {
+    method: 'POST',
+    body: JSON.stringify({ subject, message }),
+  });
+}
+
+export async function exportAccountData(): Promise<unknown> {
+  return requestJson('/api/account/export', { method: 'GET' });
+}
+
+export async function deleteAccount(password: string): Promise<void> {
+  await requestJson('/api/account', {
+    method: 'DELETE',
+    body: JSON.stringify({ password }),
+  });
+}
+
+export async function adminFetch<T = unknown>(path: string, init?: RequestInit): Promise<T> {
+  return (await requestJson(path, init)) as T;
 }

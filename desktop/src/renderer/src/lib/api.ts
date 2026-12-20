@@ -587,3 +587,39 @@ export async function openVideoGenInEditor(
 export async function deleteVideoGenJob(jobId: string): Promise<void> {
   await request(`/api/video-gen/jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
 }
+
+export async function deleteProject(projectId: string): Promise<{ deleted: boolean; id: string }> {
+  return request(`/projects/${encodeURIComponent(projectId)}`, { method: 'DELETE' });
+}
+
+export async function autoEditProject(
+  projectId: string,
+  payload: { prompt: string; clip_index?: number; aspect_ratio?: string; resolution?: ExportResolution },
+): Promise<{
+  revision: string;
+  download: string;
+  encoder: string;
+  duration: number;
+  width: number;
+  height: number;
+  size_bytes: number;
+  effects_applied: string[];
+}> {
+  return jsonRequest(`/projects/${encodeURIComponent(projectId)}/auto-edit`, 'POST', payload);
+}
+
+export async function listExports(limit = 50): Promise<Array<{ id: string; project_id: string; revision: string; download: string; aspect_ratio?: string; duration_seconds?: number; encoder?: string; effects_applied: string[]; created_at: string }>> {
+  return request(`/api/exports?limit=${limit}`);
+}
+
+export async function listJobs(limit = 50): Promise<{ queue: { backend: string }; jobs: Array<{ id: string; project_id?: string; status: string; progress_pct: number; current_step: string; eta_seconds?: number | null }> }> {
+  return request(`/api/jobs?limit=${limit}`);
+}
+
+export async function cancelJob(jobId: string): Promise<unknown> {
+  return request(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' });
+}
+
+export async function retryJob(jobId: string): Promise<unknown> {
+  return request(`/api/jobs/${encodeURIComponent(jobId)}/retry`, { method: 'POST' });
+}
