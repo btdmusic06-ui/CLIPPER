@@ -16,6 +16,23 @@ Set-Location E:\AI\ChaserClip
 
 Approval binds to the account ID. Revoking removes remote access on the next request. Reapproving requires a new sign-in. Revocation does not cancel jobs already submitted or end local sessions.
 
+## Sign-in providers
+
+The [production login page](https://clipper-wheat.vercel.app/login) and the hosted Studio prompt display providers returned by `/gpu/providers`. Only configured providers appear. Password sign-in remains available. Provider sign-in requires the same local approval as password sign-in.
+
+| Provider | Exact web callback | Vercel production variables |
+| --- | --- | --- |
+| Google | `https://clipper-wheat.vercel.app/gpu/oauth/google/callback` | `CLIPPER_GOOGLE_ID`, `CLIPPER_GOOGLE_SECRET` |
+| GitHub | `https://clipper-wheat.vercel.app/gpu/oauth/github/callback` | `CLIPPER_GITHUB_ID`, `CLIPPER_GITHUB_SECRET` |
+| Microsoft | `https://clipper-wheat.vercel.app/gpu/oauth/microsoft/callback` | `CLIPPER_MICROSOFT_ID`, `CLIPPER_MICROSOFT_SECRET` |
+| Discord | `https://clipper-wheat.vercel.app/gpu/oauth/discord/callback` | `CLIPPER_DISCORD_ID`, `CLIPPER_DISCORD_SECRET` |
+
+Store both values in Vercel as sensitive production variables and deploy again after a change. Never commit client secrets. The worker stores a provider identifier and account link in SQLite. Provider access tokens stay in the Vercel callback and are discarded after the identity check.
+
+On first sign-in, Google can match a verified Gmail address to an approved account. Other identities require entering the approved CLIPPER credentials once on the connection screen. Verify that the provider and account are yours before connecting. Revoking an approval removes the provider links. Sign-in attempts expire after ten minutes.
+
+For a local check, run `node web/scripts/provider-check.mjs` with Node 24 or later. This exercises the flows with fixtures. To verify a live setup, use the public login page and confirm the provider returns you to the signed-in video generation page.
+
 ## Operation
 
 The Windows sign-in shortcut named **CLIPPER GPU Backend** runs `start-clipper.ps1 -NoBrowser -BackendOnly`. Keep LILCHASER signed in, awake and connected. The standard `start-clipper.bat` opens local Studio and reuses a running backend. If the service stops, launch the shortcut again. Remove the shortcut from the current user's Startup folder to turn off automatic launch.
