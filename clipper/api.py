@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from clipper import media_env
 from clipper import ingestion
 from clipper import vision
-from clipper import accounts
+from clipper import accounts, api_keys, audio_ops, branding, catalog, dubbing, gallery, producer, publishing, teams, thumbnails, visual_index
 from clipper.engine import candidates
 from clipper.advanced import rank, render
 from clipper.intelligence import ollama_embed, ollama_rerank_clips, score_candidate
@@ -52,9 +52,12 @@ def db_path():
 def db():
     c = sqlite3.connect(db_path())
     c.execute('CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,status TEXT,error TEXT)')
-    if 'owner' not in {r[1] for r in c.execute('PRAGMA table_info(jobs)')}:
+    cols = {r[1] for r in c.execute('PRAGMA table_info(jobs)')}
+    if 'owner' not in cols:
         c.execute('ALTER TABLE jobs ADD COLUMN owner TEXT')
-        c.commit()
+    if 'team_id' not in cols:
+        c.execute('ALTER TABLE jobs ADD COLUMN team_id TEXT')
+    c.commit()
     return c
 
 
@@ -88,7 +91,12 @@ async def same_origin(request: Request, call_next):
                     allowed.add(item)
             if origin not in allowed:
                 return JSONResponse(status_code=403, content={'detail': 'Cross-origin request rejected'})
-    return await call_next(request)
+    response = await call_next(request)
+    rl = getattr(request.state, 'rate_limit', None)
+    if rl is not None:
+        response.headers['X-RateLimit-Limit'] = str(rl[0])
+        response.headers['X-RateLimit-Remaining'] = str(rl[1])
+    return response
 
 
 class Credentials(BaseModel):
@@ -111,6 +119,24 @@ class BatchZipRequest(BaseModel):
 
 
 def current_account(request: Request):
+    auth_header = request.headers.get('authorization') or ''
+    if auth_header.lower().startswith('bearer '):
+        raw_key = auth_header[7:].strip()
+        info = api_keys.authenticate_bearer(db_path(), raw_key)
+        if not info:
+            raise HTTPException(401, 'Invalid or revoked API key')
+        allowed, limit, remaining = api_keys.rate_limiter.check(info['_api_key']['id'])
+        request.state.rate_limit = (limit, remaining)
+        if not allowed:
+            raise HTTPException(
+                429,
+                'Rate limit exceeded',
+                headers={'X-RateLimit-Limit': str(limit), 'X-RateLimit-Remaining': '0'},
+            )
+        required_scope = 'read' if request.method in ('GET', 'HEAD', 'OPTIONS') else 'write'
+        if not api_keys.has_scope(info, required_scope):
+            raise HTTPException(403, f'API key missing required scope: {required_scope}')
+        return info
     token = request.cookies.get(COOKIE)
     info = accounts.session_account(db_path(), token) if token else None
     if not info:
@@ -167,18 +193,31 @@ def auth_session(request: Request):
     return {'authenticated': True, 'account': public_account(info)}
 
 
-def job(id, owner):
+def job(id, owner, require_write: bool = False):
     if not re.fullmatch('[a-f0-9]{32}', id or ''):
         raise HTTPException(404, 'Project not found')
     with closing(db()) as c:
-        row = c.execute('SELECT status,error FROM jobs WHERE id=? AND owner=?', (id, owner)).fetchone()
+        row = c.execute('SELECT status,error,owner,team_id FROM jobs WHERE id=?', (id,)).fetchone()
     if not row:
         raise HTTPException(404, 'Project not found')
-    return dict(id=id, status=row[0], error=row[1])
+    status_val, err_val, proj_owner, team_id = row[0], row[1], row[2], row[3]
+    if proj_owner == owner:
+        info = dict(id=id, status=status_val, error=err_val)
+        if team_id:
+            info['team_id'] = team_id
+        return info
+    if team_id:
+        role = teams.get_member_role(db_path(), team_id, owner)
+        if not role:
+            raise HTTPException(403, 'Not a member of this team workspace')
+        if require_write and role not in teams.WRITE_ROLES:
+            raise HTTPException(403, 'Viewer role cannot modify team projects')
+        return dict(id=id, status=status_val, error=err_val, team_id=team_id)
+    raise HTTPException(404, 'Project not found')
 
 
-def clip_list(id, owner):
-    if job(id, owner)['status'] != 'complete':
+def clip_list(id, owner, require_write: bool = False):
+    if job(id, owner, require_write=require_write)['status'] != 'complete':
         raise HTTPException(409, 'Not complete')
     return json.loads((ROOT / id / 'manifest.json').read_text())
 
@@ -216,7 +255,7 @@ def _validate_transcript(transcript: str):
         raise HTTPException(422, 'Invalid transcript')
 
 
-def _enqueue_project(media_file: Path, *, account: dict, words, query: str, language: str | None = None, target_length: str = 'auto', source_meta: dict | None = None, auto_edit: bool = False):
+def _enqueue_project(media_file: Path, *, account: dict, words, query: str, language: str | None = None, target_length: str = 'auto', source_meta: dict | None = None, auto_edit: bool = False, team_id: str | None = None):
     probe = media_env.probe_media(media_file)
     w, h = probe.get('width') or 0, probe.get('height') or 0
     if w > ingestion.MAX_VIDEO_DIMENSION or h > ingestion.MAX_VIDEO_DIMENSION:
@@ -250,7 +289,7 @@ def _enqueue_project(media_file: Path, *, account: dict, words, query: str, lang
         }
         (p / 'request.json').write_text(json.dumps(req_payload))
         with closing(db()) as c, c:
-            c.execute('INSERT INTO jobs(id,status,error,owner) VALUES(?,?,NULL,?)', (id, 'queued', account['id']))
+            c.execute('INSERT INTO jobs(id,status,error,owner,team_id) VALUES(?,?,NULL,?,?)', (id, 'queued', account['id'], team_id))
     except Exception:
         shutil.rmtree(p, ignore_errors=True)
         try:
@@ -258,8 +297,15 @@ def _enqueue_project(media_file: Path, *, account: dict, words, query: str, lang
         except Exception:
             pass
         raise HTTPException(500, 'Could not create project')
+    try:
+        teams.log_audit(db_path(), account['id'], 'project.created', 'project', id, {'query': query, 'billed_minutes': minutes}, team_id=team_id)
+    except Exception:
+        pass
     pool.submit(process, id, words, query, language, target_length, auto_edit)
-    return {'id': id, 'status': 'queued', 'billed_minutes': minutes}
+    out = {'id': id, 'status': 'queued', 'billed_minutes': minutes}
+    if team_id:
+        out['team_id'] = team_id
+    return out
 
 
 def _owner_of(project_id):
@@ -455,6 +501,16 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         if auto_edit and clips:
             _auto_edit_first_clip(id, clips[0])
         state(id, 'complete')
+        owner_id = _owner_of(id)
+        if owner_id:
+            try:
+                catalog.index_project(db_path(), ROOT, id, owner_id)
+            except Exception:
+                pass
+            try:
+                api_keys.dispatch_event(db_path(), owner_id, 'project.completed', {'project_id': id, 'clip_count': len(clips)})
+            except Exception:
+                pass
     except Exception as exc:
         state(id, 'failed', f'Processing failed: {str(exc)[:220]}')
 
@@ -485,6 +541,7 @@ def create(
     language: str = Form(''),
     target_length: str = Form('auto'),
     auto_edit: str = Form(''),
+    team_id: str = Form(''),
     account: dict = Depends(current_account),
 ):
     words = _validate_transcript(transcript)
@@ -494,6 +551,13 @@ def create(
         raise HTTPException(422, 'Invalid target_length')
     clean_lang = language.strip()[:16] or None
     run_auto_edit = str(auto_edit).strip().lower() in ('1', 'true', 'yes', 'on')
+    clean_team_id = team_id.strip() or None
+    if clean_team_id:
+        role = teams.get_member_role(db_path(), clean_team_id, account['id'])
+        if not role:
+            raise HTTPException(403, 'Not a member of this team workspace')
+        if role not in teams.WRITE_ROLES:
+            raise HTTPException(403, 'Viewer role cannot create team projects')
 
     if url and url.strip():
         try:
@@ -533,7 +597,7 @@ def create(
             raise HTTPException(400, 'Invalid upload')
         return _enqueue_project(
             upload, account=account, words=words, query=query,
-            language=clean_lang, target_length=target_length, auto_edit=run_auto_edit,
+            language=clean_lang, target_length=target_length, auto_edit=run_auto_edit, team_id=clean_team_id,
         )
 
 
@@ -735,10 +799,12 @@ from clipper.editor import Edit, prepare, export
 
 @app.post('/projects/{id}/clips/{index}/edits')
 def edit_clip(id: str, index: int, edit: Edit, account: dict = Depends(current_account)):
-    original = clip_list(id, account['id'])
+    info = job(id, account['id'], require_write=True)
+    original = clip_list(id, account['id'], require_write=True)
     if not 1 <= index <= len(original):
         raise HTTPException(404, 'Clip not found')
-    spec = prepare(original[index - 1], edit)
+    clip_src = _apply_caption_override(ROOT / id, original[index - 1], index) if not edit.words else original[index - 1]
+    spec = prepare(clip_src, edit)
     _attach_logo(spec, account['id'])
     rev = uuid.uuid4().hex
     p = ROOT / id
@@ -761,6 +827,10 @@ def edit_clip(id: str, index: int, edit: Edit, account: dict = Depends(current_a
         resp['encoder'] = spec['encoder']
     if spec.get('audio_stats'):
         resp['audio_stats'] = spec['audio_stats']
+    try:
+        teams.log_audit(db_path(), account['id'], 'clip.edited', 'revision', rev, {'project_id': id, 'clip_index': index}, team_id=info.get('team_id'))
+    except Exception:
+        pass
     return resp
 
 
@@ -789,6 +859,12 @@ def recover_interrupted():
             )
         except Exception:
             state(id, 'failed', 'Recovery metadata unavailable')
+    publishing.start_scheduler_worker(db_path, poll_interval=5.0)
+
+
+@app.on_event('shutdown')
+def stop_background_workers():
+    publishing.stop_scheduler_worker()
 
 
 from clipper.editor import Timeline, timeline_spec, export_timeline
@@ -796,10 +872,11 @@ from clipper.editor import Timeline, timeline_spec, export_timeline
 
 @app.post('/projects/{id}/clips/{index}/timeline')
 def timeline_edit(id: str, index: int, timeline: Timeline, account: dict = Depends(current_account)):
-    originals = clip_list(id, account['id'])
+    originals = clip_list(id, account['id'], require_write=True)
     if not 1 <= index <= len(originals):
         raise HTTPException(404, 'Clip not found')
-    spec = timeline_spec(originals[index - 1], timeline)
+    clip_src = _apply_caption_override(ROOT / id, originals[index - 1], index) if not timeline.words else originals[index - 1]
+    spec = timeline_spec(clip_src, timeline)
     _attach_logo(spec, account['id'])
     rev = uuid.uuid4().hex
     p = ROOT / id
@@ -991,3 +1068,840 @@ def brand_kit_delete_asset(kind: str, account: dict = Depends(current_account)):
         return brandkit.delete_asset(ROOT, account['id'], kind)
     except ValueError as exc:
         raise HTTPException(422, str(exc))
+
+
+# =============================================================================
+# Wave A Endpoints: API Keys & Webhooks, Thumbnails, B-Roll Library,
+# Captions (SRT/VTT/Override), Enhance Speech, ClipAnything Search, Catalog FTS5
+# =============================================================================
+
+
+class ApiKeyCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    scopes: list[str] = Field(default_factory=lambda: ['read', 'write'], max_length=10)
+
+
+class WebhookCreateRequest(BaseModel):
+    url: str = Field(min_length=8, max_length=2048)
+    events: list[str] = Field(default_factory=lambda: ['project.completed'], max_length=20)
+    secret: str | None = Field(default=None, max_length=128)
+    enabled: bool = True
+
+
+class ThumbnailGenerateRequest(BaseModel):
+    headline: str = Field(default='', max_length=140)
+    aspect_ratio: Literal['16:9', '9:16', '1:1'] = '16:9'
+    count: int = Field(default=3, ge=1, le=6)
+    use_brand_kit: bool = True
+
+
+class CaptionSegment(BaseModel):
+    start: float = Field(ge=0.0)
+    end: float = Field(gt=0.0)
+    text: str = Field(min_length=1, max_length=500)
+
+
+class CaptionsUpdateRequest(BaseModel):
+    segments: list[CaptionSegment] = Field(min_length=1, max_length=500)
+
+
+class ProjectSearchRequest(BaseModel):
+    query: str = Field(default='', max_length=1000)
+    limit: int = Field(default=5, ge=1, le=20)
+    min_duration: float = Field(default=2.0, ge=0.5, le=60.0)
+    max_duration: float = Field(default=60.0, ge=1.0, le=180.0)
+
+
+def _clip_caption_segments(project_dir: Path, clip: dict, index: int) -> list[dict]:
+    override = project_dir / f'captions-{index}.json'
+    if override.is_file():
+        try:
+            data = json.loads(override.read_text())
+            segs = data.get('segments')
+            if isinstance(segs, list) and segs:
+                return segs
+        except Exception:
+            pass
+    return branding.words_to_segments(clip.get('words') or [], base_start=float(clip.get('start', 0.0)))
+
+
+def _apply_caption_override(project_dir: Path, clip: dict, index: int) -> dict:
+    override = project_dir / f'captions-{index}.json'
+    if not override.is_file():
+        return clip
+    try:
+        segs = json.loads(override.read_text()).get('segments') or []
+    except Exception:
+        return clip
+    if not segs:
+        return clip
+    base = float(clip.get('start', 0.0))
+    new_words = []
+    for seg in segs:
+        s = base + float(seg['start'])
+        e = base + float(seg['end'])
+        tokens = str(seg['text']).strip().split()
+        if not tokens:
+            continue
+        step = max(0.05, (e - s) / len(tokens))
+        for i, tok in enumerate(tokens):
+            ws = s + i * step
+            we = min(e, ws + step) if i + 1 < len(tokens) else max(ws + 0.05, e)
+            new_words.append({'start': round(ws, 3), 'end': round(we, 3), 'text': tok})
+    updated = dict(clip)
+    if new_words:
+        updated['words'] = new_words
+    return updated
+
+
+# --- 1. API Keys & Webhooks ---
+
+@app.get('/api/keys')
+def api_keys_list(account: dict = Depends(current_account)):
+    return {'keys': api_keys.list_keys(db_path(), account['id'])}
+
+
+@app.post('/api/keys', status_code=201)
+def api_keys_create(body: ApiKeyCreateRequest, account: dict = Depends(current_account)):
+    try:
+        created = api_keys.create_key(db_path(), account['id'], body.name, body.scopes)
+        try:
+            teams.log_audit(db_path(), account['id'], 'api_key.created', 'api_key', created['id'], {'name': body.name, 'scopes': created['scopes']})
+        except Exception:
+            pass
+        return created
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@app.delete('/api/keys/{key_id}')
+def api_keys_revoke(key_id: str, account: dict = Depends(current_account)):
+    if not api_keys.revoke_key(db_path(), account['id'], key_id):
+        raise HTTPException(404, 'API key not found or already revoked')
+    try:
+        teams.log_audit(db_path(), account['id'], 'api_key.revoked', 'api_key', key_id, {})
+    except Exception:
+        pass
+    return {'id': key_id, 'revoked': True}
+
+
+@app.get('/api/webhooks')
+def webhooks_list(account: dict = Depends(current_account)):
+    return {'webhooks': api_keys.list_webhooks(db_path(), account['id'])}
+
+
+@app.post('/api/webhooks', status_code=201)
+def webhooks_create(body: WebhookCreateRequest, account: dict = Depends(current_account)):
+    try:
+        return api_keys.create_webhook(
+            db_path(), account['id'], body.url, events=body.events, secret=body.secret, enabled=body.enabled
+        )
+    except (ValueError, ingestion.UnsafeURLError) as exc:
+        raise HTTPException(422, str(exc))
+
+
+@app.delete('/api/webhooks/{webhook_id}')
+def webhooks_delete(webhook_id: str, account: dict = Depends(current_account)):
+    if not api_keys.delete_webhook(db_path(), account['id'], webhook_id):
+        raise HTTPException(404, 'Webhook not found')
+    return {'id': webhook_id, 'deleted': True}
+
+
+@app.post('/api/webhooks/{webhook_id}/test')
+def webhooks_test(webhook_id: str, account: dict = Depends(current_account)):
+    wh = api_keys.get_webhook(db_path(), account['id'], webhook_id)
+    if not wh:
+        raise HTTPException(404, 'Webhook not found')
+    return api_keys.deliver_webhook(
+        db_path(),
+        wh,
+        'webhook.test',
+        {'webhook_id': webhook_id, 'account_id': account['id'], 'message': 'CLIPPER webhook test delivery'},
+    )
+
+
+# --- 2. Thumbnail Generator ---
+
+@app.post('/projects/{id}/clips/{index}/thumbnails', status_code=201)
+def generate_clip_thumbnails(
+    id: str,
+    index: int,
+    body: ThumbnailGenerateRequest = ThumbnailGenerateRequest(),
+    account: dict = Depends(current_account),
+):
+    items = clip_list(id, account['id'])
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    pdir = ROOT / id
+    src = pdir / 'source.mp4'
+    if not src.is_file():
+        raise HTTPException(404, 'Source video missing')
+    kit = brandkit.load_kit(ROOT, account['id']) if body.use_brand_kit else None
+    logo = brandkit.asset_file(ROOT, account['id'], 'logo') if body.use_brand_kit else None
+    try:
+        created = thumbnails.generate_thumbnails(
+            id,
+            pdir,
+            src,
+            items[index - 1],
+            index,
+            headline=body.headline,
+            aspect_ratio=body.aspect_ratio,
+            count=body.count,
+            brand_kit=kit,
+            logo_path=logo,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except Exception as exc:
+        raise HTTPException(500, f'Thumbnail generation failed: {str(exc)[:180]}')
+    return {'thumbnails': created}
+
+
+@app.get('/projects/{id}/clips/{index}/thumbnails')
+def list_clip_thumbnails(id: str, index: int, account: dict = Depends(current_account)):
+    items = clip_list(id, account['id'])
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    return {'thumbnails': thumbnails.list_thumbnails(ROOT / id, clip_index=index)}
+
+
+@app.get('/projects/{id}/thumbnails/{thumb_id}')
+def get_project_thumbnail(id: str, thumb_id: str, account: dict = Depends(current_account)):
+    job(id, account['id'])
+    p = thumbnails.get_thumbnail_file(ROOT / id, thumb_id)
+    if p is None:
+        raise HTTPException(404, 'Thumbnail not found')
+    return FileResponse(p, media_type='image/png', filename=f'{thumb_id}.png')
+
+
+# --- 3. AI B-Roll Asset Library & Suggestions ---
+
+@app.get('/api/brand-kit/broll')
+def broll_library_list(account: dict = Depends(current_account)):
+    return {'assets': brandkit.list_broll_assets(ROOT, account['id'])}
+
+
+@app.post('/api/brand-kit/broll', status_code=201)
+async def broll_library_upload(
+    file: UploadFile = File(...),
+    tags: str = Form(''),
+    account: dict = Depends(current_account),
+):
+    data = await file.read()
+    try:
+        return brandkit.add_broll_asset(ROOT, account['id'], file.filename or 'broll.mp4', data, tags=tags)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@app.delete('/api/brand-kit/broll/{asset_id}')
+def broll_library_delete(asset_id: str, account: dict = Depends(current_account)):
+    if not brandkit.delete_broll_asset(ROOT, account['id'], asset_id):
+        raise HTTPException(404, 'B-roll asset not found')
+    return {'id': asset_id, 'deleted': True}
+
+
+@app.get('/projects/{id}/clips/{index}/broll-suggestions')
+def clip_broll_suggestions(id: str, index: int, account: dict = Depends(current_account)):
+    items = clip_list(id, account['id'])
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    assets = brandkit.list_broll_assets(ROOT, account['id'])
+    suggestions = branding.suggest_broll_ranges(items[index - 1], assets)
+    return {'clip_index': index, 'suggestions': suggestions}
+
+
+# --- 4. Animated Captions (SRT, VTT, Override) ---
+
+@app.get('/projects/{id}/clips/{index}/captions.srt')
+def export_captions_srt(id: str, index: int, account: dict = Depends(current_account)):
+    items = clip_list(id, account['id'])
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    segs = _clip_caption_segments(ROOT / id, items[index - 1], index)
+    content = branding.format_srt(segs)
+    return Response(content=content, media_type='application/x-subrip')
+
+
+@app.get('/projects/{id}/clips/{index}/captions.vtt')
+def export_captions_vtt(id: str, index: int, account: dict = Depends(current_account)):
+    items = clip_list(id, account['id'])
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    segs = _clip_caption_segments(ROOT / id, items[index - 1], index)
+    content = branding.format_vtt(segs)
+    return Response(content=content, media_type='text/vtt')
+
+
+@app.put('/projects/{id}/clips/{index}/captions')
+def update_clip_captions(id: str, index: int, body: CaptionsUpdateRequest, account: dict = Depends(current_account)):
+    items = clip_list(id, account['id'])
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    segs = []
+    for seg in body.segments:
+        if seg.end <= seg.start:
+            raise HTTPException(422, 'Each caption segment must have end > start')
+        segs.append({'start': round(seg.start, 3), 'end': round(seg.end, 3), 'text': seg.text.strip()})
+    pdir = ROOT / id
+    (pdir / f'captions-{index}.json').write_text(json.dumps({'segments': segs}, indent=2))
+    try:
+        catalog.index_project(db_path(), ROOT, id, account['id'])
+    except Exception:
+        pass
+    return {'clip_index': index, 'segments': segs}
+
+
+# --- 5. Enhance Speech Standalone ---
+
+@app.post('/projects/{id}/clips/{index}/enhance-speech')
+def enhance_clip_speech_endpoint(id: str, index: int, account: dict = Depends(current_account)):
+    items = clip_list(id, account['id'])
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    clip = items[index - 1]
+    pdir = ROOT / id
+    src = pdir / 'source.mp4'
+    if not src.is_file():
+        raise HTTPException(404, 'Source video missing')
+    out_path = pdir / f'clip-{index}-enhanced.mp4'
+    try:
+        stats = audio_ops.enhance_clip_speech(src, float(clip['start']), float(clip['end']), out_path)
+    except Exception as exc:
+        out_path.unlink(missing_ok=True)
+        raise HTTPException(500, f'Speech enhancement failed: {str(exc)[:180]}')
+    result = {
+        'clip_index': index,
+        'filter_chain': stats['filter_chain'],
+        'duration': stats['duration'],
+        'before': stats['before'],
+        'after': stats['after'],
+        'download': f'/projects/{id}/clips/{index}/enhance-speech/download',
+    }
+    (pdir / f'clip-{index}-enhanced.json').write_text(json.dumps(result, indent=2))
+    return result
+
+
+@app.get('/projects/{id}/clips/{index}/enhance-speech/download')
+def download_enhanced_speech(id: str, index: int, account: dict = Depends(current_account)):
+    job(id, account['id'])
+    p = ROOT / id / f'clip-{index}-enhanced.mp4'
+    if not p.is_file():
+        raise HTTPException(404, 'Enhanced clip not found')
+    return FileResponse(p, media_type='video/mp4', filename=f'clip-{index}-enhanced.mp4')
+
+
+# --- 6. ClipAnything Re-Query & Visual Frame Indexing ---
+
+@app.post('/projects/{id}/search')
+def search_project_clips(id: str, body: ProjectSearchRequest, account: dict = Depends(current_account)):
+    job(id, account['id'])
+    pdir = ROOT / id
+    if not (pdir / 'source.mp4').is_file():
+        raise HTTPException(404, 'Source video missing')
+    try:
+        result = visual_index.search_project(
+            pdir,
+            body.query,
+            limit=body.limit,
+            min_duration=body.min_duration,
+            max_duration=body.max_duration,
+        )
+    except Exception as exc:
+        raise HTTPException(500, f'Project search failed: {str(exc)[:180]}')
+    try:
+        catalog.index_project(db_path(), ROOT, id, account['id'])
+    except Exception:
+        pass
+    return result
+
+
+# --- 7. Catalog & Archive Search (FTS5) ---
+
+@app.get('/api/catalog/search')
+def catalog_search(
+    q: str = '',
+    project_id: str | None = None,
+    has_face: bool | None = None,
+    limit: int = 50,
+    account: dict = Depends(current_account),
+):
+    results = catalog.search_catalog(
+        db_path(),
+        ROOT,
+        account['id'],
+        q=q,
+        project_id=project_id,
+        has_face=has_face,
+        limit=limit,
+    )
+    return {'query': q, 'count': len(results), 'results': results}
+
+
+# =============================================================================
+# Wave B Endpoints: AI Producer & Comments, Team Workspaces/RBAC/Audit Logs,
+# AI Video Dubbing, Inspiration Gallery, Social Scheduler Dispatch & Bundle
+# =============================================================================
+
+
+class ProduceRequest(BaseModel):
+    max_clips: int = Field(default=3, ge=1, le=10)
+    aspect_ratio: Literal['9:16', '16:9', '1:1', '4:5'] = '9:16'
+    caption_style: str | None = None
+    apply_style_profile: dict | None = None
+    render: bool = False
+
+
+class CommentCreateRequest(BaseModel):
+    timestamp_sec: float = Field(default=0.0, ge=0.0)
+    x: float = Field(default=0.5, ge=0.0, le=1.0)
+    y: float = Field(default=0.5, ge=0.0, le=1.0)
+    instruction: str = Field(min_length=1, max_length=500)
+
+
+class CommentPatchRequest(BaseModel):
+    comment_id: str | None = None
+    instruction: str | None = Field(default=None, min_length=1, max_length=500)
+    status: Literal['open', 'resolved', 'dismissed'] | None = None
+    timestamp_sec: float | None = Field(default=None, ge=0.0)
+
+
+class CommentApplyRequest(BaseModel):
+    comment_ids: list[str] = Field(default_factory=list, max_length=50)
+
+
+class TeamCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class TeamMemberAddRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    role: Literal['admin', 'editor', 'viewer'] = 'editor'
+
+
+class DubRequest(BaseModel):
+    target_language: str = Field(min_length=2, max_length=32)
+    translated_text: str | None = Field(default=None, max_length=5000)
+    voice: str = Field(default='slt', max_length=32)
+    duck_original_db: float = Field(default=-18.0, ge=-80.0, le=0.0)
+    burn_captions: bool = False
+
+
+class GalleryPublishRequest(BaseModel):
+    project_id: str = Field(min_length=32, max_length=32)
+    clip_index: int = Field(ge=1, le=50)
+    title: str = Field(min_length=1, max_length=100)
+    description: str = Field(default='', max_length=300)
+    category: str = Field(default='workspace', max_length=40)
+    aspect_ratio: Literal['9:16', '16:9', '1:1', '4:5'] = '9:16'
+    preset: dict | None = None
+
+
+# --- 1. AI Producer, Reference Style & Pinned Comments ---
+
+@app.post('/projects/{id}/produce')
+def produce_project_clips(id: str, body: ProduceRequest = ProduceRequest(), account: dict = Depends(current_account)):
+    info = job(id, account['id'], require_write=body.render)
+    clips = clip_list(id, account['id'], require_write=body.render)
+    pdir = ROOT / id
+    style_profile = body.apply_style_profile
+    if style_profile is None and (pdir / 'reference_style.json').is_file():
+        try:
+            style_profile = json.loads((pdir / 'reference_style.json').read_text())
+        except Exception:
+            style_profile = None
+    kit = brandkit.load_kit(ROOT, account['id'])
+    broll_assets = brandkit.list_broll_assets(ROOT, account['id'])
+    plan = producer.build_producer_plan(
+        clips,
+        max_clips=body.max_clips,
+        aspect_ratio=body.aspect_ratio,
+        caption_style=body.caption_style,
+        style_profile=style_profile,
+        broll_assets=broll_assets,
+        brand_kit=kit,
+    )
+    rendered_revisions: list[dict] = []
+    if body.render:
+        for item in plan['items']:
+            cidx = int(item['clip_index'])
+            ed = Edit(**item['edit_spec'])
+            clip_src = _apply_caption_override(pdir, clips[cidx - 1], cidx)
+            spec = prepare(clip_src, ed)
+            _attach_logo(spec, account['id'])
+            rev = uuid.uuid4().hex
+            out = pdir / f'edit-{rev}.mp4'
+            try:
+                export(pdir / 'source.mp4', spec, out)
+                _finish_render(out, spec, account['id'])
+            except Exception as exc:
+                out.unlink(missing_ok=True)
+                raise HTTPException(500, f'Producer render failed: {str(exc)[:180]}')
+            stored = dict(spec, index=cidx)
+            stored.pop('tracking', None)
+            stored.pop('logo_path', None)
+            (pdir / f'edit-{rev}.json').write_text(json.dumps(stored))
+            item['revision'] = rev
+            item['download'] = f'/projects/{id}/edits/{rev}/download'
+            rendered_revisions.append({'clip_index': cidx, 'revision': rev, 'download': item['download']})
+        try:
+            teams.log_audit(db_path(), account['id'], 'project.produced', 'project', id, {'rendered': len(rendered_revisions)}, team_id=info.get('team_id'))
+        except Exception:
+            pass
+    plan['rendered_revisions'] = rendered_revisions
+    (pdir / 'producer_plan.json').write_text(json.dumps(plan, indent=2))
+    return plan
+
+
+@app.post('/projects/{id}/reference-style')
+async def extract_project_reference_style(
+    id: str,
+    request: Request,
+    file: UploadFile | None = File(None),
+    clip_index: int | None = Form(None),
+    account: dict = Depends(current_account),
+):
+    job(id, account['id'])
+    pdir = ROOT / id
+
+    # Also allow JSON body with {"clip_index": N}
+    if file is None and clip_index is None:
+        ctype = (request.headers.get('content-type') or '').lower()
+        if 'application/json' in ctype:
+            try:
+                jbody = await request.json()
+                if isinstance(jbody, dict) and jbody.get('clip_index') is not None:
+                    clip_index = int(jbody['clip_index'])
+            except Exception:
+                pass
+
+    if file is not None:
+        data = await file.read()
+        if not data:
+            raise HTTPException(422, 'Empty reference clip')
+        with tempfile.TemporaryDirectory(dir=pdir) as tmpdir:
+            ref_path = Path(tmpdir) / (Path(file.filename or 'ref.mp4').name)
+            ref_path.write_bytes(data)
+            try:
+                profile = producer.extract_reference_style(ref_path)
+            except Exception as exc:
+                raise HTTPException(500, f'Reference style extraction failed: {str(exc)[:180]}')
+    elif clip_index is not None:
+        items = clip_list(id, account['id'])
+        if not 1 <= clip_index <= len(items):
+            raise HTTPException(404, 'Clip not found')
+        clip = items[clip_index - 1]
+        src = pdir / 'source.mp4'
+        if not src.is_file():
+            raise HTTPException(404, 'Source video missing')
+        try:
+            profile = producer.extract_reference_style(src, start=float(clip['start']), end=float(clip['end']))
+        except Exception as exc:
+            raise HTTPException(500, f'Reference style extraction failed: {str(exc)[:180]}')
+    else:
+        raise HTTPException(422, 'Provide either a reference video file or clip_index')
+
+    (pdir / 'reference_style.json').write_text(json.dumps(profile, indent=2))
+    return profile
+
+
+@app.get('/projects/{id}/clips/{index}/comments')
+def list_clip_comments(id: str, index: int, account: dict = Depends(current_account)):
+    items = clip_list(id, account['id'])
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    return {'comments': producer.list_comments(db_path(), id, index)}
+
+
+@app.post('/projects/{id}/clips/{index}/comments', status_code=201)
+def create_clip_comment(id: str, index: int, body: CommentCreateRequest, account: dict = Depends(current_account)):
+    items = clip_list(id, account['id'], require_write=True)
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    try:
+        return producer.create_comment(
+            db_path(),
+            id,
+            index,
+            account['id'],
+            timestamp_sec=body.timestamp_sec,
+            x=body.x,
+            y=body.y,
+            instruction=body.instruction,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@app.patch('/projects/{id}/clips/{index}/comments/{comment_id}')
+def patch_clip_comment(id: str, index: int, comment_id: str, body: CommentPatchRequest, account: dict = Depends(current_account)):
+    items = clip_list(id, account['id'], require_write=True)
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    try:
+        updated = producer.update_comment(
+            db_path(),
+            id,
+            index,
+            comment_id,
+            instruction=body.instruction,
+            status=body.status,
+            timestamp_sec=body.timestamp_sec,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    if not updated:
+        raise HTTPException(404, 'Comment not found')
+    return updated
+
+
+@app.patch('/projects/{id}/clips/{index}/comments')
+def patch_clip_comment_by_body(id: str, index: int, body: CommentPatchRequest, account: dict = Depends(current_account)):
+    if not body.comment_id:
+        raise HTTPException(422, 'comment_id is required')
+    return patch_clip_comment(id, index, body.comment_id, body, account=account)
+
+
+@app.post('/projects/{id}/clips/{index}/comments/apply')
+def apply_clip_comments(
+    id: str,
+    index: int,
+    body: CommentApplyRequest = CommentApplyRequest(),
+    account: dict = Depends(current_account),
+):
+    info = job(id, account['id'], require_write=True)
+    items = clip_list(id, account['id'], require_write=True)
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    all_comments = producer.list_comments(db_path(), id, index)
+    if body.comment_ids:
+        target_ids = set(body.comment_ids)
+        selected = [c for c in all_comments if c['id'] in target_ids and c['status'] == 'open']
+    else:
+        selected = [c for c in all_comments if c['status'] == 'open']
+    if not selected:
+        raise HTTPException(422, 'No open comments to apply')
+
+    clip_src = _apply_caption_override(ROOT / id, items[index - 1], index)
+    edit_payload, applied_actions = producer.parse_comment_instructions(selected, clip_src)
+    ed = Edit(**edit_payload)
+    spec = prepare(clip_src, ed)
+    _attach_logo(spec, account['id'])
+    rev = uuid.uuid4().hex
+    pdir = ROOT / id
+    out = pdir / f'edit-{rev}.mp4'
+    try:
+        export(pdir / 'source.mp4', spec, out)
+        _finish_render(out, spec, account['id'])
+    except Exception as exc:
+        out.unlink(missing_ok=True)
+        raise HTTPException(500, f'Comment revision render failed: {str(exc)[:180]}')
+
+    stored = dict(spec, index=index, applied_comments=[c['id'] for c in selected], applied_actions=applied_actions)
+    stored.pop('tracking', None)
+    stored.pop('logo_path', None)
+    (pdir / f'edit-{rev}.json').write_text(json.dumps(stored))
+    producer.mark_comments_resolved(db_path(), [c['id'] for c in selected], rev)
+    try:
+        teams.log_audit(db_path(), account['id'], 'comments.applied', 'revision', rev, {'project_id': id, 'clip_index': index, 'actions': applied_actions}, team_id=info.get('team_id'))
+    except Exception:
+        pass
+    return {
+        'revision': rev,
+        'download': f'/projects/{id}/edits/{rev}/download',
+        'applied_comment_ids': [c['id'] for c in selected],
+        'applied_actions': applied_actions,
+    }
+
+
+# --- 2. Team Workspaces, RBAC & Audit Logs ---
+
+@app.get('/api/teams')
+def api_teams_list(account: dict = Depends(current_account)):
+    return {'teams': teams.list_teams(db_path(), account['id'])}
+
+
+@app.post('/api/teams', status_code=201)
+def api_teams_create(body: TeamCreateRequest, account: dict = Depends(current_account)):
+    try:
+        return teams.create_team(db_path(), account['id'], body.name)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@app.get('/api/teams/{team_id}/members')
+def api_team_members_list(team_id: str, account: dict = Depends(current_account)):
+    role = teams.get_member_role(db_path(), team_id, account['id'])
+    if not role:
+        raise HTTPException(403, 'Not a member of this team')
+    return teams.list_members(db_path(), team_id)
+
+
+@app.post('/api/teams/{team_id}/members', status_code=201)
+def api_team_members_add(team_id: str, body: TeamMemberAddRequest, account: dict = Depends(current_account)):
+    role = teams.get_member_role(db_path(), team_id, account['id'])
+    if role not in teams.ADMIN_ROLES:
+        raise HTTPException(403, 'Owner or admin role required to manage members')
+    try:
+        return teams.add_or_invite_member(db_path(), team_id, account['id'], body.email, body.role)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@app.delete('/api/teams/{team_id}/members/{member_id}')
+def api_team_members_remove(team_id: str, member_id: str, account: dict = Depends(current_account)):
+    role = teams.get_member_role(db_path(), team_id, account['id'])
+    if role not in teams.ADMIN_ROLES:
+        raise HTTPException(403, 'Owner or admin role required to remove members')
+    try:
+        removed = teams.remove_member(db_path(), team_id, account['id'], member_id)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    if not removed:
+        raise HTTPException(404, 'Member or invite not found')
+    return {'id': member_id, 'removed': True}
+
+
+@app.get('/api/teams/{team_id}/audit-logs')
+def api_team_audit_logs(team_id: str, limit: int = 100, account: dict = Depends(current_account)):
+    role = teams.get_member_role(db_path(), team_id, account['id'])
+    if role not in teams.ADMIN_ROLES:
+        raise HTTPException(403, 'Owner or admin role required to view audit logs')
+    return {'logs': teams.list_audit_logs(db_path(), team_id, limit=limit)}
+
+
+# --- 3. AI Video Dubbing ---
+
+@app.post('/projects/{id}/clips/{index}/dub', status_code=201)
+def dub_project_clip(id: str, index: int, body: DubRequest, account: dict = Depends(current_account)):
+    items = clip_list(id, account['id'], require_write=True)
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    pdir = ROOT / id
+    src = pdir / 'source.mp4'
+    if not src.is_file():
+        raise HTTPException(404, 'Source video missing')
+    try:
+        return dubbing.dub_clip(
+            id,
+            pdir,
+            src,
+            items[index - 1],
+            index,
+            target_language=body.target_language,
+            translated_text=body.translated_text,
+            voice=body.voice,
+            duck_original_db=body.duck_original_db,
+            burn_captions=body.burn_captions,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except RuntimeError as exc:
+        msg = str(exc)
+        if 'requires Ollama' in msg or 'No local TTS' in msg:
+            raise HTTPException(503, msg)
+        raise HTTPException(500, msg[:220])
+
+
+@app.get('/projects/{id}/clips/{index}/dubs')
+def list_clip_dubs(id: str, index: int, account: dict = Depends(current_account)):
+    items = clip_list(id, account['id'])
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    return {'dubs': dubbing.list_dubs(ROOT / id, clip_index=index)}
+
+
+@app.get('/projects/{id}/dubs/{dub_id}/download')
+def download_project_dub(id: str, dub_id: str, account: dict = Depends(current_account)):
+    job(id, account['id'])
+    p = dubbing.get_dub_file(ROOT / id, dub_id)
+    if p is None:
+        raise HTTPException(404, 'Dubbed clip not found')
+    return FileResponse(p, media_type='video/mp4', filename=f'dub-{dub_id[:8]}.mp4')
+
+
+# --- 4. Inspiration Gallery ---
+
+@app.get('/api/gallery')
+def api_gallery_list(
+    aspect_ratio: str | None = None,
+    category: str | None = None,
+    search: str | None = None,
+    account: dict = Depends(current_account),
+):
+    items = gallery.list_gallery(
+        db_path(),
+        account['id'],
+        aspect_ratio=aspect_ratio,
+        category=category,
+        search=search,
+    )
+    return {'items': items}
+
+
+@app.post('/api/gallery', status_code=201)
+def api_gallery_publish(body: GalleryPublishRequest, account: dict = Depends(current_account)):
+    items = clip_list(body.project_id, account['id'])
+    if not 1 <= body.clip_index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    preset = body.preset
+    if not preset:
+        kit = brandkit.load_kit(ROOT, account['id'])
+        preset = {k: kit[k] for k in brandkit.BrandKit.model_fields if k in kit}
+    try:
+        return gallery.publish_item(
+            db_path(),
+            account['id'],
+            project_id=body.project_id,
+            clip_index=body.clip_index,
+            title=body.title,
+            description=body.description,
+            category=body.category,
+            aspect_ratio=body.aspect_ratio,
+            preset=preset,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@app.post('/api/gallery/{item_id}/apply-template')
+def api_gallery_apply_template(item_id: str, account: dict = Depends(current_account)):
+    result = gallery.apply_template(db_path(), ROOT, account['id'], item_id)
+    if result is None:
+        raise HTTPException(404, 'Gallery item not found')
+    return result
+
+
+# --- 5. Social Scheduler Dispatch & Downloadable Bundle ---
+
+@app.post('/publishing/{id}/dispatch-now')
+def publishing_dispatch_now(id: str, account: dict = Depends(current_account)):
+    try:
+        res = publishing.dispatch_now(db_path(), id, owner=account['id'])
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+    if res is None:
+        raise HTTPException(404, 'Publishing plan not found')
+    return res
+
+
+@app.get('/publishing/{id}/bundle')
+def publishing_bundle(id: str, account: dict = Depends(current_account)):
+    plan = publishing.get_plan(db_path(), id, owner=account['id'])
+    if plan is None:
+        raise HTTPException(404, 'Publishing plan not found')
+    items = clip_list(plan['project'], account['id'])
+    cidx = int(plan['clip'])
+    if not 1 <= cidx <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    segs = _clip_caption_segments(ROOT / plan['project'], items[cidx - 1], cidx)
+    try:
+        data = publishing.build_publishing_bundle(ROOT, plan, items[cidx - 1], segs)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, str(exc))
+    return StreamingResponse(
+        io.BytesIO(data),
+        media_type='application/zip',
+        headers={'Content-Disposition': f'attachment; filename="publishing-{id[:8]}.zip"'},
+    )

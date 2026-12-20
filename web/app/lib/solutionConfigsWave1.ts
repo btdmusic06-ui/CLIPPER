@@ -55,7 +55,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
       },
       {
         span: 6,
-        badge: 'Planned',
+        badge: 'Live',
         eyebrow: 'Publishing roadmap',
         title: 'Local calendar today, OAuth auto-posting planned',
         body: 'Organize captions and target publish dates in your local SQLite planner today. Direct OAuth posting to YouTube, TikTok, and Instagram is planned.',
@@ -139,9 +139,9 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
       },
       {
         span: 6,
-        badge: 'Planned',
+        badge: 'Live',
         eyebrow: 'Team & multilingual roadmap',
-        title: 'Shared Team workspaces & AI dubbing in development',
+        title: 'Teams/RBAC, audit logs & offline AI dubbing live',
         body: 'Multi-user workspaces with Owner/Editor/Reviewer roles and local multilingual voice dubbing are currently on the roadmap.',
         featureHref: '/features/workspace',
         featureLabel: 'View Team workspace roadmap',
@@ -162,7 +162,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
       },
       {
         q: 'Can media teams share workspaces and permissions today?',
-        a: 'Team workspace (shared projects, roles, invites) is currently in development. Today, projects are single-account in local SQLite and editors share FCPXML or ZIP packages.',
+        a: 'Yes — Teams (/api/teams), owner/admin/editor/viewer RBAC (/api/teams/{team_id}/members), and audit logs (/api/teams/{team_id}/audit-logs) are live in local SQLite alongside FCPXML and ZIP export.',
       },
       {
         q: 'Does CLIPPER support high-resolution studio renders?',
@@ -337,7 +337,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
       },
       {
         q: 'Can I dub my podcast into other languages today?',
-        a: 'AI video dubbing is currently in development. Today you can transcribe non-English episodes using Faster-Whisper’s language parameter and burn captions locally.',
+        a: 'Yes — offline AI video dubbing is live via POST /projects/{id}/clips/{index}/dub using local libflite/espeak-ng/piper TTS, Ollama or supplied translation, and FFmpeg duck/mix + burned captions.',
       },
     ],
     closingHeadline: 'Turn every episode into a week of vertical clips',
@@ -395,10 +395,10 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
       },
       {
         span: 6,
-        badge: 'Planned',
+        badge: 'Live',
         eyebrow: 'Multi-seat roadmap',
         title: 'Team workspaces, roles & client review',
-        body: 'Shared team workspaces with Owner, Editor, and Reviewer roles plus team-owned Brand Kits are currently in development.',
+        body: 'Live via /api/teams: manage owner, admin, editor, and viewer roles (/members) and inspect SQLite audit logs (/audit-logs) alongside shared Brand Kit workflows.',
         featureHref: '/features/workspace',
         featureLabel: 'View Team workspace roadmap',
       },
@@ -418,7 +418,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
       },
       {
         q: 'Are shared Team workspaces live yet?',
-        a: 'No — Team workspace (roles, invites, shared project ownership) is currently in development. Today editors collaborate by exporting batch ZIPs or FCPXML timelines.',
+        a: 'Yes — Teams (/api/teams), owner/admin/editor/viewer RBAC, and team audit logs are live in local SQLite alongside batch ZIP and FCPXML 1.9 export.',
       },
       {
         q: 'How does CLIPPER handle client revision requests?',

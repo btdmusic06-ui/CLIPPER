@@ -52,11 +52,11 @@ function PipelineBand({
 /* 1. /business/api */
 const CODE_TABS = {
   cURL:
-    'curl -X POST http://127.0.0.1:8000/projects \\\n  -b cookies.txt \\\n  -F "file=@./interview.mp4" \\\n  -F "query=product launch" \\\n  -F "auto_edit=true"',
+    'curl -X POST http://127.0.0.1:8000/projects \\\n  -H "Authorization: Bearer $CLIPPER_API_KEY" \\\n  -F "file=@./interview.mp4" \\\n  -F "query=product launch" \\\n  -F "auto_edit=true"',
   TypeScript:
-    'const form = new FormData();\nform.append("file", fileBlob, "interview.mp4");\nform.append("query", "product launch");\nconst res = await fetch("http://127.0.0.1:8000/projects", {\n  method: "POST",\n  credentials: "include",\n  body: form,\n});\nconst project = await res.json();',
+    'const form = new FormData();\nform.append("file", fileBlob, "interview.mp4");\nform.append("query", "product launch");\nconst res = await fetch("http://127.0.0.1:8000/projects", {\n  method: "POST",\n  headers: { Authorization: `Bearer ${CLIPPER_API_KEY}` },\n  body: form,\n});\nconst project = await res.json();',
   Python:
-    'import requests\nwith open("interview.mp4", "rb") as f:\n    r = requests.post(\n        "http://127.0.0.1:8000/projects",\n        files={"file": f},\n        data={"query": "product launch", "auto_edit": "true"},\n        cookies={"clipper_session": SESSION_COOKIE},\n    )\nprint(r.json())',
+    'import requests\nwith open("interview.mp4", "rb") as f:\n    r = requests.post(\n        "http://127.0.0.1:8000/projects",\n        files={"file": f},\n        data={"query": "product launch", "auto_edit": "true"},\n        headers={"Authorization": f"Bearer {CLIPPER_API_KEY}"},\n    )\nprint(r.json())',
   JSON:
     '{\n  "id": "proj_local_01",\n  "status": "ready",\n  "clips": [\n    { "index": 0, "start": 142.4, "end": 188.1, "score": 0.91 }\n  ],\n  "export_xml": "/projects/proj_local_01/clips/0/export-xml?ratio=9:16"\n}',
 } as const;
@@ -74,9 +74,9 @@ export function BusinessApiView() {
               Developer API
             </span>
             <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-mono text-emerald-300">
-              Live (Localhost)
+              Ready · Bearer Auth & Webhooks
             </span>
-            <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[11px] font-mono text-amber-300">
+            <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-mono text-emerald-300">
               API Keys &amp; Webhooks: Planned
             </span>
           </div>
@@ -84,7 +84,7 @@ export function BusinessApiView() {
             Scriptable FastAPI OpenAPI backend on port 8000
           </h1>
           <p className="text-base text-zinc-400 leading-relaxed">
-            CLIPPER exposes ~35 local REST routes via FastAPI with interactive OpenAPI docs at <code className="text-zinc-200">http://127.0.0.1:8000/docs</code>. Cookie-session auth works on localhost today; scoped Bearer API keys, rate limits, webhooks, and <code className="text-zinc-200">clipper-mcp</code> are planned.
+            CLIPPER exposes ~35 local REST routes via FastAPI with interactive OpenAPI docs at <code className="text-zinc-200">http://127.0.0.1:8000/docs</code>. Authenticate with <code className="text-zinc-200">Authorization: Bearer &lt;key&gt;</code> via <code className="text-zinc-200">/api/keys</code>, register webhooks via <code className="text-zinc-200">/api/webhooks</code>, enforce <code className="text-zinc-200">X-RateLimit-*</code> + HTTP 429, or connect agents via <code className="text-zinc-200">clipper-mcp</code>.
           </p>
         </div>
         <div className="lg:col-span-5">
@@ -166,19 +166,19 @@ export function BusinessCatalogSearchView() {
     <div className="space-y-12">
       <section className="max-w-3xl space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-amber-300">
+          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-emerald-300">
             <Search className="w-3.5 h-3.5" />
-            Planned Roadmap · Catalog &amp; Archive Search
+            Ready · SQLite FTS5 Catalog Search
           </span>
           <span className="rounded-full border border-sky-400/30 bg-sky-400/10 px-2.5 py-1 text-[11px] font-mono text-sky-300">
-            Single-project query: Partial (Live)
+            GET /api/catalog/search: Ready
           </span>
         </div>
         <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white">
           Local archive &amp; cross-project transcript search
         </h1>
         <p className="text-base text-zinc-400 leading-relaxed">
-          Today, ClipAnything searches and ranks spoken windows inside a single imported project. Planned Catalog Search builds a local SQLite FTS/embedding index across all archived projects on your drive so you can find moments and export FCPXML without re-ingesting footage.
+          Query transcripts and face metadata across every archived local project via GET /api/catalog/search?q=...&project_id=...&has_face=...&limit=... backed by SQLite FTS5.
         </p>
       </section>
 
@@ -187,7 +187,7 @@ export function BusinessCatalogSearchView() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-amber-300">
-              Roadmap UI Preview (sample local clips)
+              Live Endpoint: GET /api/catalog/search?q=...&has_face=...
             </p>
             <h2 className="mt-1 text-xl font-bold text-white">Try filtering a local archive index</h2>
           </div>
@@ -206,7 +206,7 @@ export function BusinessCatalogSearchView() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {filtered.map((clip) => (
             <div key={clip.id} className="rounded-2xl border border-white/[0.08] bg-black p-4 space-y-3">
-              <FeatureVideo media={clip.media} aspect="video" label="Roadmap Preview" specBadge={clip.specBadge} />
+              <FeatureVideo media={clip.media} aspect="video" label="SQLite FTS5" specBadge={clip.specBadge} />
               <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400">
                 <span className="text-lime-300">{clip.timecode}</span>
                 <span>Speaker: {clip.speaker}</span>
@@ -219,7 +219,7 @@ export function BusinessCatalogSearchView() {
 
       <PipelineBand
         inputText="Existing local CLIPPER SQLite projects and Faster-Whisper transcript JSON files."
-        engineText="Planned local SQLite FTS5 + optional Ollama embedding index across multi-project archives."
+        engineText="Live SQLite FTS5 cross-project index (GET /api/catalog/search) with project_id & has_face filters."
         exportText="Jump to timecode in Studio Editor or export matched spans to FCPXML 1.9."
       />
     </div>
@@ -242,15 +242,15 @@ export function BusinessTeamsView() {
             <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-mono text-emerald-300">
               Brand Kit &amp; FCPXML: Ready
             </span>
-            <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[11px] font-mono text-amber-300">
-              Multi-seat RBAC: Planned
+            <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-mono text-emerald-300">
+              Teams, RBAC & Audit Logs: Ready
             </span>
           </div>
           <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white">
             Repeatable client deliverables without cloud bottlenecks
           </h1>
           <p className="text-base text-zinc-400 leading-relaxed">
-            Agencies and studio editors use CLIPPER’s Brand Kit, immutable SQLite revisions, batch ZIP export, and FCPXML 1.9 handoff today — while multi-seat workspaces, Owner/Editor/Reviewer RBAC, and approval queues are on the roadmap.
+            Agencies and studio editors use CLIPPER’s Brand Kit, immutable SQLite revisions, batch ZIP export, and FCPXML 1.9 handoff today — alongside live Team Workspaces (/api/teams), owner/admin/editor/viewer RBAC (/api/teams/{'{team_id}'}/members), and team audit logs (/api/teams/{'{team_id}'}/audit-logs).
           </p>
         </div>
         <div className="lg:col-span-5">
@@ -285,7 +285,7 @@ export function BusinessTeamsView() {
                   : 'bg-white/[0.03] border-white/10 text-zinc-400 hover:text-white')
               }
             >
-              Planned roadmap
+              Planned items
             </button>
           </div>
         </div>
@@ -309,9 +309,9 @@ export function BusinessTeamsView() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             {[
-              ['Multi-seat workspaces', 'Shared project directories and isolated client workspaces across multiple team seats.'],
-              ['Owner / Editor / Reviewer RBAC', 'Role-based permissions controlling who can import, edit, approve, and export deliverables.'],
-              ['Multi-template Brand Kits', 'Multiple named Brand Kits per account/workspace for agencies managing many client brands.'],
+              ['Teams & RBAC (/api/teams)', 'Live: GET/POST /api/teams and GET/POST/DELETE /api/teams/{team_id}/members with owner, admin, editor, and viewer roles.'],
+              ['Team Audit Logs', 'Live: GET /api/teams/{team_id}/audit-logs records member changes, project actions, and exports locally in SQLite.'],
+              ['External IdP SSO / SAML (Planned)', 'Enterprise SAML/OIDC single sign-on with external identity providers remains on the roadmap.'],
               ['Shared quotas & approval queues', 'Internal review sign-off workflow before handing off final renders.'],
             ].map(([title, desc]) => (
               <div key={title} className="rounded-2xl border border-amber-400/20 bg-black p-5">
@@ -343,7 +343,7 @@ export function BusinessSecurityView() {
             Security &amp; Local Control · Live Architecture
           </span>
           <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[11px] font-mono text-amber-300">
-            SSO/SAML, RBAC &amp; Audit Logs: Planned
+            RBAC &amp; Audit Logs: Ready · External IdP SSO/SAML: Planned
           </span>
         </div>
         <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white">
@@ -361,7 +361,8 @@ export function BusinessSecurityView() {
           { title: 'Zero Third-Party Model Training', tag: 'Live', body: 'Because your videos and transcripts stay on your machine, nothing is ever used to train external AI models.' },
           { title: 'SSRF-Guarded URL Import', tag: 'Live', body: 'ingestion.py restricts yt-dlp imports to public HTTP/HTTPS hosts and blocks loopback and private network IP ranges.' },
           { title: 'Hashed Local Sessions', tag: 'Live', body: 'Local session tokens are SHA-256 hashed in SQLite with same-origin checks protecting state-changing routes.' },
-          { title: 'SSO / SAML, RBAC & Audit Logs', tag: 'Planned', body: 'Enterprise identity integration (SAML/OIDC), role-based access control, and structured export audit logs are on the roadmap.' },
+          { title: 'RBAC & Team Audit Logs', tag: 'Live', body: 'Owner/admin/editor/viewer role management (/api/teams/{id}/members) and local SQLite audit logs (/api/teams/{id}/audit-logs) are live.' },
+          { title: 'External IdP SSO / SAML', tag: 'Planned', body: 'Enterprise SAML/OIDC single sign-on against external identity providers remains on the roadmap.' },
         ].map((item) => (
           <div key={item.title} className="rounded-2xl border border-white/[0.09] bg-[#09090b] p-6 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
@@ -460,7 +461,7 @@ export function BusinessContactView() {
               'GPU / FFmpeg: NVIDIA CUDA/NVENC (optional) or CPU libx264 + FFmpeg compiled with libass',
               'Expected volume: Default upload limit is 4 GiB (adjustable via CLIPPER_MAX_UPLOAD_MB)',
               'NLE export format: FCPXML 1.9 is live for Final Cut Pro & DaVinci Resolve',
-              'API & self-hosting: Localhost OpenAPI REST is live; Bearer API keys & RBAC are planned',
+              'API & Teams: Bearer API keys (/api/keys), webhooks, Teams/RBAC & audit logs are live; external SSO/SAML is planned',
             ].map((item) => (
               <li key={item} className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-lime-400 shrink-0 mt-0.5" />

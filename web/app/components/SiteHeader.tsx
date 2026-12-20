@@ -51,17 +51,17 @@ const FEATURE_META: Record<string, { icon: LucideIcon; desc: string }> = {
   'clip-anything': { icon: Search, desc: 'Rank transcript moments against your prompt.' },
   'ai-b-roll': { icon: Film, desc: 'Overlay your own cutaway footage on the timeline.' },
   editor: { icon: Scissors, desc: 'Timeline segments, ratios and saved revisions.' },
-  'ai-dubbing': { icon: Languages, desc: 'Multilingual dubbing pipeline. In development.' },
+  'ai-dubbing': { icon: Languages, desc: 'Offline TTS dubbing with translated burned captions.' },
   captions: { icon: Captions, desc: 'Word-timed karaoke, clean and bold captions.' },
   scheduler: { icon: CalendarDays, desc: 'Plan posts in a local publishing calendar.' },
   'export-xml': { icon: FileCode2, desc: 'Hand off FCPXML timelines to your NLE.' },
   thumbnails: { icon: ImageIcon, desc: 'Extract clean poster frames with FFmpeg.' },
   'ai-reframe': { icon: Crop, desc: 'Active-speaker tracking for 9:16 and 1:1.' },
   'brand-templates': { icon: Palette, desc: 'Logo, captions, music and intro in one kit.' },
-  workspace: { icon: Users, desc: 'Shared roles and team projects. In development.' },
+  workspace: { icon: Users, desc: 'Teams, owner/admin/editor/viewer roles and audit logs.' },
   'enhance-speech': { icon: AudioLines, desc: 'Denoise and normalise voice to -14 LUFS.' },
   api: { icon: Code2, desc: 'Local FastAPI REST endpoints with OpenAPI docs.' },
-  mcp: { icon: Bot, desc: 'Agent tool server for CLIPPER. In development.' },
+  mcp: { icon: Bot, desc: '8-tool clipper-mcp server with Bearer API keys.' },
   gallery: { icon: LayoutGrid, desc: 'Demo formats you can recreate in Studio.' },
 };
 
@@ -101,9 +101,9 @@ const RESOURCE_META: Record<string, { icon: LucideIcon; desc: string }> = {
 
 const BUSINESS_META: Record<string, { icon: LucideIcon; desc: string }> = {
   '': { icon: Layers, desc: 'Local-first architecture for studios, media teams and agencies.' },
-  api: { icon: Code2, desc: 'Live localhost FastAPI OpenAPI endpoints and upcoming API keys.' },
-  'catalog-search': { icon: Search, desc: 'Roadmap local archive and cross-project transcript search.' },
-  teams: { icon: Users, desc: 'Brand Kit, batch ZIP, FCPXML handoff and planned RBAC seats.' },
+  api: { icon: Code2, desc: 'FastAPI OpenAPI, Bearer API keys, webhooks & rate limits.' },
+  'catalog-search': { icon: Search, desc: 'Live SQLite FTS5 cross-project archive & face search.' },
+  teams: { icon: Users, desc: 'Teams, RBAC roles, audit logs, Brand Kit & FCPXML handoff.' },
   security: { icon: ShieldCheck, desc: '100% local execution, zero cloud uploads and SSRF protection.' },
   contact: { icon: Mail, desc: 'Plan your hardware, NLE handoff and local architecture brief.' },
 };
@@ -112,9 +112,9 @@ const AI_PRODUCER_META: Record<string, { icon: LucideIcon; desc: string }> = {
   '': { icon: Wand2, desc: 'Raw footage in, reframed & captioned local clip out.' },
   'how-it-works': { icon: Workflow, desc: 'Inspect all 7 local FastAPI, Whisper, OpenCV & FFmpeg stages.' },
   presets: { icon: Sliders, desc: '7 niche style presets with live JSON edit spec & Studio launch.' },
-  revisions: { icon: GitBranch, desc: 'Immutable SQLite revisions, Studio edits & planned frame notes.' },
-  'reference-style': { icon: Sparkles, desc: 'Roadmap explainer for matching a reference video’s pacing.' },
-  api: { icon: Code2, desc: 'Live localhost auto_edit API plus planned /produce & MCP.' },
+  revisions: { icon: GitBranch, desc: 'Immutable SQLite revisions & pinned frame/timeline comments.' },
+  'reference-style': { icon: Sparkles, desc: 'Extract cut cadence, aspect & loudness from a reference clip.' },
+  api: { icon: Code2, desc: 'Live /produce batch API, Bearer keys & 8-tool clipper-mcp.' },
 };
 
 function Badge({ kind }: { kind?: 'New' | 'Updated' }) {

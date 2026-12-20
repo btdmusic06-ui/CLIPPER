@@ -51,8 +51,8 @@ export function HowItWorksView() {
     <div className="space-y-12">
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-7 space-y-4">
-          <span className="inline-flex items-center gap-2 rounded-full border border-sky-400/30 bg-sky-400/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.14em] text-sky-300">
-            <Workflow className="w-3.5 h-3.5" /> Partial · 7-Stage Local Pipeline
+          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.14em] text-emerald-300">
+            <Workflow className="w-3.5 h-3.5" /> Ready · 7-Stage Local Pipeline
           </span>
           <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white">
             How CLIPPER AI Producer edits raw video locally
@@ -303,8 +303,8 @@ export function RevisionsView() {
             <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[11px] font-mono uppercase text-emerald-300">
               <GitBranch className="w-3.5 h-3.5" /> Ready · Immutable SQLite Revisions
             </span>
-            <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[11px] font-mono text-amber-300">
-              Frame Pin Comments: Planned
+            <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-mono text-emerald-300">
+              POST .../comments/apply: Ready
             </span>
           </div>
           <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white">
@@ -375,14 +375,14 @@ export function ReferenceStyleView() {
   return (
     <div className="space-y-12">
       <section className="max-w-3xl space-y-4">
-        <span className="inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.14em] text-amber-300">
-          <Sparkles className="w-3.5 h-3.5" /> Planned Roadmap · Reference Style Matching
+        <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.14em] text-emerald-300">
+          <Sparkles className="w-3.5 h-3.5" /> Ready · Reference Style Extraction
         </span>
         <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white">
           Match a reference video’s pacing, cuts &amp; caption layout
         </h1>
         <p className="text-base text-zinc-400 leading-relaxed">
-          Automatic reference-video style extraction is <span className="text-amber-300">Planned</span>. Today, you can configure repeatable pacing and caption styles locally using our 7 live Brand Kit presets.
+          <code className="text-zinc-200">POST /projects/{'{id}'}/reference-style</code> is <span className="text-emerald-300">Ready</span>: it analyzes a reference clip with FFmpeg and OpenCV to extract cut cadence, aspect ratio, and loudness into a reusable style spec.
         </p>
       </section>
 
@@ -399,7 +399,7 @@ export function ReferenceStyleView() {
                   (tab === t ? 'bg-white text-black border-white' : 'bg-black text-zinc-300 border-white/15')
                 }
               >
-                {t === 'pacing' ? 'Cut Cadence & Zooms (Planned)' : 'Caption Layout Extraction (Planned)'}
+                {t === 'pacing' ? 'Cut Cadence & Aspect (Ready)' : 'Loudness & Style Spec (Ready)'}
               </button>
             ))}
           </div>
@@ -416,20 +416,20 @@ export function ReferenceStyleView() {
             media={tab === 'pacing' ? VIDEOS.business : VIDEOS.solMarketer}
             aspect="video"
             label="Reference Sample"
-            specBadge="Planned · Analyzer"
+            specBadge="POST .../reference-style"
           />
           <FeatureVideo
             media={tab === 'pacing' ? VIDEOS.female : VIDEOS.featPodcastDuo}
             aspect="video"
             label="Matched Output Preview"
-            specBadge="Planned · Style JSON"
+            specBadge="FFmpeg + OpenCV · Ready"
           />
         </div>
       </section>
 
       <PipelineBand
-        i="Planned: Reference MP4/URL + your own raw talking-head recording."
-        e="Planned: Shot-boundary detection, cadence analysis, and libass style token extraction."
+        i="Reference MP4 + your raw talking-head recording via POST /projects/{'{id}'}/reference-style."
+        e="FFmpeg + OpenCV cut-cadence, aspect-ratio, and loudness extraction into a reusable style JSON."
         o="Reusable local style JSON applied through editor.py and brandkit.py."
       />
     </div>
@@ -437,15 +437,16 @@ export function ReferenceStyleView() {
 }
 
 /* 5. /ai-producer/api */
+// Live POST /projects/{id}/produce + Bearer API key + 8-tool clipper-mcp
 const PRODUCER_CODE = {
   cURL:
-    'curl -X POST http://127.0.0.1:8000/projects \\\n  -b cookies.txt \\\n  -F "file=@./talking-head.mp4" \\\n  -F "query=key insight" \\\n  -F "auto_edit=true"',
+    'curl -X POST http://127.0.0.1:8000/projects/proj_01/produce \\\n  -H "Authorization: Bearer $CLIPPER_API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d "{\\"max_clips\\":3,\\"ratio\\":\\"9:16\\",\\"caption_style\\":\\"pop\\"}"',
   TypeScript:
     'const fd = new FormData();\nfd.append("file", videoFile);\nfd.append("query", "key insight");\nfd.append("auto_edit", "true");\nconst res = await fetch("http://127.0.0.1:8000/projects", {\n  method: "POST",\n  credentials: "include",\n  body: fd,\n});\nconsole.log(await res.json());',
   Python:
     'import requests\nresp = requests.post(\n    "http://127.0.0.1:8000/projects",\n    files={"file": open("talking-head.mp4", "rb")},\n    data={"query": "key insight", "auto_edit": "true"},\n    cookies={"clipper_session": COOKIE},\n)\nprint(resp.json())',
   JSON:
-    '{\n  "live_today": "POST /projects (auto_edit=true)",\n  "planned": [\n    "POST /projects/{id}/produce",\n    "clipper-mcp (create_project, render_edit, export_xml)",\n    "IDE & Chat Agent Plugins"\n  ]\n}',
+    '{\n  "status": "ready",\n  "produce_endpoint": "POST /projects/{id}/produce",\n  "reference_style": "POST /projects/{id}/reference-style",\n  "comments_apply": "POST /projects/{id}/clips/{index}/comments/apply",\n  "mcp_server": "clipper-mcp (8 stdio JSON-RPC 2.0 tools)"\n}',
 } as const;
 
 export function ProducerApiView() {
@@ -459,15 +460,15 @@ export function ProducerApiView() {
             <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[11px] font-mono uppercase text-emerald-300">
               <Code2 className="w-3.5 h-3.5" /> Live (Localhost): auto_edit
             </span>
-            <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[11px] font-mono text-amber-300">
-              /produce, MCP &amp; Plugins: Planned
+            <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-mono text-emerald-300">
+              POST .../produce &amp; clipper-mcp: Ready
             </span>
           </div>
           <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white">
-            Producer API &amp; MCP roadmap
+            Producer API &amp; 8-Tool clipper-mcp
           </h1>
           <p className="text-base text-zinc-400 leading-relaxed">
-            Trigger local <code className="text-zinc-200">auto_edit=true</code> today via <code className="text-zinc-200">POST /projects</code> on 127.0.0.1:8000. Multi-clip <code className="text-zinc-200">POST /projects/{'{id}'}/produce</code>, <code className="text-zinc-200">clipper-mcp</code>, and IDE/Chat plugins are honestly badged Planned.
+            Run multi-clip batch production via <code className="text-zinc-200">POST /projects/{'{id}'}/produce</code>, extract reference styles via <code className="text-zinc-200">POST .../reference-style</code>, apply pinned comments via <code className="text-zinc-200">POST .../comments/apply</code>, or connect agents to the 8-tool stdio <code className="text-zinc-200">clipper-mcp</code> server with Bearer API keys.
           </p>
         </div>
         <div className="lg:col-span-5">
@@ -504,8 +505,8 @@ export function ProducerApiView() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 text-xs">
           {[
             ['POST /projects (auto_edit=true)', 'Live (Localhost)', 'Ingests, scores, reframes, captions, and renders clip #1 locally.'],
-            ['POST /projects/{id}/produce', 'Planned', 'Async multi-clip batch production with job progress polling.'],
-            ['clipper-mcp & IDE/Chat Plugins', 'Planned', 'Python MCP server exposing create_project, get_clips, render_edit, export_xml.'],
+            ['POST /projects/{id}/produce', 'Live (Ready)', 'Multi-clip producer plan & batch render with Ollama + deterministic local fallback.'],
+            ['clipper-mcp (8 stdio tools)', 'Live (Ready)', 'JSON-RPC 2.0 server exposing list_projects, get_clips, search_catalog, produce_clips, render_edit, export_xml, generate_thumbnail, dub_clip.'],
           ].map(([name, st, desc]) => (
             <div key={name} className="rounded-2xl border border-white/[0.08] bg-black p-4 space-y-1.5">
               <span className={st.startsWith('Live') ? 'text-emerald-300 font-mono text-[10px]' : 'text-amber-300 font-mono text-[10px]'}>

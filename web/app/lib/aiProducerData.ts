@@ -122,14 +122,14 @@ export const SOURCE_TABS: SourceTab[] = [
   },
   {
     id: 'reference',
-    label: 'Reference Style (Planned)',
-    status: 'Planned',
+    label: 'Reference Style',
+    status: 'Ready',
     headline: 'Match a reference video’s pacing, cuts & caption layout',
-    body: 'Extracting cut cadence, zoom rhythm, and caption layout directly from a reference clip is on our roadmap. Today, pick one of 7 curated Brand Kit presets.',
+    body: 'POST /projects/{id}/reference-style analyzes a reference clip with FFmpeg and OpenCV to extract cut cadence, aspect ratio, and loudness into a reusable style spec.',
     rawMedia: VIDEOS.business,
     editedMedia: VIDEOS.female,
-    rawSpec: 'Reference Clip · Planned',
-    editedSpec: 'Style Transfer · Planned',
+    rawSpec: 'POST .../reference-style',
+    editedSpec: 'Style Spec · Ready',
   },
 ];
 
@@ -246,10 +246,10 @@ export const REVISION_STEPS = [
   },
   {
     step: '03',
-    status: 'Planned' as const,
+    status: 'Ready' as const,
     title: 'Pin comments on a frame or timeline range',
-    body: 'Clicking a frame or range to send natural-language revision notes to an editing agent is on our roadmap.',
-    endpoint: 'Planned: Agent Revision Queue',
+    body: 'Save pinned frame/timeline notes via GET/POST/PATCH .../comments and execute them into a real FFmpeg revision via POST .../comments/apply.',
+    endpoint: 'POST .../comments/apply',
   },
   {
     step: '04',
@@ -262,8 +262,8 @@ export const REVISION_STEPS = [
 
 export const AI_PRODUCER_FAQS = [
   {
-    q: 'What does CLIPPER AI Producer do today vs. what is planned?',
-    a: 'Today, POST /projects with auto_edit=true runs locally on your machine to transcribe via Faster-Whisper, score spoken windows, reframe with OpenCV active-speaker tracking, burn libass captions, and render clip #1 as an immutable revision. Multi-clip batch /produce, reference-video style extraction, pinned frame comments, and an MCP server are Planned.',
+    q: 'What does CLIPPER AI Producer run locally?',
+    a: 'AI Producer is live locally on port 8000: POST /projects/{id}/produce runs multi-clip batch planning & rendering (Ollama + deterministic local fallback), POST /projects/{id}/reference-style extracts cut cadence/aspect/loudness, POST .../comments/apply executes pinned frame/timeline comments into real FFmpeg revisions, and clipper-mcp exposes 8 tools over stdio JSON-RPC 2.0.',
   },
   {
     q: 'Does AI Producer generate synthetic video with AI?',
@@ -292,7 +292,7 @@ export const PIPELINE_STAGES = [
   { num: '02', name: 'Faster-Whisper Transcribe', status: 'Ready' as const, module: 'transcribe.py', endpoint: 'Local Whisper', detail: 'Generates word-level timestamps locally for exact caption alignment and transcript search.' },
   { num: '03', name: 'Speaker Detect', status: 'Ready' as const, module: 'vision.py', endpoint: 'OpenCV / InsightFace', detail: 'Detects faces with OpenCV Haar (or optional InsightFace + ONNX) and scores mouth-motion activity.' },
   { num: '04', name: 'Clip Score', status: 'Ready' as const, module: 'scoring.py', endpoint: 'GET /projects/{id}/clips', detail: 'Scores candidate windows lexically and by spoken density (with optional ClipsAI boundary refinement).' },
-  { num: '05', name: 'Ollama Rerank', status: 'Partial' as const, module: 'ollama_rank.py', endpoint: 'Local Ollama (Optional)', detail: 'Optional local Ollama semantic reranking when installed; deterministic lexical fallback otherwise.' },
+  { num: '05', name: 'Ollama Rerank & Produce Plan', status: 'Ready' as const, module: 'ollama_rank.py', endpoint: 'Local Ollama (Optional)', detail: 'Optional local Ollama semantic reranking when installed; deterministic lexical fallback otherwise.' },
   { num: '06', name: 'Reframe & libass Captions', status: 'Ready' as const, module: 'vision.py + branding.py', endpoint: 'PUT /api/brand-kit', detail: 'Builds smoothed FFmpeg crop keyframes and burns karaoke, clean, or bold 4-word ASS captions.' },
   { num: '07', name: 'Render / FCPXML', status: 'Ready' as const, module: 'editor.py + fcpxml.py', endpoint: 'POST .../edits & .../export-xml', detail: 'Renders MP4 up to 4K (NVENC/libx264), saves an immutable SQLite revision, and exports FCPXML 1.9.' },
 ];

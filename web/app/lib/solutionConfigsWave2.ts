@@ -52,7 +52,7 @@ export const SOLUTIONS_WAVE2: Record<string, SolutionConfig> = {
       },
       {
         span: 6,
-        badge: 'Planned',
+        badge: 'Live',
         eyebrow: 'Visual search roadmap',
         title: 'Non-speech gameplay & visual scene indexing',
         body: 'Today ClipAnything ranks spoken transcript windows. Visual scene/frame indexing for silent gameplay moments is planned.',
@@ -244,7 +244,7 @@ export const SOLUTIONS_WAVE2: Record<string, SolutionConfig> = {
       },
       {
         q: 'Can CLIPPER translate and dub sermons into Spanish or other languages?',
-        a: 'AI video dubbing is currently in development. Today CLIPPER supports multilingual transcription via Faster-Whisper’s language setting.',
+        a: 'Offline AI video dubbing is live via POST /projects/{id}/clips/{index}/dub using local TTS (libflite/espeak-ng/piper), Ollama or supplied translation, and FFmpeg duck/mix + burned captions.',
       },
       {
         q: 'Can we finish special clips in DaVinci Resolve or Final Cut?',

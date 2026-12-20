@@ -25,7 +25,7 @@ SAFE_NAME = re.compile(r'^[A-Za-z0-9._-]{1,80}$')
 
 class BrandKit(BaseModel):
     name: str = Field(default='Default', max_length=80)
-    caption_style: Literal['karaoke', 'clean', 'bold'] = 'karaoke'
+    caption_style: Literal['karaoke', 'clean', 'bold', 'pop', 'bounce', 'box-highlight'] = 'karaoke'
     accent: str = Field(default='#A3E635', pattern=r'^#[0-9a-fA-F]{6}$')
     highlight: str = Field(default='#A3E635', pattern=r'^#[0-9a-fA-F]{6}$')
     font: str = Field(default='Inter', max_length=40)
@@ -131,3 +131,115 @@ def copy_kit_tree(src_root: Path, dest_root: Path) -> None:
     src = src_root / 'brandkit'
     if src.is_dir():
         shutil.copytree(src, dest_root / 'brandkit', dirs_exist_ok=True)
+
+
+BROLL_ALLOWED_VIDEO = {'.mp4', '.mov', '.webm', '.mkv'}
+BROLL_ALLOWED_IMAGE = {'.png', '.jpg', '.jpeg', '.webp'}
+BROLL_ALLOWED_EXTS = BROLL_ALLOWED_VIDEO | BROLL_ALLOWED_IMAGE
+
+
+def broll_library_dir(root: Path, account_id: str) -> Path:
+    d = kit_dir(root, account_id) / 'broll_library'
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _broll_index_path(root: Path, account_id: str) -> Path:
+    return broll_library_dir(root, account_id) / 'index.json'
+
+
+def list_broll_assets(root: Path, account_id: str) -> list[dict[str, Any]]:
+    idx_path = _broll_index_path(root, account_id)
+    if not idx_path.is_file():
+        return []
+    try:
+        items = json.loads(idx_path.read_text())
+    except Exception:
+        return []
+    lib_dir = broll_library_dir(root, account_id)
+    return [it for it in items if (lib_dir / it.get('stored_name', '')).is_file()]
+
+
+def _save_broll_index(root: Path, account_id: str, items: list[dict[str, Any]]) -> None:
+    _broll_index_path(root, account_id).write_text(json.dumps(items, indent=2))
+
+
+def add_broll_asset(root: Path, account_id: str, filename: str, data: bytes, tags: str = '') -> dict[str, Any]:
+    import uuid
+    from datetime import datetime, timezone
+    from clipper import media_env
+
+    if not data:
+        raise ValueError('Empty B-roll asset')
+    if len(data) > MAX_ASSET_BYTES['broll']:
+        raise ValueError('B-roll asset exceeds size limit')
+    suffix = Path(filename or '').suffix.lower()
+    if suffix not in BROLL_ALLOWED_EXTS:
+        raise ValueError(f'Unsupported B-roll file type: {suffix}')
+
+    asset_id = uuid.uuid4().hex
+    stored_name = f'{asset_id}{suffix}'
+    lib_dir = broll_library_dir(root, account_id)
+    dest = lib_dir / stored_name
+    dest.write_bytes(data)
+
+    is_image = suffix in BROLL_ALLOWED_IMAGE
+    duration = 0.0
+    width = 0
+    height = 0
+    if is_image:
+        try:
+            from PIL import Image
+            with Image.open(dest) as img:
+                width, height = img.size
+        except Exception:
+            pass
+    else:
+        probe = media_env.probe_media(dest)
+        duration = round(float(probe.get('duration') or 0.0), 3)
+        width = int(probe.get('width') or 0)
+        height = int(probe.get('height') or 0)
+
+    clean_tags = ', '.join(t.strip() for t in re.split(r'[,;]+', tags or '') if t.strip())
+    entry = {
+        'id': asset_id,
+        'filename': Path(filename or stored_name).name[:80],
+        'stored_name': stored_name,
+        'media_type': 'image' if is_image else 'video',
+        'tags': clean_tags,
+        'duration': duration,
+        'width': width,
+        'height': height,
+        'size_bytes': len(data),
+        'created_at': datetime.now(timezone.utc).isoformat(),
+    }
+    items = list_broll_assets(root, account_id)
+    items.append(entry)
+    _save_broll_index(root, account_id, items)
+    return entry
+
+
+def get_broll_asset_path(root: Path, account_id: str, asset_id: str) -> Path | None:
+    if not re.fullmatch(r'[a-f0-9]{32}', asset_id or ''):
+        return None
+    for it in list_broll_assets(root, account_id):
+        if it['id'] == asset_id:
+            p = broll_library_dir(root, account_id) / it['stored_name']
+            return p if p.is_file() else None
+    return None
+
+
+def delete_broll_asset(root: Path, account_id: str, asset_id: str) -> bool:
+    items = list_broll_assets(root, account_id)
+    kept = []
+    removed = False
+    lib_dir = broll_library_dir(root, account_id)
+    for it in items:
+        if it['id'] == asset_id:
+            (lib_dir / it['stored_name']).unlink(missing_ok=True)
+            removed = True
+        else:
+            kept.append(it)
+    if removed:
+        _save_broll_index(root, account_id, kept)
+    return removed

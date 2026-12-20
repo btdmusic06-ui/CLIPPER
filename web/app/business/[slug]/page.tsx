@@ -18,11 +18,11 @@ const META: Record<string, { title: string; description: string }> = {
   },
   'catalog-search': {
     title: 'Catalog & Archive Search · CLIPPER for Business',
-    description: 'Planned roadmap for cross-project local archive and Faster-Whisper transcript search.',
+    description: 'Live SQLite FTS5 cross-project archive and transcript search via GET /api/catalog/search.',
   },
   teams: {
     title: 'Teams & Agencies · CLIPPER for Business',
-    description: 'Live Brand Kit, immutable revisions, batch ZIP, and FCPXML handoff plus planned multi-seat RBAC.',
+    description: 'Live Teams (/api/teams), owner/admin/editor/viewer RBAC, audit logs, Brand Kit, and FCPXML 1.9 handoff.',
   },
   security: {
     title: 'Security & Local Control · CLIPPER for Business',

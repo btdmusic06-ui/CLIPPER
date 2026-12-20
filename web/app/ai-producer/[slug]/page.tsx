@@ -26,11 +26,11 @@ const META: Record<string, { title: string; description: string }> = {
   },
   'reference-style': {
     title: 'Reference style · AI Producer — CLIPPER',
-    description: 'Planned roadmap explainer for matching a reference video’s pacing and caption layout.',
+    description: 'Extract cut cadence, aspect ratio, and loudness from a reference clip via POST /projects/{id}/reference-style.',
   },
   api: {
     title: 'Producer API & MCP · AI Producer — CLIPPER',
-    description: 'Live localhost auto_edit FastAPI endpoints plus planned /produce and clipper-mcp roadmap.',
+    description: 'Live POST /projects/{id}/produce, Bearer API keys, and 8-tool stdio clipper-mcp server.',
   },
 };
 

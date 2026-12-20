@@ -141,10 +141,10 @@ export function AiProducerShowcase() {
             <div className="rounded-xl border border-amber-400/20 bg-amber-400/[0.04] p-4">
               <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.14em] text-amber-300">
                 <MessageSquare className="w-3.5 h-3.5" />
-                <span>Planned · Multi-Clip Producer Plan</span>
+                <span>Live · Multi-Clip Producer Plan (POST /projects/{'{id}'}/produce)</span>
               </div>
               <p className="mt-1.5 text-[12px] text-zinc-400 leading-relaxed">
-                Today auto-edit renders clip #1 automatically. Frame-pinned chat edits and multi-clip Ollama producer plans (<code className="text-zinc-200">POST /projects/{'{id}'}/produce</code>) are in development.
+                Run multi-clip batch planning & rendering via <code className="text-zinc-200">POST /projects/{'{id}'}/produce</code>, extract reference styles via <code className="text-zinc-200">POST .../reference-style</code>, and apply pinned frame/timeline comments via <code className="text-zinc-200">POST .../comments/apply</code>.
               </p>
             </div>
           </div>
@@ -206,7 +206,7 @@ export function ClipAnythingShowcase() {
           <span>Interactive Transcript Prompt Selector</span>
         </div>
         <span className="rounded-full border border-white/[0.09] bg-black px-2.5 py-0.5 text-[11px] font-mono text-zinc-400">
-          Live: Transcript &amp; Ollama · Planned: Visual scene search
+          Live: POST /projects/{'{id}'}/search (Transcript + OpenCV Visual Frame Indexing)
         </span>
       </div>
 
@@ -516,7 +516,7 @@ export function AiDubbingShowcase() {
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Globe className="w-3.5 h-3.5 text-sky-400" />
-          <span>Roadmap Pipeline Preview · In Development</span>
+          <span>Live Dubbing Pipeline · POST /projects/{'{id}'}/clips/{'{index}'}/dub</span>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {DUB_LANGS.map((l, i) => (
@@ -542,17 +542,17 @@ export function AiDubbingShowcase() {
             aspect="vertical"
             caption={lang.line}
             captionStyle="clean"
-            label={'Roadmap Preview · ' + lang.name}
-            specBadge="Whisper Live · Dub Planned"
+            label={'Dubbed MP4 · ' + lang.name}
+            specBadge="POST .../dub · Offline TTS"
             className="rounded-2xl border border-white/[0.09] max-w-[260px] mx-auto"
           />
         </div>
         <div className="lg:col-span-5 space-y-2.5">
           {[
             { step: '01 · Whisper Transcription', status: 'Live', desc: 'Faster-Whisper language parameter extracts word-timed dialogue locally.' },
-            { step: '02 · Local LLM Translation', status: 'Planned', desc: 'Translates transcript segments while matching spoken pacing.' },
-            { step: '03 · Voice Clone / TTS', status: 'Planned', desc: 'Synthesizes per-speaker translated vocal tracks.' },
-            { step: '04 · FFmpeg Audio Mux', status: 'Planned', desc: 'Replaces dialogue audio and burns translated ASS captions.' },
+            { step: '02 · Ollama / Script Translation', status: 'Live', desc: 'Translates transcript segments while matching spoken pacing.' },
+            { step: '03 · Offline Local TTS', status: 'Live', desc: 'Synthesizes translated voice locally via libflite, espeak-ng, or piper.' },
+            { step: '04 · FFmpeg Duck/Mix & Captions', status: 'Live', desc: 'Ducks original audio, mixes the dub, burns translated captions; download via GET .../dubs/{dub_id}/download.' },
           ].map((s) => (
             <div key={s.step} className="rounded-xl border border-white/[0.08] bg-black/70 p-3.5">
               <div className="flex items-center justify-between gap-2">

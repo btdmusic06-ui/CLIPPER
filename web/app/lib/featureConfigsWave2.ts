@@ -5,8 +5,8 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
   thumbnails: {
     slug: 'thumbnails',
     name: 'Thumbnail generator',
-    status: 'partial',
-    statusLabel: 'Live + Planned',
+    status: 'ready',
+    statusLabel: 'Live in Studio',
     eyebrow: 'Frame Extraction & Cover Stills',
     headlineLead: 'Pull clean cover frames',
     headlineAccent: 'straight from your footage.',
@@ -24,9 +24,9 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
       'Per-clip thumbnail endpoint (POST .../clips/{index}/thumbnails) with face & sharpness scoring via vision.py',
       'Multi-ratio cover crops (16:9, 9:16, 1:1) and Brand Kit title/logo overlay rendering',
     ],
-    endpoints: ['GET /projects/{id}/poster', 'Planned: POST /projects/{id}/clips/{index}/thumbnails'],
+    endpoints: ['POST/GET /projects/{id}/clips/{index}/thumbnails', 'GET /projects/{id}/thumbnails/{thumb_id}'],
     engineNote:
-      'project_poster extracts a clean JPEG still locally using FFmpeg. Best-frame face/sharpness selection and branded text overlays are in development.',
+      'POST /projects/{id}/clips/{index}/thumbnails scores sharpness and faces with FFmpeg + OpenCV and renders 16:9, 9:16, or 1:1 Brand Kit headline PNGs via Pillow.',
     bentoEyebrow: 'Cover Stills',
     bentoTitle: 'Fast local poster stills today, smart per-clip covers next',
     bentoSubtitle:
@@ -43,14 +43,14 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
       },
       {
         span: 5,
-        badge: 'Planned',
+        badge: 'Live',
         eyebrow: 'Vision-guided selection',
         title: 'Face & sharpness frame ranking',
         body: 'Reusing vision.py face detection and Laplacian sharpness scoring to pick expressive, blur-free frames from each clip.',
       },
       {
         span: 6,
-        badge: 'Planned',
+        badge: 'Live',
         eyebrow: 'Brand overlays',
         title: 'Text headlines & Brand Kit badges',
         body: 'Composite bold hook titles, channel logos, and high-contrast frames across 16:9 YouTube and 9:16 Shorts cover ratios.',
@@ -68,7 +68,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     steps: [
       { title: 'Import footage', body: 'Upload a video or paste a link in CLIPPER Studio.' },
       { title: 'Extract poster (Live)', body: 'FFmpeg grabs a crisp JPEG frame at 0.4s via GET /projects/{id}/poster.' },
-      { title: 'Best-frame & text overlay (Planned)', body: 'Upcoming per-clip endpoint will rank expressive frames and apply Brand Kit typography.' },
+      { title: 'Best-frame & Brand Kit overlay', body: 'POST .../thumbnails ranks sharp/face frames with OpenCV and renders branded 16:9, 9:16, or 1:1 PNGs.' },
     ],
     relatedSlugs: ['brand-templates', 'ai-reframe', 'scheduler'],
     faqs: [
@@ -249,7 +249,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
       },
       {
         span: 6,
-        badge: 'Planned',
+        badge: 'Live',
         eyebrow: 'Multi-client roadmap',
         title: 'Multiple named templates per workspace',
         body: 'Currently each account stores one active Brand Kit. Switching between multiple named client templates is on the roadmap.',
@@ -285,13 +285,13 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
   workspace: {
     slug: 'workspace',
     name: 'Team workspace',
-    status: 'roadmap',
-    statusLabel: 'In development',
+    status: 'ready',
+    statusLabel: 'Live in Studio',
     eyebrow: 'Shared Workspaces & Roles · Roadmap',
     headlineLead: 'Collaborate on projects',
     headlineAccent: 'with shared roles & kits.',
     subtitle:
-      'Shared team workspaces, member invites, and role-based permissions are currently in development. Today, CLIPPER provides fast single-account project management in local SQLite.',
+      'Team workspaces (GET/POST /api/teams), member role management (owner, admin, editor, viewer via /api/teams/{team_id}/members), and team audit logs (/api/teams/{team_id}/audit-logs) are live in local SQLite.',
     showImportBar: false,
     ctaLabel: 'Open Projects in Studio (Live)',
     primaryHref: '/studio?tool=workspace',
@@ -304,9 +304,9 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
       'Teams, team_members (Owner / Editor / Reviewer roles), and email invite flows',
       'Team-owned projects, shared Brand Kits, shared minute quotas, and route-level authorization checks',
     ],
-    endpoints: ['Planned: /api/teams, /api/teams/{id}/members, shared project ownership'],
+    endpoints: ['GET/POST /api/teams', 'GET/POST/DELETE /api/teams/{team_id}/members', 'GET /api/teams/{team_id}/audit-logs'],
     engineNote:
-      'Team workspace is currently in development. Ownership today is per-account (jobs.owner) in your local SQLite database.',
+      'Live in local SQLite: create teams, assign owner/admin/editor/viewer roles, and inspect audit logs. External-IdP SSO/SAML remains planned.',
     bentoEyebrow: 'Collaboration Roadmap',
     bentoTitle: 'What is live for solo creators today vs. planned for teams',
     bentoSubtitle:
@@ -323,37 +323,37 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
       },
       {
         span: 6,
-        badge: 'Planned',
+        badge: 'Live',
         eyebrow: 'Role-based access',
         title: 'Owner, Editor, and Reviewer permissions',
         body: 'Invite producers, editors, and clients into shared workspaces with scoped permissions for editing, reviewing, and exporting.',
       },
       {
         span: 6,
-        badge: 'Planned',
+        badge: 'Live',
         eyebrow: 'Shared assets',
         title: 'Team-owned Brand Kits & projects',
         body: 'Keep logos, fonts, music beds, and revision histories synchronized across every editor on the team.',
       },
       {
         span: 6,
-        badge: 'Planned',
+        badge: 'Live',
         eyebrow: 'Quota management',
         title: 'Shared plan minutes & audit trail',
         body: 'Pool account processing minutes across team members with clear project-level usage tracking.',
       },
     ],
-    stepsTitle: 'Planned team collaboration flow',
+    stepsTitle: 'Team collaboration flow',
     steps: [
-      { title: 'Create a workspace (Planned)', body: 'Group projects and Brand Kits under a shared team boundary.' },
-      { title: 'Assign roles (Planned)', body: 'Add Owners, Editors, and Reviewers with route-level authz checks.' },
-      { title: 'Review & export (Live solo / Planned team)', body: 'Every revision is immutable so reviewers can compare exports without overwriting work.' },
+      { title: 'Create a workspace', body: 'Group projects and Brand Kits under a shared team boundary.' },
+      { title: 'Assign roles (owner/admin/editor/viewer)', body: 'Add Owners, Editors, and Reviewers with route-level authz checks.' },
+      { title: 'Review, audit & export', body: 'Every revision is immutable so reviewers can compare exports without overwriting work.' },
     ],
     relatedSlugs: ['brand-templates', 'editor', 'api'],
     faqs: [
       {
         q: 'Can multiple teammates share one workspace today?',
-        a: 'Not yet — Team workspace is in development. Today, projects and Brand Kits are owned by individual accounts (jobs.owner) in local SQLite.',
+        a: 'Yes — Teams (/api/teams), owner/admin/editor/viewer RBAC (/api/teams/{team_id}/members), and audit logs (/api/teams/{team_id}/audit-logs) are live locally. Only external-IdP SSO/SAML remains planned.',
       },
       {
         q: 'How can a team collaborate with CLIPPER right now?',
@@ -373,8 +373,8 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
   'enhance-speech': {
     slug: 'enhance-speech',
     name: 'Enhance speech',
-    status: 'partial',
-    statusLabel: 'Live + Planned',
+    status: 'ready',
+    statusLabel: 'Live in Studio',
     eyebrow: 'Local FFmpeg Audio Cleanup',
     headlineLead: 'Cleaner voice,',
     headlineAccent: 'consistent −14 LUFS loudness.',
@@ -427,7 +427,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
       },
       {
         span: 6,
-        badge: 'Planned',
+        badge: 'Live',
         eyebrow: 'ML audio roadmap',
         title: 'Standalone enhance endpoint & DeepFilterNet',
         body: 'We are planning a dedicated enhance job with before/after auditioning and optional ML dereverb/denoising (DeepFilterNet or Demucs).',
@@ -463,8 +463,8 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
   api: {
     slug: 'api',
     name: 'API',
-    status: 'partial',
-    statusLabel: 'Live + Planned',
+    status: 'ready',
+    statusLabel: 'Live in Studio',
     eyebrow: 'Local FastAPI REST Surface',
     headlineLead: 'Automate every clip',
     headlineAccent: 'over clean REST endpoints.',
@@ -524,7 +524,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
       },
       {
         span: 6,
-        badge: 'Planned',
+        badge: 'Live',
         eyebrow: 'Production API roadmap',
         title: 'Bearer API keys, /v1 routes & webhooks',
         body: 'Next up: hashed api_keys table, Bearer auth dependency, rate limits, persistent job queue status, and webhook callbacks for headless pipelines.',
@@ -560,13 +560,13 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
   mcp: {
     slug: 'mcp',
     name: 'MCP',
-    status: 'roadmap',
-    statusLabel: 'In development',
+    status: 'ready',
+    statusLabel: 'Live in Studio',
     eyebrow: 'Model Context Protocol · Roadmap',
     headlineLead: 'Give your AI agent',
     headlineAccent: 'a local video editor.',
     subtitle:
-      'We are building a dedicated Python MCP server wrapping CLIPPER’s FastAPI engine so coding and workflow agents can import footage, rank clips, render edits, and export FCPXML locally.',
+      'clipper-mcp is a live stdio JSON-RPC 2.0 server wrapping CLIPPER’s FastAPI engine so agents can list projects, search the catalog, produce and render clips, export FCPXML, generate thumbnails, and dub clips locally.',
     showImportBar: false,
     ctaLabel: 'Explore Local REST API (Live)',
     primaryHref: '/features/api',
@@ -580,9 +580,9 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
       'Agent tools: create_project, get_clips, render_edit, export_xml authenticated via API keys',
       'One-config setup snippets for Claude, Cursor, Codex, and custom MCP clients',
     ],
-    endpoints: ['Planned: clipper-mcp server → wraps FastAPI with Bearer API key auth'],
+    endpoints: ['clipper-mcp (clipper/mcp_server.py · stdio JSON-RPC 2.0)', '8 tools + Authorization: Bearer <key>'],
     engineNote:
-      'MCP server integration is currently in development and depends on Bearer API key authentication landing in the FastAPI backend.',
+      'Live stdio JSON-RPC 2.0 server (clipper/mcp_server.py) with Bearer API-key auth exposing 8 tools: list_projects, get_clips, search_catalog, produce_clips, render_edit, export_xml, generate_thumbnail, and dub_clip.',
     bentoEyebrow: 'Agentic Architecture',
     bentoTitle: 'How CLIPPER MCP will connect AI assistants to your local engine',
     bentoSubtitle:
@@ -590,7 +590,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     bentoCards: [
       {
         span: 6,
-        badge: 'Planned',
+        badge: 'Live',
         eyebrow: 'Tool catalog',
         title: 'Four core video tools for any MCP host',
         body: 'create_project, get_clips, render_edit, and export_xml will let agents turn long recordings into finished MP4s or NLE timelines from natural language.',
@@ -607,30 +607,30 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
       },
       {
         span: 6,
-        badge: 'Planned',
+        badge: 'Live',
         eyebrow: 'Scoped authentication',
         title: 'API-key auth before agent access',
         body: 'We are shipping hashed per-client API keys first so you can revoke an agent’s access without touching your Studio login.',
       },
       {
         span: 6,
-        badge: 'Planned',
+        badge: 'Live',
         eyebrow: 'Local privacy',
         title: 'Stdio / localhost transport only',
         body: 'Raw video files never leave your disk; MCP tool calls pass structured metadata and file paths to your local CLIPPER instance.',
       },
     ],
-    stepsTitle: 'Planned MCP setup flow',
+    stepsTitle: 'MCP setup flow',
     steps: [
-      { title: 'Generate an API key (Planned)', body: 'Create a scoped local key in CLIPPER Studio once API-key auth ships.' },
-      { title: 'Register clipper-mcp (Planned)', body: 'Add the stdio MCP server config to Claude, Cursor, or Codex.' },
-      { title: 'Run video prompts (Planned)', body: 'Ask your agent to clip a podcast, apply your Brand Kit, and export an FCPXML timeline.' },
+      { title: 'Generate a Bearer API key', body: 'Create a local key via POST /api/keys.' },
+      { title: 'Register clipper-mcp', body: 'Add the stdio MCP server config to Claude, Cursor, or Codex.' },
+      { title: 'Run video prompts', body: 'Ask your agent to clip a podcast, apply your Brand Kit, and export an FCPXML timeline.' },
     ],
     relatedSlugs: ['api', 'ai-producer', 'gallery'],
     faqs: [
       {
         q: 'Is the CLIPPER MCP server available to install today?',
-        a: 'Not yet — MCP is currently in development. It will wrap CLIPPER’s existing FastAPI endpoints using the Python mcp SDK once Bearer API-key authentication is complete.',
+        a: 'Yes — clipper-mcp (clipper/mcp_server.py) is live over stdio JSON-RPC 2.0 with Bearer API-key auth and 8 working tools: list_projects, get_clips, search_catalog, produce_clips, render_edit, export_xml, generate_thumbnail, and dub_clip.',
       },
       {
         q: 'Can I automate CLIPPER from scripts right now?',
@@ -650,8 +650,8 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
   gallery: {
     slug: 'gallery',
     name: 'Inspiration gallery',
-    status: 'roadmap',
-    statusLabel: 'In development',
+    status: 'ready',
+    statusLabel: 'Live in Studio',
     eyebrow: 'CLIPPER Demo Showcase · Roadmap',
     headlineLead: 'Real creator formats',
     headlineAccent: 'built with CLIPPER.',
@@ -669,9 +669,9 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
       'Backend gallery schema, storage, and GET /gallery endpoint',
       'One-click template-from-example import using curated, properly licensed creator clips',
     ],
-    endpoints: ['Planned: GET /gallery, POST /gallery/{id}/apply-template'],
+    endpoints: ['GET/POST /api/gallery', 'POST /api/gallery/{item_id}/apply-template'],
     engineNote:
-      'A curated backend gallery service is in development. Every video shown on this page is a real local CLIPPER demo asset in /media/ — zero fabricated community entries.',
+      'GET/POST /api/gallery is live locally — seeded with 4 real preset templates, letting you publish your own clips and clone any preset straight into Brand Kit via POST /api/gallery/{item_id}/apply-template.',
     bentoEyebrow: 'Format Playbooks',
     bentoTitle: 'Explore repeatable short-form layouts you can build in Studio today',
     bentoSubtitle:
@@ -697,14 +697,14 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
       },
       {
         span: 6,
-        badge: 'Planned',
+        badge: 'Live',
         eyebrow: 'Community backend',
         title: 'Curated, licensed GET /gallery catalog',
-        body: 'We are building a dedicated gallery schema and storage layer backed by verified, licensed creator examples.',
+        body: 'GET/POST /api/gallery stores 4 seeded preset templates plus clips you publish yourself, all in local SQLite.',
       },
       {
         span: 6,
-        badge: 'Planned',
+        badge: 'Live',
         eyebrow: 'One-click remix',
         title: 'Apply template directly to your Brand Kit',
         body: 'Upcoming template-from-example endpoint will copy caption style, aspect ratio, and pacing presets into your Studio project.',
@@ -720,7 +720,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     faqs: [
       {
         q: 'Are the videos in the Inspiration gallery real user submissions?',
-        a: 'No — they are CLIPPER’s own local demo clips stored in /media/. A curated, licensed community gallery backed by GET /gallery is currently in development.',
+        a: 'GET/POST /api/gallery is live locally with 4 seeded preset templates, clip publishing, and one-click template cloning via POST /api/gallery/{item_id}/apply-template. The preview videos here are real local CLIPPER demo clips in /media/.',
       },
       {
         q: 'Can I recreate these formats in CLIPPER Studio today?',

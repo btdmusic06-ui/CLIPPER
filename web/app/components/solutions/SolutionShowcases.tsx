@@ -371,7 +371,7 @@ export function LivestreamersShowcase() {
           <Radio className="w-3.5 h-3.5 text-lime-400" />
           <span>VOD Transcript Prompt Selector</span>
         </div>
-        <span className="text-[11px] font-mono text-zinc-500">Live: Transcript search · Planned: Visual scene search</span>
+        <span className="text-[11px] font-mono text-zinc-500">Live: POST /projects/{'{id}'}/search (Transcript + OpenCV Visual Indexing)</span>
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
         {VOD_PROMPTS.map((item, i) => (

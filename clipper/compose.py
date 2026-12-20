@@ -63,6 +63,51 @@ def apply_finishing(rendered: Path, spec: dict[str, Any], root: Path, account_id
         tmp.replace(rendered)
         notes['music'] = music.name
 
+    broll_ranges = spec.get('broll_ranges') or []
+    if broll_ranges:
+        probe = media_env.probe_media(rendered)
+        w = int(probe.get('width') or 1080)
+        h = int(probe.get('height') or 1920)
+        dur = float(probe.get('duration') or 10.0)
+        cmd: list[str] = [ff, '-v', 'error', '-y', '-i', str(rendered)]
+        fc_parts: list[str] = []
+        prev_label = '[0:v]'
+        applied_ids: list[str] = []
+        for idx, br in enumerate(broll_ranges):
+            asset_id = str(br.get('asset_id') or '').strip()
+            asset_path = brandkit.get_broll_asset_path(root, account_id, asset_id)
+            if asset_path is None:
+                raise ValueError(f'B-roll asset not found: {asset_id}')
+            s = max(0.0, float(br.get('start') or 0.0))
+            e = float(br.get('end') or 0.0)
+            if e <= s:
+                e = min(dur, s + 2.0)
+            if asset_path.suffix.lower() in brandkit.BROLL_ALLOWED_IMAGE:
+                cmd.extend(['-loop', '1', '-i', str(asset_path)])
+            else:
+                cmd.extend(['-stream_loop', '-1', '-i', str(asset_path)])
+            in_idx = idx + 1
+            out_label = f'[vb{idx}]'
+            fc_parts.append(
+                f'[{in_idx}:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1[br{idx}]'
+            )
+            fc_parts.append(
+                f"{prev_label}[br{idx}]overlay=0:0:enable='between(t,{s:.3f},{e:.3f})':shortest=1{out_label}"
+            )
+            prev_label = out_label
+            applied_ids.append(asset_id)
+        tmp = rendered.with_suffix('.broll-multi.mp4')
+        cmd.extend([
+            '-filter_complex', ';'.join(fc_parts),
+            '-map', prev_label, '-map', '0:a?',
+            '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
+            '-c:a', 'aac', '-b:a', '192k',
+            '-shortest', str(tmp),
+        ])
+        _run(cmd)
+        tmp.replace(rendered)
+        notes['broll_ranges'] = applied_ids
+
     broll_name = spec.get('broll_asset') or ''
     if broll_name:
         broll = brandkit.asset_file(root, account_id, 'broll')

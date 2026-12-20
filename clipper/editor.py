@@ -23,6 +23,12 @@ def resolve_dimensions(ratio: str, resolution: str | None = None) -> tuple[int, 
     return w, h
 
 
+class BrollRange(BaseModel):
+    asset_id: str = Field(min_length=1, max_length=64)
+    start: float = Field(ge=0.0)
+    end: float = Field(gt=0.0)
+
+
 class Edit(BaseModel):
     start: float
     end: float
@@ -38,6 +44,7 @@ class Edit(BaseModel):
     broll_asset: str = Field(default='', max_length=80)
     broll_start: float = 0.0
     broll_end: float = 0.0
+    broll_ranges: list[BrollRange] = Field(default_factory=list, max_length=20)
     use_intro: bool = False
     use_outro: bool = False
 
@@ -86,6 +93,7 @@ def prepare(original, e):
     spec['broll_asset'] = e.broll_asset
     spec['broll_start'] = e.broll_start
     spec['broll_end'] = e.broll_end
+    spec['broll_ranges'] = [r.model_dump() for r in e.broll_ranges]
     spec['use_intro'] = e.use_intro
     spec['use_outro'] = e.use_outro
     return spec
@@ -267,6 +275,7 @@ class Timeline(BaseModel):
     broll_asset: str = Field(default='', max_length=80)
     broll_start: float = 0.0
     broll_end: float = 0.0
+    broll_ranges: list[BrollRange] = Field(default_factory=list, max_length=20)
     use_intro: bool = False
     use_outro: bool = False
 
@@ -314,6 +323,7 @@ def timeline_spec(original, t):
     spec['broll_asset'] = t.broll_asset
     spec['broll_start'] = t.broll_start
     spec['broll_end'] = t.broll_end
+    spec['broll_ranges'] = [r.model_dump() for r in t.broll_ranges]
     spec['use_intro'] = t.use_intro
     spec['use_outro'] = t.use_outro
     spec['brand'] = t.brand.model_dump()

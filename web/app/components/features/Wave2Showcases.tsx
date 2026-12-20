@@ -194,9 +194,9 @@ export function ExportXmlShowcase() {
 /* 9. THUMBNAIL GENERATOR SHOWCASE */
 const THUMB_FRAMES = [
   { id: 't1', label: 'Frame @ 0.4s (Live Poster)', src: '/media/sol-livestream-poster.jpg', tag: 'GET /projects/{id}/poster' },
-  { id: 't2', label: 'Scene Frame A (Planned)', src: '/media/feat-cooking-poster.jpg', tag: 'Vision sharpness pick' },
-  { id: 't3', label: 'Scene Frame B (Planned)', src: '/media/sol-broadcast-poster.jpg', tag: 'Face expression pick' },
-  { id: 't4', label: 'Scene Frame C (Planned)', src: '/media/feat-broll-poster.jpg', tag: 'Brand overlay crop' },
+  { id: 't2', label: 'Scene Frame A (OpenCV)', src: '/media/feat-cooking-poster.jpg', tag: 'Vision sharpness pick' },
+  { id: 't3', label: 'Scene Frame B (Face Score)', src: '/media/sol-broadcast-poster.jpg', tag: 'Face expression pick' },
+  { id: 't4', label: 'Scene Frame C (Pillow PNG)', src: '/media/feat-broll-poster.jpg', tag: 'Brand overlay crop' },
 ];
 
 export function ThumbnailShowcase() {
@@ -492,7 +492,7 @@ export function TeamWorkspaceShowcase() {
       <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Users className="w-3.5 h-3.5 text-sky-400" />
-          <span>Planned Role Matrix · In Development</span>
+          <span>Live RBAC Matrix · /api/teams/{'{team_id}'}/members + audit-logs</span>
         </div>
         <span className="rounded-full border border-white/10 bg-black px-2.5 py-0.5 text-[11px] font-mono text-zinc-400">
           Today: Single-account ownership (jobs.owner)
@@ -503,7 +503,7 @@ export function TeamWorkspaceShowcase() {
         <table className="w-full text-left border-collapse text-[13px]">
           <thead>
             <tr className="border-b border-white/[0.08] text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-500">
-              <th className="py-2.5 pr-4">Planned Workspace Capability</th>
+              <th className="py-2.5 pr-4">Workspace Capability (owner/admin/editor/viewer)</th>
               <th className="py-2.5 px-3 text-center">Owner</th>
               <th className="py-2.5 px-3 text-center">Editor</th>
               <th className="py-2.5 px-3 text-center">Reviewer</th>
@@ -776,7 +776,7 @@ export function McpShowcase() {
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Terminal className="w-3.5 h-3.5 text-sky-400" />
-          <span>Planned MCP Tool Catalog · In Development</span>
+          <span>Live clipper-mcp Tool Catalog · 8 stdio JSON-RPC 2.0 Tools</span>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {MCP_CLIENTS.map((c) => (
@@ -806,7 +806,7 @@ export function McpShowcase() {
             <div key={tool} className="rounded-xl border border-white/[0.08] bg-black/70 p-3.5">
               <div className="flex items-center justify-between">
                 <code className="text-[12px] font-semibold text-white">{tool}()</code>
-                <span className="rounded-full bg-white/[0.06] border border-white/10 px-2 py-0.5 text-[10px] font-mono text-zinc-400">Planned</span>
+                <span className="rounded-full bg-emerald-400/10 border border-emerald-400/30 px-2 py-0.5 text-[10px] font-mono text-emerald-300">Live</span>
               </div>
               <p className="mt-1 text-[12px] text-zinc-400">{desc}</p>
             </div>
@@ -815,7 +815,7 @@ export function McpShowcase() {
         <div className="lg:col-span-6 rounded-2xl border border-white/[0.08] bg-black p-4 flex flex-col justify-between">
           <div>
             <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-500 pb-2 border-b border-white/[0.06]">
-              Planned {client} MCP Config (Roadmap Preview)
+              Live {client} clipper-mcp Config (Bearer API Key)
             </p>
             <pre className="mt-3 text-[12px] font-mono text-zinc-300 overflow-x-auto leading-relaxed">{configSnippet}</pre>
           </div>

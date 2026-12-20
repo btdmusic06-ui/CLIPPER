@@ -38,10 +38,10 @@ const HERO_CAROUSEL_CARDS = [
 const REVISION_FOUR_STEPS = [
   {
     step: '01',
-    status: 'Planned' as const,
+    status: 'Ready' as const,
     title: 'Comment on the frame',
-    body: 'Click a region of the shot to pin a visual note (e.g. enlarge headline or shift safe zone) for the editing agent.',
-    endpoint: 'Planned · Frame Pin Agent',
+    body: 'Pin frame or caption notes via GET/POST/PATCH .../comments directly on the clip in local SQLite.',
+    endpoint: 'POST /projects/{id}/clips/{i}/comments',
   },
   {
     step: '02',
@@ -52,10 +52,10 @@ const REVISION_FOUR_STEPS = [
   },
   {
     step: '03',
-    status: 'Planned' as const,
-    title: 'Send edits to the agent',
-    body: 'Batch pinned frame and timeline notes into an async agent revision pass — currently on our backend roadmap.',
-    endpoint: 'Planned · Async Revision Queue',
+    status: 'Ready' as const,
+    title: 'Apply comments to a revision',
+    body: 'POST .../comments/apply parses pinned frame and timeline notes and executes them into a new FFmpeg revision.',
+    endpoint: 'POST /projects/{id}/clips/{i}/comments/apply',
   },
   {
     step: '04',
@@ -100,7 +100,7 @@ export function AiProducerView() {
     builderMode === 'url'
       ? [
           'curl -X POST http://127.0.0.1:8000/projects \\',
-          '  -b cookies.txt \\',
+          '  -H "Authorization: Bearer $CLIPPER_API_KEY" \\',
           '  -F "url=' + (builderUrl.trim() || 'https://example.com/interview.mp4') + '" \\',
           '  -F "query=' + (builderQuery.trim() || 'key moment') + '" \\',
           '  -F "target_length=' + targetSeconds + '" \\',
@@ -109,7 +109,7 @@ export function AiProducerView() {
         ].join('\n')
       : [
           'curl -X POST http://127.0.0.1:8000/projects \\',
-          '  -b cookies.txt \\',
+          '  -H "Authorization: Bearer $CLIPPER_API_KEY" \\',
           '  -F "file=@./raw-footage.mp4" \\',
           '  -F "query=' + (builderQuery.trim() || 'key moment') + '" \\',
           '  -F "target_length=' + targetSeconds + '" \\',
@@ -300,7 +300,7 @@ export function AiProducerView() {
           <div className="max-w-2xl">
             <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-500">Style comparison &amp; ingest</p>
             <h2 className="mt-2 text-3xl sm:text-4xl font-bold text-white tracking-tight">
-              Edit like a reference — local ingest live, style transfer planned
+              Edit like a reference — local ingest & style extraction live
             </h2>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -335,8 +335,8 @@ export function AiProducerView() {
               >
                 {activeSource.status}
               </span>
-              <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 text-[10px] font-mono text-amber-300">
-                Reference-Style Matching: Planned
+              <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-0.5 text-[10px] font-mono text-emerald-300">
+                POST .../reference-style: Ready
               </span>
             </div>
             <h3 className="text-2xl font-bold text-white">{activeSource.headline}</h3>
@@ -345,7 +345,7 @@ export function AiProducerView() {
               href="/ai-producer/reference-style"
               className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-4 py-2 text-xs font-semibold text-white hover:bg-white/[0.06]"
             >
-              Reference style roadmap <ArrowRight className="w-3.5 h-3.5" />
+              Explore reference style <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
@@ -354,7 +354,7 @@ export function AiProducerView() {
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs font-mono">
                 <span className="text-zinc-200 font-semibold">Style reference</span>
-                <span className="text-[10px] text-amber-300">Planned</span>
+                <span className="text-[10px] text-emerald-300">Ready</span>
               </div>
               <div className="relative aspect-[9/15] rounded-2xl overflow-hidden border border-white/[0.12] bg-black">
                 <video
@@ -524,7 +524,7 @@ export function AiProducerView() {
               Point at the frame. Say what to change.
             </h2>
             <p className="mt-2 text-sm text-zinc-400">
-              Studio timeline trimming &amp; immutable SQLite revisions are <span className="text-emerald-300">Ready</span> today. Pinned frame-comment agent routing is <span className="text-amber-300">Planned</span>.
+              Studio timeline edits, immutable SQLite revisions, and pinned frame/timeline comment execution (<code className="text-zinc-200">POST .../comments/apply</code>) are all <span className="text-emerald-300">Ready</span>.
             </p>
           </div>
           <Link
@@ -545,7 +545,7 @@ export function AiProducerView() {
                   <span className="inline-flex items-center gap-1 text-amber-300">
                     <MessageSquare className="w-3 h-3" /> Frame Pin #1
                   </span>
-                  <span className="text-amber-300">Planned</span>
+                  <span className="text-emerald-300">Ready</span>
                 </div>
                 <p className="text-xs text-white font-medium">“Make the opening hook caption larger and bold.”</p>
               </div>
@@ -607,7 +607,7 @@ export function AiProducerView() {
             <div className="flex items-center justify-between text-[10px] font-mono text-zinc-500">
               <span>00:00</span>
               <span>00:12 (Trimmed pause · Ready)</span>
-              <span>00:28 (Caption emphasize · Planned)</span>
+              <span>00:28 (Caption emphasize · Ready)</span>
               <span>00:45</span>
             </div>
             <div className="relative h-7 rounded-lg bg-zinc-900 overflow-hidden flex items-center gap-1 px-1">

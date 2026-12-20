@@ -39,6 +39,7 @@ dev = [
 
 [project.scripts]
 clipper = "clipper.serve:main"
+clipper-mcp = "clipper.mcp_server:main"
 
 [tool.setuptools.packages.find]
 include = ["clipper*", "apps*"]

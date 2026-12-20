@@ -209,7 +209,7 @@ export function FeaturePageView({ config }: { config: FeatureConfig }) {
             <div>
               <p className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.14em] text-zinc-400">
                 <Clock className="w-3.5 h-3.5 text-amber-400" />
-                <span>Planned / In Development</span>
+                <span>Planned</span>
               </p>
               {config.plannedCapabilities.length > 0 ? (
                 <ul className="mt-3 space-y-2 text-[13px] text-zinc-400 leading-relaxed">

@@ -358,6 +358,25 @@ def _probe_ollama() -> dict[str, Any]:
         return {'available': False, 'models': []}
 
 
+def _probe_pillow() -> dict[str, Any]:
+    try:
+        import PIL
+        return {'available': True, 'version': getattr(PIL, '__version__', None)}
+    except Exception:
+        return {'available': False, 'version': None}
+
+
+def _probe_sqlite_fts5() -> dict[str, Any]:
+    import sqlite3
+    try:
+        c = sqlite3.connect(':memory:')
+        c.execute('CREATE VIRTUAL TABLE _fts_check USING fts5(x)')
+        c.close()
+        return {'available': True}
+    except Exception:
+        return {'available': False}
+
+
 def capabilities(refresh: bool = False) -> dict[str, Any]:
     """Return real probed hardware/software capabilities (cached unless refresh=True)."""
     global _CAP_CACHE
@@ -371,6 +390,10 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
         yt = _probe_yt_dlp()
         cv = _probe_opencv()
         ol = _probe_ollama()
+        pil = _probe_pillow()
+        fts5 = _probe_sqlite_fts5()
+        from clipper.dubbing import detect_tts_engine
+        tts = detect_tts_engine()
         from clipper.analysis.detect import probe_optional_engines
         optional = probe_optional_engines()
         insight_active = bool(optional['insightface']['active'])
@@ -391,6 +414,9 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
             'yt_dlp': yt,
             'opencv': cv,
             'ollama': ol,
+            'pillow': pil,
+            'sqlite_fts5': fts5,
+            'tts': tts,
             'pyannote': optional['pyannote'],
             'insightface': optional['insightface'],
             'onnxruntime': optional['onnxruntime'],
@@ -433,6 +459,36 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'aspect_ratios': ['9:16', '1:1', '4:5', '16:9'],
                 'resolutions': ['720p', '1080p', '1440p', '4k'],
                 'fps_options': [24, 30, 60],
+                'caption_presets': ['karaoke', 'clean', 'bold', 'pop', 'bounce', 'box-highlight'],
+                'api_keys': True,
+                'webhooks': True,
+                'thumbnail_generator': bool(ff.get('available') and cv.get('available') and pil.get('available')),
+                'broll_library': bool(ff.get('available') and fp.get('available')),
+                'animated_captions': bool(ff.get('available') and ff.get('libass')),
+                'enhance_speech': bool(ff.get('available') and ff.get('afftdn') and ff.get('loudnorm')),
+                'clipanything_search': bool(cv.get('available')),
+                'catalog_search': bool(fts5.get('available')),
+            },
+            'wave_a': {
+                'api': 'ready',
+                'thumbnail_generator': 'ready' if (ff.get('available') and cv.get('available') and pil.get('available')) else 'unavailable',
+                'ai_broll': 'ready' if (ff.get('available') and fp.get('available')) else 'unavailable',
+                'animated_captions': 'ready' if (ff.get('available') and ff.get('libass')) else 'unavailable',
+                'enhance_speech': 'ready' if (ff.get('available') and ff.get('afftdn') and ff.get('loudnorm')) else 'unavailable',
+                'clipanything': 'ready' if cv.get('available') else 'unavailable',
+                'catalog_search': 'ready' if fts5.get('available') else 'unavailable',
+            },
+            'wave_b': {
+                'ai_producer': 'ready' if (ff.get('available') and cv.get('available')) else 'unavailable',
+                'team_workspace': 'ready',
+                'ai_video_dubbing': 'ready' if (ff.get('available') and tts.get('available')) else 'unavailable',
+                'mcp': 'ready',
+                'inspiration_gallery': 'ready',
+                'social_scheduler': 'ready',
+                'optional_enhancements': {
+                    'ollama_llm': bool(ol.get('available') and ol.get('models')),
+                    'social_platform_oauth': False,
+                },
             },
         }
         _CAP_CACHE = result

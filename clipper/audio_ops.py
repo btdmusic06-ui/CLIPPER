@@ -247,3 +247,66 @@ def build_audio_filter(opts: AudioOptions | dict[str, Any] | None) -> str | None
     if ao.loudnorm:
         filters.append('loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000')
     return ','.join(filters) if filters else None
+
+
+SPEECH_ENHANCE_FILTER = 'highpass=f=80,afftdn=nf=-25,acompressor,loudnorm=I=-14:TP=-1.5:LRA=11'
+
+
+def measure_audio_stats(media_path: Path, start: float | None = None, end: float | None = None) -> dict[str, Any]:
+    """Measure real audio loudness and volume statistics via FFmpeg volumedetect and ebur128."""
+    ff = media_env.ffmpeg_bin()
+    cmd = [ff, '-hide_banner', '-nostats']
+    if start is not None and start > 0:
+        cmd.extend(['-ss', str(float(start))])
+    cmd.extend(['-i', str(media_path)])
+    if start is not None and end is not None and end > start:
+        cmd.extend(['-t', str(float(end - start))])
+    cmd.extend(['-af', 'volumedetect,ebur128=peak=true', '-f', 'null', '-'])
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    stderr = res.stderr or ''
+
+    def _find_float(pattern: str) -> float | None:
+        matches = re.findall(pattern, stderr)
+        if not matches:
+            return None
+        try:
+            return round(float(matches[-1]), 2)
+        except ValueError:
+            return None
+
+    return {
+        'mean_volume_db': _find_float(r'mean_volume:\s*([-0-9.]+)\s*dB'),
+        'max_volume_db': _find_float(r'max_volume:\s*([-0-9.]+)\s*dB'),
+        'integrated_lufs': _find_float(r'\bI:\s*([-0-9.]+)\s*LUFS'),
+        'lra_lu': _find_float(r'\bLRA:\s*([-0-9.]+)\s*LU'),
+        'true_peak_dbtp': _find_float(r'\bPeak:\s*([-0-9.]+)\s*dBFS'),
+    }
+
+
+def enhance_clip_speech(source_video: Path, start: float, end: float, out_path: Path) -> dict[str, Any]:
+    """Run real FFmpeg speech enhancement chain and return measured before/after audio stats."""
+    ff = media_env.ffmpeg_bin()
+    dur = max(0.2, float(end) - float(start))
+    before = measure_audio_stats(source_video, start=start, end=end)
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        ff, '-v', 'error', '-y',
+        '-ss', str(float(start)),
+        '-i', str(source_video),
+        '-t', str(dur),
+        '-c:v', 'copy',
+        '-af', SPEECH_ENHANCE_FILTER,
+        '-c:a', 'aac', '-b:a', '192k', '-ar', '48000',
+        str(out_path),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+    if res.returncode != 0 or not out_path.is_file():
+        raise RuntimeError(f'Speech enhancement failed: {(res.stderr or "").strip()[:240]}')
+    after = measure_audio_stats(out_path)
+    return {
+        'filter_chain': SPEECH_ENHANCE_FILTER,
+        'before': before,
+        'after': after,
+        'duration': round(dur, 3),
+    }

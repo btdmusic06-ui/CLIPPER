@@ -128,15 +128,35 @@ def ffmpeg_export_args(
     return base + ['-vf', video_vf] + fps_args + v_enc + a_args + [out.name]
 
 
+CAPTION_PRESETS = ('karaoke', 'clean', 'bold', 'pop', 'bounce', 'box-highlight')
+
+
 def branded_captions(clip, brand):
-    if brand.style not in ('karaoke', 'clean', 'bold'):
+    if brand.style not in CAPTION_PRESETS:
         raise ValueError('Unknown style')
     source_color = brand.accent
-    if brand.style == 'karaoke' and brand.highlight.upper() != '#A855F7':
+    if brand.style in ('karaoke', 'pop', 'bounce', 'box-highlight') and brand.highlight.upper() != '#A855F7':
         source_color = brand.highlight
     color = source_color[5:7] + source_color[3:5] + source_color[1:3]
     ass = captions(clip).replace('DejaVu Sans,68,', 'DejaVu Sans,' + str(brand.font_size) + ',')
-    ass = ass.replace(r'\c&H00FFFF&', r'\c&H' + color + '&')
+    if brand.style == 'pop':
+        ass = ass.replace(
+            r'{\c&H00FFFF&}',
+            r'{\fscx125\fscy125\t(0,140,\fscx100\fscy100)\c&H' + color + '&}',
+        )
+    elif brand.style == 'bounce':
+        ass = ass.replace(
+            r'{\c&H00FFFF&}',
+            r'{\fscx90\fscy128\t(0,100,\fscx112\fscy92)\t(100,220,\fscx100\fscy100)\c&H' + color + '&}',
+        )
+    elif brand.style == 'box-highlight':
+        ass = ass.replace(',1,5,0,2,', ',3,8,0,2,')
+        ass = ass.replace(
+            r'{\c&H00FFFF&}',
+            r'{\bord10\3c&H' + color + r'&\4c&H000000&\c&HFFFFFF&}',
+        )
+    else:
+        ass = ass.replace(r'\c&H00FFFF&', r'\c&H' + color + '&')
     if brand.style == 'clean':
         ass = ass.replace(r'\c&H' + color + '&', r'\c&HFFFFFF&')
     if brand.style == 'bold':
@@ -165,3 +185,94 @@ def suggest_broll(clip, assets):
     query = tokens(' '.join(w['text'] for w in clip['words']))
     ranked = [(len(query & tokens(a['tags'])), a['id']) for a in assets]
     return [dict(asset_id=i, match=s) for s, i in sorted(ranked, reverse=True) if s][:5]
+
+
+def suggest_broll_ranges(clip, assets):
+    """Build ranked B-roll range suggestions using suggest_broll plus clip word timestamps."""
+    base_matches = suggest_broll(clip, assets)
+    if not base_matches:
+        return []
+    by_id = {a['id']: a for a in assets}
+    words = clip.get('words') or []
+    clip_start = float(clip.get('start', 0.0))
+    clip_end = float(clip.get('end', clip_start + 3.0))
+    clip_dur = max(0.5, clip_end - clip_start)
+    tok = lambda s: set(re.findall(r'\w+', (s or '').lower()))
+
+    suggestions = []
+    for m in base_matches:
+        asset = by_id.get(m['asset_id'])
+        if not asset:
+            continue
+        asset_tags = tok(asset.get('tags', ''))
+        matched_words = [w for w in words if tok(w.get('text', '')) & asset_tags]
+        matched_tags = sorted({t for w in matched_words for t in (tok(w.get('text', '')) & asset_tags)})
+        if matched_words:
+            rel_start = max(0.0, float(matched_words[0]['start']) - clip_start)
+            natural_end = float(matched_words[-1]['end']) - clip_start
+            asset_dur = float(asset.get('duration') or 0.0)
+            span = max(1.5, natural_end - rel_start)
+            if asset_dur > 0:
+                span = min(span, max(1.5, asset_dur))
+            rel_end = min(clip_dur, rel_start + span)
+        else:
+            rel_start = 0.0
+            rel_end = min(clip_dur, 2.5)
+        suggestions.append({
+            'asset_id': asset['id'],
+            'filename': asset.get('filename', ''),
+            'start': round(rel_start, 3),
+            'end': round(max(rel_start + 0.5, rel_end), 3),
+            'score': m['match'],
+            'matched_tags': matched_tags,
+        })
+    return suggestions
+
+
+def words_to_segments(words, base_start: float = 0.0, group_size: int = 6):
+    """Group clip words into relative timed caption segments."""
+    segments = []
+    for i in range(0, len(words), group_size):
+        chunk = words[i:i + group_size]
+        if not chunk:
+            continue
+        s = max(0.0, float(chunk[0]['start']) - base_start)
+        e = max(s + 0.1, float(chunk[-1]['end']) - base_start)
+        text = ' '.join(str(w.get('text', '')).strip() for w in chunk).strip()
+        if text:
+            segments.append({'start': round(s, 3), 'end': round(e, 3), 'text': text})
+    return segments
+
+
+def _fmt_srt_time(seconds: float) -> str:
+    ms = max(0, int(round(seconds * 1000)))
+    h, rem = divmod(ms, 3600000)
+    m, rem = divmod(rem, 60000)
+    s, ms_rem = divmod(rem, 1000)
+    return f'{h:02d}:{m:02d}:{s:02d},{ms_rem:03d}'
+
+
+def _fmt_vtt_time(seconds: float) -> str:
+    ms = max(0, int(round(seconds * 1000)))
+    h, rem = divmod(ms, 3600000)
+    m, rem = divmod(rem, 60000)
+    s, ms_rem = divmod(rem, 1000)
+    return f'{h:02d}:{m:02d}:{s:02d}.{ms_rem:03d}'
+
+
+def format_srt(segments) -> str:
+    blocks = []
+    for idx, seg in enumerate(segments, 1):
+        blocks.append(
+            f"{idx}\n{_fmt_srt_time(float(seg['start']))} --> {_fmt_srt_time(float(seg['end']))}\n{str(seg['text']).strip()}"
+        )
+    return '\n\n'.join(blocks) + ('\n' if blocks else '')
+
+
+def format_vtt(segments) -> str:
+    blocks = ['WEBVTT']
+    for seg in segments:
+        blocks.append(
+            f"{_fmt_vtt_time(float(seg['start']))} --> {_fmt_vtt_time(float(seg['end']))}\n{str(seg['text']).strip()}"
+        )
+    return '\n\n'.join(blocks) + '\n'

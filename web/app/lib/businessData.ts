@@ -21,7 +21,7 @@ export const MARQUEE_CLIPS: MarqueeClip[] = [
   { id: 'm1', media: VIDEOS.featCooking, title: 'Creator daily vertical', badge: '9:16 · libass', href: '/features/captions', portrait: true },
   { id: 'm2', media: VIDEOS.solEcommerce, title: 'Product demo cutaway', badge: 'Brand Kit · B-Roll', href: '/features/ai-b-roll', portrait: true },
   { id: 'm3', media: VIDEOS.solAdvertiser, title: 'Paid creative hook', badge: '20-Segment Cut', href: '/features/editor', portrait: true },
-  { id: 'm4', media: VIDEOS.featDubbing, title: 'Multilingual workflow', badge: 'Planned · Dubbing', href: '/features/ai-dubbing', portrait: true },
+  { id: 'm4', media: VIDEOS.featDubbing, title: 'Multilingual workflow', badge: 'Ready · Dubbing', href: '/features/ai-dubbing', portrait: true },
   { id: 'm5', media: VIDEOS.v1, title: 'Studio highlight reel', badge: 'NVENC · 1080×1920', href: '/business/teams', portrait: true },
   { id: 'm6', media: VIDEOS.v2, title: 'Short-form promo cut', badge: 'FCPXML 1.9', href: '/features/export-xml', portrait: true },
 ];
@@ -83,14 +83,14 @@ export const BIZ_FEATURE_ROWS: BizFeatureRow[] = [
   },
   {
     id: 'row-api',
-    eyebrow: 'Developer REST API & MCP Roadmap',
-    status: 'Partial',
+    eyebrow: 'Developer REST API & clipper-mcp',
+    status: 'Ready',
     title: 'Drive local clipping programmatically via FastAPI OpenAPI',
-    body: 'Approximately 35 FastAPI routes are live on 127.0.0.1:8000 today with interactive Swagger docs at /docs. Scoped Bearer API keys, webhooks, rate limits, and a Python clipper-mcp server are in development.',
+    body: 'Drive local clipping programmatically via FastAPI OpenAPI with Bearer API keys (/api/keys), HMAC webhooks (/api/webhooks), X-RateLimit-* headers, and the 8-tool stdio clipper-mcp server.',
     bullets: [
-      'Live today: POST /projects, GET .../clips, POST .../edits, GET .../export-xml',
-      'Cookie-session localhost auth with same-origin checks & SSRF guard',
-      'Planned: hashed api_keys table, /v1 routes, webhooks & MCP server',
+      'Bearer API keys (GET/POST /api/keys) + X-RateLimit-* & HTTP 429',
+      'Webhooks (GET/POST /api/webhooks + /test) & 8-tool clipper-mcp',
+      'Full OpenAPI docs at /docs with SSRF guard & local SQLite',
     ],
     ctaLabel: 'Read Developer API docs',
     ctaHref: '/business/api',
@@ -109,24 +109,24 @@ export const WHY_BIZ_CARDS = [
   },
   {
     title: 'Scriptable OpenAPI Backend',
-    status: 'Partial' as const,
-    body: 'Trigger ingest, clip scoring, rendering, and FCPXML export from your own tools over localhost FastAPI.',
+    status: 'Live' as const,
+    body: 'Trigger ingest, clip scoring, rendering, and FCPXML export via Bearer API keys, webhooks, and clipper-mcp.',
     href: '/business/api',
     linkLabel: 'Developer API',
   },
   {
     title: 'Agency & Studio Workflows',
-    status: 'Partial' as const,
-    body: 'Live Brand Kit, immutable revisions, and Resolve/FCP handoff — with multi-seat RBAC on the roadmap.',
+    status: 'Live' as const,
+    body: 'Teams (/api/teams), owner/admin/editor/viewer RBAC, audit logs, Brand Kit, and FCPXML 1.9 handoff.',
     href: '/business/teams',
     linkLabel: 'Teams & agencies',
   },
   {
     title: 'Catalog & Archive Search',
-    status: 'Planned' as const,
-    body: 'Cross-project transcript and moment indexing across your entire local footage library.',
+    status: 'Live' as const,
+    body: 'Live SQLite FTS5 cross-project transcript & face search via GET /api/catalog/search.',
     href: '/business/catalog-search',
-    linkLabel: 'View roadmap preview',
+    linkLabel: 'Explore Catalog Search',
   },
 ];
 
@@ -134,11 +134,11 @@ export const CATALOG_SEARCH_ROWS = [
   {
     id: 'cs-1',
     title: 'Query local transcripts across every archived project',
-    body: 'Today, ClipAnything ranks spoken windows inside a single project. Planned Catalog Search extends that index across your entire local SQLite archive.',
+    body: 'GET /api/catalog/search indexes transcripts across every local project in SQLite FTS5 with project_id and has_face filters.',
     query: '"product launch pricing" · 2025–2026 local archive',
     result: '00:14:22 – 00:15:08 · Founder keynote master',
     media: VIDEOS.solLivestream,
-    specBadge: 'Planned · Archive Index',
+    specBadge: 'Live · SQLite FTS5',
   },
   {
     id: 'cs-2',
@@ -147,7 +147,7 @@ export const CATALOG_SEARCH_ROWS = [
     query: '"active speaker" · speaker: Host B · min 25s',
     result: '00:31:05 – 00:31:48 · Episode 14 studio cut',
     media: VIDEOS.solChurch,
-    specBadge: 'Planned · Timecode Jump',
+    specBadge: 'Live · has_face Filter',
   },
   {
     id: 'cs-3',
@@ -156,24 +156,25 @@ export const CATALOG_SEARCH_ROWS = [
     query: 'Export 4 matched spans → FCPXML 1.9 (9:16)',
     result: 'Linked directly to local source masters (0 re-encodes)',
     media: VIDEOS.featBroll,
-    specBadge: 'Planned · Archive → XML',
+    specBadge: 'Live · Archive → XML',
   },
 ];
 
 export const AT_A_GLANCE_METRICS = [
   { value: '0', label: 'Cloud Uploads Required', note: 'Runs 100% on your local machine' },
   { value: '3', label: 'Export Aspect Ratios', note: '9:16 vertical, 1:1 square, 16:9 widescreen' },
-  { value: '4', label: 'Live Enterprise-Ready Modules', note: 'Editor, Export to XML, AI Reframe, Brand Kit' },
+  { value: '16', label: 'Live Local Engine Modules', note: 'API Keys, Teams/RBAC, FTS5 Search, Dubbing, MCP & more' },
   { value: '100%', label: 'Local Media Ownership', note: 'Raw masters & SQLite stay on your disk' },
 ];
 
 export const API_ENDPOINTS = [
-  { method: 'POST', path: '/projects', status: 'Live (Localhost)', desc: 'Upload local video (up to 4 GiB default) or import public URL via yt-dlp with optional topic query and auto_edit.' },
-  { method: 'GET', path: '/projects/{id}/clips', status: 'Live (Localhost)', desc: 'Fetch ranked clip candidates, word-level Faster-Whisper timestamps, and lexical/Ollama scores.' },
-  { method: 'POST', path: '/projects/{id}/clips/{index}/edits', status: 'Live (Localhost)', desc: 'Render a single clip with ReframeOptions, Brand Kit captions, AudioOptions (-14 LUFS), and resolution up to 4K.' },
-  { method: 'GET', path: '/projects/{id}/clips/{index}/export-xml', status: 'Live (Localhost)', desc: 'Download FCPXML 1.9 timeline linked to your local source file for Final Cut Pro or DaVinci Resolve.' },
-  { method: 'GET / PUT', path: '/api/brand-kit', status: 'Live (Localhost)', desc: 'Read or update persisted caption style (karaoke/clean/bold), font size, colors, and safe-zone position.' },
-  { method: 'GET', path: '/health', status: 'Live (Localhost)', desc: 'Fast health check confirming FastAPI engine availability on 127.0.0.1:8000.' },
+  { method: 'POST', path: '/projects', status: 'Ready', desc: 'Upload local video (up to 4 GiB default) or import public URL via yt-dlp with optional topic query and auto_edit.' },
+  { method: 'GET', path: '/projects/{id}/clips', status: 'Ready', desc: 'Fetch ranked clip candidates, word-level Faster-Whisper timestamps, and lexical/Ollama scores.' },
+  { method: 'POST', path: '/projects/{id}/clips/{index}/edits', status: 'Ready', desc: 'Render a single clip with ReframeOptions, Brand Kit captions, AudioOptions (-14 LUFS), and resolution up to 4K.' },
+  { method: 'GET', path: '/projects/{id}/clips/{index}/export-xml', status: 'Ready', desc: 'Download FCPXML 1.9 timeline linked to your local source file for Final Cut Pro or DaVinci Resolve.' },
+  { method: 'GET / PUT', path: '/api/brand-kit', status: 'Ready', desc: 'Read or update persisted caption style (karaoke/clean/bold), font size, colors, and safe-zone position.' },
+  { method: 'GET / POST', path: '/api/keys', status: 'Ready', desc: 'Create and list Bearer API keys (DELETE /api/keys/{key_id}) with X-RateLimit-* headers and HTTP 429 protection.' },
+  { method: 'GET / POST', path: '/api/webhooks', status: 'Ready', desc: 'Manage event webhooks (DELETE /api/webhooks/{id}, POST .../test) for automated local pipelines.' },
 ];
 
 export const ARCHIVE_PREVIEW_CLIPS = [

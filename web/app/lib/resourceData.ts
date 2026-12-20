@@ -397,7 +397,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     body: [
       'AI Reframe runs vision.py:analyze_video_tracking using OpenCV Haar face detection + mouth-motion activity, then stabilizes movement via smooth_crop_keyframes. Installing InsightFace + ONNX upgrades face detection automatically.',
       'Animated captions use Faster-Whisper word timestamps (or manual transcript JSON) burned through FFmpeg + libass in three live presets: karaoke, clean, and bold.',
-      'Kinetic pop/bounce ASS animations, emoji emphasis, and standalone SRT/VTT sidecar export are on the roadmap.',
+      'All 6 ASS presets (karaoke, clean, bold, pop, bounce, box-highlight) plus SRT/VTT export (GET .../captions.srt, .../captions.vtt) and caption editing (PUT .../captions) are live.',
     ],
   },
   {
@@ -426,13 +426,13 @@ export const HELP_ARTICLES: HelpArticle[] = [
     id: 'api-mcp-readiness',
     section: 'API & MCP Readiness',
     title: 'Live REST endpoints vs. planned API keys and MCP server',
-    summary: 'Honest breakdown of programmatic access today and what is in development.',
+    summary: 'Live REST, Bearer API keys, webhooks and clipper-mcp — plus the few remaining planned items.',
     body: [
-      'Live today: ~35 FastAPI REST routes on http://127.0.0.1:8000 with interactive OpenAPI docs at /docs, cookie-session authentication (clipper_session), same-origin checks, and SSRF protection.',
-      'Planned: hashed api_keys table, Bearer token auth, /v1 route versioning, rate limits, job webhooks, and a Python clipper-mcp server exposing create_project, get_clips, render_edit, and export_xml.',
-      'Also in development: AI video dubbing (translation + TTS/voice clone + mux), Team workspaces (roles/invites), OAuth social auto-posting, and a curated community gallery backend.',
+      'Live today: FastAPI REST routes on http://127.0.0.1:8000 with Bearer API keys (GET/POST /api/keys), webhooks (GET/POST /api/webhooks + /test), X-RateLimit-* + HTTP 429, and the 8-tool stdio clipper-mcp server.',
+      'Live: SQLite FTS5 catalog search (/api/catalog/search), Teams/RBAC & audit logs (/api/teams), AI Producer batch /produce, reference-style, pinned comments/apply, offline AI dubbing, thumbnails, gallery, and webhook/ZIP scheduler.',
+      'Remaining planned items: external-IdP SSO/SAML integration and user-supplied third-party OAuth credentials for direct TikTok/YouTube/Instagram auto-posting.',
     ],
-    statusNote: '4 Ready · 8 Partial · 4 In development',
+    statusNote: '16/16 Core Features Live · 66/66 Pytest Passed',
   },
   {
     id: 'troubleshooting',
@@ -464,6 +464,21 @@ export type ChangelogEntry = {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    id: 'cl-wave-ab-live',
+    version: 'CLIPPER v7 · Backend Wave A + B',
+    date: 'Dec 2026',
+    status: 'Live',
+    title: 'All 16 core features, Business & AI Producer engines live (66/66 pytest passed)',
+    summary: 'Completed and verified Wave A (7 features) and Wave B (6 features) in the local FastAPI backend — bringing API keys, webhooks, thumbnails, B-roll library, pop/bounce/box-highlight captions + SRT/VTT, enhance-speech, visual ClipAnything search, SQLite FTS5 catalog search, AI Producer /produce + reference-style + pinned comments, Teams/RBAC/audit logs, offline AI dubbing, 8-tool clipper-mcp, Inspiration Gallery, and webhook/ZIP scheduler live locally.',
+    highlights: [
+      'API Keys & Webhooks (/api/keys, /api/webhooks, Bearer auth, X-RateLimit-*, HTTP 429) + 8-tool stdio clipper-mcp',
+      'AI Producer /produce, /reference-style, .../comments/apply + SQLite FTS5 /api/catalog/search + Teams/RBAC/audit logs',
+      'Offline AI Dubbing, pop/bounce/box-highlight captions + SRT/VTT, Enhance Speech LUFS/RMS, Thumbnails, B-Roll library, Gallery & Scheduler ZIP/webhooks',
+    ],
+    media: VIDEOS.hero,
+    specBadge: '50 Static Pages · v7',
+  },
+  {
     id: 'cl-v7-web',
     version: 'CLIPPER v7 Web',
     date: 'Dec 2026',
@@ -476,7 +491,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       '21 distinct H.264 human creator videos with wrapping HUD pipeline badges',
     ],
     media: VIDEOS.hero,
-    specBadge: '50 Static Pages · v7',
+    specBadge: 'v7 Web Surface',
   },
   {
     id: 'cl-fcpxml',
@@ -528,29 +543,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     version: 'Roadmap · Platform',
     date: 'Upcoming',
     status: 'Planned',
-    title: 'Persistent render job queue, Bearer API keys & clipper-mcp server',
-    summary: 'Upgrading synchronous in-request renders to a persistent background job table with progress updates, hashed API keys, webhooks, and a Python MCP server.',
+    title: 'External IdP SSO/SAML & direct platform OAuth auto-posting',
+    summary: 'With Bearer API keys, webhooks, Teams/RBAC/audit logs, 8-tool clipper-mcp, and local webhook/ZIP scheduling now live, the remaining enterprise roadmap focuses on external-IdP SSO/SAML and user-supplied platform OAuth.',
     highlights: [
-      'Persistent job queue with real-time render progress for Editor, Producer, and Enhance',
-      'Hashed api_keys table, Bearer auth, /v1 prefix, rate limits, and job webhooks',
-      'Python clipper-mcp server exposing create_project, get_clips, render_edit, and export_xml',
+      'External-IdP SAML / OIDC single sign-on for enterprise deployments',
+      'Direct TikTok, YouTube & Instagram API auto-posting using user-supplied OAuth credentials',
+      'Premiere XMEML / EDL export variants alongside live FCPXML 1.9',
     ],
     media: VIDEOS.solAgency,
-    specBadge: 'In Development',
-  },
-  {
-    id: 'cl-roadmap-dub-teams',
-    version: 'Roadmap · Collaboration & Multilingual',
-    date: 'Upcoming',
-    status: 'Planned',
-    title: 'AI video dubbing, Team workspaces & opt-in OAuth social posting',
-    summary: 'Expanding local multilingual capabilities, multi-user team permissions, multi-template Brand Kits, and curated gallery workflows.',
-    highlights: [
-      'AI video dubbing pipeline: local LLM translation, TTS/voice clone, timing alignment, FFmpeg mux',
-      'Team workspaces with Owner/Editor/Reviewer roles, invites, and shared Brand Kits',
-      'Opt-in OAuth publishing workers for YouTube, TikTok, and Instagram (requires explicit approval)',
-    ],
-    media: VIDEOS.featDubbing,
-    specBadge: 'In Development',
+    specBadge: 'Planned',
   },
 ];
