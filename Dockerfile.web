@@ -1,0 +1,22 @@
+# CLIPPER web (Next.js). /studio imports the shared React Studio from desktop/src/renderer/src.
+FROM node:20-slim AS build
+WORKDIR /repo
+ARG CLIPPER_API_URL=http://backend:8000
+ENV CLIPPER_API_URL=$CLIPPER_API_URL \
+    NEXT_TELEMETRY_DISABLED=1
+COPY web/package.json web/package-lock.json* ./web/
+RUN cd web && (npm ci || npm install)
+COPY desktop/src/renderer/src ./desktop/src/renderer/src
+COPY web ./web
+RUN cd web && npm run build
+
+FROM node:20-slim
+WORKDIR /repo
+ARG CLIPPER_API_URL=http://backend:8000
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    CLIPPER_API_URL=$CLIPPER_API_URL
+COPY --from=build /repo /repo
+WORKDIR /repo/web
+EXPOSE 3000
+CMD ["node", "node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0", "-p", "3000"]

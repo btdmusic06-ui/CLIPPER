@@ -1,8 +1,49 @@
 # CLIPPER
 
-Local AI video repurposing studio. This repository upgrades Meshack Osei’s CLIPPER platform with a packaged Python engine, a Windows Electron Studio, and a Next.js marketing site.
+Local AI video repurposing studio. CLIPPER ships a packaged Python engine, a Windows Electron Studio, and a Next.js web app.
 
 Public deployment is intentionally disabled. Do not publish installers or host the apps without explicit approval.
+
+## Run CLIPPER on Your PC
+
+You need **Python 3.11+**, **Node.js 20+**, and **FFmpeg**. `espeak-ng` is optional (enables offline AI dubbing); an NVIDIA GPU is optional (faster NVENC encoding). The setup scripts check all of this for you. When CLIPPER is running, open **http://127.0.0.1:3000/studio**.
+
+### 1. Windows
+
+- **Easiest:** double-click `start-clipper.bat` in the CLIPPER folder.
+- **Or in PowerShell:** `.\start-clipper.ps1` (add `-NoBrowser` to skip opening the browser).
+
+The first run calls `setup.ps1`, which offers to install anything missing with `winget` (Python, Node.js LTS, FFmpeg, eSpeak NG), creates `.venv`, installs dependencies, and builds the web app. Run `.\setup.ps1 -AutoInstall` to install without prompts, or `-NoInstall` to only report. Press **Ctrl+C** to stop CLIPPER.
+
+### 2. macOS / Linux
+
+```bash
+./start-clipper.sh              # first run calls ./setup.sh automatically
+./start-clipper.sh --no-browser # headless / server use
+```
+
+If something is missing, `setup.sh` prints the exact command (`brew install ...` on macOS, `sudo apt install ...` on Debian/Ubuntu). Press **Ctrl+C** to stop both servers.
+
+### 3. Docker
+
+```bash
+docker compose up --build
+```
+
+This starts the engine on `:8000` (FFmpeg, eSpeak NG and libass included; projects and the SQLite database persist in the `clipper_data` volume) and the web app on `:3000`. Open http://localhost:3000/studio.
+
+### 4. Diagnostics
+
+```bash
+python -m clipper.doctor          # PASS / WARN / FAIL table with install hints
+python -m clipper.doctor --json   # machine-readable
+```
+
+Use the project's virtualenv Python (`.venv/bin/python` or `.venv\Scripts\python.exe`). It exits `0` when Python, FFmpeg and Node.js are ready, `1` otherwise.
+
+### 5. Optional: Stripe billing
+
+Billing is off by default. To enable it, fill the `STRIPE_*` values in `.env` (created from `.env.example` during setup) and restart CLIPPER. Every variable is documented in `.env.example`. Never commit `.env`.
 
 ## Layout
 
