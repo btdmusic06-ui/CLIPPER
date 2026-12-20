@@ -2,6 +2,8 @@
 .SYNOPSIS
   Starts CLIPPER locally: FastAPI on 127.0.0.1:8000 and Next.js on 127.0.0.1:3000,
   then opens the Studio. Press Ctrl+C to stop both.
+.PARAMETER BackendOnly
+  Start just the backend in the background, or reuse it if it is already running.
 .PARAMETER NoBrowser
   Do not open the browser.
 #>
@@ -69,6 +71,7 @@ try {
             }
             if ($BackendOnly) {
                 $logs = Join-Path $env:LOCALAPPDATA 'ClipperGpu'
+                New-Item -ItemType Directory -Force -Path $logs | Out-Null
                 Start-Process -FilePath $venvPy -ArgumentList @('-m', 'clipper.serve') -WorkingDirectory $Root -WindowStyle Hidden -RedirectStandardOutput "$logs\backend.log" -RedirectStandardError "$logs\backend.err.log"
                 return
             }
@@ -99,5 +102,5 @@ finally {
             & taskkill /PID $p.Id /T /F 2>$null | Out-Null
         }
     }
-    Write-Host 'CLIPPER stopped.'
+    if (-not $BackendOnly) { Write-Host 'CLIPPER launcher exited.' }
 }
