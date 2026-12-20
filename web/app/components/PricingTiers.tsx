@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { AlertCircle, Check, CreditCard, Loader2, Sparkles, WifiOff } from 'lucide-react';
+import { AlertCircle, Check, ExternalLink, Info, Loader2 } from 'lucide-react';
 import { useAuth } from './AuthProvider';
 import {
   ApiError,
@@ -13,89 +13,41 @@ import {
   type PlanId,
 } from '../lib/authClient';
 
-type TierCardDef = {
-  id: PlanId;
-  name: string;
-  tagline: string;
-  monthlyUsd: number;
-  annualUsd: number;
-  minutes: string;
-  maxRes: string;
-  highlight?: boolean;
-  features: string[];
-};
+const STARTER_FEATURES: Array<{ text: string; info?: string; bold?: boolean }> = [
+  { text: '150 credits', info: '1 credit = 1 processing minute per month', bold: true },
+  { text: 'AI clipping with Virality Score' },
+  { text: 'AI animated captions in 20+ languages' },
+  { text: 'Auto post to YouTube Shorts, TikTok, IG Reels, or download' },
+  { text: '1080p Full HD exports' },
+  { text: 'Powerful editor' },
+  { text: '1 brand kit' },
+  { text: 'Filler & silence removal' },
+  { text: 'Remove Watermark' },
+];
 
-const TIERS: TierCardDef[] = [
-  {
-    id: 'free',
-    name: 'Free',
-    tagline: 'Try CLIPPER locally with core clipping and captions.',
-    monthlyUsd: 0,
-    annualUsd: 0,
-    minutes: '30 min / mo',
-    maxRes: '720p export',
-    features: [
-      '30 monthly processing minutes',
-      'Up to 720p MP4 export (with CLIPPER badge)',
-      'Core clipping, Faster-Whisper captions & active-speaker reframe',
-      '1 basic Brand Kit',
-      'Browse Inspiration Gallery templates',
-    ],
-  },
-  {
-    id: 'starter',
-    name: 'Starter',
-    tagline: 'For solo creators publishing polished clips every week.',
-    monthlyUsd: 19,
-    annualUsd: 180,
-    minutes: '150 min / mo',
-    maxRes: '1080p export',
-    features: [
-      '150 monthly processing minutes',
-      'Watermark-free 1080p exports',
-      'Full Brand Kit & custom assets',
-      'AI Speech Enhancement (LUFS/RMS)',
-      'AI Thumbnail Generator (16:9, 9:16, 1:1)',
-      'B-Roll library & suggestions',
-      'Social copy & publishing scheduler',
-    ],
-  },
-  {
-    id: 'pro',
-    name: 'Pro',
-    tagline: 'Full Wave A + B studio, AI Producer, and developer automation.',
-    monthlyUsd: 49,
-    annualUsd: 468,
-    minutes: '500 min / mo',
-    maxRes: '4K export',
-    highlight: true,
-    features: [
-      '500 monthly processing minutes',
-      'Watermark-free 4K (2160p) exports',
-      'AI Producer, Reference Style & revision comments',
-      'ClipAnything visual search & FTS5 Catalog Search',
-      'AI Video Dubbing (offline TTS + burned captions)',
-      'FCPXML 1.9 export & batch ZIP',
-      'Publish & apply Gallery templates',
-      'REST API keys, webhooks & MCP (60 req/min)',
-    ],
-  },
-  {
-    id: 'business',
-    name: 'Business',
-    tagline: 'For agencies and media teams running shared workspaces.',
-    monthlyUsd: 149,
-    annualUsd: 1428,
-    minutes: '1,500 min / mo',
-    maxRes: '4K export',
-    features: [
-      '1,500 monthly processing minutes',
-      'Everything in Pro, watermark-free 4K exports',
-      'Team Workspaces, RBAC & Audit Logs (up to 10 seats)',
-      'Shared Brand Kits across workspace projects',
-      'Higher REST API & MCP throughput (300 req/min)',
-    ],
-  },
+const PRO_EXTRA_FEATURES = [
+  'AI image & video B-roll',
+  'Input from 10+ sources',
+  'Export to Adobe Premiere Pro & DaVinci Resolve',
+  'Multiple aspect ratios (9:16, 1:1, 16:9, 4:5)',
+  'Social media scheduler',
+  'MCP server and API access',
+  'Priority chat support',
+  'Custom fonts',
+  'Speech enhancement',
+  'AI Video Dubbing',
+];
+
+const BUSINESS_FEATURES = [
+  'Priority project processing',
+  'Customized credits and team seats',
+  'Tailored business assets: brand kits, fonts, vocabulary, social media connections & more',
+  'Dedicated storage',
+  'API & custom integrations',
+  'Master Service Agreement (MSA)',
+  'Priority support with a dedicated Slack channel',
+  'Enterprise-level security',
+  'Download subtitles, transcripts & text tracks',
 ];
 
 export function PricingTiers() {
@@ -109,14 +61,19 @@ export function PricingTiers() {
   const currentPlan = authenticated && account ? normalizePlan(account.plan) : null;
   const configured = Boolean(billingStatus.configured);
 
-  // Exact annual discount computed from Pro monthly vs annual ($49*12 = 588 vs 468 -> 20%)
-  const proDiscountPct = Math.round(((49 * 12 - 468) / (49 * 12)) * 100);
-
-  async function handleCheckout(planId: Exclude<PlanId, 'free'>) {
+  async function handleCheckout(planId: Exclude<PlanId, 'free'>, targetInterval: BillingInterval) {
     setError(null);
+    if (!configured) {
+      setError(
+        backendOffline
+          ? 'Local CLIPPER backend is offline (python -m clipper.serve). Start the backend to launch Stripe Checkout.'
+          : 'Stripe billing is not configured on this instance yet. Add your Stripe Price IDs and webhook secret to .env to activate Checkout.'
+      );
+      return;
+    }
     setBusyPlan(planId);
     try {
-      const res = await createCheckout(planId, interval);
+      const res = await createCheckout(planId, targetInterval);
       window.location.assign(res.url);
     } catch (err) {
       setError(
@@ -128,47 +85,77 @@ export function PricingTiers() {
     }
   }
 
-  return (
-    <div>
-      {checkoutCanceled ? (
-        <div className="mb-6 max-w-3xl mx-auto rounded-2xl border border-white/[0.1] bg-[#0e0e10] p-4 text-[13px] text-zinc-300 text-center">
-          Checkout was canceled — no charge was made. You can choose a plan below whenever you&apos;re ready.
-        </div>
-      ) : null}
+  function renderPlanButton(planId: 'starter' | 'pro', targetInterval: BillingInterval, primary: boolean) {
+    const label = planId === 'pro' ? 'Get Pro' : 'Get Starter';
+    const cls = primary
+      ? 'mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#f5f3ec] py-2.5 text-sm font-semibold text-[#111115] transition-colors hover:bg-white cursor-pointer disabled:opacity-60'
+      : 'mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#2e2e34] py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#3a3a42] cursor-pointer disabled:opacity-60';
 
-      {!configured ? (
-        <div className="mb-6 max-w-4xl mx-auto rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 flex items-start gap-3 text-[13px] text-amber-100">
-          {backendOffline ? (
-            <WifiOff className="w-4 h-4 shrink-0 text-amber-300 mt-0.5" />
-          ) : (
-            <CreditCard className="w-4 h-4 shrink-0 text-amber-300 mt-0.5" />
-          )}
-          <p className="leading-relaxed">
-            {backendOffline
-              ? 'Local CLIPPER backend is offline (python -m clipper.serve). Showing proposed plan tiers — connect a configured backend instance to start Stripe Checkout.'
-              : 'Stripe billing is not configured on this instance. Free local accounts are active; configure Stripe environment variables to enable paid Checkout.'}
-          </p>
+    if (currentPlan === planId) {
+      return (
+        <Link
+          href="/account/billing"
+          className="mt-5 block w-full rounded-lg border border-emerald-400/35 bg-emerald-400/10 py-2.5 text-center text-sm font-semibold text-emerald-300 transition-colors hover:bg-emerald-400/15"
+        >
+          Current plan
+        </Link>
+      );
+    }
+
+    if (!authenticated) {
+      return (
+        <Link href={`/signup?plan=${planId}&interval=${targetInterval}`} className={cls}>
+          {label}
+        </Link>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        disabled={busyPlan !== null}
+        onClick={() => void handleCheckout(planId, targetInterval)}
+        className={cls}
+      >
+        {busyPlan === planId ? (
+          <>
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Opening Checkout…
+          </>
+        ) : (
+          label
+        )}
+      </button>
+    );
+  }
+
+  return (
+    <div className="max-w-5xl mx-auto">
+      {checkoutCanceled ? (
+        <div className="mb-5 rounded-xl border border-white/[0.1] bg-[#141418] p-3.5 text-[13px] text-zinc-300 text-center">
+          Checkout was canceled — no charge was made. Choose a plan below whenever you&apos;re ready.
         </div>
       ) : null}
 
       {error ? (
         <div
           role="alert"
-          className="mb-6 max-w-3xl mx-auto rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 flex items-start gap-2.5 text-[13px] text-rose-200"
+          className="mb-5 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3.5 flex items-start justify-center gap-2 text-[13px] text-amber-100"
         >
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-300" />
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-300" />
           <span>{error}</span>
         </div>
       ) : null}
 
+      {/* Monthly / Yearly Toggle */}
       <div className="flex justify-center">
-        <div className="inline-flex items-center rounded-full border border-white/10 bg-[#0e0e10] p-1 text-[13px]">
+        <div className="inline-flex items-center rounded-xl border border-white/[0.08] bg-[#141418] p-1 text-[13px]">
           <button
             type="button"
             onClick={() => setInterval('month')}
             className={
-              'rounded-full px-4 py-1.5 cursor-pointer transition-colors ' +
-              (interval === 'month' ? 'bg-white text-black font-semibold' : 'text-zinc-400 hover:text-white')
+              'rounded-lg px-4 py-1.5 font-medium cursor-pointer transition-colors ' +
+              (interval === 'month' ? 'bg-[#27272c] text-white' : 'text-zinc-400 hover:text-zinc-200')
             }
           >
             Monthly
@@ -177,157 +164,195 @@ export function PricingTiers() {
             type="button"
             onClick={() => setInterval('year')}
             className={
-              'inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 cursor-pointer transition-colors ' +
-              (interval === 'year' ? 'bg-white text-black font-semibold' : 'text-zinc-400 hover:text-white')
+              'rounded-lg px-4 py-1.5 font-medium cursor-pointer transition-colors ' +
+              (interval === 'year' ? 'bg-[#27272c] text-white' : 'text-zinc-400 hover:text-zinc-200')
             }
           >
-            Annual
-            <span
-              className={
-                'rounded-full px-1.5 py-0.5 text-[10px] font-mono ' +
-                (interval === 'year'
-                  ? 'bg-lime-300 text-black font-bold'
-                  : 'bg-lime-400/15 text-lime-300')
-              }
-            >
-              Save {proDiscountPct}%
-            </span>
+            Yearly <span className="font-semibold text-emerald-400">(up to 50% off)</span>
           </button>
         </div>
       </div>
 
-      <div className="mt-8 grid sm:grid-cols-2 lg:grid-cols-4 gap-4 max-w-6xl mx-auto">
-        {TIERS.map((tier) => {
-          const isCurrent = currentPlan === tier.id;
-          const isFree = tier.id === 'free';
-          const planFromStatus = billingStatus.plans.find((p) => p.id === tier.id);
-          const intervalEnabled =
-            !isFree &&
-            configured &&
-            (planFromStatus?.intervals ? Boolean(planFromStatus.intervals[interval]) : Boolean(planFromStatus?.checkout_enabled));
+      {/* 3-Column Grid */}
+      <div className="mt-7 grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+        {/* STARTER */}
+        <article className="rounded-2xl border border-white/[0.14] bg-[#141418] p-6 sm:p-7 flex flex-col">
+          <h2 className="text-[22px] font-bold text-white">Starter</h2>
 
-          const displayMonthly =
-            isFree ? 0 : interval === 'year' ? Math.round(tier.annualUsd / 12) : tier.monthlyUsd;
+          <div className="mt-4 min-h-[82px]">
+            <p className="text-[32px] font-extrabold leading-tight tracking-tight text-white">
+              € 15 <span className="text-[17px] font-bold">EUR</span>
+              <span className="text-[13px] font-normal text-zinc-400">/mo</span>
+            </p>
+            <p className="mt-1 inline-flex items-center gap-1.5 text-[12px] text-zinc-400">
+              <span>€15 billed monthly</span>
+              <span title="150 monthly credits · cancel anytime" className="inline-flex text-zinc-500">
+                <Info className="h-3.5 w-3.5" />
+              </span>
+            </p>
+          </div>
 
-          return (
-            <div
-              key={tier.id}
-              className={
-                'rounded-[22px] border p-5 flex flex-col ' +
-                (tier.highlight
-                  ? 'border-lime-300/40 bg-[#141517] shadow-[0_0_50px_rgba(190,242,100,0.06)]'
-                  : 'border-white/[0.08] bg-[#0e0e10]')
-              }
+          {renderPlanButton('starter', 'month', false)}
+
+          <ul className="mt-6 space-y-3 text-[13px] text-zinc-200 flex-1">
+            {STARTER_FEATURES.map((item) => (
+              <li key={item.text} className="flex items-start gap-2.5 leading-snug">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-white" />
+                <span className="inline-flex flex-wrap items-center gap-1.5">
+                  <span className={item.bold ? 'font-bold text-white' : ''}>{item.text}</span>
+                  {item.info ? (
+                    <span title={item.info} className="inline-flex text-zinc-400">
+                      <Info className="h-3.5 w-3.5" />
+                    </span>
+                  ) : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </article>
+
+        {/* PRO (Most popular) */}
+        <article className="rounded-2xl border-2 border-white/95 bg-[#15151a] p-6 sm:p-7 flex flex-col shadow-[0_0_40px_rgba(255,255,255,0.12)]">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[22px] font-bold text-white">Pro</h2>
+            <span className="rounded-md bg-[#f5f3ec] px-2.5 py-1 text-[11px] font-semibold text-[#111115]">
+              Most popular
+            </span>
+          </div>
+
+          <div className="mt-3 min-h-[82px]">
+            {interval === 'year' ? (
+              <>
+                <p className="text-[15px] font-semibold text-zinc-400 line-through">€ 29 EUR</p>
+                <p className="text-[32px] font-extrabold leading-tight tracking-tight text-emerald-400">
+                  € 14.5 <span className="text-[17px] font-bold">EUR</span>
+                  <span className="text-[13px] font-normal text-zinc-400">/mo</span>
+                </p>
+                <p className="mt-0.5 inline-flex items-center gap-1.5 text-[12px] text-zinc-400">
+                  <span>€174 billed annually</span>
+                  <span title="Save 50% vs €29/mo billed monthly" className="inline-flex text-zinc-500">
+                    <Info className="h-3.5 w-3.5" />
+                  </span>
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-[32px] font-extrabold leading-tight tracking-tight text-white">
+                  € 29 <span className="text-[17px] font-bold">EUR</span>
+                  <span className="text-[13px] font-normal text-zinc-400">/mo</span>
+                </p>
+                <p className="mt-1 inline-flex items-center gap-1.5 text-[12px] text-zinc-400">
+                  <span>€29 billed monthly</span>
+                  <span title="Switch to Yearly to save 50%" className="inline-flex text-zinc-500">
+                    <Info className="h-3.5 w-3.5" />
+                  </span>
+                </p>
+              </>
+            )}
+          </div>
+
+          {renderPlanButton('pro', interval, true)}
+
+          <ul className="mt-6 space-y-2.5 text-[13px] text-zinc-200">
+            <li className="flex items-start gap-2.5 leading-snug">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-white" />
+              <div>
+                <span className="inline-flex items-center gap-1.5 font-bold text-white">
+                  <span>{interval === 'year' ? '3,600 credits' : '300 credits / mo'}</span>
+                  <span title="1 credit = 1 processing minute" className="inline-flex text-zinc-400">
+                    <Info className="h-3.5 w-3.5" />
+                  </span>
+                </span>
+                <p className="text-[11px] text-zinc-400">
+                  {interval === 'year' ? 'per year, available instantly' : 'refreshed every month'}
+                </p>
+              </div>
+            </li>
+            <li className="flex items-start gap-2.5 leading-snug">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-white" />
+              <span className="font-medium text-white">1440p QHD &amp; 4K Ultra HD exports</span>
+            </li>
+            <li className="flex items-start gap-2.5 leading-snug">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-white" />
+              <span>Team workspace with 2 seats (up to 4)</span>
+            </li>
+            <li className="flex items-start gap-2.5 leading-snug">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-white" />
+              <span>2 brand kits (up to 4)</span>
+            </li>
+            <li className="flex items-start gap-2.5 leading-snug">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-white" />
+              <span>6 social media connections (up to 12)</span>
+            </li>
+          </ul>
+
+          <p className="mt-4 mb-2.5 text-[12px] font-semibold text-zinc-400">
+            Everything in Starter plan, plus:
+          </p>
+
+          <ul className="space-y-2.5 text-[13px] text-zinc-200 flex-1">
+            {PRO_EXTRA_FEATURES.map((feat) => (
+              <li key={feat} className="flex items-start gap-2.5 leading-snug">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-white" />
+                <span>{feat}</span>
+              </li>
+            ))}
+          </ul>
+        </article>
+
+        {/* BUSINESS */}
+        <article className="rounded-2xl border border-white/[0.14] bg-[#141418] p-6 sm:p-7 flex flex-col">
+          <h2 className="text-[22px] font-bold text-white">Business</h2>
+
+          <div className="mt-4 min-h-[82px]">
+            <p className="text-[32px] font-bold leading-tight tracking-tight text-white">
+              Let&apos;s talk
+            </p>
+            <p className="mt-1 text-[12px] text-zinc-400">
+              Fit for business, dressed in a tux
+            </p>
+          </div>
+
+          {currentPlan === 'business' ? (
+            <Link
+              href="/account/billing"
+              className="mt-5 block w-full rounded-lg border border-emerald-400/35 bg-emerald-400/10 py-2.5 text-center text-sm font-semibold text-emerald-300 transition-colors hover:bg-emerald-400/15"
             >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-[18px] font-semibold text-white">{tier.name}</h2>
-                {isCurrent ? (
-                  <span className="rounded-full bg-lime-400/15 border border-lime-400/35 text-lime-300 text-[10px] font-mono uppercase px-2 py-0.5">
-                    Current plan
-                  </span>
-                ) : tier.highlight ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-lime-300 text-black text-[10px] font-bold uppercase px-2 py-0.5">
-                    <Sparkles className="w-3 h-3" />
-                    Popular
-                  </span>
-                ) : null}
-              </div>
+              Current plan
+            </Link>
+          ) : (
+            <Link
+              href="/business"
+              className="mt-5 block w-full rounded-lg bg-[#2e2e34] py-2.5 text-center text-sm font-semibold text-white transition-colors hover:bg-[#3a3a42]"
+            >
+              Contact us
+            </Link>
+          )}
 
-              <p className="mt-1.5 text-[13px] text-zinc-400 min-h-[38px]">{tier.tagline}</p>
+          <p className="mt-6 mb-3 text-[12px] font-semibold text-zinc-300">
+            Everything in Pro plan, plus:
+          </p>
 
-              <div className="mt-4">
-                <p className="text-3xl font-semibold text-white">
-                  ${displayMonthly}
-                  <span className="text-[13px] font-normal text-zinc-500"> / mo</span>
-                </p>
-                <p className="mt-1 text-[11px] text-zinc-500">
-                  {isFree
-                    ? 'Free local tier · no card required'
-                    : interval === 'year'
-                      ? `Billed annually ($${tier.annualUsd.toLocaleString()}/yr)`
-                      : 'Billed monthly · cancel anytime'}
-                </p>
-              </div>
+          <ul className="space-y-3 text-[13px] text-zinc-200 flex-1">
+            {BUSINESS_FEATURES.map((feat) => (
+              <li key={feat} className="flex items-start gap-2.5 leading-snug">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-white" />
+                <span>{feat}</span>
+              </li>
+            ))}
+          </ul>
+        </article>
+      </div>
 
-              <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-mono">
-                <span className="rounded-md bg-white/[0.06] border border-white/[0.08] px-2 py-0.5 text-zinc-200">
-                  {tier.minutes}
-                </span>
-                <span className="rounded-md bg-white/[0.06] border border-white/[0.08] px-2 py-0.5 text-zinc-300">
-                  {tier.maxRes}
-                </span>
-              </div>
-
-              <ul className="mt-4 space-y-2 flex-1">
-                {tier.features.map((feat) => (
-                  <li key={feat} className="flex items-start gap-2 text-[12.5px] text-zinc-300 leading-snug">
-                    <Check className="w-4 h-4 text-lime-300 shrink-0 mt-0.5" />
-                    <span>{feat}</span>
-                  </li>
-                ))}
-              </ul>
-
-              <div className="mt-6">
-                {isCurrent ? (
-                  <Link
-                    href="/account/billing"
-                    className="block w-full rounded-full border border-lime-400/35 bg-lime-400/10 text-center text-[13px] font-semibold text-lime-300 py-2.5 hover:bg-lime-400/15 transition-colors"
-                  >
-                    Manage in Billing →
-                  </Link>
-                ) : isFree ? (
-                  <Link
-                    href={authenticated ? '/studio' : '/signup'}
-                    className="block w-full rounded-full border border-white/15 text-center text-[13px] font-semibold text-white py-2.5 hover:bg-white/[0.08] transition-colors"
-                  >
-                    {authenticated ? 'Open Studio' : 'Get started free'}
-                  </Link>
-                ) : !configured || !intervalEnabled ? (
-                  <button
-                    type="button"
-                    disabled
-                    className="w-full rounded-full border border-white/10 bg-white/[0.04] text-zinc-500 text-[13px] font-semibold py-2.5 cursor-not-allowed"
-                  >
-                    Billing not configured
-                  </button>
-                ) : !authenticated ? (
-                  <Link
-                    href={`/signup?plan=${tier.id}&interval=${interval}`}
-                    className={
-                      'block w-full rounded-full text-center text-[13px] font-semibold py-2.5 transition-colors ' +
-                      (tier.highlight
-                        ? 'bg-lime-300 text-black hover:bg-lime-200'
-                        : 'bg-white text-black hover:bg-zinc-200')
-                    }
-                  >
-                    Start {tier.name}
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={busyPlan !== null}
-                    onClick={() => handleCheckout(tier.id as Exclude<PlanId, 'free'>)}
-                    className={
-                      'w-full inline-flex items-center justify-center gap-2 rounded-full text-[13px] font-semibold py-2.5 transition-colors cursor-pointer disabled:opacity-60 ' +
-                      (tier.highlight
-                        ? 'bg-lime-300 text-black hover:bg-lime-200'
-                        : 'bg-white text-black hover:bg-zinc-200')
-                    }
-                  >
-                    {busyPlan === tier.id ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        Opening Checkout...
-                      </>
-                    ) : (
-                      `Upgrade to ${tier.name}`
-                    )}
-                  </button>
-                )}
-              </div>
-            </div>
-          );
-        })}
+      {/* Bottom Compare Button */}
+      <div className="mt-8 flex justify-center">
+        <a
+          href="#compare"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-[#25252b] px-4 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-[#303038]"
+        >
+          Compare all features and plans
+          <ExternalLink className="h-3.5 w-3.5" />
+        </a>
       </div>
     </div>
   );

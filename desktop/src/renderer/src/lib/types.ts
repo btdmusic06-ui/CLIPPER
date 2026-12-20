@@ -1,9 +1,22 @@
+export type ExportResolution = '720p' | '1080p' | '1440p' | '4k';
+
+export interface AccountEntitlements {
+  plan?: string;
+  minutes?: number;
+  max_resolution?: ExportResolution;
+  watermark_free?: boolean;
+  max_team_seats?: number;
+  features?: string[];
+  enforced?: boolean;
+}
+
 export interface Account {
   email: string;
   plan: string;
   used: number;
   allowance: number;
   remaining: number;
+  entitlements?: AccountEntitlements;
 }
 
 export interface SessionState {
@@ -79,6 +92,7 @@ export interface Capabilities {
   onnxruntime: EngineFlag;
   clipsai: EngineFlag;
   av: EngineFlag;
+  video_gen?: VideoGenStatus;
   engines: Record<string, EngineFlag>;
   features: {
     url_import: boolean;
@@ -268,7 +282,7 @@ export interface ThumbnailItem {
 export interface BrollAsset {
   id: string;
   filename: string;
-  tags?: string[];
+  tags?: string[] | string;
   duration?: number;
   created_at?: string;
 }
@@ -288,8 +302,24 @@ export interface CaptionSegmentItem {
 }
 
 export interface EnhanceSpeechResult {
-  before?: { lufs?: number; rms_db?: number; [k: string]: unknown };
-  after?: { lufs?: number; rms_db?: number; [k: string]: unknown };
+  before?: {
+    lufs?: number;
+    integrated_lufs?: number | null;
+    mean_volume_db?: number | null;
+    max_volume_db?: number | null;
+    true_peak_dbtp?: number | null;
+    rms_db?: number;
+    [k: string]: unknown;
+  };
+  after?: {
+    lufs?: number;
+    integrated_lufs?: number | null;
+    mean_volume_db?: number | null;
+    max_volume_db?: number | null;
+    true_peak_dbtp?: number | null;
+    rms_db?: number;
+    [k: string]: unknown;
+  };
   download?: string;
   [k: string]: unknown;
 }
@@ -325,6 +355,7 @@ export interface TeamMember {
   id: string;
   email: string;
   role: 'owner' | 'admin' | 'editor' | 'viewer';
+  status?: 'active' | 'pending';
   created_at?: string;
 }
 
@@ -353,4 +384,77 @@ export interface GalleryItem {
   aspect_ratio?: string;
   preset?: Record<string, unknown>;
   seeded?: boolean;
+}
+
+export type VideoGenMode = 'live_transition' | 'image_to_video' | 'video_to_video' | 'text_to_video';
+export type VideoGenAspect = '9:16' | '16:9' | '1:1';
+export type VideoGenQuality = 'fast' | 'balanced' | 'high';
+
+export interface VideoGenStylePreset {
+  id: string;
+  label: string;
+  prompt_suffix: string;
+}
+
+export interface VideoGenStatus {
+  available: boolean;
+  ready: boolean;
+  model_id: string;
+  model_name: string;
+  license: string;
+  worker_python?: string | null;
+  torch_version?: string | null;
+  cuda_version?: string | null;
+  diffusers_version?: string | null;
+  hf_cache?: string | null;
+  model_cached?: boolean;
+  gpu_name?: string | null;
+  vram_total_mb?: number | null;
+  vram_free_mb?: number | null;
+  supported_modes: VideoGenMode[];
+  aspect_ratios: Array<{ id: VideoGenAspect; width: number; height: number }>;
+  durations: Array<{ seconds: number; frames: number; fps: number }>;
+  qualities: Array<{ id: VideoGenQuality; steps: number; label: string }>;
+  styles: VideoGenStylePreset[];
+  supports_reference_image: boolean;
+  max_image_mb?: number;
+  max_video_mb?: number;
+  max_video_duration_s?: number;
+  limitations: string[];
+  reason?: string | null;
+}
+
+export interface VideoGenJob {
+  id: string;
+  status: 'queued' | 'running' | 'complete' | 'cancelled' | 'failed';
+  stage: string;
+  progress: number;
+  step: number;
+  total_steps: number;
+  message: string;
+  error: string | null;
+  mode: VideoGenMode;
+  prompt: string;
+  negative_prompt: string;
+  style: string;
+  aspect_ratio: VideoGenAspect;
+  duration_s: number;
+  quality: VideoGenQuality;
+  strength: number;
+  seed: number;
+  model_id: string;
+  has_input_video: boolean;
+  has_input_image: boolean;
+  has_reference_image: boolean;
+  width: number | null;
+  height: number | null;
+  actual_duration: number | null;
+  peak_vram_mb: number | null;
+  elapsed_s: number;
+  editor_project_id: string | null;
+  output_url: string | null;
+  ai_segment_url: string | null;
+  poster_url: string | null;
+  created_at: number;
+  updated_at: number;
 }

@@ -399,6 +399,11 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
         insight_active = bool(optional['insightface']['active'])
         pyannote_active = bool(optional['pyannote']['active'])
         clipsai_active = bool(optional['clipsai']['active'])
+        try:
+            from clipper import video_gen as _video_gen
+            vgen = _video_gen.probe_video_gen(refresh=refresh)
+        except Exception as _vg_exc:
+            vgen = {'available': False, 'ready': False, 'reason': str(_vg_exc)[:200]}
 
         result = {
             'ffmpeg': ff,
@@ -422,6 +427,7 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
             'onnxruntime': optional['onnxruntime'],
             'clipsai': optional['clipsai'],
             'av': optional['av'],
+            'video_gen': vgen,
             'engines': {
                 'whisper': {
                     'installed': bool(fw.get('available')),
@@ -468,6 +474,7 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'enhance_speech': bool(ff.get('available') and ff.get('afftdn') and ff.get('loudnorm')),
                 'clipanything_search': bool(cv.get('available')),
                 'catalog_search': bool(fts5.get('available')),
+                'ai_video_gen': bool(vgen.get('ready')),
             },
             'wave_a': {
                 'api': 'ready',
@@ -485,6 +492,7 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'mcp': 'ready',
                 'inspiration_gallery': 'ready',
                 'social_scheduler': 'ready',
+                'ai_video_gen': 'ready' if vgen.get('ready') else 'unavailable',
                 'optional_enhancements': {
                     'ollama_llm': bool(ol.get('available') and ol.get('models')),
                     'social_platform_oauth': False,

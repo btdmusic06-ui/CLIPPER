@@ -1,0 +1,1037 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  Copy,
+  Download,
+  FileCode2,
+  Grid2x2,
+  ImageIcon,
+  Languages,
+  List,
+  Loader2,
+  Lock,
+  Pause,
+  Play,
+  Scissors,
+  Search,
+  Sparkles,
+  ThumbsDown,
+  ThumbsUp,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { QuickScheduleModal } from '../components/QuickScheduleModal';
+import type { ProducerTabId } from '../components/StudioSidebar';
+import { UpgradeResolutionModal } from '../components/UpgradeResolutionModal';
+import * as api from '../lib/api';
+import {
+  clipHookTitle,
+  computeScoreBreakdown,
+  formatClock,
+  formatDuration,
+  isResolutionLocked,
+  loadClipReactions,
+  RESOLUTION_OPTIONS,
+  saveClipReaction,
+  shortId,
+  type ClipReaction,
+} from '../lib/format';
+import type { Account, Clip, ExportResolution, ProjectSummary } from '../lib/types';
+
+const STOP_WORDS = new Set(['the', 'and', 'for', 'that', 'with', 'this', 'from', 'your', 'have', 'are', 'was', 'just', 'like', 'about']);
+
+function scoreTone(score: number): { badge: string; bar: string } {
+  if (score >= 88) {
+    return {
+      badge: 'border-lime-400/40 bg-lime-400/15 text-lime-200',
+      bar: 'bg-lime-400',
+    };
+  }
+  if (score >= 76) {
+    return {
+      badge: 'border-violet-400/40 bg-violet-500/20 text-violet-100',
+      bar: 'bg-violet-400',
+    };
+  }
+  return {
+    badge: 'border-amber-400/40 bg-amber-500/15 text-amber-200',
+    bar: 'bg-amber-400',
+  };
+}
+
+function ClipVideoStage({
+  src,
+  clip,
+  clipNumber,
+  compact,
+  onTimeUpdate,
+  videoRef,
+}: {
+  src: string;
+  clip: Clip;
+  clipNumber: number;
+  compact?: boolean;
+  onTimeUpdate: (t: number) => void;
+  videoRef: (el: HTMLVideoElement | null) => void;
+}) {
+  const localRef = useRef<HTMLVideoElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(false);
+
+  function togglePlay() {
+    const el = localRef.current;
+    if (!el) return;
+    if (el.paused) void el.play();
+    else el.pause();
+  }
+
+  return (
+    <div
+      className={`group relative overflow-hidden rounded-2xl border border-white/10 bg-black ${
+        compact ? 'aspect-[9/16] w-full' : 'aspect-[9/16] w-full sm:w-[236px] shrink-0'
+      }`}
+    >
+      <video
+        ref={(el) => {
+          localRef.current = el;
+          videoRef(el);
+        }}
+        src={src}
+        muted={muted}
+        playsInline
+        preload="metadata"
+        onTimeUpdate={(e) => onTimeUpdate(e.currentTarget.currentTime)}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onClick={togglePlay}
+        className="h-full w-full cursor-pointer object-cover"
+      />
+
+      {/* Top badges */}
+      <div className="pointer-events-none absolute inset-x-2 top-2 flex items-center justify-between">
+        <span className="rounded-full bg-black/75 px-2 py-0.5 font-mono text-[10px] font-semibold text-white backdrop-blur-md">
+          #{clipNumber}
+        </span>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setMuted((m) => !m);
+          }}
+          className="pointer-events-auto grid h-6 w-6 place-items-center rounded-full bg-black/70 text-white backdrop-blur-md hover:bg-black"
+          aria-label={muted ? 'Unmute' : 'Mute'}
+        >
+          {muted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
+        </button>
+      </div>
+
+      {/* Play button overlay */}
+      <button
+        type="button"
+        onClick={togglePlay}
+        className={`absolute inset-0 flex items-center justify-center transition-opacity ${
+          playing ? 'opacity-0 group-hover:opacity-100' : 'opacity-100'
+        }`}
+        aria-label={playing ? 'Pause clip' : 'Play clip'}
+      >
+        <span className="grid h-11 w-11 place-items-center rounded-full border border-white/25 bg-black/60 text-white shadow-xl backdrop-blur-md transition-transform hover:scale-105">
+          {playing ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
+        </span>
+      </button>
+
+      {/* Duration pill */}
+      <span className="pointer-events-none absolute bottom-2 right-2 rounded-full bg-black/75 px-2 py-0.5 font-mono text-[10px] text-zinc-200 backdrop-blur-md">
+        {formatDuration(clip.start, clip.end)}
+      </span>
+    </div>
+  );
+}
+
+export function ProjectResults({
+  projectId,
+  account = null,
+  onBack,
+  onEditClip,
+  onOpenTool,
+  onRefreshPlans,
+  onNotify,
+}: {
+  projectId: string;
+  account?: Account | null;
+  onBack: () => void;
+  onEditClip: (clipIndex: number) => void;
+  onOpenTool: (tab: ProducerTabId) => void;
+  onRefreshPlans?: () => Promise<void>;
+  onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
+}) {
+  const [project, setProject] = useState<ProjectSummary | null>(null);
+  const [clips, setClips] = useState<Clip[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [layout, setLayout] = useState<'list' | 'grid'>('list');
+  const [sortBy, setSortBy] = useState<'score' | 'time' | 'duration'>('score');
+  const [filterMode, setFilterMode] = useState<'all' | 'liked'>('all');
+  const [showDisliked, setShowDisliked] = useState(false);
+  const [reactions, setReactions] = useState<Record<number, ClipReaction>>({});
+  const [playTimes, setPlayTimes] = useState<Record<number, number>>({});
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchMatches, setSearchMatches] = useState<Set<number> | null>(null);
+  const [searchSignals, setSearchSignals] = useState<Record<number, string[]>>({});
+  const [searching, setSearching] = useState(false);
+  const [socialMap, setSocialMap] = useState<Record<number, { caption: string; hashtags: string[] }>>({});
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const [scheduleClip, setScheduleClip] = useState<number | null>(null);
+  const [zipping, setZipping] = useState(false);
+  const [downloadMenuClip, setDownloadMenuClip] = useState<number | null>(null);
+  const [downloadingClip, setDownloadingClip] = useState<{ clipNumber: number; resolution: ExportResolution } | null>(null);
+  const [upgradePrompt, setUpgradePrompt] = useState<{
+    resolution: ExportResolution;
+    requiredPlan: 'starter' | 'pro';
+    upgradeUrl?: string;
+  } | null>(null);
+
+  async function handleDownloadResolution(clipNumber: number, res: ExportResolution) {
+    setDownloadMenuClip(null);
+    const gate = isResolutionLocked(res, account);
+    if (gate.locked && gate.requiredPlan) {
+      setUpgradePrompt({ resolution: res, requiredPlan: gate.requiredPlan });
+      return;
+    }
+    const meta = RESOLUTION_OPTIONS.find((o) => o.id === res);
+    setDownloadingClip({ clipNumber, resolution: res });
+    if (res === '1440p' || res === '4k') {
+      onNotify?.(`Rendering Clip #${clipNumber} in ${meta?.label || res}…`, 'info');
+    }
+    try {
+      const blob = await api.downloadClipAtResolution(projectId, clipNumber, res);
+      api.downloadBlob(blob, `clipper-${shortId(projectId)}-clip-${clipNumber}-${res}.mp4`);
+      onNotify?.(`Downloaded Clip #${clipNumber} in ${meta?.label || res}.`, 'success');
+    } catch (err) {
+      if (err instanceof api.ApiError && err.code === 'upgrade_required') {
+        const reqPlan = err.requiredPlan === 'starter' ? 'starter' : 'pro';
+        setUpgradePrompt({ resolution: res, requiredPlan: reqPlan, upgradeUrl: err.upgradeUrl });
+      } else {
+        onNotify?.(err instanceof Error ? err.message : 'Download failed.', 'error');
+      }
+    } finally {
+      setDownloadingClip(null);
+    }
+  }
+
+  const videoRefs = useRef<Record<number, HTMLVideoElement | null>>({});
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const info = await api.getProject(projectId);
+      setProject(info);
+      setReactions(loadClipReactions(projectId));
+      if (info.status === 'complete') {
+        const nextClips = await api.getClips(projectId);
+        setClips(nextClips);
+      } else {
+        setClips([]);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load project.');
+    } finally {
+      setLoading(false);
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // Poll while processing
+  useEffect(() => {
+    if (!project || project.status === 'complete' || project.status === 'failed') return;
+    const timer = window.setInterval(() => {
+      void load();
+    }, 3500);
+    return () => window.clearInterval(timer);
+  }, [project, load]);
+
+  const orderedEntries = useMemo(() => {
+    const rows = clips.map((clip, index) => ({ clip, clipNumber: index + 1 }));
+    const filtered = rows.filter(({ clipNumber }) => {
+      const reaction = reactions[clipNumber] ?? null;
+      if (filterMode === 'liked' && reaction !== 'like') return false;
+      if (!showDisliked && reaction === 'dislike') return false;
+      if (searchMatches && !searchMatches.has(clipNumber)) return false;
+      return true;
+    });
+    filtered.sort((a, b) => {
+      if (sortBy === 'time') return a.clip.start - b.clip.start;
+      if (sortBy === 'duration') return (b.clip.end - b.clip.start) - (a.clip.end - a.clip.start);
+      return (b.clip.score ?? b.clip.rank ?? 0) - (a.clip.score ?? a.clip.rank ?? 0);
+    });
+    return filtered;
+  }, [clips, reactions, filterMode, showDisliked, searchMatches, sortBy]);
+
+  async function runReSearch() {
+    const q = searchQuery.trim();
+    if (!q) {
+      setSearchMatches(null);
+      setSearchSignals({});
+      return;
+    }
+    setSearching(true);
+    try {
+      const res = await api.searchProjectClips(projectId, { query: q, limit: 25 });
+      const hits = Array.isArray(res.clips)
+        ? res.clips
+        : Array.isArray(res.results)
+          ? res.results
+          : [];
+      const indices = new Set<number>();
+      const sigMap: Record<number, string[]> = {};
+      for (const item of hits as Array<Record<string, unknown>>) {
+        const directIdx = Number(item.clip_index ?? item.index);
+        const itemSignals = Array.isArray(item.matched_signals)
+          ? item.matched_signals.map((s) => String(s))
+          : [];
+        if (Number.isInteger(directIdx) && directIdx > 0) {
+          indices.add(directIdx);
+          if (itemSignals.length) sigMap[directIdx] = Array.from(new Set([...(sigMap[directIdx] || []), ...itemSignals]));
+          continue;
+        }
+        const rs = Number(item.start);
+        const re = Number(item.end);
+        if (Number.isFinite(rs) && Number.isFinite(re)) {
+          clips.forEach((c, i) => {
+            const overlap = Math.min(c.end, re) - Math.max(c.start, rs);
+            if (overlap > 0.4) {
+              const cn = i + 1;
+              indices.add(cn);
+              if (itemSignals.length) sigMap[cn] = Array.from(new Set([...(sigMap[cn] || []), ...itemSignals]));
+            }
+          });
+        }
+      }
+      if (indices.size === 0) {
+        const ql = q.toLowerCase();
+        clips.forEach((c, i) => {
+          if (c.words.some((w) => w.text.toLowerCase().includes(ql))) indices.add(i + 1);
+        });
+      }
+      setSearchMatches(indices);
+      setSearchSignals(sigMap);
+      onNotify?.(`Matched ${indices.size} clip${indices.size === 1 ? '' : 's'} for "${q}".`, 'info');
+    } catch {
+      const ql = q.toLowerCase();
+      const indices = new Set<number>();
+      clips.forEach((c, i) => {
+        if (c.words.some((w) => w.text.toLowerCase().includes(ql))) indices.add(i + 1);
+      });
+      setSearchMatches(indices);
+      setSearchSignals({});
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  function react(clipNumber: number, next: 'like' | 'dislike') {
+    const current = reactions[clipNumber] ?? null;
+    const updated = saveClipReaction(projectId, clipNumber, current === next ? null : next);
+    setReactions(updated);
+  }
+
+  async function loadSocial(clipNumber: number) {
+    if (socialMap[clipNumber]) {
+      setSocialMap((prev) => {
+        const next = { ...prev };
+        delete next[clipNumber];
+        return next;
+      });
+      return;
+    }
+    try {
+      const copy = await api.socialCopy(projectId, clipNumber);
+      setSocialMap((prev) => ({ ...prev, [clipNumber]: copy }));
+    } catch (err) {
+      onNotify?.(err instanceof Error ? err.message : 'Could not load social copy.', 'error');
+    }
+  }
+
+  async function copySocial(clipNumber: number) {
+    const copy = socialMap[clipNumber];
+    if (!copy) return;
+    const text = [copy.caption, copy.hashtags.join(' ')].filter(Boolean).join('\n\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedIdx(clipNumber);
+      window.setTimeout(() => setCopiedIdx(null), 1800);
+    } catch {
+      onNotify?.('Clipboard permission unavailable.', 'error');
+    }
+  }
+
+  async function exportAllZip() {
+    if (!clips.length) return;
+    setZipping(true);
+    try {
+      const blob = await api.exportZip(projectId, clips.map((_, i) => i + 1));
+      api.downloadBlob(blob, `clipper-${shortId(projectId)}.zip`);
+      onNotify?.(`Downloaded ${clips.length} clips as ZIP.`, 'success');
+    } catch (err) {
+      onNotify?.(err instanceof Error ? err.message : 'ZIP export failed', 'error');
+    } finally {
+      setZipping(false);
+    }
+  }
+
+  if (loading && !project) {
+    return (
+      <div className="mx-auto max-w-6xl space-y-4">
+        <div className="h-10 w-64 animate-pulse rounded-xl bg-white/[0.06]" />
+        <div className="h-72 animate-pulse rounded-2xl bg-white/[0.04]" />
+      </div>
+    );
+  }
+
+  if (error || !project) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6">
+        <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-xs text-zinc-300 hover:text-white">
+          <ArrowLeft className="h-3.5 w-3.5" /> Back to projects
+        </button>
+        <p className="text-sm font-semibold text-rose-200">{error || 'Project not found.'}</p>
+      </div>
+    );
+  }
+
+  if (project.status !== 'complete') {
+    const isFailed = project.status === 'failed';
+    const stages = ['Ingest footage', 'Transcribe speech', 'Score & rank hooks', 'Render vertical clips'];
+    return (
+      <div className="mx-auto max-w-3xl space-y-6 pt-4">
+        <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white">
+          <ArrowLeft className="h-3.5 w-3.5" /> All Projects
+        </button>
+        <div className="studio-hero-glow rounded-3xl border border-white/10 p-8 space-y-6 text-center">
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-violet-500/35 bg-violet-500/15">
+            <Sparkles className={`h-6 w-6 ${isFailed ? 'text-rose-400' : 'text-violet-300 animate-pulse'}`} />
+          </div>
+          <div>
+            <h2 className="text-2xl font-bold text-white">
+              {project.title || `Project ${shortId(project.id)}`}
+            </h2>
+            <p className="mt-1 text-sm text-zinc-400 capitalize">
+              {isFailed ? 'Processing failed' : `Status: ${project.status} — auto-refreshing`}
+            </p>
+          </div>
+          {isFailed ? (
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-left text-xs text-rose-200">
+              {project.error || 'An error occurred while processing this video.'}
+            </div>
+          ) : (
+            <div className="grid sm:grid-cols-4 gap-2 text-left">
+              {stages.map((stage, i) => (
+                <div
+                  key={stage}
+                  className={`rounded-xl border p-3 text-xs ${
+                    i === 0 ? 'border-lime-400/40 bg-lime-400/10 text-lime-100' : 'border-white/[0.08] bg-black/40 text-zinc-400'
+                  }`}
+                >
+                  <p className="font-mono text-[10px] text-zinc-500">0{i + 1}</p>
+                  <p className="mt-1 font-medium">{stage}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const likedCount = Object.values(reactions).filter((v) => v === 'like').length;
+  const dislikedCount = Object.values(reactions).filter((v) => v === 'dislike').length;
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-5 pb-10">
+      {/* Header Bar */}
+      <section className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#111115] p-4">
+        <div className="min-w-0 space-y-1">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> All Projects
+          </button>
+          <h2 className="truncate text-xl font-bold text-white">
+            {project.title || `Project ${shortId(project.id)}`}
+          </h2>
+          <p className="font-mono text-[11px] text-zinc-500">
+            {clips.length} clip{clips.length === 1 ? '' : 's'}
+            {project.meta?.source?.duration ? ` · ${formatClock(project.meta.source.duration)} source` : ''}
+            {project.meta?.source?.width && project.meta?.source?.height
+              ? ` · ${project.meta.source.width}×${project.meta.source.height}`
+              : ''}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void exportAllZip()}
+            disabled={zipping}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-white hover:bg-white/[0.1] disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" /> {zipping ? 'Bundling…' : 'Export All (.ZIP)'}
+          </button>
+          <button
+            type="button"
+            onClick={() => onEditClip(1)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-violet-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-violet-400"
+          >
+            <Scissors className="h-3.5 w-3.5" /> Open Editor
+          </button>
+        </div>
+      </section>
+
+      {/* Filter / Re-Search Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void runReSearch();
+            }}
+            className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#111115] px-2.5 py-1.5"
+          >
+            <Search className="h-3.5 w-3.5 text-violet-400" />
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="ClipAnything re-search…"
+              className="w-44 sm:w-56 bg-transparent text-xs text-white placeholder:text-zinc-500 outline-none"
+            />
+            {searchMatches ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSearchMatches(null);
+                  setSearchSignals({});
+                }}
+                className="font-mono text-[10px] text-zinc-400 hover:text-white"
+              >
+                Clear
+              </button>
+            ) : null}
+            <button
+              type="submit"
+              disabled={searching}
+              className="rounded-lg bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-white/20"
+            >
+              {searching ? '…' : 'Find'}
+            </button>
+          </form>
+
+          <div className="flex rounded-xl border border-white/[0.08] bg-[#111115] p-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setFilterMode('all')}
+              className={`rounded-lg px-2.5 py-1 ${filterMode === 'all' ? 'bg-violet-500/20 text-white' : 'text-zinc-400'}`}
+            >
+              All ({clips.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterMode('liked')}
+              className={`rounded-lg px-2.5 py-1 ${filterMode === 'liked' ? 'bg-lime-400/20 text-lime-200' : 'text-zinc-400'}`}
+            >
+              Liked ({likedCount})
+            </button>
+          </div>
+
+          {dislikedCount > 0 ? (
+            <button
+              type="button"
+              onClick={() => setShowDisliked((v) => !v)}
+              className={`rounded-xl border px-2.5 py-1.5 text-[11px] ${
+                showDisliked ? 'border-rose-400/40 bg-rose-500/15 text-rose-200' : 'border-white/[0.08] text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {showDisliked ? 'Hide' : 'Show'} disliked ({dislikedCount})
+            </button>
+          ) : null}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+            className="rounded-xl border border-white/10 bg-[#111115] px-3 py-1.5 text-xs text-white outline-none"
+          >
+            <option value="score">Sort: Virality Score</option>
+            <option value="time">Sort: Chronological</option>
+            <option value="duration">Sort: Duration</option>
+          </select>
+          <div className="flex rounded-xl border border-white/[0.08] bg-[#111115] p-0.5">
+            <button
+              type="button"
+              onClick={() => setLayout('list')}
+              aria-label="List view"
+              className={`rounded-lg p-1.5 ${layout === 'list' ? 'bg-white/12 text-white' : 'text-zinc-500'}`}
+            >
+              <List className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setLayout('grid')}
+              aria-label="Grid view"
+              className={`rounded-lg p-1.5 ${layout === 'grid' ? 'bg-white/12 text-white' : 'text-zinc-500'}`}
+            >
+              <Grid2x2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Clips */}
+      {!orderedEntries.length ? (
+        <div className="rounded-2xl border border-dashed border-white/12 bg-[#111115]/60 py-12 text-center text-xs text-zinc-500">
+          No clips match your current filter.
+        </div>
+      ) : layout === 'list' ? (
+        <div className="space-y-4">
+          {orderedEntries.map(({ clip, clipNumber }) => {
+            const breakdown = computeScoreBreakdown(clip);
+            const tone = scoreTone(breakdown.overall);
+            const reaction = reactions[clipNumber] ?? null;
+            const currentTime = playTimes[clipNumber] ?? 0;
+            const absTime = clip.start + currentTime;
+            const activeWordIdx = Math.max(
+              0,
+              clip.words.findIndex((w) => absTime >= w.start && absTime <= w.end),
+            );
+            const social = socialMap[clipNumber];
+            const dlUrl = `/projects/${projectId}/clips/${clipNumber}/download`;
+
+            return (
+              <article
+                key={clipNumber}
+                className={`flex flex-col sm:flex-row gap-5 rounded-3xl border border-white/[0.08] bg-[#111115] p-4 sm:p-5 transition-all hover:border-white/18 ${
+                  reaction === 'dislike' ? 'opacity-60' : ''
+                }`}
+              >
+                <ClipVideoStage
+                  src={dlUrl}
+                  clip={clip}
+                  clipNumber={clipNumber}
+                  onTimeUpdate={(t) => setPlayTimes((prev) => ({ ...prev, [clipNumber]: t }))}
+                  videoRef={(el) => {
+                    videoRefs.current[clipNumber] = el;
+                  }}
+                />
+
+                <div className="min-w-0 flex-1 flex flex-col justify-between gap-4">
+                  <div className="space-y-3.5">
+                    {/* Title + Virality Score */}
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500">
+                          Clip #{clipNumber} · {formatClock(clip.start)} – {formatClock(clip.end)}
+                        </p>
+                        <h3 className="mt-1 text-lg font-bold leading-snug text-white">
+                          {clipHookTitle(clip)}
+                        </h3>
+                      </div>
+                      <div className={`shrink-0 rounded-2xl border px-3.5 py-2 text-center ${tone.badge}`}>
+                        <p className="font-mono text-2xl font-extrabold leading-none">{breakdown.overall}</p>
+                        <p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.14em] opacity-80">
+                          Score / 100
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* 4-Pillar Virality Breakdown */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {([
+                        ['Hook', breakdown.hook],
+                        ['Flow', breakdown.flow],
+                        ['Engagement', breakdown.engagement],
+                        ['Trend', breakdown.trend],
+                      ] as const).map(([label, val]) => (
+                        <div key={label} className="rounded-xl border border-white/[0.06] bg-black/45 px-2.5 py-2">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-zinc-400">{label}</span>
+                            <span className="font-mono font-semibold text-white">{val}</span>
+                          </div>
+                          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/[0.08]">
+                            <div className={`h-full rounded-full ${tone.bar}`} style={{ width: `${val}%` }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* AI Rationale pills & Search signal pills */}
+                    {(clip.reasons && clip.reasons.length > 0) || (searchSignals[clipNumber]?.length ?? 0) > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {(searchSignals[clipNumber] || []).slice(0, 4).map((sig, i) => (
+                          <span
+                            key={`sig-${i}`}
+                            className="inline-flex items-center gap-1 rounded-full border border-lime-400/35 bg-lime-400/12 px-2.5 py-0.5 font-mono text-[10px] text-lime-200"
+                          >
+                            {sig}
+                          </span>
+                        ))}
+                        {(clip.reasons || []).slice(0, 4).map((reason, i) => (
+                          <span
+                            key={i}
+                            className="inline-flex items-center gap-1 rounded-full border border-violet-500/25 bg-violet-500/10 px-2.5 py-0.5 text-[11px] text-violet-200"
+                          >
+                            <Sparkles className="h-2.5 w-2.5 text-lime-300" /> {reason}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {/* Interactive Transcript */}
+                    <div className="rounded-2xl border border-white/[0.06] bg-black/40 p-3">
+                      <p className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+                        Transcript — click any word to seek
+                      </p>
+                      <div className="max-h-28 overflow-y-auto text-[13px] leading-relaxed text-zinc-300">
+                        {clip.words.slice(0, 120).map((word, wi) => {
+                          const isCurrent = wi === activeWordIdx && currentTime > 0;
+                          const isKeyword =
+                            word.text.replace(/[^A-Za-z]/g, '').length >= 5 &&
+                            !STOP_WORDS.has(word.text.toLowerCase());
+                          return (
+                            <button
+                              key={`${word.start}-${wi}`}
+                              type="button"
+                              onClick={() => {
+                                const vid = videoRefs.current[clipNumber];
+                                if (vid) {
+                                  vid.currentTime = Math.max(0, word.start - clip.start);
+                                  void vid.play().catch(() => undefined);
+                                }
+                              }}
+                              className={`mr-1 inline rounded px-0.5 transition-colors hover:bg-white/10 ${
+                                isCurrent
+                                  ? 'bg-lime-400 text-black font-semibold'
+                                  : isKeyword
+                                    ? 'text-lime-200'
+                                    : 'text-zinc-300'
+                              }`}
+                            >
+                              {word.text}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Expandable Social Copy */}
+                    {social ? (
+                      <div className="rounded-xl border border-white/10 bg-[#16161e] p-3 text-xs space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-violet-300">
+                            Social Copy
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void copySocial(clipNumber)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/12 px-2 py-0.5 text-[11px] text-zinc-200 hover:bg-white/10"
+                          >
+                            {copiedIdx === clipNumber ? (
+                              <>
+                                <Check className="h-3 w-3 text-lime-300" /> Copied
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" /> Copy
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <p className="text-zinc-200 leading-relaxed">{social.caption}</p>
+                        {social.hashtags.length ? (
+                          <p className="font-mono text-[11px] text-lime-300">{social.hashtags.join(' ')}</p>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* Action Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onEditClip(clipNumber)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-md hover:opacity-95"
+                      >
+                        <Scissors className="h-3.5 w-3.5" /> Edit clip
+                      </button>
+                      <div className="relative">
+                        <button
+                          type="button"
+                          disabled={downloadingClip?.clipNumber === clipNumber}
+                          onClick={() => setDownloadMenuClip((prev) => (prev === clipNumber ? null : clipNumber))}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3 py-2 text-xs font-medium text-white hover:bg-white/[0.1] disabled:opacity-60"
+                        >
+                          {downloadingClip?.clipNumber === clipNumber ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin text-lime-300" />
+                              Rendering {downloadingClip.resolution === '4k' ? '4K' : downloadingClip.resolution}…
+                            </>
+                          ) : (
+                            <>
+                              <Download className="h-3.5 w-3.5" />
+                              Download
+                              <ChevronDown className="h-3 w-3 opacity-70" />
+                            </>
+                          )}
+                        </button>
+                        {downloadMenuClip === clipNumber ? (
+                          <div
+                            className="absolute left-0 bottom-11 z-40 w-60 rounded-2xl border border-white/12 bg-[#17171f] p-1.5 shadow-2xl text-xs"
+                            onMouseLeave={() => setDownloadMenuClip(null)}
+                          >
+                            <p className="px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+                              Export Resolution
+                            </p>
+                            {RESOLUTION_OPTIONS.map((opt) => {
+                              const gate = isResolutionLocked(opt.id, account);
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => void handleDownloadResolution(clipNumber, opt.id)}
+                                  className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-zinc-100 hover:bg-white/[0.07]"
+                                >
+                                  <div>
+                                    <p className="font-medium leading-tight">{opt.label}</p>
+                                    <p className="font-mono text-[10px] text-zinc-500">{opt.dims}</p>
+                                  </div>
+                                  {gate.locked ? (
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-400/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+                                      <Lock className="h-2.5 w-2.5" /> {opt.badge}
+                                    </span>
+                                  ) : (
+                                    <span className="rounded-full bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] text-zinc-400">
+                                      MP4
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : null}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setScheduleClip(clipNumber)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 px-3 py-2 text-xs text-zinc-200 hover:bg-white/[0.06]"
+                      >
+                        <CalendarDays className="h-3.5 w-3.5" /> Schedule
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void loadSocial(clipNumber)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 px-3 py-2 text-xs text-zinc-200 hover:bg-white/[0.06]"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" /> Social copy
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenTool('thumbnails')}
+                        className="inline-flex items-center gap-1 rounded-xl border border-white/[0.08] px-2.5 py-2 text-xs text-zinc-300 hover:bg-white/[0.06]"
+                        title="Generate thumbnails"
+                      >
+                        <ImageIcon className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenTool('dubbing')}
+                        className="inline-flex items-center gap-1 rounded-xl border border-white/[0.08] px-2.5 py-2 text-xs text-zinc-300 hover:bg-white/[0.06]"
+                        title="AI Dubbing"
+                      >
+                        <Languages className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void api
+                            .exportXml(projectId, clipNumber)
+                            .then((blob) => api.downloadBlob(blob, `clipper-${shortId(projectId)}-clip-${clipNumber}.xml`))
+                        }
+                        className="inline-flex items-center gap-1 rounded-xl border border-white/[0.08] px-2.5 py-2 text-xs text-zinc-300 hover:bg-white/[0.06]"
+                        title="Export Premiere / DaVinci XML"
+                      >
+                        <FileCode2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => react(clipNumber, 'like')}
+                        aria-label="Like clip"
+                        className={`grid h-8 w-8 place-items-center rounded-xl border transition-colors ${
+                          reaction === 'like'
+                            ? 'border-lime-400/50 bg-lime-400/20 text-lime-200'
+                            : 'border-white/10 text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        <ThumbsUp className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => react(clipNumber, 'dislike')}
+                        aria-label="Dislike clip"
+                        className={`grid h-8 w-8 place-items-center rounded-xl border transition-colors ${
+                          reaction === 'dislike'
+                            ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
+                            : 'border-white/10 text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        <ThumbsDown className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {orderedEntries.map(({ clip, clipNumber }) => {
+            const breakdown = computeScoreBreakdown(clip);
+            const tone = scoreTone(breakdown.overall);
+            const reaction = reactions[clipNumber] ?? null;
+            const currentTime = playTimes[clipNumber] ?? 0;
+            const absTime = clip.start + currentTime;
+            const activeWordIdx = Math.max(
+              0,
+              clip.words.findIndex((w) => absTime >= w.start && absTime <= w.end),
+            );
+            const dlUrl = `/projects/${projectId}/clips/${clipNumber}/download`;
+
+            return (
+              <article
+                key={clipNumber}
+                className={`flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-[#111115] p-3 hover:border-violet-500/40 ${
+                  reaction === 'dislike' ? 'opacity-60' : ''
+                }`}
+              >
+                <div className="relative">
+                  <ClipVideoStage
+                    src={dlUrl}
+                    clip={clip}
+                    clipNumber={clipNumber}
+                    compact
+                    onTimeUpdate={(t) => setPlayTimes((prev) => ({ ...prev, [clipNumber]: t }))}
+                    videoRef={(el) => {
+                      videoRefs.current[clipNumber] = el;
+                    }}
+                  />
+                  <span
+                    className={`absolute right-2 bottom-9 rounded-full border px-2 py-0.5 font-mono text-[11px] font-bold backdrop-blur-md ${tone.badge}`}
+                  >
+                    {breakdown.overall}
+                  </span>
+                </div>
+                <p className="line-clamp-2 text-xs font-semibold text-white">{clipHookTitle(clip)}</p>
+                <div className="mt-auto flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onEditClip(clipNumber)}
+                    className="flex-1 rounded-xl bg-violet-500 py-1.5 text-xs font-semibold text-white hover:bg-violet-400"
+                  >
+                    Edit clip
+                  </button>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      disabled={downloadingClip?.clipNumber === clipNumber}
+                      onClick={() => setDownloadMenuClip((prev) => (prev === clipNumber ? null : clipNumber))}
+                      className="grid h-8 w-8 place-items-center rounded-xl border border-white/12 text-zinc-200 hover:bg-white/[0.08] disabled:opacity-60"
+                      title="Download resolution"
+                      aria-label="Download clip"
+                    >
+                      {downloadingClip?.clipNumber === clipNumber ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-lime-300" />
+                      ) : (
+                        <Download className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                    {downloadMenuClip === clipNumber ? (
+                      <div
+                        className="absolute right-0 bottom-10 z-40 w-56 rounded-2xl border border-white/12 bg-[#17171f] p-1.5 shadow-2xl text-xs"
+                        onMouseLeave={() => setDownloadMenuClip(null)}
+                      >
+                        <p className="px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+                          Export Resolution
+                        </p>
+                        {RESOLUTION_OPTIONS.map((opt) => {
+                          const gate = isResolutionLocked(opt.id, account);
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => void handleDownloadResolution(clipNumber, opt.id)}
+                              className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-zinc-100 hover:bg-white/[0.07]"
+                            >
+                              <div>
+                                <p className="font-medium leading-tight">{opt.label}</p>
+                                <p className="font-mono text-[10px] text-zinc-500">{opt.dims}</p>
+                              </div>
+                              {gate.locked ? (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-400/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
+                                  <Lock className="h-2.5 w-2.5" /> {opt.badge}
+                                </span>
+                              ) : (
+                                <span className="font-mono text-[10px] text-zinc-400">MP4</span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => react(clipNumber, 'like')}
+                    className={`grid h-8 w-8 place-items-center rounded-xl border ${
+                      reaction === 'like' ? 'border-lime-400/50 bg-lime-400/20 text-lime-200' : 'border-white/10 text-zinc-400'
+                    }`}
+                  >
+                    <ThumbsUp className="h-3 w-3" />
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      <QuickScheduleModal
+        open={scheduleClip !== null}
+        projectId={projectId}
+        clipIndex={scheduleClip ?? 1}
+        onClose={() => setScheduleClip(null)}
+        onScheduled={onRefreshPlans}
+        onNotify={onNotify}
+      />
+
+      <UpgradeResolutionModal
+        open={upgradePrompt !== null}
+        resolution={upgradePrompt?.resolution ?? '4k'}
+        currentPlan={account?.plan}
+        requiredPlan={upgradePrompt?.requiredPlan ?? 'pro'}
+        upgradeUrl={upgradePrompt?.upgradeUrl}
+        onClose={() => setUpgradePrompt(null)}
+      />
+    </div>
+  );
+}

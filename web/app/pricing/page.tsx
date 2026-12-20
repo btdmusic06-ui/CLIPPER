@@ -1,78 +1,85 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
-import { Kicker, PageShell } from '../components/PageShell';
+import { PageShell } from '../components/PageShell';
 import { PricingTiers } from '../components/PricingTiers';
-import { FeatureVideo } from '../components/features/FeatureVideo';
-import { VIDEOS } from '../lib/catalog';
 
-const ENGINE_PLANS = [
-  { id: 'free', name: 'Free', mins: '30 min', note: 'Core clipping, Faster-Whisper captions, active-speaker reframe, and 720p export.' },
-  { id: 'starter', name: 'Starter', mins: '150 min', note: 'Watermark-free 1080p, full Brand Kit, AI Speech Enhancement, Thumbnails, B-Roll, and Scheduler.' },
-  { id: 'pro', name: 'Pro', mins: '500 min', note: '4K export, AI Producer, ClipAnything & FTS5 search, AI Dubbing, FCPXML 1.9, ZIP, API & MCP.' },
-  { id: 'business', name: 'Business', mins: '1,500 min', note: 'Up to 10 team seats with RBAC & Audit Logs, shared Brand Kits, and 300 req/min API throughput.' },
+const COMPARE_ROWS: Array<{
+  feature: string;
+  free: string;
+  starter: string;
+  pro: string;
+  business: string;
+}> = [
+  { feature: 'Max export resolution', free: '720p HD', starter: '1080p Full HD', pro: '1440p & 4K UHD', business: '1440p & 4K UHD' },
+  { feature: 'Processing credits / minutes', free: '30 / mo', starter: '150 / mo', pro: '500 / mo', business: '1,500 / mo (custom)' },
+  { feature: 'Watermark-free exports', free: '—', starter: '✓', pro: '✓', business: '✓' },
+  { feature: 'Brand kits', free: 'Basic', starter: '1', pro: '2 (up to 4)', business: 'Tailored' },
+  { feature: 'Team seats & RBAC', free: '1', starter: '1', pro: '2 (up to 4)', business: 'Up to 10+ & Audit Logs' },
+  { feature: 'Premiere / DaVinci XML (FCPXML 1.9)', free: '—', starter: '—', pro: '✓', business: '✓' },
+  { feature: 'AI Producer & Video Dubbing', free: '—', starter: '—', pro: '✓', business: '✓' },
+  { feature: 'REST API, Webhooks & MCP Server', free: '—', starter: '—', pro: '60 req/min', business: '300 req/min' },
 ];
 
 export default function PricingPage() {
   return (
     <PageShell>
-      <section className="pt-14 pb-16 px-4 max-w-6xl mx-auto">
-        <div className="text-center">
-          <Kicker>Pricing &amp; Plans</Kicker>
-          <h1 className="mt-3 text-4xl sm:text-5xl font-semibold tracking-[-0.03em] text-white">
-            Transparent plans for local-first clipping.
+      <section className="relative pt-12 pb-16 px-4 max-w-6xl mx-auto">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[560px] bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.06),transparent_65%)]"
+        />
+        <div className="text-center mb-5">
+          <h1 className="text-3xl sm:text-4xl font-bold tracking-[-0.025em] text-white">
+            Upgrade your plan
           </h1>
-          <p className="mt-3 text-[15px] text-zinc-400 max-w-2xl mx-auto">
-            Start on the Free plan with 30 processing minutes every month, or upgrade via Stripe Checkout for 4K exports, AI Producer, dubbing, API keys, and Team Workspaces.
-          </p>
         </div>
 
-        <div className="mt-8">
-          <Suspense fallback={<div className="py-12 text-center text-[13px] text-zinc-400">Loading plans...</div>}>
-            <PricingTiers />
-          </Suspense>
-        </div>
+        <Suspense fallback={<div className="py-12 text-center text-[13px] text-zinc-400">Loading plans…</div>}>
+          <PricingTiers />
+        </Suspense>
 
-        {/* Real backend plan minute allocations from accounts.py + auth.py */}
-        <div className="mt-14 max-w-5xl mx-auto rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-6 sm:p-8">
-          <div className="grid lg:grid-cols-12 gap-6 items-center">
-            <div className="lg:col-span-7">
-              <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">
-                Engine Entitlements · auth.py &amp; billing.py
+        {/* Full Plan Comparison Table */}
+        <div id="compare" className="mt-20 scroll-mt-24 max-w-5xl mx-auto rounded-2xl border border-white/[0.08] bg-[#101014] p-6 sm:p-8">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-emerald-400">
+                Full Comparison
               </p>
-              <h2 className="mt-2 text-2xl font-semibold text-white">
-                Enforced per-plan processing minutes &amp; capabilities
+              <h2 className="mt-1.5 text-2xl font-bold text-white">
+                Compare all features and plans
               </h2>
-              <p className="mt-2 text-[13px] text-zinc-400 leading-relaxed">
-                CLIPPER tracks per-project processing minutes in SQLite and syncs paid plans automatically from verified Stripe webhooks. All rendering (FFmpeg, libass, OpenCV reframe, FCPXML) executes directly on your workstation.
-              </p>
-              <div className="mt-4 grid sm:grid-cols-2 gap-3">
-                {ENGINE_PLANS.map((p) => (
-                  <div key={p.id} className="rounded-xl border border-white/[0.07] bg-black/70 p-3.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[13px] font-semibold text-white">{p.name}</span>
-                      <span className="rounded-full bg-lime-400/15 border border-lime-400/30 px-2 py-0.5 text-[11px] font-mono text-lime-300">
-                        {p.mins}
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-[12px] text-zinc-400 leading-relaxed">{p.note}</p>
-                  </div>
+            </div>
+            <Link
+              href="/studio"
+              className="text-xs font-medium text-zinc-300 underline underline-offset-4 hover:text-white"
+            >
+              Open CLIPPER Studio →
+            </Link>
+          </div>
+
+          <div className="mt-6 overflow-x-auto">
+            <table className="w-full min-w-[600px] border-collapse text-left text-xs sm:text-[13px]">
+              <thead>
+                <tr className="border-b border-white/[0.1] text-zinc-400">
+                  <th className="py-3 pr-4 font-medium">Capability</th>
+                  <th className="py-3 px-3 font-semibold text-zinc-200">Free</th>
+                  <th className="py-3 px-3 font-semibold text-zinc-200">Starter</th>
+                  <th className="py-3 px-3 font-semibold text-emerald-400">Pro</th>
+                  <th className="py-3 pl-3 font-semibold text-zinc-200">Business</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.06] text-zinc-300">
+                {COMPARE_ROWS.map((row) => (
+                  <tr key={row.feature} className="hover:bg-white/[0.02]">
+                    <td className="py-3 pr-4 text-zinc-200">{row.feature}</td>
+                    <td className="py-3 px-3 font-mono text-[12px] text-zinc-400">{row.free}</td>
+                    <td className="py-3 px-3 font-mono text-[12px]">{row.starter}</td>
+                    <td className="py-3 px-3 font-mono text-[12px] text-white font-semibold">{row.pro}</td>
+                    <td className="py-3 pl-3 font-mono text-[12px]">{row.business}</td>
+                  </tr>
                 ))}
-              </div>
-            </div>
-            <div className="lg:col-span-5 space-y-3">
-              <FeatureVideo
-                media={VIDEOS.solMarketer}
-                aspect="video"
-                label="Local Workstation"
-                specBadge="Stripe Checkout + Portal"
-                className="rounded-2xl border border-white/[0.09]"
-              />
-              <div className="text-center">
-                <Link href="/studio" className="text-[12px] text-zinc-300 hover:text-white underline underline-offset-4">
-                  Open Studio and inspect /api/capabilities →
-                </Link>
-              </div>
-            </div>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>

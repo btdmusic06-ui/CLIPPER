@@ -290,12 +290,14 @@ def build_producer_plan(
     *,
     max_clips: int = 3,
     aspect_ratio: str = '9:16',
+    resolution: str | None = None,
     caption_style: str | None = None,
     style_profile: dict[str, Any] | None = None,
     broll_assets: list[dict[str, Any]] | None = None,
     brand_kit: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Generate concrete Edit specs for top N clips using Ollama (if enabled) or deterministic local scoring."""
+    eff_resolution = resolution or '720p'
     rec = (style_profile or {}).get('recommended') or {}
     eff_ratio = rec.get('ratio') or aspect_ratio or '9:16'
     eff_style = caption_style or rec.get('caption_style') or (brand_kit or {}).get('caption_style') or 'pop'
@@ -329,7 +331,7 @@ def build_producer_plan(
             'start': float(clip['start']),
             'end': float(clip['end']),
             'ratio': eff_ratio,
-            'resolution': '720p',
+            'resolution': eff_resolution,
             'brand': {
                 'style': eff_style,
                 'accent': accent,
@@ -353,6 +355,8 @@ def build_producer_plan(
     return {
         'engine': engine_used,
         'clip_count': len(plan_items),
+        'aspect_ratio': eff_ratio,
+        'resolution': eff_resolution,
         'style_applied': bool(style_profile),
         'items': plan_items,
         'created_at': _utc_now(),

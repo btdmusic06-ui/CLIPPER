@@ -34,11 +34,14 @@
 }
 
 @theme {
-  --color-obsidian: #000000;
-  --color-surface: #141417;
-  --color-elevated: #1b1b20;
+  --color-obsidian: #09090b;
+  --color-surface: #111115;
+  --color-elevated: #16161c;
+  --color-popover: #1d1d25;
   --color-crisp: #f4f4f5;
   --color-silver: #a1a1aa;
+  --color-violet: #8b5cf6;
+  --color-violet-bright: #a855f7;
   --color-accent: #a3e635;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
@@ -48,13 +51,14 @@ html,
 body,
 #root {
   min-height: 100%;
-  background: #0a0a0b;
-  color: #f7f7f8;
+  background: #09090b;
+  color: #f4f4f5;
 }
 
 body {
   margin: 0;
   font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
 * {
@@ -69,18 +73,107 @@ textarea {
 }
 
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #27272a;
+  background: rgba(255, 255, 255, 0.12);
   border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  outline: none;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #f4f4f5;
+  border: 2px solid #8b5cf6;
+  cursor: pointer;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.25);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #f4f4f5;
+  border: 2px solid #8b5cf6;
+  cursor: pointer;
 }
 
 .glow-card {
   background:
-    radial-gradient(120% 80% at 10% 0%, rgba(168, 85, 247, 0.18), transparent 46%),
-    radial-gradient(90% 70% at 90% 100%, rgba(245, 158, 11, 0.12), transparent 42%),
-    #141417;
+    radial-gradient(120% 80% at 10% 0%, rgba(139, 92, 246, 0.16), transparent 46%),
+    radial-gradient(90% 70% at 90% 100%, rgba(163, 230, 53, 0.08), transparent 42%),
+    #111115;
+}
+
+.studio-hero-glow {
+  background:
+    radial-gradient(65% 80% at 20% 0%, rgba(139, 92, 246, 0.22), transparent 55%),
+    radial-gradient(55% 75% at 88% 100%, rgba(163, 230, 53, 0.12), transparent 55%),
+    linear-gradient(180deg, rgba(22, 22, 28, 0.94) 0%, rgba(17, 17, 21, 0.96) 100%);
+}
+
+.studio-stage-bg {
+  background:
+    radial-gradient(60% 55% at 50% 45%, rgba(139, 92, 246, 0.12), transparent 65%),
+    radial-gradient(45% 40% at 20% 85%, rgba(163, 230, 53, 0.06), transparent 60%),
+    #060608;
+}
+
+@keyframes cap-pop {
+  0% {
+    transform: scale(0.88);
+    opacity: 0.78;
+  }
+  55% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+}
+
+@keyframes cap-bounce {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-4px);
+  }
+  70% {
+    transform: translateY(1px);
+  }
+}
+
+.animate-cap-pop {
+  display: inline-block;
+  animation: cap-pop 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-cap-bounce {
+  display: inline-block;
+  animation: cap-bounce 420ms ease-out both;
 }

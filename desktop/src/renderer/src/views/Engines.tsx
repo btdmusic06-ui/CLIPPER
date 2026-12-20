@@ -1,43 +1,102 @@
+import { Activity, RefreshCw } from 'lucide-react';
 import { engineLabel } from '../lib/format';
-import type { Capabilities } from '../lib/types';
+import type { Capabilities, EngineFlag } from '../lib/types';
 
 export function EnginesView({ caps, onRefresh }: { caps: Capabilities | null; onRefresh: () => Promise<void> }) {
+  const videoGenFlag: EngineFlag | undefined = caps?.video_gen
+    ? {
+        available: caps.video_gen.ready,
+        active: caps.video_gen.ready,
+        version: caps.video_gen.diffusers_version || caps.video_gen.model_name,
+        reason: caps.video_gen.reason || undefined,
+      }
+    : undefined;
   const engines = [
-    ['FFmpeg', caps?.ffmpeg, 'Render, libass captions, audio filters'],
-    ['Faster-Whisper', caps?.faster_whisper, 'Word-level transcription'],
-    ['InsightFace', caps?.insightface, 'Face detection'],
-    ['ONNX Runtime', caps?.onnxruntime, 'InsightFace runtime'],
-    ['ClipsAI', caps?.clipsai, 'Optional clip boundaries'],
-    ['PyAV', caps?.av, 'Media decode'],
-    ['OpenCV', caps?.opencv, 'Haar fallback tracking'],
-    ['yt-dlp', caps?.yt_dlp, 'URL import'],
-    ['pyannote.audio', caps?.pyannote, 'Speaker diarization'],
+    ['FFmpeg', caps?.ffmpeg, 'Hardware render, libass captions, audio cleanup'],
+    ['Faster-Whisper', caps?.faster_whisper, 'GPU word-level speech transcription'],
+    ['InsightFace', caps?.insightface, 'Active speaker face detection'],
+    ['ONNX Runtime', caps?.onnxruntime, 'Accelerated vision inference runtime'],
+    ['ClipsAI', caps?.clipsai, 'Semantic clip boundary detection'],
+    ['PyAV', caps?.av, 'Direct media decode & frame access'],
+    ['OpenCV', caps?.opencv, 'Haar fallback face tracking'],
+    ['LTX-Video 2B (AI Gen)', videoGenFlag, 'Local image/video/live-transition generation'],
+    ['yt-dlp', caps?.yt_dlp, 'Public URL video ingestion'],
+    ['pyannote.audio', caps?.pyannote, 'Multi-speaker diarization'],
   ] as const;
 
+  const readyCount = engines.filter(([, flag]) => flag?.active || flag?.available).length;
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
+    <div className="mx-auto max-w-6xl space-y-6 pb-10">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold">AI Engines</h2>
-          <p className="text-sm text-zinc-500">Live values from GET /api/capabilities. Missing packages stay unavailable.</p>
+          <h2 className="flex items-center gap-2 text-2xl font-bold text-white">
+            <Activity className="h-5 w-5 text-violet-400" /> Local AI Engines
+          </h2>
+          <p className="mt-1 text-sm text-zinc-400">
+            Live hardware and model status on this machine — {readyCount}/{engines.length} engines ready.
+          </p>
         </div>
-        <button type="button" onClick={() => void onRefresh()} className="rounded-full bg-white text-black px-4 py-2 text-sm font-semibold">Refresh</button>
+        <button
+          type="button"
+          onClick={() => void onRefresh()}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
+        >
+          <RefreshCw className="h-3.5 w-3.5" /> Refresh Status
+        </button>
       </div>
-      <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
-        {engines.map(([name, flag, role]) => (
-          <article key={name} className="rounded-2xl border border-white/[0.08] bg-[#141417] p-4">
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="font-semibold">{name}</h3>
-              <span className={`text-xs font-mono uppercase ${flag?.active || flag?.available ? 'text-lime-300' : 'text-zinc-500'}`}>{engineLabel(flag)}</span>
-            </div>
-            <p className="text-sm text-zinc-400 mt-1">{role}</p>
-            <p className="text-xs font-mono text-zinc-500 mt-2">{flag?.version || 'no version reported'}</p>
-            {flag?.reason ? <p className="text-xs text-amber-200 mt-2">{flag.reason}</p> : null}
-            {flag?.fallback ? <p className="text-xs text-amber-200 mt-2">Fallback: {flag.fallback}</p> : null}
-            {name === 'pyannote.audio' && caps && !caps.pyannote.hf_token ? <p className="text-xs text-amber-200 mt-2">HF_TOKEN is not set, so pyannote stays inactive.</p> : null}
-            {name === 'FFmpeg' && caps ? <p className="text-xs text-zinc-500 mt-2">libass {caps.ffmpeg.libass ? 'yes' : 'no'} · NVENC {caps.nvenc.available ? 'yes' : 'no'} · GPU {caps.cuda.gpu_name || 'none reported'}</p> : null}
-          </article>
-        ))}
+
+      {/* Hardware Summary Banner */}
+      <div className="studio-hero-glow grid gap-3 rounded-2xl border border-white/[0.08] p-4 sm:grid-cols-3 text-xs">
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">GPU Acceleration</p>
+          <p className="mt-1 font-semibold text-white">{caps?.cuda.gpu_name || 'CPU mode'}</p>
+        </div>
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">Hardware Encoder</p>
+          <p className="mt-1 font-mono text-lime-300">
+            {caps?.nvenc.available ? 'h264_nvenc (Active)' : 'libx264 (CPU fallback)'}
+          </p>
+        </div>
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">Caption Renderer</p>
+          <p className="mt-1 font-mono text-white">
+            {caps?.ffmpeg.libass ? 'libass enabled' : 'libass unavailable'}
+          </p>
+        </div>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {engines.map(([name, flag, role]) => {
+          const isReady = Boolean(flag?.active || flag?.available);
+          return (
+            <article
+              key={name}
+              className="rounded-2xl border border-white/[0.08] bg-[#111115] p-4 space-y-2 transition-colors hover:border-white/18"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-sm font-semibold text-white">{name}</h3>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase ${
+                    isReady
+                      ? 'border-lime-400/35 bg-lime-400/12 text-lime-200'
+                      : 'border-white/10 bg-white/[0.04] text-zinc-400'
+                  }`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${isReady ? 'bg-lime-400' : 'bg-zinc-500'}`} />
+                  {engineLabel(flag)}
+                </span>
+              </div>
+              <p className="text-xs text-zinc-400">{role}</p>
+              <p className="font-mono text-[11px] text-zinc-500">{flag?.version || 'no version reported'}</p>
+              {flag?.reason ? <p className="text-[11px] text-amber-200">{flag.reason}</p> : null}
+              {flag?.fallback ? <p className="text-[11px] text-amber-200">Fallback: {flag.fallback}</p> : null}
+              {name === 'pyannote.audio' && caps && !caps.pyannote.hf_token ? (
+                <p className="text-[11px] text-amber-200">Set HF_TOKEN to enable multi-speaker diarization.</p>
+              ) : null}
+            </article>
+          );
+        })}
       </div>
     </div>
   );

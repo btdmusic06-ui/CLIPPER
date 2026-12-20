@@ -54,16 +54,19 @@ def translate_text(source_text: str, target_language: str, *, supplied_text: str
     models = ol.get('models') or []
     if ol.get('available') and models:
         base = os.environ.get('OLLAMA_HOST', 'http://127.0.0.1:11434').rstrip('/')
-        resp = httpx.post(
-            f'{base}/api/generate',
-            json={
-                'model': models[0],
-                'prompt': f'Translate the following speech transcript naturally into {target_language}. Return ONLY the translated text:\n{source_text}',
-                'stream': False,
-            },
-            timeout=25.0,
-        )
-        if resp.status_code == 200:
+        try:
+            resp = httpx.post(
+                f'{base}/api/generate',
+                json={
+                    'model': models[0],
+                    'prompt': f'Translate the following speech transcript naturally into {target_language}. Return ONLY the translated text:\n{source_text}',
+                    'stream': False,
+                },
+                timeout=25.0,
+            )
+        except httpx.HTTPError:
+            resp = None
+        if resp is not None and resp.status_code == 200:
             translated = (resp.json().get('response') or '').strip()
             if translated:
                 return translated, f'ollama:{models[0]}'
@@ -87,10 +90,14 @@ def synthesize_speech(text: str, out_wav: Path, *, voice: str = 'slt', language:
     engine = info['engine']
 
     if engine in ('espeak-ng', 'espeak'):
-        cmd = [engine, '-v', language[:8] or 'en', '-w', str(out_wav), clean_text]
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-        if res.returncode != 0 or not out_wav.is_file():
-            raise RuntimeError(f'{engine} failed: {(res.stderr or "").strip()[:200]}')
+        out_wav.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory() as short_tmp:
+            short_wav = Path(short_tmp) / 's.wav'
+            cmd = [engine, '-v', language[:8] or 'en', '-w', str(short_wav), clean_text]
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            if res.returncode != 0 or not short_wav.is_file():
+                raise RuntimeError(f'{engine} failed: {(res.stderr or "").strip()[:200]}')
+            shutil.copy2(short_wav, out_wav)
     elif engine == 'ffmpeg-flite':
         ff = media_env.ffmpeg_bin()
         v = voice if voice in FLITE_VOICES else 'slt'

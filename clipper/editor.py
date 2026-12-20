@@ -128,11 +128,12 @@ def _export_with_cuts(source, clip, out, w, h, keep_segments, remapped_words, au
         'words': remapped_words,
         'brand': clip.get('brand', {}),
     }
+    bw, bh = RATIOS.get(clip.get('ratio') or '9:16', (1080, 1920))
     ass = out.with_suffix('.ass')
     ass.write_text(
         branded_captions(remapped_clip, brand)
-        .replace('PlayResX: 1080', f'PlayResX: {w}')
-        .replace('PlayResY: 1920', f'PlayResY: {h}'),
+        .replace('PlayResX: 1080', f'PlayResX: {bw}')
+        .replace('PlayResY: 1920', f'PlayResY: {bh}'),
         encoding='utf8',
     )
 
@@ -164,7 +165,7 @@ def _export_with_cuts(source, clip, out, w, h, keep_segments, remapped_words, au
         fc_lines.append(reframe_split_fc.replace('[in_v]', '[vcat]'))
         fc_lines.append(f'[reframed]ass={ass.name}[vsub]')
     else:
-        base_ref = reframe_vf or f'scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1'
+        base_ref = reframe_vf or f'scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},setsar=1'
         fc_lines.append(f'[vcat]{base_ref},ass={ass.name}[vsub]')
 
     extra_inputs: list[str] = []
@@ -229,11 +230,12 @@ def export(source, clip, out):
                 source, clip, out, w, h, keep, remapped_words, audio_opts, reframe_vf, reframe_split_fc
             )
 
+    bw, bh = RATIOS.get(clip.get('ratio') or '9:16', (1080, 1920))
     ass = out.with_suffix('.ass')
     ass.write_text(
         branded_captions(clip, Brand(**clip.get('brand', {})))
-        .replace('PlayResX: 1080', f'PlayResX: {w}')
-        .replace('PlayResY: 1920', f'PlayResY: {h}'),
+        .replace('PlayResX: 1080', f'PlayResX: {bw}')
+        .replace('PlayResY: 1920', f'PlayResY: {bh}'),
         encoding='utf8',
     )
     has_audio = media_env.has_audio_stream(source)

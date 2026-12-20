@@ -10,7 +10,7 @@ export function SiteFooter() {
             <ClipperLogo size={20} />
           </div>
           <p className="mt-2 text-xs text-zinc-500">
-            Local AI video clipping studio. Wired directly to your local FastAPI engine.
+            Copyright 2026 ChaserClip. All rights reserved.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-400">

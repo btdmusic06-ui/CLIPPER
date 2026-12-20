@@ -34,15 +34,18 @@ const DEFAULT_FAQS: FaqItem[] = [
 export function FaqList({ items = DEFAULT_FAQS }: { items?: FaqItem[] }) {
   const [open, setOpen] = useState(0);
   return (
-    <div className="mt-6 divide-y divide-white/[0.07] rounded-[20px] border border-white/[0.08] bg-[#0e0e10] px-5 sm:px-6">
+    <div className="mt-8 space-y-3">
       {items.map((item, index) => {
         const isOpen = open === index;
         return (
-          <div key={item.q} className="py-4 sm:py-5">
+          <div
+            key={item.q}
+            className="rounded-2xl border border-white/[0.08] bg-[#111114] px-5 sm:px-6 transition-colors hover:border-white/[0.14]"
+          >
             <button
               type="button"
               aria-expanded={isOpen}
-              className="w-full flex items-center justify-between gap-4 text-left text-[14px] sm:text-[15px] font-medium text-white cursor-pointer"
+              className="w-full py-4 sm:py-5 flex items-center justify-between gap-4 text-left text-[15px] sm:text-[16px] font-semibold text-white cursor-pointer"
               onClick={() => setOpen(isOpen ? -1 : index)}
             >
               <span>{item.q}</span>
@@ -54,7 +57,7 @@ export function FaqList({ items = DEFAULT_FAQS }: { items?: FaqItem[] }) {
               />
             </button>
             {isOpen ? (
-              <p className="text-[13px] sm:text-[14px] text-zinc-400 mt-3 leading-relaxed pr-6">
+              <p className="pb-5 text-[13px] sm:text-[14px] text-zinc-400 leading-relaxed pr-6">
                 {item.a}
               </p>
             ) : null}

@@ -90,13 +90,13 @@ def ffmpeg_export_args(
         ff, '-v', 'error', '-y',
         '-ss', str(clip['start']),
         '-i', str(source),
-        '-t', str(clip['end'] - clip['start']),
     ]
+    dur_args = ['-t', str(clip['end'] - clip['start'])]
     v_enc = media_env.video_encoder_args(gpu)
     fps_args = ['-r', str(int(fps))] if fps else []
     a_args = (['-af', audio_filter] if audio_filter else []) + ['-c:a', 'aac', '-b:a', '192k'] if has_audio else ['-an']
 
-    base_reframe = reframe_vf or f'scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1'
+    base_reframe = reframe_vf or f'scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},setsar=1'
 
     if reframe_split_fc:
         fc_parts = [reframe_split_fc.replace('[in_v]', '[0:v]'), f'[reframed]ass={ass_name}[v]']
@@ -111,7 +111,7 @@ def ffmpeg_export_args(
             out_label = '[out]'
         fc = ';'.join(fc_parts)
         map_audio = ['-map', '0:a?'] if has_audio else []
-        return base + extra_inputs + ['-filter_complex', fc, '-map', out_label] + map_audio + fps_args + v_enc + a_args + [out.name]
+        return base + extra_inputs + ['-filter_complex', fc, '-map', out_label] + map_audio + dur_args + fps_args + v_enc + a_args + [out.name]
 
     video_vf = f'{base_reframe},ass={ass_name}'
     logo = resolve_logo_asset(clip)
@@ -123,9 +123,9 @@ def ffmpeg_export_args(
             f'[v][wm]overlay={ox}:{oy}[out]'
         )
         map_audio = ['-map', '0:a?'] if has_audio else []
-        return base + ['-i', str(logo), '-filter_complex', fc, '-map', '[out]'] + map_audio + fps_args + v_enc + a_args + [out.name]
+        return base + ['-i', str(logo), '-filter_complex', fc, '-map', '[out]'] + map_audio + dur_args + fps_args + v_enc + a_args + [out.name]
 
-    return base + ['-vf', video_vf] + fps_args + v_enc + a_args + [out.name]
+    return base + ['-vf', video_vf] + dur_args + fps_args + v_enc + a_args + [out.name]
 
 
 CAPTION_PRESETS = ('karaoke', 'clean', 'bold', 'pop', 'bounce', 'box-highlight')

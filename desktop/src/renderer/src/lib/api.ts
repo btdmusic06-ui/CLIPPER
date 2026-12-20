@@ -4,11 +4,14 @@ import type {
   BrandKit,
   Capabilities,
   Clip,
+  ExportResolution,
   ProjectSummary,
   PublishingPlan,
   Revision,
   SessionState,
   Tracking,
+  VideoGenJob,
+  VideoGenStatus,
 } from './types';
 
 const accountSchema = z.object({
@@ -17,24 +20,67 @@ const accountSchema = z.object({
   used: z.number(),
   allowance: z.number(),
   remaining: z.number(),
-});
+  entitlements: z.object({
+    plan: z.string().optional(),
+    minutes: z.number().optional(),
+    max_resolution: z.enum(['720p', '1080p', '1440p', '4k']).optional(),
+    watermark_free: z.boolean().optional(),
+    max_team_seats: z.number().optional(),
+    features: z.array(z.string()).optional(),
+    enforced: z.boolean().optional(),
+  }).optional(),
+}).passthrough();
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  code?: string;
+  upgradeUrl?: string;
+  requiredPlan?: string;
+  constructor(status: number, message: string, opts?: { code?: string; upgradeUrl?: string; requiredPlan?: string }) {
     super(message);
     this.status = status;
+    this.code = opts?.code;
+    this.upgradeUrl = opts?.upgradeUrl;
+    this.requiredPlan = opts?.requiredPlan;
+  }
+}
+
+async function parseErrorDetail(response: Response): Promise<{ message: string; code?: string; upgradeUrl?: string; requiredPlan?: string }> {
+  try {
+    const body = (await response.json()) as { detail?: unknown; error?: unknown };
+    const detail = body.detail ?? body.error ?? body;
+    if (typeof detail === 'string') return { message: detail };
+    if (Array.isArray(detail)) {
+      const msgs = detail
+        .map((item) => (item && typeof item === 'object' && 'msg' in item ? String((item as { msg: unknown }).msg) : String(item)))
+        .filter(Boolean);
+      return { message: msgs.join(' · ') || `HTTP ${response.status}` };
+    }
+    if (detail && typeof detail === 'object') {
+      const d = detail as { message?: unknown; detail?: unknown; code?: unknown; error?: unknown; upgrade_url?: unknown; required_plan?: unknown };
+      const message =
+        typeof d.message === 'string'
+          ? d.message
+          : typeof d.detail === 'string'
+            ? d.detail
+            : typeof d.error === 'string'
+              ? d.error
+              : JSON.stringify(detail);
+      return {
+        message,
+        code: typeof d.code === 'string' ? d.code : undefined,
+        upgradeUrl: typeof d.upgrade_url === 'string' ? d.upgrade_url : undefined,
+        requiredPlan: typeof d.required_plan === 'string' ? d.required_plan : undefined,
+      };
+    }
+    return { message: response.statusText || `HTTP ${response.status}` };
+  } catch {
+    return { message: response.statusText || `HTTP ${response.status}` };
   }
 }
 
 async function parseError(response: Response): Promise<string> {
-  try {
-    const body = (await response.json()) as { detail?: unknown };
-    if (typeof body.detail === 'string') return body.detail;
-    return JSON.stringify(body.detail ?? body);
-  } catch {
-    return response.statusText || `HTTP ${response.status}`;
-  }
+  return (await parseErrorDetail(response)).message;
 }
 
 export const OFFLINE_MESSAGE = 'Local CLIPPER backend offline — python -m clipper.serve';
@@ -51,11 +97,11 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
     throw new ApiError(0, OFFLINE_MESSAGE);
   }
   if (!response.ok) {
-    const detail = await parseError(response);
-    if (isOfflineStatus(response.status) && /internal server error|bad gateway|service unavailable|gateway timeout|econnrefused|^HTTP 5/i.test(detail)) {
+    const parsed = await parseErrorDetail(response);
+    if (isOfflineStatus(response.status) && /internal server error|bad gateway|service unavailable|gateway timeout|econnrefused|^HTTP 5/i.test(parsed.message)) {
       throw new ApiError(response.status, OFFLINE_MESSAGE);
     }
-    throw new ApiError(response.status, detail);
+    throw new ApiError(response.status, parsed.message, { code: parsed.code, upgradeUrl: parsed.upgradeUrl });
   }
   if (response.status === 204) return undefined as T;
   const contentType = response.headers.get('content-type') || '';
@@ -338,7 +384,7 @@ export async function searchCatalog(params: { q: string; project_id?: string; ha
 
 export async function produceProjectClips(
   projectId: string,
-  body: { max_clips?: number; aspect_ratio?: '9:16' | '16:9' | '1:1' | '4:5'; caption_style?: string | null; apply_style_profile?: Record<string, unknown> | null; render?: boolean }
+  body: { max_clips?: number; aspect_ratio?: '9:16' | '16:9' | '1:1' | '4:5'; resolution?: ExportResolution; caption_style?: string | null; apply_style_profile?: Record<string, unknown> | null; render?: boolean }
 ): Promise<Record<string, unknown>> {
   return jsonRequest(`/projects/${projectId}/produce`, 'POST', body);
 }
@@ -386,8 +432,16 @@ export async function createTeam(name: string): Promise<TeamItem> {
 }
 
 export async function listTeamMembers(teamId: string): Promise<TeamMember[]> {
-  const res = await request<{ members: TeamMember[] }>(`/api/teams/${encodeURIComponent(teamId)}/members`);
-  return res.members || [];
+  const res = await request<{ members?: TeamMember[]; invites?: Array<Omit<TeamMember, 'status'> & { status?: string }> }>(`/api/teams/${encodeURIComponent(teamId)}/members`);
+  const active = (res.members || []).map((m) => ({ ...m, status: 'active' as const }));
+  const pending = (res.invites || []).map((inv) => ({
+    id: inv.id,
+    email: inv.email,
+    role: inv.role,
+    created_at: inv.created_at,
+    status: 'pending' as const,
+  }));
+  return [...active, ...pending];
 }
 
 export async function addTeamMember(teamId: string, email: string, role: 'admin' | 'editor' | 'viewer' = 'editor'): Promise<TeamMember> {
@@ -451,4 +505,57 @@ export async function dispatchPublishingNow(planId: string): Promise<Record<stri
 
 export function publishingBundleUrl(planId: string): string {
   return `/publishing/${encodeURIComponent(planId)}/bundle`;
+}
+
+export async function downloadUrlAsBlob(url: string): Promise<Blob> {
+  const response = await fetch(url, { credentials: 'include' });
+  if (!response.ok) {
+    const parsed = await parseErrorDetail(response);
+    throw new ApiError(response.status, parsed.message, {
+      code: parsed.code,
+      upgradeUrl: parsed.upgradeUrl,
+      requiredPlan: parsed.requiredPlan,
+    });
+  }
+  return response.blob();
+}
+
+export async function downloadClipAtResolution(
+  projectId: string,
+  index: number,
+  resolution?: ExportResolution,
+): Promise<Blob> {
+  const q = resolution ? `?resolution=${encodeURIComponent(resolution)}` : '';
+  return downloadUrlAsBlob(`/projects/${encodeURIComponent(projectId)}/clips/${index}/download${q}`);
+}
+
+export async function getVideoGenStatus(refresh = false): Promise<VideoGenStatus> {
+  return request(`/api/video-gen/status${refresh ? '?refresh=1' : ''}`);
+}
+
+export async function listVideoGenJobs(limit = 30): Promise<VideoGenJob[]> {
+  const res = await request<{ jobs: VideoGenJob[] }>(`/api/video-gen/jobs?limit=${limit}`);
+  return res.jobs || [];
+}
+
+export async function createVideoGenJob(form: FormData): Promise<VideoGenJob> {
+  return request('/api/video-gen/jobs', { method: 'POST', body: form });
+}
+
+export async function getVideoGenJob(jobId: string): Promise<VideoGenJob> {
+  return request(`/api/video-gen/jobs/${encodeURIComponent(jobId)}`);
+}
+
+export async function cancelVideoGenJob(jobId: string): Promise<VideoGenJob> {
+  return request(`/api/video-gen/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' });
+}
+
+export async function openVideoGenInEditor(
+  jobId: string,
+): Promise<{ project_id: string; clip_index: number; reused?: boolean }> {
+  return request(`/api/video-gen/jobs/${encodeURIComponent(jobId)}/open-in-editor`, { method: 'POST' });
+}
+
+export async function deleteVideoGenJob(jobId: string): Promise<void> {
+  await request(`/api/video-gen/jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
 }

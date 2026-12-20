@@ -306,3 +306,92 @@ def test_entitlement_gates_legacy_aliases_and_402_quota_exceeded(billing_env):
     assert d_402['allowance'] == 30
     assert d_402['remaining'] == 0
     assert d_402['upgrade_url'] == '/pricing'
+
+
+def test_clip_download_1440p_and_4k_gating_and_real_dimensions(billing_env):
+    client = TestClient(api.app)
+    _register_and_login(client, 'uhd@example.com')
+    acct_id = accounts.overview(api.db_path())[0]['id']
+
+    vid = billing_env['tmp'] / 'sample_2s.mp4'
+    _make_tiny_video(vid, duration=2.0)
+    transcript = [
+        {'start': 0.1, 'end': 0.8, 'text': 'Ultra'},
+        {'start': 0.8, 'end': 1.5, 'text': 'sharp'},
+        {'start': 1.5, 'end': 1.9, 'text': 'video.'},
+    ]
+    with vid.open('rb') as fh:
+        create = client.post(
+            '/projects',
+            files={'video': ('sample_2s.mp4', fh, 'video/mp4')},
+            data={'transcript': json.dumps(transcript)},
+        )
+    assert create.status_code == 202, create.text
+    pid = create.json()['id']
+
+    for _ in range(120):
+        st = client.get(f'/projects/{pid}').json()['status']
+        if st in ('complete', 'failed'):
+            break
+        time.sleep(0.1)
+    assert st == 'complete'
+
+    # Free user blocked on 1440p and 4k
+    for res in ('1440p', '4k'):
+        denied = client.get(f'/projects/{pid}/clips/1/download?resolution={res}')
+        assert denied.status_code == 403, denied.text
+        detail = denied.json()['detail']
+        assert detail['code'] == 'upgrade_required'
+        assert detail['required_plan'] == 'pro'
+        assert detail['upgrade_url'] == '/pricing'
+
+    # Starter user allowed 1080p, blocked on 1440p and 4k
+    accounts.set_plan(api.db_path(), acct_id, 'starter')
+    ok_1080 = client.get(f'/projects/{pid}/clips/1/download?resolution=1080p')
+    assert ok_1080.status_code == 200 and ok_1080.headers['content-type'].startswith('video/mp4')
+    for res in ('1440p', '4k'):
+        denied = client.get(f'/projects/{pid}/clips/1/download?resolution={res}')
+        assert denied.status_code == 403
+        assert denied.json()['detail']['required_plan'] == 'pro'
+
+    # Pro user gets real 1440x2560 (cached on repeat) and 2160x3840 MP4 downloads
+    accounts.set_plan(api.db_path(), acct_id, 'pro')
+    dl_1440 = client.get(f'/projects/{pid}/clips/1/download?resolution=1440p')
+    assert dl_1440.status_code == 200, dl_1440.text
+    cached_1440 = api.ROOT / pid / 'clip-1-1440p.mp4'
+    assert cached_1440.is_file()
+    probe_1440 = media_env.probe_media(cached_1440)
+    assert int(probe_1440['width']) == 1440 and int(probe_1440['height']) == 2560
+    mtime_1440 = cached_1440.stat().st_mtime_ns
+    dl_1440_again = client.get(f'/projects/{pid}/clips/1/download?resolution=1440p')
+    assert dl_1440_again.status_code == 200
+    assert cached_1440.stat().st_mtime_ns == mtime_1440
+
+    dl_4k = client.get(f'/projects/{pid}/clips/1/download?resolution=4k')
+    assert dl_4k.status_code == 200, dl_4k.text
+    cached_4k = api.ROOT / pid / 'clip-1-4k.mp4'
+    probe_4k = media_env.probe_media(cached_4k)
+    assert int(probe_4k['width']) == 2160 and int(probe_4k['height']) == 3840
+
+    # Verify ASS PlayRes stays at base 1080x1920 for crisp vector-scaled 4K captions
+    edit_4k = client.post(
+        f'/projects/{pid}/clips/1/edits',
+        json={'start': 0.1, 'end': 1.9, 'ratio': '9:16', 'resolution': '4k', 'brand': {'style': 'pop'}},
+    )
+    assert edit_4k.status_code == 200, edit_4k.text
+    rev_4k = edit_4k.json()['revision']
+    ass_text = (api.ROOT / pid / f'edit-{rev_4k}.ass').read_text(encoding='utf8')
+    assert 'PlayResX: 1080' in ass_text and 'PlayResY: 1920' in ass_text
+
+    # Verify Multi-Clip Producer supports 4K render for Pro
+    prod = client.post(
+        f'/projects/{pid}/produce',
+        json={'max_clips': 1, 'aspect_ratio': '9:16', 'resolution': '4k', 'render': True},
+    )
+    assert prod.status_code == 200, prod.text
+    prod_data = prod.json()
+    assert prod_data['resolution'] == '4k'
+    assert prod_data['rendered_revisions'][0]['resolution'] == '4k'
+    prod_rev = prod_data['rendered_revisions'][0]['revision']
+    prod_json = json.loads((api.ROOT / pid / f'edit-{prod_rev}.json').read_text())
+    assert prod_json['resolution'] == '4k'

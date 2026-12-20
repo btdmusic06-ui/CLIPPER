@@ -9,6 +9,9 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   outputFileTracingRoot: repoRoot,
+  experimental: {
+    middlewareClientMaxBodySize: '4096mb',
+  },
   turbopack: {
     root: repoRoot,
     resolveAlias: {

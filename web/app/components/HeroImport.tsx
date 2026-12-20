@@ -7,7 +7,13 @@ import { stashPendingFile } from '@studio/lib/pending';
 import { isVideoFile } from '@studio/lib/files';
 import { studioHref } from '../lib/studioHref';
 
-export function HeroImport({ compact = false }: { compact?: boolean }) {
+export function HeroImport({
+  compact = false,
+  align = 'center',
+}: {
+  compact?: boolean;
+  align?: 'center' | 'left';
+}) {
   const router = useRouter();
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
@@ -32,8 +38,12 @@ export function HeroImport({ compact = false }: { compact?: boolean }) {
   }
 
   return (
-    <div className={compact ? '' : 'mt-6 mx-auto max-w-xl'}>
-      <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
+    <div className={compact ? '' : align === 'left' ? 'mt-7 max-w-xl' : 'mt-6 mx-auto max-w-xl'}>
+      <div
+        className={`flex flex-col sm:flex-row items-center gap-2.5 ${
+          align === 'left' ? 'sm:justify-start' : 'justify-center'
+        }`}
+      >
         <form
           onSubmit={onSubmit}
           className="w-full sm:flex-1 rounded-full border border-white/[0.12] bg-[#141417]/90 backdrop-blur-xl p-1.5 flex items-center gap-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.45)]"

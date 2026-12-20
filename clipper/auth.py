@@ -84,6 +84,7 @@ def entitlements_for_plan(plan: str | None) -> dict[str, Any]:
         'max_team_seats': spec['max_team_seats'],
         'api_rate_limit': spec['api_rate_limit'],
         'features': sorted(spec['features']),
+        'enforced': entitlements_enforced(),
     }
 
 

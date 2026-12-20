@@ -16,6 +16,7 @@ dependencies = [
   "httpx",
   "yt-dlp",
   "opencv-python-headless",
+  "Pillow>=10",
   "numpy",
   "stripe>=11.0",
 ]

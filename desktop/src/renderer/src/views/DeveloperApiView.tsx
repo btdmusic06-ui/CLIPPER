@@ -37,7 +37,7 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
       setCreatedKey(res.key || null);
       setKeyName('');
       await load();
-      setStatus('API key created. Copy it now — it is only displayed once.');
+      setStatus('API key created — copy it now, it is only shown once.');
     } catch (e) {
       setStatus(e instanceof Error ? e.message : 'Create key failed');
     }
@@ -57,12 +57,20 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
     if (!whUrl.trim()) return;
     setStatus('');
     try {
-      const events = whEvents.split(',').map((s) => s.trim()).filter(Boolean);
-      await api.createWebhook({ url: whUrl.trim(), events: events.length ? events : ['project.completed'], secret: whSecret.trim() || null, enabled: true });
+      const events = whEvents
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      await api.createWebhook({
+        url: whUrl.trim(),
+        events: events.length ? events : ['project.completed'],
+        secret: whSecret.trim() || null,
+        enabled: true,
+      });
       setWhUrl('');
       setWhSecret('');
       await load();
-      setStatus('Webhook created');
+      setStatus('Webhook endpoint saved');
     } catch (e) {
       setStatus(e instanceof Error ? e.message : 'Create webhook failed');
     }
@@ -70,8 +78,8 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
 
   async function onTestWebhook(id: string) {
     try {
-      const res = await api.testWebhook(id);
-      setStatus('Webhook test: ' + JSON.stringify(res));
+      await api.testWebhook(id);
+      setStatus('Test event dispatched');
     } catch (e) {
       setStatus(e instanceof Error ? e.message : 'Webhook test failed');
     }
@@ -81,7 +89,7 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
     try {
       await api.deleteWebhook(id);
       await load();
-      setStatus('Webhook deleted');
+      setStatus('Webhook removed');
     } catch (e) {
       setStatus(e instanceof Error ? e.message : 'Delete webhook failed');
     }
@@ -100,43 +108,62 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
 
   if (offline) {
     return (
-      <div className="max-w-3xl rounded-2xl border border-amber-500/30 bg-amber-500/10 p-6 text-sm text-amber-200 space-y-2">
+      <div className="mx-auto max-w-3xl rounded-2xl border border-amber-500/30 bg-amber-500/10 p-6 text-sm text-amber-200 space-y-2">
         <p className="font-semibold">Local CLIPPER backend offline</p>
-        <p className="text-xs text-amber-200/80">Start the FastAPI engine with <code>python -m clipper.serve</code> on port 8000 to manage Bearer API keys and HMAC webhooks.</p>
+        <p className="text-xs text-amber-200/80">
+          Start the local engine with <code>python -m clipper.serve</code> on port 8000 to manage Bearer API keys and HMAC webhooks.
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="max-w-5xl space-y-8">
+    <div className="mx-auto max-w-5xl space-y-6 pb-10">
       <div>
-        <h2 className="text-2xl font-bold text-white">API Keys &amp; Webhooks</h2>
-        <p className="text-sm text-zinc-400">Create Bearer API keys for FastAPI &amp; clipper-mcp, and register event webhooks with X-RateLimit-* protection.</p>
-        {status ? <p className="mt-2 text-xs font-mono text-lime-300">{status}</p> : null}
+        <h2 className="flex items-center gap-2 text-2xl font-bold text-white">
+          <KeyRound className="h-5 w-5 text-violet-400" /> API Keys &amp; Webhooks
+        </h2>
+        <p className="mt-1 text-sm text-zinc-400">
+          Authenticate automation scripts or the CLIPPER MCP server and receive signed event webhooks.
+        </p>
+        {status ? <p className="mt-2 font-mono text-[11px] text-lime-300">{status}</p> : null}
       </div>
 
       {/* API Keys */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[#111114] p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-          <KeyRound className="w-4 h-4 text-lime-400" /> Bearer API Keys (GET/POST /api/keys)
-        </h3>
+      <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+            <KeyRound className="h-4 w-4 text-lime-400" /> Bearer API Keys
+          </h3>
+          <span className="rounded-full bg-white/[0.05] px-2.5 py-0.5 font-mono text-[10px] text-zinc-400">
+            {keys.filter((k) => !k.revoked).length} active
+          </span>
+        </div>
         <div className="flex flex-wrap gap-2">
           <input
             value={keyName}
             onChange={(e) => setKeyName(e.target.value)}
             placeholder="Key label (e.g. clipper-mcp-local)"
-            className="flex-1 min-w-[200px] rounded-xl bg-black border border-white/10 px-3 py-2 text-sm text-white"
+            className="min-w-[200px] flex-1 rounded-xl border border-white/10 bg-black/60 px-3 py-2 text-sm text-white outline-none focus:border-violet-500/60"
           />
-          <button type="button" onClick={onCreateKey} className="inline-flex items-center gap-1.5 rounded-xl bg-white text-black px-4 py-2 text-xs font-semibold hover:bg-zinc-200">
-            <Plus className="w-3.5 h-3.5" /> Create key
+          <button
+            type="button"
+            onClick={() => void onCreateKey()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+          >
+            <Plus className="h-3.5 w-3.5" /> Create key
           </button>
         </div>
 
         {createdKey ? (
-          <div className="rounded-xl border border-lime-400/40 bg-lime-400/10 p-3 flex flex-wrap items-center justify-between gap-2">
-            <code className="text-xs font-mono text-lime-200 break-all">{createdKey}</code>
-            <button type="button" onClick={copyNewKey} className="inline-flex items-center gap-1 rounded-lg bg-black/70 border border-white/15 px-3 py-1 text-xs text-white">
-              {copied ? <Check className="w-3.5 h-3.5 text-lime-400" /> : <Copy className="w-3.5 h-3.5" />}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-lime-400/40 bg-lime-400/10 p-3">
+            <code className="break-all font-mono text-xs text-lime-200">{createdKey}</code>
+            <button
+              type="button"
+              onClick={() => void copyNewKey()}
+              className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-black/70 px-3 py-1 text-xs text-white"
+            >
+              {copied ? <Check className="h-3.5 w-3.5 text-lime-400" /> : <Copy className="h-3.5 w-3.5" />}
               {copied ? 'Copied' : 'Copy once'}
             </button>
           </div>
@@ -144,17 +171,34 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
 
         <div className="divide-y divide-white/[0.06]">
           {keys.length === 0 ? (
-            <p className="text-xs text-zinc-500 py-2">No API keys created yet.</p>
+            <p className="py-4 text-center text-xs text-zinc-500">No API keys created yet.</p>
           ) : (
             keys.map((k) => (
-              <div key={k.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                <div>
-                  <p className="font-medium text-white">{k.name}</p>
-                  <p className="text-zinc-500 font-mono">{k.prefix || k.id} · scopes: {(k.scopes || []).join(', ')}</p>
+              <div key={k.id} className="flex items-center justify-between gap-3 py-3 text-xs">
+                <div className={k.revoked ? 'opacity-60' : ''}>
+                  <p className="font-medium text-white">
+                    {k.name}{' '}
+                    {k.revoked ? (
+                      <span className="ml-1.5 rounded bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] text-rose-300">
+                        revoked
+                      </span>
+                    ) : null}
+                  </p>
+                  <p className="font-mono text-zinc-500">
+                    {k.prefix || k.id} · scopes: {(k.scopes || []).join(', ')}
+                  </p>
                 </div>
-                <button type="button" onClick={() => onRevokeKey(k.id)} className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-rose-300 hover:bg-rose-500/20">
-                  <Trash2 className="w-3 h-3" /> Revoke
-                </button>
+                {k.revoked ? (
+                  <span className="font-mono text-[10px] text-zinc-500">Revoked</span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void onRevokeKey(k.id)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-rose-300 hover:bg-rose-500/20"
+                  >
+                    <Trash2 className="h-3 w-3" /> Revoke
+                  </button>
+                )}
               </div>
             ))
           )}
@@ -162,35 +206,69 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
       </section>
 
       {/* Webhooks */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[#111114] p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-          <Webhook className="w-4 h-4 text-lime-400" /> Event Webhooks (GET/POST /api/webhooks)
-        </h3>
-        <div className="grid sm:grid-cols-3 gap-2">
-          <input value={whUrl} onChange={(e) => setWhUrl(e.target.value)} placeholder="https://example.com/webhook" className="rounded-xl bg-black border border-white/10 px-3 py-2 text-xs text-white" />
-          <input value={whEvents} onChange={(e) => setWhEvents(e.target.value)} placeholder="project.completed,edit.rendered" className="rounded-xl bg-black border border-white/10 px-3 py-2 text-xs text-white" />
+      <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+            <Webhook className="h-4 w-4 text-lime-400" /> Event Webhooks
+          </h3>
+          <span className="rounded-full bg-white/[0.05] px-2.5 py-0.5 font-mono text-[10px] text-zinc-400">
+            HMAC signed
+          </span>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-3">
+          <input
+            value={whUrl}
+            onChange={(e) => setWhUrl(e.target.value)}
+            placeholder="https://example.com/webhook"
+            className="rounded-xl border border-white/10 bg-black/60 px-3 py-2 text-xs text-white"
+          />
+          <input
+            value={whEvents}
+            onChange={(e) => setWhEvents(e.target.value)}
+            placeholder="project.completed,edit.rendered"
+            className="rounded-xl border border-white/10 bg-black/60 px-3 py-2 text-xs text-white"
+          />
           <div className="flex gap-2">
-            <input value={whSecret} onChange={(e) => setWhSecret(e.target.value)} placeholder="Optional HMAC secret" className="flex-1 rounded-xl bg-black border border-white/10 px-3 py-2 text-xs text-white" />
-            <button type="button" onClick={onCreateWebhook} className="rounded-xl bg-white text-black px-3.5 py-2 text-xs font-semibold hover:bg-zinc-200">Add</button>
+            <input
+              value={whSecret}
+              onChange={(e) => setWhSecret(e.target.value)}
+              placeholder="Optional secret"
+              className="flex-1 rounded-xl border border-white/10 bg-black/60 px-3 py-2 text-xs text-white"
+            />
+            <button
+              type="button"
+              onClick={() => void onCreateWebhook()}
+              className="rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
+            >
+              Add
+            </button>
           </div>
         </div>
 
         <div className="divide-y divide-white/[0.06]">
           {webhooks.length === 0 ? (
-            <p className="text-xs text-zinc-500 py-2">No webhooks registered yet.</p>
+            <p className="py-4 text-center text-xs text-zinc-500">No webhooks registered yet.</p>
           ) : (
             webhooks.map((w) => (
-              <div key={w.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div key={w.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs">
                 <div>
                   <p className="font-mono text-white">{w.url}</p>
                   <p className="text-zinc-500">{(w.events || []).join(', ')}</p>
                 </div>
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => onTestWebhook(w.id)} className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-zinc-200 hover:bg-white/10">
-                    <Send className="w-3 h-3" /> Test
+                  <button
+                    type="button"
+                    onClick={() => void onTestWebhook(w.id)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-zinc-200 hover:bg-white/10"
+                  >
+                    <Send className="h-3 w-3" /> Test
                   </button>
-                  <button type="button" onClick={() => onDeleteWebhook(w.id)} className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-rose-300">
-                    <Trash2 className="w-3 h-3" /> Delete
+                  <button
+                    type="button"
+                    onClick={() => void onDeleteWebhook(w.id)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-rose-300"
+                  >
+                    <Trash2 className="h-3 w-3" /> Delete
                   </button>
                 </div>
               </div>

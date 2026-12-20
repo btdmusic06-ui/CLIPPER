@@ -331,7 +331,7 @@ def build_reframe_filter(
 
     if opts.mode == 'fit':
         vf = (
-            f'scale={out_w}:{out_h}:force_original_aspect_ratio=decrease,'
+            f'scale={out_w}:{out_h}:force_original_aspect_ratio=decrease:flags=lanczos,'
             f'pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2,setsar=1'
         )
         return vf, False
@@ -353,8 +353,8 @@ def build_reframe_filter(
                 bot_x = f'(in_w-out_w)*{bot_frac:.3f}'
         fc = (
             f'[in_v]split=2[sp_top][sp_bot];'
-            f"[sp_top]scale={out_w}:{half_h}:force_original_aspect_ratio=increase,crop={out_w}:{half_h}:x='{top_x}':y='(in_h-out_h)/2',setsar=1[v_top];"
-            f"[sp_bot]scale={out_w}:{rem_h}:force_original_aspect_ratio=increase,crop={out_w}:{rem_h}:x='{bot_x}':y='(in_h-out_h)/2',setsar=1[v_bot];"
+            f"[sp_top]scale={out_w}:{half_h}:force_original_aspect_ratio=increase:flags=lanczos,crop={out_w}:{half_h}:x='{top_x}':y='(in_h-out_h)/2',setsar=1[v_top];"
+            f"[sp_bot]scale={out_w}:{rem_h}:force_original_aspect_ratio=increase:flags=lanczos,crop={out_w}:{rem_h}:x='{bot_x}':y='(in_h-out_h)/2',setsar=1[v_bot];"
             f'[v_top][v_bot]vstack=inputs=2[reframed]'
         )
         return fc, True
@@ -367,7 +367,7 @@ def build_reframe_filter(
         fx = (opts.offset_x + 1.0) / 2.0
         fy = (opts.offset_y + 1.0) / 2.0
         vf = (
-            f'scale={scale_w}:{scale_h}:force_original_aspect_ratio=increase,'
+            f'scale={scale_w}:{scale_h}:force_original_aspect_ratio=increase:flags=lanczos,'
             f"crop={out_w}:{out_h}:x='(in_w-out_w)*{fx:.4f}':y='(in_h-out_h)*{fy:.4f}',setsar=1"
         )
         return vf, False
@@ -381,7 +381,7 @@ def build_reframe_filter(
             scaled_w = source_width * (scale_h / source_height)
             expr_x = crop_expression_for_axis(path, source_width, scaled_w, out_w, 'x')
             vf = (
-                f'scale={scale_w}:{scale_h}:force_original_aspect_ratio=increase,'
+                f'scale={scale_w}:{scale_h}:force_original_aspect_ratio=increase:flags=lanczos,'
                 f"crop={out_w}:{out_h}:x='{expr_x}':y='(in_h-out_h)/2',setsar=1"
             )
             return vf, False
@@ -389,10 +389,10 @@ def build_reframe_filter(
             scaled_h = source_height * (scale_w / source_width)
             expr_y = crop_expression_for_axis(path, source_width, scaled_h, out_h, 'y')
             vf = (
-                f'scale={scale_w}:{scale_h}:force_original_aspect_ratio=increase,'
+                f'scale={scale_w}:{scale_h}:force_original_aspect_ratio=increase:flags=lanczos,'
                 f"crop={out_w}:{out_h}:x='(in_w-out_w)/2':y='{expr_y}',setsar=1"
             )
             return vf, False
 
-    vf = f'scale={scale_w}:{scale_h}:force_original_aspect_ratio=increase,crop={out_w}:{out_h},setsar=1'
+    vf = f'scale={scale_w}:{scale_h}:force_original_aspect_ratio=increase:flags=lanczos,crop={out_w}:{out_h},setsar=1'
     return vf, False

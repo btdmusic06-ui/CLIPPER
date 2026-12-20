@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { engineLabel, formatClock, formatDuration, isHexColor, shortId, splitSegment } from './format';
+import {
+  CAPTION_PRESET_META,
+  clipHookTitle,
+  computeScoreBreakdown,
+  engineLabel,
+  formatClock,
+  formatDuration,
+  isHexColor,
+  isResolutionLocked,
+  RESOLUTION_OPTIONS,
+  shortId,
+  splitSegment,
+} from './format';
 
 describe('format helpers', () => {
   it('formats clocks and durations from real seconds', () => {
@@ -23,5 +35,69 @@ describe('format helpers', () => {
       { start: 4, end: 10 },
     ]);
     expect(splitSegment([{ start: 0, end: 10 }], 0.2)).toBeNull();
+  });
+
+  it('exposes all six caption preset definitions', () => {
+    expect(CAPTION_PRESET_META.map((p) => p.id)).toEqual([
+      'karaoke',
+      'pop',
+      'bounce',
+      'box-highlight',
+      'bold',
+      'clean',
+    ]);
+  });
+
+  it('builds hook titles from clip words with fallback and length cap', () => {
+    expect(clipHookTitle({ words: [] })).toBe('Untitled clip');
+    expect(clipHookTitle({
+      words: ['Here', 'is', 'the', 'exact', 'hook', 'formula', 'that', 'converts', 'every', 'viewer'].map((text) => ({ text })),
+    })).toBe('Here is the exact hook formula that converts every');
+    const longTitle = clipHookTitle({
+      words: Array.from({ length: 12 }, () => ({ text: 'supercalifragilisticexpialidocious' })),
+    });
+    expect(longTitle.length).toBeLessThanOrEqual(118);
+  });
+
+  it('computes clamped deterministic virality score breakdowns', () => {
+    const breakdown = computeScoreBreakdown({
+      score: 91,
+      rank: 95,
+      hook_window: [0, 3.2],
+      reasons: ['Strong opening hook', 'Clear story payoff'],
+      words: Array.from({ length: 60 }, (_, i) => ({ text: `word${i}` })),
+    });
+    expect(breakdown.overall).toBe(91);
+    for (const key of ['hook', 'flow', 'engagement', 'trend'] as const) {
+      expect(breakdown[key]).toBeGreaterThanOrEqual(0);
+      expect(breakdown[key]).toBeLessThanOrEqual(99);
+    }
+    const capped = computeScoreBreakdown({ score: 150 });
+    expect(capped.overall).toBe(99);
+  });
+
+  it('gates 1080p, 1440p, and 4K resolutions according to account entitlements', () => {
+    expect(RESOLUTION_OPTIONS.map((o) => o.id)).toEqual(['720p', '1080p', '1440p', '4k']);
+    const free = { entitlements: { max_resolution: '720p' as const, enforced: true } };
+    const starter = { entitlements: { max_resolution: '1080p' as const, enforced: true } };
+    const pro = { entitlements: { max_resolution: '4k' as const, enforced: true } };
+    const business = { entitlements: { max_resolution: '4k' as const, enforced: true } };
+    const unenforced = { entitlements: { max_resolution: '720p' as const, enforced: false } };
+
+    expect(isResolutionLocked('720p', free)).toEqual({ locked: false, requiredPlan: null });
+    expect(isResolutionLocked('1080p', free)).toEqual({ locked: true, requiredPlan: 'starter' });
+    expect(isResolutionLocked('1440p', free)).toEqual({ locked: true, requiredPlan: 'pro' });
+    expect(isResolutionLocked('4k', free)).toEqual({ locked: true, requiredPlan: 'pro' });
+
+    expect(isResolutionLocked('1080p', starter)).toEqual({ locked: false, requiredPlan: null });
+    expect(isResolutionLocked('1440p', starter)).toEqual({ locked: true, requiredPlan: 'pro' });
+    expect(isResolutionLocked('4k', starter)).toEqual({ locked: true, requiredPlan: 'pro' });
+
+    expect(isResolutionLocked('1440p', pro)).toEqual({ locked: false, requiredPlan: null });
+    expect(isResolutionLocked('4k', pro)).toEqual({ locked: false, requiredPlan: null });
+    expect(isResolutionLocked('4k', business)).toEqual({ locked: false, requiredPlan: null });
+
+    expect(isResolutionLocked('4k', unenforced)).toEqual({ locked: false, requiredPlan: null });
+    expect(isResolutionLocked('4k', null)).toEqual({ locked: false, requiredPlan: null });
   });
 });

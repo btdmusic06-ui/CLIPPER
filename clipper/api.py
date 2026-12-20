@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from clipper import media_env
 from clipper import ingestion
 from clipper import vision
-from clipper import accounts, api_keys, audio_ops, auth, billing, branding, catalog, dubbing, gallery, producer, publishing, teams, thumbnails, visual_index
+from clipper import accounts, api_keys, audio_ops, auth, billing, branding, catalog, dubbing, gallery, producer, publishing, teams, thumbnails, video_gen, visual_index
 from clipper.engine import candidates
 from clipper.advanced import rank, render
 from clipper.intelligence import ollama_embed, ollama_rerank_clips, score_candidate
@@ -776,13 +776,52 @@ def clip_tracking(id: str, index: int, ratio: str = '9:16', account: dict = Depe
 
 
 @app.get('/projects/{id}/clips/{index}/download')
-def download(id: str, index: int, account: dict = Depends(current_account)):
+def download(
+    id: str,
+    index: int,
+    resolution: Literal['720p', '1080p', '1440p', '4k'] | None = None,
+    account: dict = Depends(current_account),
+):
     if job(id, account['id'])['status'] != 'complete':
         raise HTTPException(409, 'Not complete')
-    p = ROOT / id / f'clip-{index}.mp4'
-    if not p.is_file():
+    pdir = ROOT / id
+    if resolution is None:
+        p = pdir / f'clip-{index}.mp4'
+        if not p.is_file():
+            raise HTTPException(404, 'Clip not found')
+        return FileResponse(p, media_type='video/mp4', filename=p.name)
+
+    auth.enforce_resolution(account, resolution)
+    items = clip_list(id, account['id'])
+    if not 1 <= index <= len(items):
         raise HTTPException(404, 'Clip not found')
-    return FileResponse(p, media_type='video/mp4', filename=p.name)
+    cached = pdir / f'clip-{index}-{resolution}.mp4'
+    cap_override = pdir / f'captions-{index}.json'
+    if cached.is_file() and (not cap_override.is_file() or cached.stat().st_mtime >= cap_override.stat().st_mtime):
+        return FileResponse(cached, media_type='video/mp4', filename=cached.name)
+
+    src = pdir / 'source.mp4'
+    if not src.is_file():
+        raise HTTPException(404, 'Source video not found')
+    clip_src = _apply_caption_override(pdir, items[index - 1], index)
+    ed = Edit(
+        start=float(clip_src['start']),
+        end=float(clip_src['end']),
+        ratio='9:16',
+        resolution=resolution,
+        reframe=vision.ReframeOptions(mode='auto'),
+    )
+    spec = prepare(clip_src, ed)
+    tmp_out = pdir / f'clip-{index}-{resolution}.{uuid.uuid4().hex}.tmp.mp4'
+    try:
+        export(src, spec, tmp_out)
+        tmp_out.with_suffix('.ass').unlink(missing_ok=True)
+        tmp_out.replace(cached)
+    except Exception as exc:
+        tmp_out.unlink(missing_ok=True)
+        tmp_out.with_suffix('.ass').unlink(missing_ok=True)
+        raise HTTPException(500, f'Resolution render failed: {str(exc)[:180]}')
+    return FileResponse(cached, media_type='video/mp4', filename=cached.name)
 
 
 @app.post('/projects/{id}/export-zip')
@@ -1567,6 +1606,7 @@ def catalog_search(
 class ProduceRequest(BaseModel):
     max_clips: int = Field(default=3, ge=1, le=10)
     aspect_ratio: Literal['9:16', '16:9', '1:1', '4:5'] = '9:16'
+    resolution: Literal['720p', '1080p', '1440p', '4k'] | None = None
     caption_style: str | None = None
     apply_style_profile: dict | None = None
     render: bool = False
@@ -1622,6 +1662,8 @@ class GalleryPublishRequest(BaseModel):
 @app.post('/projects/{id}/produce')
 def produce_project_clips(id: str, body: ProduceRequest = ProduceRequest(), account: dict = Depends(current_account)):
     auth.enforce_feature(account, 'ai_producer')
+    if body.resolution:
+        auth.enforce_resolution(account, body.resolution)
     info = job(id, account['id'], require_write=body.render)
     clips = clip_list(id, account['id'], require_write=body.render)
     pdir = ROOT / id
@@ -1637,6 +1679,7 @@ def produce_project_clips(id: str, body: ProduceRequest = ProduceRequest(), acco
         clips,
         max_clips=body.max_clips,
         aspect_ratio=body.aspect_ratio,
+        resolution=body.resolution,
         caption_style=body.caption_style,
         style_profile=style_profile,
         broll_assets=broll_assets,
@@ -1664,7 +1707,7 @@ def produce_project_clips(id: str, body: ProduceRequest = ProduceRequest(), acco
             (pdir / f'edit-{rev}.json').write_text(json.dumps(stored))
             item['revision'] = rev
             item['download'] = f'/projects/{id}/edits/{rev}/download'
-            rendered_revisions.append({'clip_index': cidx, 'revision': rev, 'download': item['download']})
+            rendered_revisions.append({'clip_index': cidx, 'revision': rev, 'download': item['download'], 'resolution': ed.resolution or '720p'})
         try:
             teams.log_audit(db_path(), account['id'], 'project.produced', 'project', id, {'rendered': len(rendered_revisions)}, team_id=info.get('team_id'))
         except Exception:
@@ -2078,3 +2121,125 @@ async def api_billing_webhook(request: Request):
     raw_body = await request.body()
     sig_header = request.headers.get('stripe-signature')
     return billing.process_webhook(db_path(), raw_body, sig_header)
+
+
+# =============================================================================
+# Local AI Video Generation & Transformation Endpoints
+# =============================================================================
+
+@app.get('/api/video-gen/status')
+def api_video_gen_status(refresh: int = 0, account: dict = Depends(current_account)):
+    return video_gen.probe_video_gen(refresh=bool(refresh))
+
+
+@app.get('/api/video-gen/jobs')
+def api_video_gen_list(limit: int = 30, account: dict = Depends(current_account)):
+    return {'jobs': video_gen.list_jobs(db_path(), account['id'], limit=limit)}
+
+
+@app.post('/api/video-gen/jobs', status_code=202)
+def api_video_gen_create(
+    mode: str = Form('live_transition'),
+    prompt: str = Form(''),
+    negative_prompt: str = Form(''),
+    style: str = Form('anime_ink_wash'),
+    aspect_ratio: str = Form('9:16'),
+    duration_s: int = Form(3),
+    quality: str = Form('balanced'),
+    strength: float = Form(1.0),
+    seed: str = Form(''),
+    media: UploadFile | None = File(None),
+    reference_image: UploadFile | None = File(None),
+    account: dict = Depends(current_account),
+):
+    parsed_seed: int | None = None
+    if str(seed).strip():
+        try:
+            parsed_seed = int(str(seed).strip())
+        except ValueError:
+            raise HTTPException(422, 'Seed must be a whole integer.')
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = Path(tmp)
+        media_temp: Path | None = None
+        media_name = ''
+        ref_temp: Path | None = None
+        ref_name = ''
+
+        if media is not None and (media.filename or ''):
+            media_name = media.filename or ''
+            media_temp = tmp_dir / 'upload_media'
+            max_bytes = video_gen.MAX_VIDEO_BYTES
+            written = 0
+            with media_temp.open('wb') as fh:
+                while chunk := media.file.read(1024 * 1024):
+                    written += len(chunk)
+                    if written > max_bytes:
+                        raise HTTPException(413, f'Uploaded media exceeds {max_bytes // (1024 * 1024)} MiB limit.')
+                    fh.write(chunk)
+            if written == 0:
+                raise HTTPException(422, 'Uploaded media file is empty.')
+
+        if reference_image is not None and (reference_image.filename or ''):
+            ref_name = reference_image.filename or ''
+            ref_temp = tmp_dir / 'upload_ref'
+            max_ref = video_gen.MAX_IMAGE_BYTES
+            written = 0
+            with ref_temp.open('wb') as fh:
+                while chunk := reference_image.file.read(1024 * 1024):
+                    written += len(chunk)
+                    if written > max_ref:
+                        raise HTTPException(413, f'Reference image exceeds {max_ref // (1024 * 1024)} MiB limit.')
+                    fh.write(chunk)
+            if written == 0:
+                raise HTTPException(422, 'Uploaded reference image is empty.')
+
+        return video_gen.create_job(
+            db_path(),
+            ROOT,
+            account['id'],
+            mode=mode,
+            prompt=prompt,
+            negative_prompt=negative_prompt,
+            style=style,
+            aspect_ratio=aspect_ratio,
+            duration_s=duration_s,
+            quality=quality,
+            strength=strength,
+            seed=parsed_seed,
+            media_temp=media_temp,
+            media_filename=media_name,
+            reference_temp=ref_temp,
+            reference_filename=ref_name,
+        )
+
+
+@app.get('/api/video-gen/jobs/{job_id}')
+def api_video_gen_get(job_id: str, account: dict = Depends(current_account)):
+    return video_gen.get_job(db_path(), job_id, account['id'])
+
+
+@app.post('/api/video-gen/jobs/{job_id}/cancel')
+def api_video_gen_cancel(job_id: str, account: dict = Depends(current_account)):
+    return video_gen.cancel_job(db_path(), ROOT, job_id, account['id'])
+
+
+@app.get('/api/video-gen/jobs/{job_id}/media')
+def api_video_gen_media(
+    job_id: str,
+    variant: Literal['output', 'ai_segment', 'poster'] = 'output',
+    account: dict = Depends(current_account),
+):
+    target = video_gen.resolve_job_media(db_path(), ROOT, job_id, account['id'], variant=variant)
+    mime = 'image/jpeg' if variant == 'poster' else 'video/mp4'
+    return FileResponse(target, media_type=mime, filename=f'clipper-{job_id[:8]}-{variant}{target.suffix}')
+
+
+@app.post('/api/video-gen/jobs/{job_id}/open-in-editor')
+def api_video_gen_open_in_editor(job_id: str, account: dict = Depends(current_account)):
+    return video_gen.promote_to_editor_project(db_path(), ROOT, job_id, account['id'])
+
+
+@app.delete('/api/video-gen/jobs/{job_id}')
+def api_video_gen_delete(job_id: str, account: dict = Depends(current_account)):
+    return video_gen.delete_job(db_path(), ROOT, job_id, account['id'])

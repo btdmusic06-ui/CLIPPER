@@ -42,8 +42,12 @@ class BrandingTests(unittest.TestCase):
   clip_plain={'start':0,'end':4,'brand':Brand().model_dump()}
   cmd_plain=ffmpeg_export_args(Path('src.mp4'),clip_plain,Path('out.mp4'),'out.ass',1080,1920)
   self.assertIn('-vf',cmd_plain);self.assertNotIn('-filter_complex',cmd_plain)
+  self.assertIn('-t',cmd_plain)
+  self.assertGreater(cmd_plain.index('-t'),max(i for i,a in enumerate(cmd_plain) if a=='-i'))
   clip_logo={'start':0,'end':4,'brand':Brand(watermark_logo=True).model_dump()}
   cmd_logo=ffmpeg_export_args(Path('src.mp4'),clip_logo,Path('out.mp4'),'out.ass',1080,1920)
   self.assertIn('-filter_complex',cmd_logo);self.assertIn(str(logo),cmd_logo)
+  self.assertIn('-t',cmd_logo)
+  self.assertGreater(cmd_logo.index('-t'),max(i for i,a in enumerate(cmd_logo) if a=='-i'))
   fc=cmd_logo[cmd_logo.index('-filter_complex')+1]
   self.assertIn('overlay=',fc);self.assertIn('ass=out.ass',fc)
