@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  BarChart2,
   CalendarDays,
+  FlaskConical,
   FolderOpen,
   Home,
   KeyRound,
   Languages,
   LayoutGrid,
   Library,
+  Link2,
   Palette,
   Search,
   Sparkles,
@@ -37,11 +40,14 @@ const QUICK_COMMANDS: Array<{
   icon: typeof Home;
 }> = [
   { id: 'home', label: 'Go to Home', hint: 'Import URL or file', view: 'home', icon: Home },
-  { id: 'projects', label: 'All Projects', hint: 'Browse clips & exports', view: 'projects', icon: FolderOpen },
+  { id: 'projects', label: 'My projects', hint: 'Collections, favorites & clips', view: 'projects', icon: FolderOpen },
+  { id: 'brand', label: 'Brand kit', hint: 'Caption presets & colors', view: 'brand', icon: Palette },
+  { id: 'assets', label: 'Asset library', hint: 'Logos, intros, B-roll & music', view: 'assets', icon: Library },
+  { id: 'calendar', label: 'Calendar', hint: 'Schedule social queue', view: 'calendar', icon: CalendarDays },
+  { id: 'analytics', label: 'Analytics', hint: 'Project & clip output metrics', view: 'analytics', icon: BarChart2 },
+  { id: 'socials', label: 'Social accounts', hint: 'Channel bundles & webhooks', view: 'socials', icon: Link2 },
+  { id: 'labs', label: 'CLIPPER Labs', hint: 'All experimental AI tools', view: 'labs', icon: FlaskConical },
   { id: 'videogen', label: 'AI Video Gen', hint: 'Live → animated world & text/image-to-video', view: 'videogen', icon: Sparkles },
-  { id: 'brand', label: 'Brand Templates', hint: 'Caption presets & colors', view: 'brand', icon: Palette },
-  { id: 'assets', label: 'Asset Library', hint: 'Logos, intros, B-roll & music', view: 'assets', icon: Library },
-  { id: 'calendar', label: 'Content Calendar', hint: 'Schedule social queue', view: 'calendar', icon: CalendarDays },
   { id: 'producer', label: 'AI Producer', hint: 'Multi-clip & reference style', view: 'producer', producerTab: 'produce', icon: Wand2 },
   { id: 'search', label: 'ClipAnything Search', hint: 'Find moments across footage', view: 'producer', producerTab: 'search', icon: Sparkles },
   { id: 'dubbing', label: 'AI Dubbing', hint: 'Offline voice dubbing', view: 'producer', producerTab: 'dubbing', icon: Languages },
@@ -128,7 +134,7 @@ export function CommandSearchModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3.5">
-          <Search className="h-4 w-4 shrink-0 text-violet-400" />
+          <Search className="h-4 w-4 shrink-0 text-zinc-400" />
           <input
             ref={inputRef}
             value={query}
@@ -167,7 +173,7 @@ export function CommandSearchModal({
                     className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-white/[0.06]"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <FolderOpen className="h-4 w-4 shrink-0 text-violet-400" />
+                      <FolderOpen className="h-4 w-4 shrink-0 text-zinc-300" />
                       <span className="truncate text-zinc-100">{project.title || `Project ${shortId(project.id)}`}</span>
                     </div>
                     <span className="shrink-0 rounded-full border border-white/10 px-2 py-0.5 font-mono text-[10px] text-zinc-400">
@@ -196,7 +202,7 @@ export function CommandSearchModal({
                     }}
                     className="flex w-full flex-col gap-0.5 rounded-xl px-3 py-2 text-left transition-colors hover:bg-white/[0.06]"
                   >
-                    <span className="font-mono text-[11px] text-lime-300">
+                    <span className="font-mono text-[11px] text-emerald-400">
                       {shortId(hit.project_id)}{hit.clip_index ? ` · Clip #${hit.clip_index}` : ''}
                     </span>
                     <span className="line-clamp-1 text-xs text-zinc-300">{hit.text}</span>

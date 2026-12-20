@@ -1,20 +1,20 @@
 import { useState } from 'react';
-import { Check, ExternalLink, Info, Loader2, X } from 'lucide-react';
+import { Check, CheckCircle2, ExternalLink, Info, Loader2, X } from 'lucide-react';
 import { ApiError, request } from '../lib/api';
 import type { ExportResolution } from '../lib/types';
 
 export function UpgradeResolutionModal({
   open,
-  resolution,
+  resolution = null,
   currentPlan,
   requiredPlan: _requiredPlan,
   upgradeUrl = '/pricing',
   onClose,
 }: {
   open: boolean;
-  resolution: ExportResolution;
+  resolution?: ExportResolution | null;
   currentPlan?: string;
-  requiredPlan: 'starter' | 'pro';
+  requiredPlan?: 'starter' | 'pro';
   upgradeUrl?: string;
   onClose: () => void;
 }) {
@@ -110,25 +110,25 @@ export function UpgradeResolutionModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3 sm:p-6 backdrop-blur-md"
+      className="fixed inset-0 z-50 overflow-y-auto bg-[#070709]/96 backdrop-blur-md"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Upgrade your plan"
     >
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Close upgrade dialog"
+        className="fixed right-5 top-5 z-10 grid h-10 w-10 place-items-center rounded-full border border-white/10 bg-[#1e1e22] text-zinc-300 transition-colors hover:bg-[#2a2a30] hover:text-white"
+      >
+        <X className="h-4 w-4" />
+      </button>
+
       <div
-        className="relative w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-3xl border border-white/[0.1] bg-[#0c0c0f] p-6 sm:p-8 shadow-2xl"
+        className="mx-auto min-h-screen w-full max-w-5xl px-4 py-12 sm:px-6 sm:py-16"
         onClick={(e) => e.stopPropagation()}
       >
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close upgrade dialog"
-          className="absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-xl border border-white/10 text-zinc-400 hover:bg-white/[0.06] hover:text-white"
-        >
-          <X className="h-4 w-4" />
-        </button>
-
         {/* Centered Header */}
         <div className="text-center space-y-3">
           {resolution ? (
@@ -177,9 +177,9 @@ export function UpgradeResolutionModal({
         ) : null}
 
         {/* 3-Column Pricing Grid */}
-        <div className="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+        <div className="mt-7 grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
           {/* STARTER */}
-          <div className="rounded-2xl border border-white/[0.14] bg-[#141418] p-6 flex flex-col">
+          <div className="rounded-2xl border border-white/[0.12] bg-[#121215] p-6 flex flex-col">
             <h3 className="text-xl font-bold text-white">Starter</h3>
 
             <div className="mt-4 min-h-[76px]">
@@ -211,7 +211,12 @@ export function UpgradeResolutionModal({
               </button>
             )}
 
-            <ul className="mt-6 space-y-3 text-xs sm:text-[13px] text-zinc-200 flex-1">
+            <div className="my-5 flex items-center gap-2 border-y border-white/[0.08] py-3.5 text-xs font-semibold text-white">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+              <span>Up to 1 brand kit</span>
+            </div>
+
+            <ul className="space-y-3 text-xs sm:text-[13px] text-zinc-200 flex-1">
               {starterFeatures.map((item) => (
                 <li key={item.text} className="flex items-start gap-2.5 leading-snug">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-white" />
@@ -229,7 +234,7 @@ export function UpgradeResolutionModal({
           </div>
 
           {/* PRO (Most popular) */}
-          <div className="rounded-2xl border-2 border-white/95 bg-[#15151a] p-6 flex flex-col shadow-[0_0_38px_rgba(255,255,255,0.12)]">
+          <div className="rounded-2xl border-2 border-white/95 bg-[#15151a] p-6 flex flex-col shadow-[0_0_38px_rgba(255,255,255,0.1)]">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xl font-bold text-white">Pro</h3>
               <span className="rounded-md bg-[#f5f3ec] px-2.5 py-0.5 text-[11px] font-semibold text-[#111115]">
@@ -284,7 +289,12 @@ export function UpgradeResolutionModal({
               </button>
             )}
 
-            <ul className="mt-6 space-y-2.5 text-xs sm:text-[13px] text-zinc-200">
+            <div className="my-5 flex items-center gap-2 border-y border-white/[0.08] py-3.5 text-xs font-semibold text-white">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+              <span>Up to 4 brand kits</span>
+            </div>
+
+            <ul className="space-y-2.5 text-xs sm:text-[13px] text-zinc-200">
               {proTopFeatures.map((item) => (
                 <li key={item.text} className="flex items-start gap-2.5 leading-snug">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-white" />
@@ -318,7 +328,7 @@ export function UpgradeResolutionModal({
           </div>
 
           {/* BUSINESS */}
-          <div className="rounded-2xl border border-white/[0.14] bg-[#141418] p-6 flex flex-col">
+          <div className="rounded-2xl border border-white/[0.12] bg-[#121215] p-6 flex flex-col">
             <h3 className="text-xl font-bold text-white">Business</h3>
 
             <div className="mt-4 min-h-[76px]">
@@ -339,7 +349,12 @@ export function UpgradeResolutionModal({
               </a>
             )}
 
-            <p className="mt-6 mb-3 text-xs font-semibold text-zinc-300">
+            <div className="my-5 flex items-center gap-2 border-y border-white/[0.08] py-3.5 text-xs font-semibold text-white">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+              <span>Custom solutions for brand kits</span>
+            </div>
+
+            <p className="mb-3 text-xs font-semibold text-zinc-400">
               Everything in Pro plan, plus:
             </p>
 
@@ -355,7 +370,7 @@ export function UpgradeResolutionModal({
         </div>
 
         {/* Footer compare CTA */}
-        <div className="mt-7 flex justify-center">
+        <div className="mt-8 flex justify-center">
           <a
             href={upgradeUrl ? `${upgradeUrl.split('#')[0]}#compare` : '/pricing#compare'}
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-[#25252b] px-4 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-[#303038]"

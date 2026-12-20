@@ -1,24 +1,27 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Clock,
   Film,
-  ImageIcon,
-  Languages,
-  LayoutGrid,
-  Link2,
-  Palette,
   Play,
-  Plus,
-  Search,
-  Sparkles,
+  SlidersHorizontal,
   Upload,
-  Wand2,
+  X,
 } from 'lucide-react';
 import { CaptionStylePreview } from '../components/CaptionStylePreview';
+import { DemoPreviewModal, type PreviewModalItem } from '../components/DemoPreviewModal';
 import type { ProducerTabId, StudioView } from '../components/StudioSidebar';
 import * as api from '../lib/api';
+import {
+  DEMO_PROJECTS,
+  MASTER_GUIDES,
+  ROTATING_LINK_PLACEHOLDERS,
+  STUDIO_RECIPES,
+  WHATS_NEW_ITEMS,
+  type StudioRecipe,
+} from '../lib/demoProjects';
 import { isVideoFile, pickLocalFile } from '../lib/files';
 import { CAPTION_PRESET_META, formatClock, shortId, type CaptionStyleId } from '../lib/format';
 import { takePendingFile } from '../lib/pending';
@@ -30,81 +33,6 @@ const LENGTH_OPTIONS = [
   { id: 'medium', label: 'Medium 30–60s' },
   { id: 'long', label: 'Long 60–90s' },
 ] as const;
-
-const QUICK_TOOLS: Array<{
-  id: string;
-  label: string;
-  desc: string;
-  icon: typeof Wand2;
-  view: StudioView;
-  producerTab?: ProducerTabId;
-  accent: string;
-}> = [
-  {
-    id: 'producer',
-    label: 'AI Producer',
-    desc: 'Multi-clip & reference style',
-    icon: Wand2,
-    view: 'producer',
-    producerTab: 'produce',
-    accent: 'text-violet-300 bg-violet-500/15 border-violet-500/30',
-  },
-  {
-    id: 'search',
-    label: 'ClipAnything',
-    desc: 'Find visual & spoken moments',
-    icon: Search,
-    view: 'producer',
-    producerTab: 'search',
-    accent: 'text-lime-300 bg-lime-400/15 border-lime-400/30',
-  },
-  {
-    id: 'dubbing',
-    label: 'AI Dubbing',
-    desc: 'Offline multilingual voice',
-    icon: Languages,
-    view: 'producer',
-    producerTab: 'dubbing',
-    accent: 'text-sky-300 bg-sky-500/15 border-sky-500/30',
-  },
-  {
-    id: 'thumbnails',
-    label: 'Thumbnails',
-    desc: '16:9, 9:16 & 1:1 covers',
-    icon: ImageIcon,
-    view: 'producer',
-    producerTab: 'thumbnails',
-    accent: 'text-amber-300 bg-amber-500/15 border-amber-500/30',
-  },
-  {
-    id: 'brand',
-    label: 'Brand Templates',
-    desc: 'Lock fonts, colors & logo',
-    icon: Palette,
-    view: 'brand',
-    accent: 'text-fuchsia-300 bg-fuchsia-500/15 border-fuchsia-500/30',
-  },
-  {
-    id: 'gallery',
-    label: 'Inspiration',
-    desc: 'Clone ready-made presets',
-    icon: LayoutGrid,
-    view: 'gallery',
-    accent: 'text-emerald-300 bg-emerald-500/15 border-emerald-500/30',
-  },
-];
-
-function detectSourceLabel(raw: string, hasFile: boolean): string | null {
-  if (hasFile) return 'Local file';
-  const v = raw.trim().toLowerCase();
-  if (!/^https?:\/\//.test(v)) return null;
-  if (v.includes('youtube.com') || v.includes('youtu.be')) return 'YouTube';
-  if (v.includes('vimeo.com')) return 'Vimeo';
-  if (v.includes('twitch.tv')) return 'Twitch';
-  if (v.includes('loom.com')) return 'Loom';
-  if (v.includes('drive.google.com')) return 'Google Drive';
-  return 'Public link';
-}
 
 export function Dashboard({
   projects,
@@ -123,6 +51,7 @@ export function Dashboard({
   onEdit: (id: string) => void;
   onCreated: (id: string) => Promise<void>;
   onNavigate: (view: StudioView, producerTab?: ProducerTabId) => void;
+  onOpenUpgrade?: () => void;
   initialUrl?: string;
   initialAutoEdit?: boolean;
   initialQuery?: string;
@@ -134,13 +63,23 @@ export function Dashboard({
   const [language, setLanguage] = useState('');
   const [captionStyle, setCaptionStyle] = useState<CaptionStyleId>('karaoke');
   const [transcript, setTranscript] = useState('');
+  const [activeRecipeLabel, setActiveRecipeLabel] = useState('Default Recipe');
+  const [recipeOpen, setRecipeOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [autoEdit, setAutoEdit] = useState(initialAutoEdit);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [dragOver, setDragOver] = useState(false);
-  const [projectSearch, setProjectSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'complete' | 'processing' | 'failed'>('all');
+  const [inputFocused, setInputFocused] = useState(false);
+  const [placeholderIndex, setPlaceholderIndex] = useState(0);
+  const [previewItem, setPreviewItem] = useState<PreviewModalItem | null>(null);
+  const [previewAction, setPreviewAction] = useState<(() => void) | null>(null);
+  const [recipeScrolled, setRecipeScrolled] = useState(false);
+
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const recipesRef = useRef<HTMLDivElement | null>(null);
+  const masterRef = useRef<HTMLDivElement | null>(null);
+  const whatsNewRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (initialUrl) setValue(initialUrl);
@@ -153,6 +92,14 @@ export function Dashboard({
       setAdvancedOpen(true);
     }
   }, [caps]);
+
+  useEffect(() => {
+    if (value || file) return;
+    const timer = window.setInterval(() => {
+      setPlaceholderIndex((i) => (i + 1) % ROTATING_LINK_PLACEHOLDERS.length);
+    }, 2800);
+    return () => window.clearInterval(timer);
+  }, [value, file]);
 
   useEffect(() => {
     let cancelled = false;
@@ -170,18 +117,42 @@ export function Dashboard({
   }, []);
 
   const looksLikeUrl = useMemo(() => /^https?:\/\//i.test(value.trim()), [value]);
-  const sourceBadge = useMemo(() => detectSourceLabel(value, Boolean(file)), [value, file]);
 
-  const filteredProjects = useMemo(() => {
-    const q = projectSearch.trim().toLowerCase();
-    return projects.filter((p) => {
-      if (statusFilter === 'complete' && p.status !== 'complete') return false;
-      if (statusFilter === 'failed' && p.status !== 'failed') return false;
-      if (statusFilter === 'processing' && (p.status === 'complete' || p.status === 'failed')) return false;
-      if (!q) return true;
-      return (p.title || '').toLowerCase().includes(q) || p.id.toLowerCase().includes(q);
+  function scrollTrack(ref: React.RefObject<HTMLDivElement | null>, delta: number) {
+    ref.current?.scrollBy({ left: delta, behavior: 'smooth' });
+  }
+
+  function openDemo(demoIndex = 0) {
+    const demo = DEMO_PROJECTS[demoIndex] ?? DEMO_PROJECTS[0]!;
+    setPreviewAction(() => () => {
+      setRecipeOpen(true);
+      inputRef.current?.focus();
     });
-  }, [projects, projectSearch, statusFilter]);
+    setPreviewItem({
+      id: demo.id,
+      title: demo.title,
+      video: demo.video,
+      poster: demo.poster,
+      summary: demo.summary,
+      clips: demo.clips,
+      score: demo.score,
+      captionPreset: demo.captionPreset,
+      ctaLabel: 'Start clipping now',
+    });
+  }
+
+  function handleRecipeClick(recipe: StudioRecipe) {
+    if (recipe.navigateView) {
+      onNavigate(recipe.navigateView, recipe.producerTab);
+      return;
+    }
+    setActiveRecipeLabel(recipe.label);
+    if (recipe.target) setTarget(recipe.target);
+    if (recipe.query !== undefined) setQuery(recipe.query);
+    setAutoEdit(Boolean(recipe.autoEdit));
+    setRecipeOpen(true);
+    inputRef.current?.focus();
+  }
 
   async function chooseFile() {
     const next = await pickLocalFile('video');
@@ -201,12 +172,11 @@ export function Dashboard({
     }
   }
 
-  async function submit(event?: FormEvent, forceAuto = false) {
+  async function submit(event?: FormEvent) {
     event?.preventDefault();
     setBusy(true);
     setError('');
     try {
-      const runAuto = forceAuto || autoEdit;
       if (file) {
         const form = new FormData();
         form.set('video', file);
@@ -214,7 +184,7 @@ export function Dashboard({
         form.set('language', language);
         form.set('target_length', target);
         if (transcript.trim()) form.set('transcript', transcript.trim());
-        if (runAuto) form.set('auto_edit', 'true');
+        if (autoEdit) form.set('auto_edit', 'true');
         const result = await api.uploadProject(form);
         await onCreated(result.id);
       } else if (looksLikeUrl) {
@@ -226,7 +196,7 @@ export function Dashboard({
           query,
           language: language || null,
           target_length: target,
-          auto_edit: runAuto,
+          auto_edit: autoEdit,
         });
         await onCreated(result.id);
       } else {
@@ -242,8 +212,8 @@ export function Dashboard({
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-10 pb-8">
-      {/* Hero Intake Card */}
+    <div className="mx-auto max-w-[1160px] space-y-10 pb-16">
+      {/* Hero Intake Box */}
       <section
         onDragOver={(event) => {
           event.preventDefault();
@@ -262,281 +232,332 @@ export function Dashboard({
             setError('Drop an MP4, MOV, MKV, or WebM video file.');
           }
         }}
-        className={`studio-hero-glow relative overflow-hidden rounded-3xl border p-6 sm:p-8 shadow-[0_24px_80px_rgba(0,0,0,0.45)] transition-colors ${
-          dragOver ? 'border-violet-400/70' : 'border-white/[0.09]'
+        className={`relative mx-auto max-w-[920px] rounded-[28px] border bg-[#151518] px-4 py-7 sm:px-8 sm:py-9 transition-colors ${
+          dragOver ? 'border-white/35 bg-[#18181d]' : 'border-white/[0.07]'
         }`}
       >
-        <div className="mx-auto max-w-3xl text-center space-y-2.5">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/30 bg-violet-500/10 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.18em] text-violet-200">
-            <Sparkles className="h-3 w-3 text-lime-300" /> 1 long video → 10 viral clips
+        <form onSubmit={(e) => void submit(e)} className="mx-auto max-w-[660px] space-y-3">
+          {/* Subtle Hover/Focus Tooltip */}
+          <div className="flex h-5 items-center justify-center">
+            {inputFocused || dragOver ? (
+              <span className="rounded-md bg-[#26262b] px-2.5 py-0.5 text-[11px] text-zinc-300">
+                {dragOver
+                  ? 'Drop your MP4, MOV, MKV, or WebM file to start'
+                  : 'Supports YouTube, Twitch, Vimeo, Loom, Drive & local MP4 up to 4 GiB'}
+              </span>
+            ) : null}
           </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
-            Drop a video. Get ready-to-post shorts.
-          </h2>
-          <p className="text-sm text-zinc-400">
-            AI finds the strongest hooks, tracks the active speaker, and renders animated captions locally on your GPU.
-          </p>
-        </div>
 
-        {/* Main Intake Bar */}
-        <form onSubmit={(e) => void submit(e)} className="mx-auto mt-6 max-w-3xl space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-2xl border border-white/12 bg-black/65 p-2 shadow-inner backdrop-blur-md focus-within:border-violet-500/60">
-            <div className="flex flex-1 items-center gap-2 min-w-0 px-1.5">
+          {/* Main Input Pill */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-2xl border border-white/[0.09] bg-[#242428] p-1.5 sm:pl-3.5 transition-colors focus-within:border-white/25">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5 px-2 sm:px-0">
               <button
                 type="button"
                 onClick={() => void chooseFile()}
-                title="Upload a video file"
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-200 transition-colors hover:bg-white/[0.1]"
+                className="inline-flex shrink-0 items-center gap-1.5 py-1.5 text-[13px] font-medium text-zinc-200 transition-colors hover:text-white"
               >
-                <Plus className="h-4 w-4" />
+                <Upload className="h-3.5 w-3.5" />
+                <span>Upload</span>
               </button>
-              {looksLikeUrl ? (
-                <Link2 className="h-4 w-4 shrink-0 text-violet-300" />
-              ) : (
-                <Upload className="h-4 w-4 shrink-0 text-zinc-500" />
-              )}
+              <span className="h-5 w-px shrink-0 bg-white/12" aria-hidden="true" />
               <input
+                ref={inputRef}
                 value={value}
+                onFocus={() => setInputFocused(true)}
+                onBlur={() => setInputFocused(false)}
                 onChange={(e) => {
                   setValue(e.target.value);
                   if (file && e.target.value !== file.name) setFile(null);
                 }}
-                placeholder="Paste a video link or drop a file…"
-                className="min-w-0 flex-1 bg-transparent py-2 text-sm text-white placeholder:text-zinc-500 outline-none"
+                placeholder={ROTATING_LINK_PLACEHOLDERS[placeholderIndex]}
+                className="min-w-0 flex-1 bg-transparent py-2 text-[13.5px] text-white placeholder:text-zinc-400 outline-none"
               />
-              {sourceBadge ? (
-                <span className="hidden md:inline-flex shrink-0 rounded-full border border-lime-400/30 bg-lime-400/10 px-2.5 py-0.5 font-mono text-[10px] text-lime-200">
-                  {sourceBadge}
-                </span>
-              ) : null}
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="submit"
-                disabled={busy}
-                className="flex-1 sm:flex-none whitespace-nowrap rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-950/50 transition-opacity hover:opacity-95 disabled:opacity-60"
-              >
-                {busy ? 'Queuing…' : 'Get clips in 1 click'}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setAutoEdit(true);
-                  void submit(undefined, true);
-                }}
-                className={`whitespace-nowrap rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-colors ${
-                  autoEdit
-                    ? 'border-lime-400/50 bg-lime-400/15 text-lime-200'
-                    : 'border-white/15 bg-white/[0.03] text-zinc-200 hover:bg-white/[0.08]'
-                }`}
-              >
-                Auto-edit
-              </button>
-            </div>
-          </div>
-
-          {/* Processing Preferences */}
-          <div className="rounded-2xl border border-white/[0.08] bg-black/45 p-4 space-y-4">
-            <div className="grid gap-3 md:grid-cols-12">
-              <div className="md:col-span-6 space-y-1.5">
-                <span className="text-[11px] font-medium text-zinc-400">Target clip length</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {LENGTH_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setTarget(opt.id)}
-                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
-                        target === opt.id
-                          ? 'border-violet-400/60 bg-violet-500/20 text-white'
-                          : 'border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:text-zinc-200'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <label className="md:col-span-3 space-y-1.5 block">
-                <span className="text-[11px] font-medium text-zinc-400">Language</span>
-                <select
-                  value={language}
-                  onChange={(e) => setLanguage(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-[#111115] px-3 py-1.5 text-xs text-white outline-none focus:border-violet-500/60"
-                >
-                  {LANGUAGES.map(([code, label]) => (
-                    <option key={label} value={code}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="md:col-span-3 space-y-1.5 block">
-                <span className="text-[11px] font-medium text-zinc-400">ClipAnything focus</span>
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="e.g. pricing hook"
-                  className="w-full rounded-xl border border-white/10 bg-[#111115] px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-violet-500/60"
-                />
-              </label>
-            </div>
-
-            {/* Quick Caption Template Strip */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-medium text-zinc-400">Default caption template</span>
+              {file ? (
                 <button
                   type="button"
-                  onClick={() => onNavigate('brand')}
-                  className="text-violet-300 hover:text-violet-200 hover:underline"
+                  onClick={() => {
+                    setFile(null);
+                    setValue('');
+                  }}
+                  title="Clear file"
+                  className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/10 text-zinc-300 hover:bg-white/20 hover:text-white"
                 >
-                  Customize in Brand Kit
+                  <X className="h-3 w-3" />
                 </button>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-                {CAPTION_PRESET_META.map((preset) => {
-                  const active = captionStyle === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => void selectQuickStyle(preset.id)}
-                      className={`group rounded-xl border p-2 text-center transition-all ${
-                        active
-                          ? 'border-violet-400/70 bg-violet-500/15 shadow-[0_0_0_1px_rgba(139,92,246,0.3)]'
-                          : 'border-white/[0.08] bg-[#111115] hover:border-white/20'
-                      }`}
-                    >
-                      <div className="grid h-10 place-items-center overflow-hidden rounded-lg bg-black/70 px-1">
-                        <CaptionStylePreview
-                          style={preset.id}
-                          accent={preset.defaultAccent}
-                          words={preset.sampleWords.slice(0, 2)}
-                          activeIndex={1}
-                          fontSize={10}
-                          compact
-                        />
-                      </div>
-                      <span className="mt-1.5 block truncate text-[11px] font-medium text-zinc-200">
-                        {preset.name}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Collapsible Advanced Transcript JSON */}
-            <div className="border-t border-white/[0.06] pt-2.5">
-              <button
-                type="button"
-                onClick={() => setAdvancedOpen((v) => !v)}
-                className="flex items-center gap-1.5 text-[11px] text-zinc-400 hover:text-zinc-200"
-              >
-                {advancedOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                <span>
-                  Advanced: Custom transcript JSON{' '}
-                  {caps?.features.auto_transcription
-                    ? '(optional — Whisper transcribes automatically)'
-                    : '(required until Faster-Whisper is installed)'}
-                </span>
-              </button>
-              {advancedOpen ? (
-                <textarea
-                  rows={3}
-                  value={transcript}
-                  onChange={(e) => setTranscript(e.target.value)}
-                  placeholder='[{"start":0,"end":1.5,"text":"Hello world"}]'
-                  className="mt-2 w-full rounded-xl border border-white/10 bg-[#111115] px-3 py-2 font-mono text-xs text-white placeholder:text-zinc-600 outline-none focus:border-violet-500/60"
-                />
               ) : null}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
-              <span>Supported: YouTube, Vimeo, Twitch, Loom, Drive, MP4/MOV/MKV/WebM (up to 4 GiB)</span>
-              {error ? <span className="font-medium text-rose-400">{error}</span> : null}
-            </div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="whitespace-nowrap rounded-xl bg-white px-5 py-2.5 text-[13.5px] font-semibold text-[#111111] transition-colors hover:bg-zinc-200 disabled:opacity-60"
+            >
+              {busy ? 'Creating…' : 'Start creating'}
+            </button>
           </div>
-        </form>
-      </section>
 
-      {/* Quick AI Tools Strip */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-mono uppercase tracking-[0.16em] text-zinc-500">Quick AI Tools</h3>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          {QUICK_TOOLS.map((tool) => {
-            const Icon = tool.icon;
-            return (
-              <button
-                key={tool.id}
-                type="button"
-                onClick={() => onNavigate(tool.view, tool.producerTab)}
-                className="group flex flex-col items-start gap-2.5 rounded-2xl border border-white/[0.08] bg-[#111115] p-3.5 text-left transition-all hover:border-white/20 hover:bg-[#16161c]"
-              >
-                <span className={`grid h-8 w-8 place-items-center rounded-xl border ${tool.accent}`}>
-                  <Icon className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-white group-hover:text-violet-200">{tool.label}</p>
-                  <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-500">{tool.desc}</p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+          {/* Recipe + Sample Row */}
+          <div className="flex flex-wrap items-center gap-3.5 pt-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setRecipeOpen((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 transition-colors ${
+                recipeOpen
+                  ? 'border-white/20 bg-[#2a2a30] text-white'
+                  : 'border-white/[0.08] bg-[#202024] text-zinc-400 hover:border-white/15 hover:text-zinc-200'
+              }`}
+            >
+              <span>Recipe</span>
+              <span className="font-semibold text-white">{activeRecipeLabel}</span>
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${recipeOpen ? 'rotate-180' : ''}`} />
+            </button>
 
-      {/* Recent Projects */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-lg font-semibold text-white">Recent Projects</h3>
-            <p className="text-xs text-zinc-500">
-              {projects.length} local project{projects.length === 1 ? '' : 's'}
+            <button
+              type="button"
+              onClick={() => openDemo(0)}
+              className="text-xs font-medium text-zinc-400 transition-colors hover:text-white"
+            >
+              Try a sample project
+            </button>
+
+            {autoEdit ? (
+              <span className="rounded-md bg-emerald-400/15 px-2 py-0.5 text-[11px] font-medium text-emerald-400">
+                Auto-edit on
+              </span>
+            ) : null}
+          </div>
+
+          {error ? (
+            <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+              {error}
             </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
-              <input
-                value={projectSearch}
-                onChange={(e) => setProjectSearch(e.target.value)}
-                placeholder="Filter projects…"
-                className="w-44 rounded-xl border border-white/10 bg-[#111115] py-1.5 pl-8 pr-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-violet-500/50"
-              />
-            </div>
-            <div className="flex rounded-xl border border-white/[0.08] bg-[#111115] p-0.5 text-[11px]">
-              {(['all', 'complete', 'processing', 'failed'] as const).map((st) => (
+          ) : null}
+
+          {/* Expandable Recipe Configuration Panel */}
+          {recipeOpen ? (
+            <div className="mt-2 space-y-4 rounded-2xl border border-white/[0.09] bg-[#1a1a1e] p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white">
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400" />
+                  Recipe settings
+                </span>
+                <div className="flex items-center gap-3">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-zinc-300">
+                    <input
+                      type="checkbox"
+                      checked={autoEdit}
+                      onChange={(e) => setAutoEdit(e.target.checked)}
+                      className="rounded border-white/20 bg-black accent-white"
+                    />
+                    Auto-edit
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setRecipeOpen(false)}
+                    className="rounded-md p-1 text-zinc-400 hover:bg-white/[0.06] hover:text-white"
+                    aria-label="Close recipe settings"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid gap-3 md:grid-cols-12">
+                <div className="md:col-span-6 space-y-1.5">
+                  <span className="text-[11px] font-medium text-zinc-400">Target clip length</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {LENGTH_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setTarget(opt.id)}
+                        className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
+                          target === opt.id
+                            ? 'border-white/40 bg-white text-[#111111]'
+                            : 'border-white/[0.08] bg-[#242428] text-zinc-300 hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <label className="md:col-span-3 block space-y-1.5">
+                  <span className="text-[11px] font-medium text-zinc-400">Language</span>
+                  <select
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-[#121215] px-3 py-1.5 text-xs text-white outline-none focus:border-white/30"
+                  >
+                    {LANGUAGES.map(([code, label]) => (
+                      <option key={label} value={code}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="md:col-span-3 block space-y-1.5">
+                  <span className="text-[11px] font-medium text-zinc-400">ClipAnything focus</span>
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="e.g. pricing hook"
+                    className="w-full rounded-xl border border-white/10 bg-[#121215] px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
+                  />
+                </label>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-medium text-zinc-400">Caption template</span>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('brand')}
+                    className="text-zinc-300 hover:text-white hover:underline"
+                  >
+                    Customize in Brand kit
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                  {CAPTION_PRESET_META.map((preset) => {
+                    const active = captionStyle === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => void selectQuickStyle(preset.id)}
+                        className={`rounded-xl border p-2 text-center transition-colors ${
+                          active
+                            ? 'border-white/50 bg-[#27272d]'
+                            : 'border-white/[0.08] bg-[#121215] hover:border-white/20'
+                        }`}
+                      >
+                        <div className="grid h-9 place-items-center overflow-hidden rounded-lg bg-black/80 px-1">
+                          <CaptionStylePreview
+                            style={preset.id}
+                            accent={preset.defaultAccent}
+                            words={preset.sampleWords.slice(0, 2)}
+                            activeIndex={1}
+                            fontSize={10}
+                            compact
+                          />
+                        </div>
+                        <span className="mt-1 block truncate text-[11px] font-medium text-zinc-200">
+                          {preset.name}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="border-t border-white/[0.06] pt-2.5">
                 <button
-                  key={st}
                   type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`rounded-lg px-2.5 py-1 capitalize transition-colors ${
-                    statusFilter === st ? 'bg-white/12 text-white' : 'text-zinc-400 hover:text-zinc-200'
-                  }`}
+                  onClick={() => setAdvancedOpen((v) => !v)}
+                  className="flex items-center gap-1.5 text-[11px] text-zinc-400 hover:text-zinc-200"
                 >
-                  {st}
+                  <ChevronRight className={`h-3.5 w-3.5 transition-transform ${advancedOpen ? 'rotate-90' : ''}`} />
+                  <span>
+                    Custom transcript JSON{' '}
+                    {caps?.features.auto_transcription
+                      ? '(optional — Whisper transcribes automatically)'
+                      : '(required until Faster-Whisper is installed)'}
+                  </span>
+                </button>
+                {advancedOpen ? (
+                  <textarea
+                    rows={3}
+                    value={transcript}
+                    onChange={(e) => setTranscript(e.target.value)}
+                    placeholder='[{"start":0,"end":1.5,"text":"Hello world"}]'
+                    className="mt-2 w-full rounded-xl border border-white/10 bg-[#121215] px-3 py-2 font-mono text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/30"
+                  />
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+        </form>
+
+        {/* Start with a Recipe Carousel */}
+        <div className="mt-7">
+          <p className="mb-3 text-xs font-medium text-zinc-400">Start with a Recipe</p>
+          <div className="relative">
+            <div
+              ref={recipesRef}
+              onScroll={(e) => setRecipeScrolled(e.currentTarget.scrollLeft > 12)}
+              className="scrollbar-none flex gap-3 overflow-x-auto scroll-smooth pr-10"
+            >
+              {STUDIO_RECIPES.map((recipe) => (
+                <button
+                  key={recipe.id}
+                  type="button"
+                  onClick={() => handleRecipeClick(recipe)}
+                  className="group relative flex w-[212px] shrink-0 items-center gap-3 rounded-2xl border border-white/[0.07] bg-[#1e1e22] p-2 text-left transition-colors hover:border-white/18 hover:bg-[#25252b]"
+                >
+                  <img
+                    src={recipe.poster}
+                    alt=""
+                    className="h-14 w-14 shrink-0 rounded-xl object-cover"
+                  />
+                  <span className="line-clamp-2 pr-2 text-[12.5px] font-semibold leading-snug text-zinc-100 group-hover:text-white">
+                    {recipe.label}
+                  </span>
+                  {recipe.isNew ? (
+                    <span className="absolute right-2.5 top-2 text-[10px] font-semibold text-emerald-400">
+                      New
+                    </span>
+                  ) : null}
                 </button>
               ))}
             </div>
+
+            {recipeScrolled ? (
+              <button
+                type="button"
+                aria-label="Scroll recipes left"
+                onClick={() => scrollTrack(recipesRef, -440)}
+                className="hidden sm:grid absolute left-1 top-1/2 h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white text-[#111111] shadow-lg transition-transform hover:scale-105"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              aria-label="Scroll recipes right"
+              onClick={() => scrollTrack(recipesRef, 440)}
+              className="hidden sm:grid absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white text-[#111111] shadow-lg transition-transform hover:scale-105"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
           </div>
         </div>
+      </section>
 
-        {filteredProjects.length > 0 ? (
-          <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
-            {filteredProjects.map((project) => {
+      {/* Recent Real Projects (shown when user has projects) */}
+      {projects.length > 0 ? (
+        <section className="space-y-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-[15px] font-semibold text-white">Recent projects</h3>
+            <button
+              type="button"
+              onClick={() => onNavigate('projects')}
+              className="text-xs font-medium text-zinc-400 hover:text-white"
+            >
+              View all →
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {projects.slice(0, 6).map((project) => {
               const isComplete = project.status === 'complete';
               const isFailed = project.status === 'failed';
               return (
                 <article
                   key={project.id}
-                  className="group overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111115] transition-all hover:border-violet-500/40 hover:bg-[#15151c]"
+                  className="group overflow-hidden rounded-2xl border border-white/[0.08] bg-[#151518] transition-colors hover:border-white/20"
                 >
                   <button
                     type="button"
@@ -550,91 +571,214 @@ export function Dashboard({
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                     ) : (
-                      <div className="grid h-full w-full place-items-center bg-gradient-to-br from-[#191624] to-black">
-                        <div className="flex flex-col items-center gap-2 text-xs text-zinc-400">
-                          <Film className={`h-6 w-6 ${isFailed ? 'text-rose-400' : 'text-violet-400 animate-pulse'}`} />
+                      <div className="grid h-full w-full place-items-center bg-[#19191d] text-xs text-zinc-400">
+                        <div className="flex flex-col items-center gap-1.5">
+                          <Film className={`h-5 w-5 ${isFailed ? 'text-rose-400' : 'text-zinc-300 animate-pulse'}`} />
                           <span className="capitalize">{project.status}</span>
                         </div>
                       </div>
                     )}
-                    <div className="absolute inset-x-0 top-0 flex items-center justify-between p-2.5">
-                      <span
-                        className={`rounded-full px-2 py-0.5 font-mono text-[10px] uppercase backdrop-blur-md ${
-                          isComplete
-                            ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'
-                            : isFailed
-                              ? 'bg-rose-500/20 text-rose-200 border border-rose-400/30'
-                              : 'bg-amber-500/20 text-amber-200 border border-amber-400/30 animate-pulse'
-                        }`}
-                      >
-                        {project.status}
+                    {project.meta?.source?.duration ? (
+                      <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 font-mono text-[10px] text-zinc-200">
+                        <Clock className="h-2.5 w-2.5" /> {formatClock(project.meta.source.duration)}
                       </span>
-                      {project.meta?.source?.duration ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 font-mono text-[10px] text-zinc-200 backdrop-blur-md">
-                          <Clock className="h-2.5 w-2.5" /> {formatClock(project.meta.source.duration)}
-                        </span>
-                      ) : null}
-                    </div>
-                    {isComplete ? (
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition-opacity group-hover:opacity-100">
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-black shadow-lg">
-                          <Play className="h-3 w-3 fill-current" /> View clips
-                        </span>
-                      </div>
                     ) : null}
                   </button>
-
-                  <div className="p-3.5 space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2 p-3.5">
+                    <button
+                      type="button"
+                      onClick={() => onOpen(project.id)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <p className="truncate text-[13px] font-semibold text-white">
+                        {project.title || `Project ${shortId(project.id)}`}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-zinc-500">
+                        {project.meta?.clip_count ?? 0} clip{(project.meta?.clip_count ?? 0) === 1 ? '' : 's'} · {project.status}
+                      </p>
+                    </button>
+                    {isComplete ? (
                       <button
                         type="button"
-                        onClick={() => onOpen(project.id)}
-                        className="min-w-0 flex-1 text-left"
+                        onClick={() => onEdit(project.id)}
+                        className="shrink-0 rounded-lg bg-[#232328] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-white hover:text-[#111111]"
                       >
-                        <p className="truncate text-sm font-semibold text-white">
-                          {project.title || `Project ${shortId(project.id)}`}
-                        </p>
-                        <p className="mt-0.5 font-mono text-[11px] text-zinc-500">
-                          {project.meta?.clip_count ?? 0} clip{(project.meta?.clip_count ?? 0) === 1 ? '' : 's'}
-                          {project.target_length ? ` · ${project.target_length}` : ''}
-                        </p>
+                        Edit
                       </button>
-                      {isComplete ? (
-                        <button
-                          type="button"
-                          onClick={() => onEdit(project.id)}
-                          className="shrink-0 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-violet-500 hover:border-violet-500 hover:text-white"
-                        >
-                          Edit
-                        </button>
-                      ) : null}
-                    </div>
-                    {project.error ? (
-                      <p className="line-clamp-2 rounded-lg bg-rose-500/10 px-2 py-1 text-[11px] text-rose-300">
-                        {project.error}
-                      </p>
                     ) : null}
                   </div>
                 </article>
               );
             })}
           </div>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-white/12 bg-[#111115]/60 px-6 py-12 text-center space-y-2">
-            <div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl border border-violet-500/25 bg-violet-500/10 text-violet-300">
-              <Film className="h-5 w-5" />
+        </section>
+      ) : null}
+
+      {/* Start from a demo project */}
+      <section className="space-y-3.5">
+        <h3 className="text-[15px] font-semibold text-white">Start from a demo project</h3>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {DEMO_PROJECTS.map((demo, index) => (
+            <div
+              key={demo.id}
+              onClick={() => openDemo(index)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  openDemo(index);
+                }
+              }}
+              className="group relative aspect-video cursor-pointer overflow-hidden rounded-2xl border border-white/[0.08] bg-[#151518]"
+            >
+              <img
+                src={demo.poster}
+                alt={demo.title}
+                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+              />
+              <div className={`absolute inset-0 bg-gradient-to-t ${demo.gradient}`} />
+              <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4">
+                <div className="min-w-0">
+                  <p className="truncate text-[13.5px] font-semibold text-white">{demo.title}</p>
+                  <p className="mt-0.5 text-[11px] text-zinc-200/85">{demo.clips} clips</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openDemo(index);
+                  }}
+                  className="shrink-0 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-[#111111] transition-colors hover:bg-zinc-200"
+                >
+                  Try it
+                </button>
+              </div>
             </div>
-            <p className="text-sm font-semibold text-white">
-              {projects.length ? 'No matching projects' : 'Your studio queue is ready'}
-            </p>
-            <p className="mx-auto max-w-md text-xs text-zinc-500">
-              {projects.length
-                ? 'Try clearing your search or status filter.'
-                : 'Paste a video link or drop a local MP4 above to generate ranked clips with active-speaker framing and animated captions.'}
-            </p>
-          </div>
-        )}
+          ))}
+        </div>
       </section>
+
+      {/* Master CLIPPER */}
+      <section className="space-y-3.5">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-[15px] font-semibold text-white">Master CLIPPER</h3>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-label="Scroll guides left"
+              onClick={() => scrollTrack(masterRef, -320)}
+              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-[#1c1c20] text-zinc-300 hover:bg-[#27272d] hover:text-white"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Scroll guides right"
+              onClick={() => scrollTrack(masterRef, 320)}
+              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-[#1c1c20] text-zinc-300 hover:bg-[#27272d] hover:text-white"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <div ref={masterRef} className="scrollbar-none flex gap-4 overflow-x-auto scroll-smooth pb-1">
+          {MASTER_GUIDES.map((guide) => (
+            <button
+              key={guide.id}
+              type="button"
+              onClick={() => {
+                setPreviewAction(() => () => onNavigate(guide.targetView, guide.producerTab));
+                setPreviewItem({
+                  id: guide.id,
+                  title: guide.title,
+                  video: guide.video,
+                  poster: guide.poster,
+                  summary: guide.summary,
+                  ctaLabel: guide.ctaLabel,
+                });
+              }}
+              className="group relative aspect-[16/10] w-[275px] shrink-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#161619] text-left transition-colors hover:border-white/20"
+            >
+              <img
+                src={guide.poster}
+                alt=""
+                className="absolute inset-0 h-full w-full object-cover object-right opacity-80 transition-transform duration-300 group-hover:scale-105"
+              />
+              <div className="absolute inset-0 bg-gradient-to-r from-[#0e0e11] via-[#0e0e11]/82 to-transparent" />
+              <div className="relative flex h-full flex-col justify-between p-4">
+                <p className="max-w-[66%] text-[15px] font-bold leading-snug text-white">
+                  {guide.title}
+                </p>
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-white text-[#111111] shadow-md transition-transform group-hover:scale-105">
+                  <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+                </span>
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* What's new */}
+      <section className="space-y-3.5">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-[15px] font-semibold text-white">What&apos;s new</h3>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-label="Scroll updates left"
+              onClick={() => scrollTrack(whatsNewRef, -320)}
+              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-[#1c1c20] text-zinc-300 hover:bg-[#27272d] hover:text-white"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Scroll updates right"
+              onClick={() => scrollTrack(whatsNewRef, 320)}
+              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-[#1c1c20] text-zinc-300 hover:bg-[#27272d] hover:text-white"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <div ref={whatsNewRef} className="scrollbar-none flex gap-4 overflow-x-auto scroll-smooth pb-1">
+          {WHATS_NEW_ITEMS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onNavigate(item.targetView, item.producerTab)}
+              className="group relative aspect-[16/10] w-[265px] shrink-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#161619] text-left transition-colors hover:border-white/20"
+            >
+              <img
+                src={item.poster}
+                alt=""
+                className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-black/25" />
+              <span className="absolute right-3 top-3 rounded-md bg-black/75 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
+                {item.tag}
+              </span>
+              <div className="relative flex h-full flex-col justify-end p-4">
+                <p className="text-[14px] font-semibold text-white">{item.title}</p>
+                <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-zinc-300">
+                  {item.description}
+                </p>
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <DemoPreviewModal
+        item={previewItem}
+        onClose={() => setPreviewItem(null)}
+        onAction={() => {
+          previewAction?.();
+        }}
+      />
     </div>
   );
 }
