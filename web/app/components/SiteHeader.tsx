@@ -35,10 +35,13 @@ import {
   GraduationCap,
   HelpCircle,
   History,
+  ShieldCheck,
+  Mail,
+  Layers,
   type LucideIcon,
 } from 'lucide-react';
 import { ClipperLogo } from './ClipperLogo';
-import { FEATURES, RESOURCES, SOLUTIONS, VIDEOS } from '../lib/catalog';
+import { BUSINESS_NAV, FEATURES, RESOURCES, SOLUTIONS, VIDEOS } from '../lib/catalog';
 
 const FEATURE_META: Record<string, { icon: LucideIcon; desc: string }> = {
   'ai-producer': { icon: Wand2, desc: 'Auto-edit raw footage into a first finished clip.' },
@@ -93,6 +96,15 @@ const RESOURCE_META: Record<string, { icon: LucideIcon; desc: string }> = {
   changelog: { icon: History, desc: 'Transparent timeline of live releases and upcoming roadmap work.' },
 };
 
+const BUSINESS_META: Record<string, { icon: LucideIcon; desc: string }> = {
+  '': { icon: Layers, desc: 'Local-first architecture for studios, media teams and agencies.' },
+  api: { icon: Code2, desc: 'Live localhost FastAPI OpenAPI endpoints and upcoming API keys.' },
+  'catalog-search': { icon: Search, desc: 'Roadmap local archive and cross-project transcript search.' },
+  teams: { icon: Users, desc: 'Brand Kit, batch ZIP, FCPXML handoff and planned RBAC seats.' },
+  security: { icon: ShieldCheck, desc: '100% local execution, zero cloud uploads and SSRF protection.' },
+  contact: { icon: Mail, desc: 'Plan your hardware, NLE handoff and local architecture brief.' },
+};
+
 function Badge({ kind }: { kind?: 'New' | 'Updated' }) {
   if (!kind) return null;
   return (
@@ -107,7 +119,7 @@ function Badge({ kind }: { kind?: 'New' | 'Updated' }) {
   );
 }
 
-type Menu = 'features' | 'solutions' | 'resources' | null;
+type Menu = 'features' | 'solutions' | 'resources' | 'business' | null;
 
 export function SiteHeader() {
   const [open, setOpen] = useState<Menu>(null);
@@ -186,9 +198,20 @@ export function SiteHeader() {
             <Link href="/pricing" onMouseEnter={() => setOpen(null)} className="hover:text-white">
               Pricing
             </Link>
-            <Link href="/business" onMouseEnter={() => setOpen(null)} className="hover:text-white">
-              For business
-            </Link>
+            <div className="inline-flex items-center gap-0.5" onMouseEnter={() => setOpen('business')}>
+              <Link href="/business" onClick={() => setOpen(null)} className="hover:text-white py-2">
+                For business
+              </Link>
+              <button
+                type="button"
+                aria-label="Toggle For business menu"
+                aria-expanded={open === 'business'}
+                onClick={() => setOpen(open === 'business' ? null : 'business')}
+                className="p-1 hover:text-white"
+              >
+                <ChevronDown className={'w-3.5 h-3.5 transition-transform ' + (open === 'business' ? 'rotate-180' : '')} />
+              </button>
+            </div>
             <Link
               href="/ai-producer"
               onMouseEnter={() => setOpen(null)}
@@ -352,6 +375,96 @@ export function SiteHeader() {
                         label: 'Quickstart walkthroughs',
                         sub: 'From raw file to 9:16 captioned MP4 locally',
                         href: '/resources/learning-center',
+                      },
+                    ].map((card) => (
+                      <Link
+                        key={card.href}
+                        href={card.href}
+                        onClick={() => setOpen(null)}
+                        className="group rounded-xl overflow-hidden border border-white/[0.08] bg-black hover:border-white/25 transition-colors flex flex-col justify-between"
+                      >
+                        <div className="px-3 pt-3 pb-2">
+                          <p className="text-[12px] font-semibold text-white group-hover:text-lime-300 transition-colors">
+                            {card.label}
+                          </p>
+                          <p className="text-[11px] text-zinc-400 mt-0.5 line-clamp-2">{card.sub}</p>
+                        </div>
+                        <video
+                          src={card.media.video}
+                          poster={card.media.poster}
+                          autoPlay
+                          muted
+                          loop
+                          playsInline
+                          preload="metadata"
+                          className="w-full h-36 object-cover"
+                        />
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {open === 'business' ? (
+                <div className="grid grid-cols-12 gap-4 items-stretch">
+                  <div className="col-span-7">
+                    <p className="px-2 pb-1.5 text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500">
+                      CLIPPER for business
+                    </p>
+                    <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+                      {BUSINESS_NAV.map((b) => {
+                        const meta = BUSINESS_META[b.slug];
+                        const Icon = meta?.icon ?? Layers;
+                        return (
+                          <Link
+                            key={b.href}
+                            href={b.href}
+                            onClick={() => setOpen(null)}
+                            className="flex items-start gap-2.5 rounded-lg px-2 py-2 hover:bg-white/[0.06] group"
+                          >
+                            <span className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-zinc-300 group-hover:text-white">
+                              <Icon className="w-4 h-4" />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="flex items-center gap-1.5 text-[13px] text-zinc-200 group-hover:text-white">
+                                <span className="truncate">{b.name}</span>
+                                {b.badge ? (
+                                  <span
+                                    className={
+                                      'shrink-0 text-[9px] font-mono uppercase px-1.5 py-0.5 rounded border ' +
+                                      (b.badge === 'Live'
+                                        ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
+                                        : b.badge === 'Partial'
+                                          ? 'border-sky-400/30 bg-sky-400/10 text-sky-300'
+                                          : 'border-amber-400/30 bg-amber-400/10 text-amber-300')
+                                    }
+                                  >
+                                    {b.badge}
+                                  </span>
+                                ) : null}
+                              </span>
+                              <span className="block text-[11px] leading-snug text-zinc-400 line-clamp-2">
+                                {meta?.desc}
+                              </span>
+                            </span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="col-span-5 border-l border-white/[0.07] pl-4 grid grid-cols-2 gap-3">
+                    {[
+                      {
+                        media: VIDEOS.solBroadcast,
+                        label: 'Developer REST API',
+                        sub: 'Local FastAPI OpenAPI endpoints + FCPXML automation',
+                        href: '/business/api',
+                      },
+                      {
+                        media: VIDEOS.solAgency,
+                        label: 'Teams & Agencies',
+                        sub: 'Brand Kit, versioned revisions & Resolve handoff',
+                        href: '/business/teams',
                       },
                     ].map((card) => (
                       <Link

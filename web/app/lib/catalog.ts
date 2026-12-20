@@ -94,3 +94,12 @@ export const RESOURCES = [
   { slug: 'help-center', name: 'Help center' },
   { slug: 'changelog', name: 'Product changelog' },
 ];
+
+export const BUSINESS_NAV = [
+  { slug: '', href: '/business', name: 'Overview', badge: '' },
+  { slug: 'api', href: '/business/api', name: 'Developer API', badge: 'Partial' },
+  { slug: 'catalog-search', href: '/business/catalog-search', name: 'Catalog & Archive Search', badge: 'Planned' },
+  { slug: 'teams', href: '/business/teams', name: 'Teams & Agencies', badge: 'Partial' },
+  { slug: 'security', href: '/business/security', name: 'Security & Local Control', badge: 'Live' },
+  { slug: 'contact', href: '/business/contact', name: 'Contact Sales & Architecture', badge: '' },
+];
