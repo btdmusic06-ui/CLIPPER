@@ -103,3 +103,12 @@ export const BUSINESS_NAV = [
   { slug: 'security', href: '/business/security', name: 'Security & Local Control', badge: 'Live' },
   { slug: 'contact', href: '/business/contact', name: 'Contact Sales & Architecture', badge: '' },
 ];
+
+export const AI_PRODUCER_NAV = [
+  { slug: '', href: '/ai-producer', name: 'Overview', badge: 'Partial' },
+  { slug: 'how-it-works', href: '/ai-producer/how-it-works', name: 'How it works', badge: 'Partial' },
+  { slug: 'presets', href: '/ai-producer/presets', name: 'Style presets', badge: 'Ready' },
+  { slug: 'revisions', href: '/ai-producer/revisions', name: 'Revision loop', badge: 'Ready' },
+  { slug: 'reference-style', href: '/ai-producer/reference-style', name: 'Reference style', badge: 'Planned' },
+  { slug: 'api', href: '/ai-producer/api', name: 'Producer API & MCP', badge: 'Partial' },
+];

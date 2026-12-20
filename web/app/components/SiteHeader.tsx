@@ -38,10 +38,13 @@ import {
   ShieldCheck,
   Mail,
   Layers,
+  GitBranch,
+  Sliders,
+  Workflow,
   type LucideIcon,
 } from 'lucide-react';
 import { ClipperLogo } from './ClipperLogo';
-import { BUSINESS_NAV, FEATURES, RESOURCES, SOLUTIONS, VIDEOS } from '../lib/catalog';
+import { AI_PRODUCER_NAV, BUSINESS_NAV, FEATURES, RESOURCES, SOLUTIONS, VIDEOS } from '../lib/catalog';
 
 const FEATURE_META: Record<string, { icon: LucideIcon; desc: string }> = {
   'ai-producer': { icon: Wand2, desc: 'Auto-edit raw footage into a first finished clip.' },
@@ -105,6 +108,15 @@ const BUSINESS_META: Record<string, { icon: LucideIcon; desc: string }> = {
   contact: { icon: Mail, desc: 'Plan your hardware, NLE handoff and local architecture brief.' },
 };
 
+const AI_PRODUCER_META: Record<string, { icon: LucideIcon; desc: string }> = {
+  '': { icon: Wand2, desc: 'Raw footage in, reframed & captioned local clip out.' },
+  'how-it-works': { icon: Workflow, desc: 'Inspect all 7 local FastAPI, Whisper, OpenCV & FFmpeg stages.' },
+  presets: { icon: Sliders, desc: '7 niche style presets with live JSON edit spec & Studio launch.' },
+  revisions: { icon: GitBranch, desc: 'Immutable SQLite revisions, Studio edits & planned frame notes.' },
+  'reference-style': { icon: Sparkles, desc: 'Roadmap explainer for matching a reference video’s pacing.' },
+  api: { icon: Code2, desc: 'Live localhost auto_edit API plus planned /produce & MCP.' },
+};
+
 function Badge({ kind }: { kind?: 'New' | 'Updated' }) {
   if (!kind) return null;
   return (
@@ -119,7 +131,7 @@ function Badge({ kind }: { kind?: 'New' | 'Updated' }) {
   );
 }
 
-type Menu = 'features' | 'solutions' | 'resources' | 'business' | null;
+type Menu = 'features' | 'solutions' | 'resources' | 'business' | 'ai-producer' | null;
 
 export function SiteHeader() {
   const [open, setOpen] = useState<Menu>(null);
@@ -181,21 +193,46 @@ export function SiteHeader() {
     <header className="sticky top-0 z-50" onMouseLeave={() => setOpen(null)}>
       <Link
         href="/ai-producer"
-        className="block bg-[#0d0d10] border-b border-white/[0.06] text-center text-[12px] text-zinc-300 py-1.5 hover:text-white"
+        className="block w-full bg-gradient-to-r from-[#0e1522] via-[#131c2e] to-[#0e1522] border-b border-white/[0.06] py-2 px-4 text-center text-[12px] text-zinc-300 hover:text-white transition-colors"
       >
-        CLIPPER 2.0 is here. Local AI video clipping &amp; editing.{' '}
-        <span className="text-white font-medium">See what&apos;s new →</span>
+        <span className="font-medium text-white">CLIPPER v7 is here.</span>{' '}
+        Local AI video clipping, active-speaker reframing &amp; FCPXML 1.9 export.{' '}
+        <span className="underline underline-offset-4">See what&apos;s new →</span>
       </Link>
-      <div className="bg-black/85 backdrop-blur-xl border-b border-white/[0.06]">
-        <div className="max-w-6xl mx-auto h-14 px-4 sm:px-6 flex items-center justify-between gap-4">
-          <Link href="/" aria-label="CLIPPER home" className="flex items-center">
-            <ClipperLogo size={22} />
+      <div className="relative bg-black/80 backdrop-blur-xl border-b border-white/[0.06]">
+        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-6">
+          <Link href="/" className="shrink-0" onClick={() => setOpen(null)}>
+            <ClipperLogo />
           </Link>
-          <nav aria-label="Primary" className="hidden lg:flex items-center gap-6 text-[13px] text-zinc-400">
-            {trigger('features', 'Features')}
-            {trigger('solutions', 'Solutions')}
-            {trigger('resources', 'Resources')}
-            <Link href="/pricing" onMouseEnter={() => setOpen(null)} className="hover:text-white">
+          <nav className="hidden lg:flex items-center gap-6 text-[13px] text-zinc-300">
+            <button
+              type="button"
+              onMouseEnter={() => setOpen('features')}
+              onClick={() => setOpen(open === 'features' ? null : 'features')}
+              className="inline-flex items-center gap-1 hover:text-white py-2"
+            >
+              Features
+              <ChevronDown className={'w-3.5 h-3.5 transition-transform ' + (open === 'features' ? 'rotate-180' : '')} />
+            </button>
+            <button
+              type="button"
+              onMouseEnter={() => setOpen('solutions')}
+              onClick={() => setOpen(open === 'solutions' ? null : 'solutions')}
+              className="inline-flex items-center gap-1 hover:text-white py-2"
+            >
+              Solutions
+              <ChevronDown className={'w-3.5 h-3.5 transition-transform ' + (open === 'solutions' ? 'rotate-180' : '')} />
+            </button>
+            <button
+              type="button"
+              onMouseEnter={() => setOpen('resources')}
+              onClick={() => setOpen(open === 'resources' ? null : 'resources')}
+              className="inline-flex items-center gap-1 hover:text-white py-2"
+            >
+              Resources
+              <ChevronDown className={'w-3.5 h-3.5 transition-transform ' + (open === 'resources' ? 'rotate-180' : '')} />
+            </button>
+            <Link href="/pricing" onMouseEnter={() => setOpen(null)} className="hover:text-white py-2">
               Pricing
             </Link>
             <div className="inline-flex items-center gap-0.5" onMouseEnter={() => setOpen('business')}>
@@ -212,14 +249,21 @@ export function SiteHeader() {
                 <ChevronDown className={'w-3.5 h-3.5 transition-transform ' + (open === 'business' ? 'rotate-180' : '')} />
               </button>
             </div>
-            <Link
-              href="/ai-producer"
-              onMouseEnter={() => setOpen(null)}
-              className="hover:text-white flex items-center"
-            >
-              AI Producer
-              <Badge kind="New" />
-            </Link>
+            <div className="inline-flex items-center gap-0.5" onMouseEnter={() => setOpen('ai-producer')}>
+              <Link href="/ai-producer" onClick={() => setOpen(null)} className="inline-flex items-center gap-1.5 hover:text-white py-2">
+                AI Producer
+                <Badge kind="New" />
+              </Link>
+              <button
+                type="button"
+                aria-label="Toggle AI Producer menu"
+                aria-expanded={open === 'ai-producer'}
+                onClick={() => setOpen(open === 'ai-producer' ? null : 'ai-producer')}
+                className="p-1 hover:text-white"
+              >
+                <ChevronDown className={'w-3.5 h-3.5 transition-transform ' + (open === 'ai-producer' ? 'rotate-180' : '')} />
+              </button>
+            </div>
           </nav>
           <div className="flex items-center gap-3">
             <Link href="/studio?auth=signin" className="text-[13px] text-zinc-300 hover:text-white px-2 py-1">
@@ -488,6 +532,96 @@ export function SiteHeader() {
                           playsInline
                           preload="metadata"
                           className="w-full h-36 object-cover"
+                        />
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {open === 'ai-producer' ? (
+                <div className="grid grid-cols-12 gap-4 items-stretch">
+                  <div className="col-span-7">
+                    <p className="px-2 pb-1.5 text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500">
+                      AI Producer · Local Auto-Edit
+                    </p>
+                    <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+                      {AI_PRODUCER_NAV.map((item) => {
+                        const meta = AI_PRODUCER_META[item.slug];
+                        const Icon = meta?.icon ?? Wand2;
+                        return (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            onClick={() => setOpen(null)}
+                            className="flex items-start gap-2.5 rounded-lg px-2 py-2 hover:bg-white/[0.06] group"
+                          >
+                            <span className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-zinc-300 group-hover:text-white">
+                              <Icon className="w-4 h-4" />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="flex items-center gap-1.5 text-[13px] text-zinc-200 group-hover:text-white">
+                                <span className="truncate">{item.name}</span>
+                                {item.badge ? (
+                                  <span
+                                    className={
+                                      'shrink-0 text-[9px] font-mono uppercase px-1.5 py-0.5 rounded border ' +
+                                      (item.badge === 'Ready'
+                                        ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
+                                        : item.badge === 'Partial'
+                                          ? 'border-sky-400/30 bg-sky-400/10 text-sky-300'
+                                          : 'border-amber-400/30 bg-amber-400/10 text-amber-300')
+                                    }
+                                  >
+                                    {item.badge}
+                                  </span>
+                                ) : null}
+                              </span>
+                              <span className="block text-[11px] leading-snug text-zinc-400 line-clamp-2">
+                                {meta?.desc}
+                              </span>
+                            </span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="col-span-5 border-l border-white/[0.07] pl-4 grid grid-cols-2 gap-3">
+                    {[
+                      {
+                        media: VIDEOS.featBroll,
+                        label: '7-stage local pipeline',
+                        sub: 'Whisper, OpenCV active-speaker crop & libass captions',
+                        href: '/ai-producer/how-it-works',
+                      },
+                      {
+                        media: VIDEOS.featCooking,
+                        label: '7 niche style presets',
+                        sub: 'Configure caption theme, ratio & launch in Studio',
+                        href: '/ai-producer/presets',
+                      },
+                    ].map((card) => (
+                      <Link
+                        key={card.href}
+                        href={card.href}
+                        onClick={() => setOpen(null)}
+                        className="group rounded-xl overflow-hidden border border-white/[0.08] bg-black hover:border-white/25 transition-colors flex flex-col justify-between"
+                      >
+                        <div className="px-3 pt-3 pb-2">
+                          <p className="text-[12px] font-semibold text-white group-hover:text-lime-300 transition-colors">
+                            {card.label}
+                          </p>
+                          <p className="text-[11px] text-zinc-400 mt-0.5 line-clamp-2">{card.sub}</p>
+                        </div>
+                        <video
+                          src={card.media.video}
+                          poster={card.media.poster}
+                          autoPlay
+                          muted
+                          loop
+                          playsInline
+                          preload="metadata"
+                          className="w-full h-36 object-cover object-top"
                         />
                       </Link>
                     ))}

@@ -66,3 +66,17 @@ body {
     radial-gradient(70% 60% at 50% 0%, rgba(217, 119, 6, 0.12), transparent 58%),
     linear-gradient(180deg, #131316 0%, #0b0b0d 100%);
 }
+
+@keyframes clipper-3d-pan {
+  0% { transform: translateX(0%); }
+  50% { transform: translateX(-4%); }
+  100% { transform: translateX(0%); }
+}
+.clipper-3d-pan {
+  animation: clipper-3d-pan 18s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .clipper-3d-pan {
+    animation: none;
+  }
+}

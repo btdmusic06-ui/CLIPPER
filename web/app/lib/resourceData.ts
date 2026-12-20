@@ -476,7 +476,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       '21 distinct H.264 human creator videos with wrapping HUD pipeline badges',
     ],
     media: VIDEOS.hero,
-    specBadge: '45 Static Pages · v7',
+    specBadge: '50 Static Pages · v7',
   },
   {
     id: 'cl-fcpxml',
