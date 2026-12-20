@@ -10,7 +10,7 @@ const providers = {
     scope: 'openid email',
   },
   github: {
-    issuer: 'https://github.com',
+    issuer: 'https://github.com/login/oauth',
     authorization_endpoint: 'https://github.com/login/oauth/authorize',
     token_endpoint: 'https://github.com/login/oauth/access_token',
     resource: 'https://api.github.com/user',
@@ -102,4 +102,30 @@ export async function finish(provider: Provider, flow: Flow, params: URLSearchPa
   const { id } = await response.json();
   if ((!Number.isSafeInteger(id) && typeof id !== 'string') || !id) throw new Error('No provider identity');
   return { provider, subject: String(id) };
+}
+
+export function describeProviderError(e: unknown): string {
+  if (!(e instanceof Error)) return 'unknown';
+  const err = e as Error & {
+    code?: unknown;
+    error?: unknown;
+    cause?: unknown;
+    response?: { status?: unknown };
+  };
+  const parts = [err.name];
+  if (typeof err.code === 'string') parts.push(err.code);
+  if (typeof err.error === 'string') parts.push('oauth=' + err.error);
+  if (typeof err.response?.status === 'number') parts.push('http=' + err.response.status);
+  const inner = err.cause as {
+    status?: unknown;
+    code?: unknown;
+    cause?: { body?: { error?: unknown } };
+  } | undefined;
+  if (inner && typeof inner === 'object') {
+    if (typeof inner.status === 'number') parts.push('http=' + inner.status);
+    if (typeof inner.code === 'string' && inner.code !== err.code) parts.push(inner.code);
+    const bodyErr = inner.cause?.body?.error;
+    if (typeof bodyErr === 'string') parts.push('oauth=' + bodyErr);
+  }
+  return parts.join(' ');
 }

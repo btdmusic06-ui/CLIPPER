@@ -1,7 +1,7 @@
 import { PollingQueueClient } from '@vercel/queue';
 import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { begin, enabledProviders, finish, site as origin, type Identity, type Provider } from '../providers';
+import { begin, describeProviderError, enabledProviders, finish, site as origin, type Identity, type Provider } from '../providers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -197,7 +197,7 @@ async function handle(req: NextRequest, ctx: Context) {
     }
     return response;
   } catch (e) {
-    console.error('GPU request failed', e instanceof Error ? e.name : 'unknown');
+    console.error('GPU request failed', describeProviderError(e));
     if (callback) return redirect('/login?oauth=failed');
     return json({ detail: 'The GPU worker is offline or busy. Please try again shortly.' }, 503);
   }
