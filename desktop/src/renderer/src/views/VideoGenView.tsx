@@ -139,6 +139,7 @@ export function VideoGenView({
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string>('');
+  const hostedGpu = window.location.hostname === 'clipper-wheat.vercel.app';
 
   const mediaInputRef = useRef<HTMLInputElement | null>(null);
   const refInputRef = useRef<HTMLInputElement | null>(null);
@@ -210,7 +211,10 @@ export function VideoGenView({
   // Poll active jobs every 1200ms
   useEffect(() => {
     if (offline || activeJobs.length === 0) return;
+    let polling = false;
     const timer = window.setInterval(async () => {
+      if (polling) return;
+      polling = true;
       try {
         const updates = await Promise.all(activeJobs.map((j) => api.getVideoGenJob(j.id).catch(() => null)));
         setJobs((prev) => {
@@ -222,10 +226,10 @@ export function VideoGenView({
         });
       } catch {
         /* ignore poll glitch */
-      }
-    }, 1200);
+      } finally { polling = false; }
+    }, hostedGpu ? 4000 : 1200);
     return () => window.clearInterval(timer);
-  }, [offline, activeJobs]);
+  }, [offline, activeJobs, hostedGpu]);
 
   const selectedJob = useMemo(
     () => jobs.find((j) => j.id === selectedJobId) || jobs[0] || null,
@@ -265,6 +269,10 @@ export function VideoGenView({
       return;
     }
 
+    if (hostedGpu && (mediaFile?.size || 0) + (refFile?.size || 0) > 4000000) {
+      setFormError('Web uploads support 4 MB total. Trim or compress your input, or use local Studio for larger files.');
+      return;
+    }
     const form = new FormData();
     form.append('mode', mode);
     form.append('prompt', prompt.trim());
@@ -343,7 +351,7 @@ export function VideoGenView({
               <Sparkles className="h-5 w-5 text-violet-400" /> AI Video Generation
             </h2>
             <p className="text-sm text-zinc-400 max-w-2xl">
-              Transform live footage into stylized animated worlds and bring the generated clip straight into Clippa Editor — running locally on your GPU.
+              {hostedGpu ? 'Approved accounts can generate while LILCHASER is online. Uploads and results are stored on that PC. Maximum combined upload size is 4 MB.' : 'Transform live footage into stylized animated worlds and bring the generated clip straight into Clippa Editor — running locally on your GPU.'}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -523,7 +531,7 @@ export function VideoGenView({
                   )}
                   <span>
                     {currentModeDef.needsMedia === 'video'
-                      ? 'Click to upload MP4 / MOV / WebM (max 250 MB)'
+                      ? (hostedGpu ? 'Click to upload MP4 / MOV / WebM (max 4 MB)' : 'Click to upload MP4 / MOV / WebM (max 250 MB)')
                       : 'Click to upload image (PNG/JPG/WebP) or short video'}
                   </span>
                 </button>

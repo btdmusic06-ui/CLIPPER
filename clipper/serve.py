@@ -1,10 +1,28 @@
 """Private local server entry point. Account sessions protect the API in api.py."""
-from clipper.api import app
+import asyncio
+import os
+from contextlib import suppress
+
+from clipper.api import app, db_path
 
 
 def main() -> None:
     import uvicorn
-    uvicorn.run('clipper.api:app', host='127.0.0.1', port=8000, workers=1)
+    key = os.environ.pop('CLIPPER_GPU_KEY', '').strip()
+    if key:
+        from clipper import gpu_bridge
+
+        async def start_gpu():
+            app.state.gpu_task = asyncio.create_task(gpu_bridge.run(app, db_path(), key))
+
+        async def stop_gpu():
+            app.state.gpu_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await app.state.gpu_task
+
+        app.router.add_event_handler('startup', start_gpu)
+        app.router.add_event_handler('shutdown', stop_gpu)
+    uvicorn.run(app, host='127.0.0.1', port=8000, workers=1)
 
 
 if __name__ == '__main__':

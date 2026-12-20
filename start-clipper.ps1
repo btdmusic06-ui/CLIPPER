@@ -6,7 +6,7 @@
   Do not open the browser.
 #>
 [CmdletBinding()]
-param([switch]$NoBrowser)
+param([switch]$NoBrowser, [switch]$BackendOnly)
 
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
@@ -15,7 +15,8 @@ Set-Location $Root
 function Write-Step([string]$msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
 
 $venvPy = Join-Path $Root '.venv\Scripts\python.exe'
-if (-not (Test-Path $venvPy) -or -not (Test-Path (Join-Path $Root 'web\.next'))) {
+if ($BackendOnly -and -not (Test-Path $venvPy)) { throw 'Set up CLIPPER before starting the GPU backend.' }
+if (-not $BackendOnly -and (-not (Test-Path $venvPy) -or -not (Test-Path (Join-Path $Root 'web\.next')))) {
     Write-Step 'First run detected - running setup.ps1'
     & (Join-Path $Root 'setup.ps1')
     if ($LASTEXITCODE -ne 0) { throw 'Setup did not finish successfully.' }
@@ -55,8 +56,27 @@ function Wait-Http([string]$url, [int]$timeoutSec = 120) {
 
 $backend = $null; $web = $null
 try {
-    Write-Step 'Starting CLIPPER backend on http://127.0.0.1:8000'
-    $backend = Start-Process -FilePath $venvPy -ArgumentList @('-m', 'clipper.serve') -WorkingDirectory $Root -NoNewWindow -PassThru
+    if (Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue) {
+        if ($BackendOnly) { return }
+        Write-Step 'Reusing the running backend on port 8000'
+    } else {
+        Write-Step 'Starting CLIPPER backend on http://127.0.0.1:8000'
+        $keyFile = Join-Path $env:LOCALAPPDATA 'ClipperGpu\worker.dpapi'
+        try {
+            if (Test-Path -LiteralPath $keyFile) {
+                $secure = Get-Content -LiteralPath $keyFile | ConvertTo-SecureString
+                $env:CLIPPER_GPU_KEY = [Net.NetworkCredential]::new('', $secure).Password
+            }
+            if ($BackendOnly) {
+                $logs = Join-Path $env:LOCALAPPDATA 'ClipperGpu'
+                Start-Process -FilePath $venvPy -ArgumentList @('-m', 'clipper.serve') -WorkingDirectory $Root -WindowStyle Hidden -RedirectStandardOutput "$logs\backend.log" -RedirectStandardError "$logs\backend.err.log"
+                return
+            }
+            $backend = Start-Process -FilePath $venvPy -ArgumentList @('-m', 'clipper.serve') -WorkingDirectory $Root -NoNewWindow -PassThru
+        } finally {
+            Remove-Item Env:CLIPPER_GPU_KEY -ErrorAction SilentlyContinue
+        }
+    }
 
     Write-Step 'Starting CLIPPER web on http://127.0.0.1:3000'
     $nextBin = Join-Path $Root 'web\node_modules\next\dist\bin\next'
@@ -70,7 +90,7 @@ try {
     Write-Host 'CLIPPER is running: http://127.0.0.1:3000/studio   (Ctrl+C to stop)' -ForegroundColor Green
     if (-not $NoBrowser) { Start-Process 'http://127.0.0.1:3000/studio' }
 
-    while (-not $backend.HasExited -and -not $web.HasExited) { Start-Sleep -Seconds 1 }
+    while ((-not $backend -or -not $backend.HasExited) -and -not $web.HasExited) { Start-Sleep -Seconds 1 }
     Write-Host 'A CLIPPER process exited; shutting down.' -ForegroundColor Yellow
 }
 finally {

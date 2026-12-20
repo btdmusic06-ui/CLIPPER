@@ -112,6 +112,7 @@ export default function App() {
     setToast({ id: Date.now(), message, tone });
   }, []);
 
+  const hostedGpu = window.location.hostname === 'clipper-wheat.vercel.app';
   const refreshWorkspace = useCallback(async () => {
     const [nextProjects, nextPlans, nextCaps] = await Promise.all([
       api.listProjects(),
@@ -210,12 +211,12 @@ export default function App() {
   }, [refreshWorkspace]);
 
   useEffect(() => {
-    if (!account) return;
+    if (!account || hostedGpu) return;
     const timer = window.setInterval(() => {
       void refreshWorkspace().catch(() => undefined);
     }, 4500);
     return () => window.clearInterval(timer);
-  }, [account, refreshWorkspace]);
+  }, [account, refreshWorkspace, hostedGpu]);
 
   useEffect(() => {
     if (!window.clipper) {
@@ -532,7 +533,7 @@ export default function App() {
               {signupMode ? 'Create your Studio account' : 'Sign in to CLIPPER Studio'}
             </h1>
             <p className="mt-2 text-sm text-zinc-400">
-              Your projects, brand templates, and clip exports stay private to this local workspace.
+              {hostedGpu ? 'GPU access is by approval only. Sign in with an account approved on LILCHASER.' : 'Your projects, brand templates, and clip exports stay private to this local workspace.'}
             </p>
             <form className="mt-6 space-y-4" onSubmit={(e) => void onLogin(e)}>
               <label className="block space-y-1.5 text-xs">
@@ -566,13 +567,13 @@ export default function App() {
                 >
                   {signupMode ? 'Create account' : 'Sign in'}
                 </button>
-                <button
+                {!hostedGpu && <button
                   className="flex-1 rounded-xl border border-white/15 bg-white/[0.03] py-2.5 text-sm text-zinc-200 hover:bg-white/[0.08]"
                   type="button"
                   onClick={() => (signupMode ? setSignupMode(false) : void onRegister())}
                 >
                   {signupMode ? 'Have an account' : 'Create account'}
-                </button>
+                </button>}
               </div>
               {authError ? <p className="text-xs text-rose-400">{authError}</p> : null}
             </form>

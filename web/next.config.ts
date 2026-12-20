@@ -30,6 +30,11 @@ const nextConfig: NextConfig = {
     return config;
   },
   async rewrites() {
+    if (process.env.VERCEL && !process.env.CLIPPER_API_URL) {
+      return ['health', 'auth/:path*', 'api/:path*', 'projects/:path*', 'publishing'].map(
+        (source) => ({ source: '/' + source, destination: '/gpu/' + source }),
+      );
+    }
     return [
       { source: '/auth/:path*', destination: `${api}/auth/:path*` },
       { source: '/projects', destination: `${api}/projects` },
