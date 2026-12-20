@@ -33,6 +33,9 @@ ROUTES = re.compile(
 def initialize(path: Path):
     with closing(accounts.connect(path)) as db, db:
         db.execute('CREATE TABLE IF NOT EXISTS gpu_grants(account TEXT PRIMARY KEY, grant_id TEXT NOT NULL)')
+        db.execute("""CREATE TABLE IF NOT EXISTS gpu_identities(
+            provider TEXT NOT NULL, subject TEXT NOT NULL, account TEXT NOT NULL,
+            PRIMARY KEY(provider, subject), UNIQUE(provider, account))""")
 
 
 def manage(path: Path, action: str, email: str = '') -> list[str]:
@@ -46,6 +49,7 @@ def manage(path: Path, action: str, email: str = '') -> list[str]:
                 db.execute('INSERT OR IGNORE INTO gpu_grants VALUES(?,?)', (row[0], secrets.token_hex(16)))
             elif action == 'revoke':
                 db.execute('DELETE FROM gpu_grants WHERE account=?', (row[0],))
+                db.execute('DELETE FROM gpu_identities WHERE account=?', (row[0],))
             else:
                 raise ValueError('Unknown action')
         return [r[0] for r in db.execute(
@@ -72,6 +76,33 @@ def error(code, message):
     return httpx.Response(code, json={'detail': message})
 
 
+def provider_account(path, identity, link_to=None):
+    """Only the Vercel callback supplies identities, never a browser request body."""
+    provider, subject = identity.get('provider'), identity.get('subject')
+    if provider not in ('google', 'github', 'microsoft', 'discord') or not isinstance(subject, str) or not 1 <= len(subject) <= 255:
+        return None
+    with closing(sqlite3.connect(path)) as db, db:
+        found = db.execute(
+            'SELECT account FROM gpu_identities WHERE provider=? AND subject=?', (provider, subject)
+        ).fetchone()
+        if found:
+            return found[0] if not link_to or link_to == found[0] else None
+        # Google is authoritative for verified Gmail addresses. Other identities
+        # require a one-time password sign-in to bind them to a local account.
+        if not link_to and provider == 'google' and identity.get('verified_gmail'):
+            email = identity['verified_gmail'].strip().lower()
+            if email.endswith('@gmail.com'):
+                row = db.execute('SELECT id FROM accounts WHERE email=?', (email,)).fetchone()
+                link_to = row[0] if row else None
+        if not link_to:
+            return None
+        added = db.execute(
+            'INSERT OR IGNORE INTO gpu_identities SELECT ?, ?, account FROM gpu_grants WHERE account=?',
+            (provider, subject, link_to),
+        )
+        return link_to if added.rowcount else None
+
+
 async def dispatch(app, path: Path, msg: dict):
     method, route = msg['method'], msg['path']
     if not ROUTES.fullmatch(method + ' ' + route):
@@ -84,14 +115,22 @@ async def dispatch(app, path: Path, msg: dict):
         ok, _ = auth.auth_rate_limiter.check('gpu:' + msg['ip'], limit=12, window=300.0)
         if not ok:
             return error(429, 'Please wait before signing in again.')
-        try:
-            body = json.loads(raw)
-            email, password = body['email'], body['password']
-            if not isinstance(email, str) or not isinstance(password, str):
-                raise ValueError
-        except (ValueError, KeyError, TypeError):
-            return error(400, 'Email and password required')
-        uid = await asyncio.to_thread(accounts.verify, path, email, password)
+        identity = msg.get('identity')
+        if identity and not raw:
+            uid = provider_account(path, identity)
+            if not uid:
+                return error(409, 'Connect this identity to an approved account first.')
+        else:
+            try:
+                body = json.loads(raw)
+                email, password = body['email'], body['password']
+                if not isinstance(email, str) or not isinstance(password, str):
+                    raise ValueError
+            except (ValueError, KeyError, TypeError):
+                return error(400, 'Email and password required')
+            uid = await asyncio.to_thread(accounts.verify, path, email, password)
+            if identity and uid and grant(path, uid) and not provider_account(path, identity, uid):
+                return error(409, 'This provider already has a different account link.')
         approval = grant(path, uid) if uid else None
         if not uid or not approval:
             return error(401, 'Sign in with a valid, locally approved account.')

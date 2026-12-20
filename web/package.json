@@ -13,6 +13,7 @@
     "lucide-react": "^0.544.0",
     "motion": "^15.0.3",
     "next": "^15.5.0",
+    "openid-client": "6.9.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "zod": "^3.25.76"

@@ -5,6 +5,7 @@ import { StudioSidebar, type ProducerTabId, type StudioView } from './components
 import { ToastBar, type ToastItem, type ToastTone } from './components/ToastBar';
 import * as api from './lib/api';
 import { shortId } from './lib/format';
+import { ProviderSignIn } from './components/ProviderSignIn';
 import type { Account, Capabilities, ProjectSummary, PublishingPlan } from './lib/types';
 import { BrandKitView } from './views/BrandKit';
 import { CalendarView } from './views/Calendar';
@@ -527,7 +528,7 @@ export default function App() {
       {/* Sign In / Create Account Overlay */}
       {!account && !offline ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 px-4 backdrop-blur-md">
-          <section className="studio-hero-glow w-full max-w-md rounded-3xl border border-white/12 p-7 shadow-[0_32px_90px_rgba(0,0,0,0.85)]">
+          <section className="studio-hero-glow max-h-[92dvh] overflow-y-auto w-full max-w-md rounded-3xl border border-white/12 p-7 shadow-[0_32px_90px_rgba(0,0,0,0.85)]">
             <img src="/brand/clipper-lockup.png" alt="CLIPPER" className="mb-5 h-7" />
             <h1 className="text-2xl font-extrabold tracking-tight text-white">
               {signupMode ? 'Create your Studio account' : 'Sign in to CLIPPER Studio'}
@@ -535,6 +536,7 @@ export default function App() {
             <p className="mt-2 text-sm text-zinc-400">
               {hostedGpu ? 'GPU access is by approval only. Sign in with an account approved on LILCHASER.' : 'Your projects, brand templates, and clip exports stay private to this local workspace.'}
             </p>
+            {hostedGpu && <ProviderSignIn />}
             <form className="mt-6 space-y-4" onSubmit={(e) => void onLogin(e)}>
               <label className="block space-y-1.5 text-xs">
                 <span className="text-zinc-300">Email</span>

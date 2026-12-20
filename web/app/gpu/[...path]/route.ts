@@ -1,14 +1,17 @@
 import { PollingQueueClient } from '@vercel/queue';
 import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { begin, enabledProviders, finish, site as origin, type Identity, type Provider } from '../providers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 export const preferredRegion = 'iad1';
 
-const origin = 'https://clipper-wheat.vercel.app';
 const cookie = '__Host-clipper_gpu';
+const flowCookie = '__Host-clipper_flow';
+const pendingCookie = '__Host-clipper_link';
+const secure = { httpOnly: true, secure: true, path: '/', sameSite: 'lax' as const };
 const topic = 'clipper-gpu-v1';
 const noCache = { 'Cache-Control': 'private, no-store' };
 const key = Buffer.from(process.env.CLIPPER_GPU_KEY?.trim() || '', 'hex');
@@ -84,17 +87,45 @@ const allowed = [
   /^GET \/projects\/[a-f0-9]{32}(\/(clips|transcript|revisions|poster|clips\/1\/download))?$/,
 ];
 
+function redirect(path: string) {
+  const res = NextResponse.redirect(new URL(path, origin), 303);
+  res.headers.set('Cache-Control', 'private, no-store');
+  res.headers.set('Referrer-Policy', 'no-referrer');
+  for (const name of [flowCookie, pendingCookie]) res.cookies.set(name, '', { ...secure, maxAge: 0 });
+  return res;
+}
+
 async function handle(req: NextRequest, ctx: Context) {
   if (key.length !== 32) return json({ detail: 'GPU bridge unavailable' }, 503);
-  const path = '/' + (await ctx.params).path.join('/');
+  let path = '/' + (await ctx.params).path.join('/');
+  const callback = path.startsWith('/oauth/') && path.endsWith('/callback');
   try {
     const queue = new PollingQueueClient({ region: 'iad1' });
     if (path === '/worker') return await worker(req, queue);
+    if (path === '/providers' && req.method === 'GET') return json(enabledProviders());
+    let identity: Identity | undefined;
+    if (path.startsWith('/oauth/')) {
+      const provider = path.split('/')[2] as Provider;
+      if (req.method !== 'GET' || !enabledProviders().includes(provider) ||
+          path !== '/oauth/' + provider + (callback ? '/callback' : '')) return json({}, 404);
+      if (!callback) {
+        const { flow, url } = await begin(provider);
+        const response = NextResponse.redirect(url, 303);
+        response.headers.set('Cache-Control', 'private, no-store');
+        response.cookies.set(flowCookie, seal(flow, flowCookie), { ...secure, maxAge: 600 });
+        response.cookies.set(pendingCookie, '', { ...secure, maxAge: 0 });
+        return response;
+      }
+      const flow = open(req.cookies.get(flowCookie)?.value || '', flowCookie);
+      identity = await finish(provider, flow, req.nextUrl.searchParams);
+      path = '/auth/login';
+    }
     if (req.method !== 'GET' && req.headers.get('origin') !== origin) {
       return json({ detail: 'Use the production Studio to submit requests.' }, 403);
     }
     if (path === '/auth/register') return json({ detail: 'Access is by approval only. Ask the owner to provision your account locally.' }, 403);
-    if (!allowed.some(pattern => pattern.test(req.method + ' ' + path))) {
+    const method = callback ? 'POST' : req.method;
+    if (!allowed.some(pattern => pattern.test(method + ' ' + path))) {
       return json({ detail: 'This feature is only available in local Studio.' }, 404);
     }
     let token = '';
@@ -104,21 +135,44 @@ async function handle(req: NextRequest, ctx: Context) {
       return json({ detail: 'Sign in with an approved account.' }, 401);
     }
     const type = req.headers.get('content-type') || '';
-    if (path === '/auth/login' && !type.startsWith('application/json')) return json({}, 415);
-    const data = Buffer.from(await req.arrayBuffer());
+    if (path === '/auth/login' && !callback && !type.startsWith('application/json')) return json({}, 415);
+    const data = callback ? Buffer.alloc(0) : Buffer.from(await req.arrayBuffer());
     if (data.length > (path === '/api/video-gen/jobs' && token ? 4200000 : 4096)) {
       return json({ detail: 'Upload too large.' }, 413);
+    }
+    if (!callback && path === '/auth/login' && req.headers.has('x-clipper-link')) {
+      try {
+        const pending = open(req.cookies.get(pendingCookie)?.value || '', pendingCookie);
+        if (pending.expires < Date.now() || pending.identity.provider !== req.headers.get('x-clipper-link')) {
+          throw new Error('Invalid link');
+        }
+        identity = pending.identity;
+      } catch {
+        return json({ detail: 'Connection expired. Start provider sign-in again.' }, 400);
+      }
     }
     const id = randomBytes(16).toString('hex');
     const expires = Date.now() + 18000;
     const message = {
-      id, expires, method: req.method, path, token, type, body: data.toString('base64'),
+      id, expires, method, path, token, type, body: data.toString('base64'), identity,
       variant: req.nextUrl.searchParams.get('variant') || 'output',
       range: req.headers.get('range') || '',
       ip: req.headers.get('x-real-ip') || 'web',
     };
     await queue.send(topic, seal(message, topic), { retentionSeconds: 60, idempotencyKey: id });
     const first = await waitForPart(queue, id, 0, path === '/health' ? expires : Date.now() + 65000);
+    if (callback && identity) {
+      if (first.status === 409) {
+        const response = redirect('/login?link=' + identity.provider + '&next=/studio%3Ftool%3Dvideo-gen');
+        response.cookies.set(pendingCookie, seal({ identity, expires: Date.now() + 600000 }, pendingCookie),
+          { ...secure, maxAge: 600 });
+        return response;
+      }
+      if (!first.login || first.status !== 200) return redirect('/login?oauth=denied');
+      const response = redirect('/studio?tool=video-gen');
+      response.cookies.set(cookie, seal(first.login, cookie), { ...secure, maxAge: 7 * 86400 });
+      return response;
+    }
     const headers = new Headers(noCache);
     for (const [k,v] of Object.entries(first.headers)) {
       if (['content-type','content-range','accept-ranges','content-disposition'].includes(k)) headers.set(k,v);
@@ -134,6 +188,7 @@ async function handle(req: NextRequest, ctx: Context) {
     });
     const response = new NextResponse(first.status === 204 ? null : stream, { status: first.status, headers });
     if (path === '/auth/login' && first.login && first.status === 200) {
+      response.cookies.set(pendingCookie, '', { ...secure, maxAge: 0 });
       response.cookies.set(cookie, seal(first.login, cookie), {
         httpOnly: true, secure: true, path: '/', sameSite: 'lax', maxAge: 7 * 86400,
       });
@@ -143,6 +198,7 @@ async function handle(req: NextRequest, ctx: Context) {
     return response;
   } catch (e) {
     console.error('GPU request failed', e instanceof Error ? e.name : 'unknown');
+    if (callback) return redirect('/login?oauth=failed');
     return json({ detail: 'The GPU worker is offline or busy. Please try again shortly.' }, 503);
   }
 }

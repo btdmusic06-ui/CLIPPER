@@ -54,3 +54,42 @@ def test_bridge_denies_other_local_services_and_ends_session(local):
     assert send('/projects/' + 'a' * 32, token).status_code == 404
     assert send('/auth/logout', token, 'POST').is_success
     assert send('/api/video-gen/jobs', token).status_code == 401
+
+
+def test_provider_requires_approved_account_and_proof_before_link(local):
+    path, email, send, login = local
+    google = {'provider': 'google', 'subject': 'google-id', 'verified_gmail': 'owner@gmail.com'}
+    uid = accounts.register(path, 'owner@gmail.com', 'Temporary test only 123')
+    assert gpu_bridge.provider_account(path, google) is None
+    gpu_bridge.manage(path, 'approve', 'owner@gmail.com')
+    assert gpu_bridge.provider_account(path, {**google, 'verified_gmail': None}) is None
+    assert gpu_bridge.provider_account(path, google) == uid
+    assert gpu_bridge.provider_account(path, {**google, 'subject': 'different'}) is None
+    # A browser cannot provide a verified identity inside its ordinary login form.
+    assert send('/auth/login', method='POST', body=json.dumps(google).encode()).status_code == 400
+    for provider in ('github', 'discord', 'microsoft'):
+        identity = {**google, 'provider': provider}
+        assert gpu_bridge.provider_account(path, identity) is None
+        assert gpu_bridge.provider_account(path, identity, uid) == uid
+        assert gpu_bridge.provider_account(path, identity) == uid
+        assert gpu_bridge.provider_account(path, identity, 'different') is None
+    gpu_bridge.manage(path, 'revoke', 'owner@gmail.com')
+    assert gpu_bridge.provider_account(path, google) is None
+    assert gpu_bridge.provider_account(path, identity) is None
+
+
+def test_provider_exchange_and_revocation(local):
+    path, email, send, login = local
+    gpu_bridge.manage(path, 'approve', email)
+    msg = dict(method='POST', path='/auth/login', token='', ip='provider', range='', type='application/json',
+               body='', identity={'provider': 'github', 'subject': '123'})
+    def exchange(**fields):
+        return asyncio.run(gpu_bridge.dispatch(api.app, path, {**msg, **fields}))
+    assert exchange().status_code == 409
+    encoded = base64.b64encode(json.dumps({'email': email, 'password': 'Temporary test only 123'}).encode()).decode()
+    assert exchange(body=encoded).status_code == 200
+    token = exchange().extensions['login']
+    assert send('/auth/session', token).json()['authenticated']
+    gpu_bridge.manage(path, 'revoke', email)
+    assert exchange().status_code == 409
+    assert send('/auth/session', token).status_code == 401

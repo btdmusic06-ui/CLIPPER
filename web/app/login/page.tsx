@@ -8,6 +8,7 @@ import { PageShell } from '../components/PageShell';
 import { ClipperLogo } from '../components/ClipperLogo';
 import { useAuth } from '../components/AuthProvider';
 import { ApiError, isSafeNextPath, login } from '../lib/authClient';
+import { ProviderSignIn, providerLabel } from '@studio/components/ProviderSignIn';
 
 function LoginForm() {
   const router = useRouter();
@@ -15,6 +16,8 @@ function LoginForm() {
   const { refresh, backendOffline, authenticated, account } = useAuth();
 
   const rawNext = searchParams.get('next');
+  const provider = searchParams.get('link');
+  const providerName = providerLabel(provider);
   const safeNext = isSafeNextPath(rawNext) ? rawNext : '/studio';
 
   const [email, setEmail] = useState('');
@@ -31,7 +34,7 @@ function LoginForm() {
     }
     setSubmitting(true);
     try {
-      await login(email, password);
+      await login(email, password, providerName && provider ? provider : undefined);
       await refresh();
       router.push(safeNext);
       router.refresh();
@@ -61,13 +64,15 @@ function LoginForm() {
           <div className="flex flex-col items-center text-center">
             <ClipperLogo />
             <h1 className="mt-5 text-2xl font-semibold tracking-[-0.02em] text-white">
-              Sign in to CLIPPER
+              {providerName ? 'Connect ' + providerName : 'Sign in to CLIPPER'}
             </h1>
             <p className="mt-1.5 text-[13px] text-zinc-400">
-              Access your local projects, Brand Kit, and billing settings.
+              {providerName ? 'Enter your approved CLIPPER email and password once to link this sign-in method. Only continue if you just signed in with ' + providerName + '.' : 'Access your projects, Brand Kit, and billing settings.'}
             </p>
           </div>
 
+          {searchParams.has('oauth') && <p role="alert" className="mt-4 text-sm text-amber-200">Provider sign-in did not finish. Try again or sign in with your approved CLIPPER account.</p>}
+          {!providerName && <ProviderSignIn />}
           {backendOffline ? (
             <div className="mt-5 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3.5 text-[12px] text-amber-200 flex items-start gap-2.5">
               <WifiOff className="w-4 h-4 shrink-0 mt-0.5 text-amber-300" />
@@ -81,7 +86,7 @@ function LoginForm() {
             </div>
           ) : null}
 
-          {authenticated && account ? (
+          {authenticated && account && !providerName ? (
             <div className="mt-5 rounded-xl border border-lime-400/25 bg-lime-400/10 p-3.5 text-[12px] text-lime-200 flex items-center justify-between gap-3">
               <span className="truncate">Signed in as {account.email}</span>
               <Link
@@ -148,7 +153,7 @@ function LoginForm() {
                 </>
               ) : (
                 <>
-                  Sign in
+                  {providerName ? 'Connect ' + providerName + ' and sign in' : 'Sign in'}
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}

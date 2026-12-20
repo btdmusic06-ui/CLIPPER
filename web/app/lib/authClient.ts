@@ -401,9 +401,10 @@ export async function fetchSession(): Promise<SessionResponse> {
   }
 }
 
-export async function login(email: string, password: string): Promise<Account> {
+export async function login(email: string, password: string, link?: string): Promise<Account> {
   const data = await requestJson('/auth/login', {
     method: 'POST',
+    headers: link ? { 'x-clipper-link': link } : undefined,
     body: JSON.stringify({ email: email.trim(), password }),
   });
   return AccountSchema.parse(data);
