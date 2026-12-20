@@ -101,7 +101,7 @@ export interface Capabilities {
 }
 
 export interface Brand {
-  style: 'karaoke' | 'clean' | 'bold';
+  style: 'karaoke' | 'clean' | 'bold' | 'pop' | 'bounce' | 'box-highlight';
   accent: string;
   watermark: string;
   watermark_logo: boolean;
@@ -160,7 +160,7 @@ export interface PublishingPlan {
 
 export interface BrandKit {
   name: string;
-  caption_style: 'karaoke' | 'clean' | 'bold';
+  caption_style: 'karaoke' | 'clean' | 'bold' | 'pop' | 'bounce' | 'box-highlight';
   accent: string;
   highlight: string;
   font: string;
@@ -236,3 +236,121 @@ export const LANGUAGES = [
   ['hi', 'Hindi'],
   ['ar', 'Arabic'],
 ] as const;
+
+export interface ApiKeyItem {
+  id: string;
+  name: string;
+  prefix?: string;
+  scopes: string[];
+  created_at?: string;
+  revoked?: boolean;
+  key?: string;
+}
+
+export interface WebhookItem {
+  id: string;
+  url: string;
+  events: string[];
+  enabled: boolean;
+  created_at?: string;
+}
+
+export interface ThumbnailItem {
+  id: string;
+  clip_index: number;
+  aspect_ratio?: string;
+  headline?: string;
+  score?: number;
+  url?: string;
+  created_at?: string;
+}
+
+export interface BrollAsset {
+  id: string;
+  filename: string;
+  tags?: string[];
+  duration?: number;
+  created_at?: string;
+}
+
+export interface BrollSuggestion {
+  start: number;
+  end: number;
+  asset_id?: string;
+  reason?: string;
+  score?: number;
+}
+
+export interface CaptionSegmentItem {
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface EnhanceSpeechResult {
+  before?: { lufs?: number; rms_db?: number; [k: string]: unknown };
+  after?: { lufs?: number; rms_db?: number; [k: string]: unknown };
+  download?: string;
+  [k: string]: unknown;
+}
+
+export interface CatalogHit {
+  project_id: string;
+  clip_index: number;
+  text: string;
+  start?: number;
+  end?: number;
+  score?: number;
+  has_face?: boolean;
+}
+
+export interface ClipComment {
+  id: string;
+  timestamp_sec: number;
+  x: number;
+  y: number;
+  instruction: string;
+  status: 'open' | 'resolved' | 'dismissed';
+  created_at?: string;
+}
+
+export interface TeamItem {
+  id: string;
+  name: string;
+  role?: string;
+  created_at?: string;
+}
+
+export interface TeamMember {
+  id: string;
+  email: string;
+  role: 'owner' | 'admin' | 'editor' | 'viewer';
+  created_at?: string;
+}
+
+export interface AuditLogEntry {
+  id?: string;
+  action: string;
+  actor?: string;
+  detail?: string;
+  created_at?: string;
+}
+
+export interface DubItem {
+  id: string;
+  clip_index: number;
+  target_language: string;
+  voice?: string;
+  download?: string;
+  created_at?: string;
+}
+
+export interface GalleryItem {
+  id: string;
+  title: string;
+  description?: string;
+  category?: string;
+  aspect_ratio?: string;
+  preset?: Record<string, unknown>;
+  seeded?: boolean;
+}

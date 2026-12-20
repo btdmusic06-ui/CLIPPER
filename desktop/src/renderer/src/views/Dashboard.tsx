@@ -13,6 +13,7 @@ export function Dashboard({
   onCreated,
   initialUrl = '',
   initialAutoEdit = false,
+  initialQuery = '',
 }: {
   projects: ProjectSummary[];
   caps: Capabilities | null;
@@ -20,10 +21,11 @@ export function Dashboard({
   onCreated: (id: string) => Promise<void>;
   initialUrl?: string;
   initialAutoEdit?: boolean;
+  initialQuery?: string;
 }) {
   const [value, setValue] = useState(initialUrl);
   const [file, setFile] = useState<File | null>(null);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [target, setTarget] = useState('auto');
   const [language, setLanguage] = useState('');
   const [transcript, setTranscript] = useState('');
@@ -35,7 +37,8 @@ export function Dashboard({
   useEffect(() => {
     if (initialUrl) setValue(initialUrl);
     if (initialAutoEdit) setAutoEdit(true);
-  }, [initialUrl, initialAutoEdit]);
+    if (initialQuery) setQuery(initialQuery);
+  }, [initialUrl, initialAutoEdit, initialQuery]);
 
   useEffect(() => {
     let cancelled = false;

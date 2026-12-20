@@ -203,8 +203,10 @@ class SlidingWindowLimiter:
             window = 60.0
         return max(1, limit), max(0.1, window)
 
-    def check(self, key_id: str) -> tuple[bool, int, int]:
+    def check(self, key_id: str, *, limit_override: int | None = None) -> tuple[bool, int, int]:
         limit, window = self._config()
+        if limit_override is not None and not os.environ.get('CLIPPER_RATE_LIMIT'):
+            limit = max(1, int(limit_override))
         now = time.monotonic()
         cutoff = now - window
         with self._lock:

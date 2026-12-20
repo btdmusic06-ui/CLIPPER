@@ -1,3 +1,4 @@
+import os
 import json, os, tempfile, unittest, uuid
 from contextlib import closing
 from pathlib import Path
@@ -15,6 +16,7 @@ class StudioTests(unittest.TestCase):
     def setUp(self):
         self._root = tempfile.TemporaryDirectory()
         self.root = Path(self._root.name)
+        os.environ['CLIPPER_ENFORCE_ENTITLEMENTS'] = '0'
         api.ROOT = self.root
         self.c = TestClient(api.app)
 

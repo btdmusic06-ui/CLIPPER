@@ -1,0 +1,184 @@
+"""Plan entitlements, feature gating, and auth brute-force rate limiting."""
+from __future__ import annotations
+
+import os
+import threading
+import time
+from collections import deque
+from typing import Any
+
+from fastapi import HTTPException
+
+from clipper import accounts
+
+PLAN_ORDER = ('free', 'starter', 'pro', 'business')
+
+STARTER_FEATURES = frozenset({
+    'brand_kit',
+    'enhance_speech',
+    'thumbnails',
+    'broll',
+    'publishing',
+})
+
+PRO_FEATURES = STARTER_FEATURES | frozenset({
+    'ai_producer',
+    'catalog_search',
+    'dubbing',
+    'export_xml',
+    'batch_zip',
+    'gallery_publish',
+    'api_keys',
+})
+
+BUSINESS_FEATURES = PRO_FEATURES | frozenset({
+    'teams',
+})
+
+PLAN_ENTITLEMENTS: dict[str, dict[str, Any]] = {
+    'free': {
+        'minutes': 30,
+        'max_resolution': '720p',
+        'watermark_free': False,
+        'max_team_seats': 1,
+        'api_rate_limit': 0,
+        'features': frozenset(),
+    },
+    'starter': {
+        'minutes': 150,
+        'max_resolution': '1080p',
+        'watermark_free': True,
+        'max_team_seats': 1,
+        'api_rate_limit': 0,
+        'features': STARTER_FEATURES,
+    },
+    'pro': {
+        'minutes': 500,
+        'max_resolution': '4k',
+        'watermark_free': True,
+        'max_team_seats': 1,
+        'api_rate_limit': 60,
+        'features': PRO_FEATURES,
+    },
+    'business': {
+        'minutes': 1500,
+        'max_resolution': '4k',
+        'watermark_free': True,
+        'max_team_seats': 10,
+        'api_rate_limit': 300,
+        'features': BUSINESS_FEATURES,
+    },
+}
+
+RESOLUTION_ORDER = {'720p': 1, '1080p': 2, '1440p': 3, '4k': 4}
+
+
+def entitlements_for_plan(plan: str | None) -> dict[str, Any]:
+    canonical = accounts.normalize_plan(plan)
+    spec = PLAN_ENTITLEMENTS[canonical]
+    return {
+        'plan': canonical,
+        'minutes': spec['minutes'],
+        'max_resolution': spec['max_resolution'],
+        'watermark_free': spec['watermark_free'],
+        'max_team_seats': spec['max_team_seats'],
+        'api_rate_limit': spec['api_rate_limit'],
+        'features': sorted(spec['features']),
+    }
+
+
+def has_feature(account: dict[str, Any], feature: str) -> bool:
+    canonical = accounts.normalize_plan(account.get('plan'))
+    return feature in PLAN_ENTITLEMENTS[canonical]['features']
+
+
+def required_plan_for_feature(feature: str) -> str:
+    for plan in PLAN_ORDER:
+        if feature in PLAN_ENTITLEMENTS[plan]['features']:
+            return plan
+    return 'business'
+
+
+def entitlements_enforced() -> bool:
+    return os.environ.get('CLIPPER_ENFORCE_ENTITLEMENTS', '1').strip().lower() not in ('0', 'false', 'no', 'off')
+
+
+def enforce_feature(account: dict[str, Any], feature: str) -> None:
+    if not entitlements_enforced():
+        return
+    if has_feature(account, feature):
+        return
+    current = accounts.normalize_plan(account.get('plan'))
+    required = required_plan_for_feature(feature)
+    raise HTTPException(
+        status_code=403,
+        detail={
+            'code': 'upgrade_required',
+            'message': f"Feature '{feature}' requires the {required.title()} plan or higher.",
+            'feature': feature,
+            'current_plan': current,
+            'required_plan': required,
+            'upgrade_url': '/pricing',
+        },
+    )
+
+
+def enforce_resolution(account: dict[str, Any], resolution: str | None) -> None:
+    if not entitlements_enforced() or not resolution:
+        return
+    current = accounts.normalize_plan(account.get('plan'))
+    max_res = PLAN_ENTITLEMENTS[current]['max_resolution']
+    if RESOLUTION_ORDER.get(resolution, 1) > RESOLUTION_ORDER.get(max_res, 1):
+        required = 'starter' if resolution == '1080p' else 'pro'
+        raise HTTPException(
+            status_code=403,
+            detail={
+                'code': 'upgrade_required',
+                'message': f'Export resolution {resolution} requires the {required.title()} plan or higher.',
+                'feature': f'resolution_{resolution}',
+                'current_plan': current,
+                'required_plan': required,
+                'upgrade_url': '/pricing',
+            },
+        )
+
+
+def api_rate_limit_for_plan(plan: str | None) -> int | None:
+    """Return plan-specific Bearer API rate limit if no explicit CLIPPER_RATE_LIMIT env override is set."""
+    if os.environ.get('CLIPPER_RATE_LIMIT'):
+        return None
+    canonical = accounts.normalize_plan(plan)
+    limit = PLAN_ENTITLEMENTS[canonical]['api_rate_limit']
+    return limit if limit > 0 else 60
+
+
+class AuthRateLimiter:
+    """Thread-safe sliding-window rate limiter for /auth/login and /auth/register."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._hits: dict[str, deque[float]] = {}
+
+    def check(self, key: str, *, limit: int = 10, window: float = 900.0) -> tuple[bool, int]:
+        now = time.monotonic()
+        cutoff = now - window
+        with self._lock:
+            q = self._hits.setdefault(key, deque())
+            while q and q[0] <= cutoff:
+                q.popleft()
+            if len(q) >= limit:
+                retry_after = max(1, int(window - (now - q[0])))
+                return False, retry_after
+            q.append(now)
+            return True, 0
+
+    def clear_key(self, key: str) -> None:
+        with self._lock:
+            self._hits.pop(key, None)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
+
+auth_rate_limiter = AuthRateLimiter()

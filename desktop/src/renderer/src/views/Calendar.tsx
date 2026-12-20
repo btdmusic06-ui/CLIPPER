@@ -130,8 +130,10 @@ export function CalendarView({
             <p className="font-semibold">{PLATFORM_LABEL[selected.platform] || selected.platform}</p>
             <p className="text-sm text-zinc-400">{selected.caption || 'No caption'}</p>
             <p className="text-xs font-mono text-zinc-500">{selected.scheduled_at} · {selected.status}</p>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button type="button" className="rounded-full bg-white text-black px-4 py-2 text-sm font-semibold" onClick={() => { onOpen(selected.project); setSelected(null); }}>Open project</button>
+              <button type="button" className="rounded-full border border-lime-400/40 bg-lime-400/10 text-lime-200 px-3.5 py-2 text-xs font-semibold" onClick={async () => { try { await api.dispatchPublishingNow(selected.id); await onRefresh(); setSelected(null); } catch (e) { setError(e instanceof Error ? e.message : 'Dispatch failed'); } }}>Dispatch Now</button>
+              <a href={api.publishingBundleUrl(selected.id)} download className="rounded-full border border-white/15 px-3.5 py-2 text-xs text-zinc-200 hover:bg-white/10">Download Bundle (.zip)</a>
               {selected.status === 'planned' ? (
                 <button type="button" className="rounded-full border border-white/15 px-4 py-2 text-sm" onClick={() => void api.cancelPlan(selected.id).then(onRefresh).then(() => setSelected(null))}>Cancel plan</button>
               ) : null}

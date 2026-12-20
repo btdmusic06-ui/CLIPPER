@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from clipper import media_env
 from clipper import ingestion
 from clipper import vision
-from clipper import accounts, api_keys, audio_ops, branding, catalog, dubbing, gallery, producer, publishing, teams, thumbnails, visual_index
+from clipper import accounts, api_keys, audio_ops, auth, billing, branding, catalog, dubbing, gallery, producer, publishing, teams, thumbnails, visual_index
 from clipper.engine import candidates
 from clipper.advanced import rank, render
 from clipper.intelligence import ollama_embed, ollama_rerank_clips, score_candidate
@@ -19,17 +19,23 @@ ROOT = media_env.default_data_dir()
 ROOT.mkdir(parents=True, exist_ok=True)
 app = FastAPI(title='CLIPPER local API')
 from fastapi.middleware.cors import CORSMiddleware
+_CORS_ORIGINS = [
+    'http://127.0.0.1:8000',
+    'http://localhost:8000',
+    'http://127.0.0.1:3000',
+    'http://localhost:3000',
+    'http://127.0.0.1:5273',
+    'http://localhost:5273',
+    'app://clipper',
+]
+for _extra_origin in os.environ.get('CLIPPER_CORS_ORIGINS', '').split(','):
+    _extra_origin = _extra_origin.strip()
+    if _extra_origin and _extra_origin not in _CORS_ORIGINS:
+        _CORS_ORIGINS.append(_extra_origin)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        'http://127.0.0.1:8000',
-        'http://localhost:8000',
-        'http://127.0.0.1:3000',
-        'http://localhost:3000',
-        'http://127.0.0.1:5273',
-        'http://localhost:5273',
-        'app://clipper',
-    ],
+    allow_origins=_CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=['*'],
     allow_headers=['*'],
@@ -68,7 +74,7 @@ def state(id, status, error=None):
 
 @app.middleware('http')
 async def same_origin(request: Request, call_next):
-    if request.method not in ('GET', 'HEAD', 'OPTIONS'):
+    if request.method not in ('GET', 'HEAD', 'OPTIONS') and request.url.path != '/api/billing/webhook':
         origin = request.headers.get('origin')
         if origin:
             host = request.headers.get('host', '')
@@ -102,6 +108,17 @@ async def same_origin(request: Request, call_next):
 class Credentials(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(max_length=1024)
+    display_name: str = Field(default='', max_length=80)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=12, max_length=128)
+
+
+class CheckoutRequest(BaseModel):
+    plan: Literal['starter', 'pro', 'business']
+    interval: Literal['month', 'year'] = 'month'
 
 
 class UrlImportRequest(BaseModel):
@@ -125,7 +142,7 @@ def current_account(request: Request):
         info = api_keys.authenticate_bearer(db_path(), raw_key)
         if not info:
             raise HTTPException(401, 'Invalid or revoked API key')
-        allowed, limit, remaining = api_keys.rate_limiter.check(info['_api_key']['id'])
+        allowed, limit, remaining = api_keys.rate_limiter.check(info['_api_key']['id'], limit_override=auth.api_rate_limit_for_plan(info.get('plan')))
         request.state.rate_limit = (limit, remaining)
         if not allowed:
             raise HTTPException(
@@ -144,14 +161,62 @@ def current_account(request: Request):
     return info
 
 
+def _client_ip(request: Request) -> str:
+    fwd = (request.headers.get('x-forwarded-for') or '').split(',')[0].strip()
+    if fwd:
+        return fwd
+    return request.client.host if request.client else 'unknown'
+
+
+def _set_session_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        COOKIE,
+        token,
+        max_age=accounts.SESSION_TTL,
+        httponly=True,
+        samesite='lax',
+        path='/',
+        secure=os.environ.get('CLIPPER_COOKIE_SECURE') == '1',
+    )
+
+
+def _clear_session_cookie(response: Response) -> None:
+    response.delete_cookie(
+        COOKIE,
+        path='/',
+        httponly=True,
+        samesite='lax',
+        secure=os.environ.get('CLIPPER_COOKIE_SECURE') == '1',
+    )
+
+
 def public_account(info):
-    return {k: info[k] for k in ('email', 'plan', 'used', 'allowance', 'remaining')}
+    out = {k: info[k] for k in ('email', 'plan', 'used', 'allowance', 'remaining')}
+    out['display_name'] = info.get('display_name', '')
+    out['entitlements'] = auth.entitlements_for_plan(info.get('plan'))
+    sub = billing.get_subscription(db_path(), info['id']) if info.get('id') else None
+    out['subscription'] = (
+        {
+            'plan': sub['plan'],
+            'billing_interval': sub['billing_interval'],
+            'status': sub['status'],
+            'current_period_end': sub['current_period_end'],
+            'cancel_at_period_end': sub['cancel_at_period_end'],
+        }
+        if sub
+        else None
+    )
+    return out
 
 
 @app.post('/auth/register', status_code=201)
-def auth_register(body: Credentials):
+def auth_register(body: Credentials, request: Request):
+    if os.environ.get('CLIPPER_AUTH_RATELIMIT', '1') != '0':
+        ok, retry = auth.auth_rate_limiter.check(f'{db_path()}:reg:{_client_ip(request)}', limit=10, window=900.0)
+        if not ok:
+            raise HTTPException(429, 'Too many registration attempts', headers={'Retry-After': str(retry)})
     try:
-        id = accounts.register(db_path(), body.email, body.password)
+        id = accounts.register(db_path(), body.email, body.password, display_name=body.display_name)
     except ValueError as e:
         raise HTTPException(422, str(e))
     except sqlite3.IntegrityError:
@@ -160,23 +225,47 @@ def auth_register(body: Credentials):
 
 
 @app.post('/auth/login')
-def auth_login(body: Credentials, response: Response):
+def auth_login(body: Credentials, request: Request, response: Response):
+    rl_key = f'{db_path()}:login:{_client_ip(request)}:{body.email.strip().lower()}'
     id = accounts.verify(db_path(), body.email, body.password)
     if not id:
+        if os.environ.get('CLIPPER_AUTH_RATELIMIT', '1') != '0':
+            ok, retry = auth.auth_rate_limiter.check(rl_key, limit=10, window=900.0)
+            if not ok:
+                raise HTTPException(429, 'Too many failed login attempts', headers={'Retry-After': str(retry)})
         raise HTTPException(401, 'Invalid email or password')
+    auth.auth_rate_limiter.clear_key(rl_key)
     token = accounts.create_session(db_path(), id)
-    response.set_cookie(
-        COOKIE, token, max_age=accounts.SESSION_TTL, httponly=True,
-        samesite='strict', path='/', secure=os.environ.get('CLIPPER_COOKIE_SECURE') == '1',
-    )
+    _set_session_cookie(response, token)
     return public_account(accounts.account(db_path(), id))
 
 
 @app.post('/auth/logout')
 def auth_logout(request: Request, response: Response, account: dict = Depends(current_account)):
     accounts.revoke_session(db_path(), request.cookies.get(COOKIE))
-    response.delete_cookie(COOKIE, path='/', httponly=True, samesite='strict', secure=os.environ.get('CLIPPER_COOKIE_SECURE') == '1')
+    _clear_session_cookie(response)
     return {'status': 'signed out'}
+
+
+@app.post('/auth/logout-all')
+def auth_logout_all(response: Response, account: dict = Depends(current_account)):
+    revoked = accounts.revoke_all_sessions(db_path(), account['id'])
+    _clear_session_cookie(response)
+    return {'status': 'signed out everywhere', 'revoked_sessions': revoked}
+
+
+@app.post('/auth/change-password')
+def auth_change_password(body: ChangePasswordRequest, request: Request, response: Response, account: dict = Depends(current_account)):
+    if not accounts.verify_by_id(db_path(), account['id'], body.current_password):
+        raise HTTPException(401, 'Current password is incorrect')
+    try:
+        accounts.update_password(db_path(), account['id'], body.new_password)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    accounts.revoke_all_sessions(db_path(), account['id'])
+    new_token = accounts.create_session(db_path(), account['id'])
+    _set_session_cookie(response, new_token)
+    return {'status': 'password updated'}
 
 
 @app.get('/auth/me')
@@ -271,8 +360,19 @@ def _enqueue_project(media_file: Path, *, account: dict, words, query: str, lang
         info = accounts.account(path, account['id']) or account
         raise HTTPException(
             402,
-            f"Monthly allowance exceeded: plan '{info['plan']}' allows {info['allowance']} minutes, "
-            f"{info['remaining']} remaining, {minutes} required",
+            detail={
+                'code': 'quota_exceeded',
+                'message': (
+                    f"Monthly allowance exceeded: plan '{info['plan']}' allows {info['allowance']} minutes, "
+                    f"{info['remaining']} remaining, {minutes} required"
+                ),
+                'current_plan': info['plan'],
+                'allowance': info['allowance'],
+                'used': info['used'],
+                'remaining': info['remaining'],
+                'required_minutes': minutes,
+                'upgrade_url': '/pricing',
+            },
         )
     id = uuid.uuid4().hex
     p = ROOT / id
@@ -294,9 +394,14 @@ def _enqueue_project(media_file: Path, *, account: dict, words, query: str, lang
         shutil.rmtree(p, ignore_errors=True)
         try:
             accounts.refund(path, account['id'], minutes)
+            billing.record_usage(path, account['id'], -minutes, 'project.refund', project_id=id)
         except Exception:
             pass
         raise HTTPException(500, 'Could not create project')
+    try:
+        billing.record_usage(path, account['id'], minutes, 'project.charge', project_id=id)
+    except Exception:
+        pass
     try:
         teams.log_audit(db_path(), account['id'], 'project.created', 'project', id, {'query': query, 'billed_minutes': minutes}, team_id=team_id)
     except Exception:
@@ -682,6 +787,7 @@ def download(id: str, index: int, account: dict = Depends(current_account)):
 
 @app.post('/projects/{id}/export-zip')
 def export_zip(id: str, body: BatchZipRequest, account: dict = Depends(current_account)):
+    auth.enforce_feature(account, 'batch_zip')
     items = clip_list(id, account['id'])
     p = ROOT / id
 
@@ -799,6 +905,7 @@ from clipper.editor import Edit, prepare, export
 
 @app.post('/projects/{id}/clips/{index}/edits')
 def edit_clip(id: str, index: int, edit: Edit, account: dict = Depends(current_account)):
+    auth.enforce_resolution(account, edit.resolution)
     info = job(id, account['id'], require_write=True)
     original = clip_list(id, account['id'], require_write=True)
     if not 1 <= index <= len(original):
@@ -872,6 +979,7 @@ from clipper.editor import Timeline, timeline_spec, export_timeline
 
 @app.post('/projects/{id}/clips/{index}/timeline')
 def timeline_edit(id: str, index: int, timeline: Timeline, account: dict = Depends(current_account)):
+    auth.enforce_resolution(account, timeline.resolution)
     originals = clip_list(id, account['id'], require_write=True)
     if not 1 <= index <= len(originals):
         raise HTTPException(404, 'Clip not found')
@@ -928,6 +1036,7 @@ def social_copy(id: str, index: int, account: dict = Depends(current_account)):
 
 @app.post('/projects/{id}/clips/{index}/publishing', status_code=201)
 def plan_post(id: str, index: int, plan: Plan, account: dict = Depends(current_account)):
+    auth.enforce_feature(account, 'publishing')
     if not 1 <= index <= len(clip_list(id, account['id'])):
         raise HTTPException(404, 'Clip not found')
     try:
@@ -988,11 +1097,13 @@ def _xml_response(id: str, index: int, account: dict, segments=None, ratio: str 
 
 @app.get('/projects/{id}/clips/{index}/export-xml')
 def export_xml(id: str, index: int, ratio: str = '9:16', account: dict = Depends(current_account)):
+    auth.enforce_feature(account, 'export_xml')
     return _xml_response(id, index, account, ratio=ratio)
 
 
 @app.post('/projects/{id}/clips/{index}/export-xml')
 def export_xml_timeline(id: str, index: int, body: XmlExportRequest, account: dict = Depends(current_account)):
+    auth.enforce_feature(account, 'export_xml')
     return _xml_response(id, index, account, segments=body.segments, ratio=body.ratio, fps=body.fps)
 
 
@@ -1163,6 +1274,7 @@ def api_keys_list(account: dict = Depends(current_account)):
 
 @app.post('/api/keys', status_code=201)
 def api_keys_create(body: ApiKeyCreateRequest, account: dict = Depends(current_account)):
+    auth.enforce_feature(account, 'api_keys')
     try:
         created = api_keys.create_key(db_path(), account['id'], body.name, body.scopes)
         try:
@@ -1192,6 +1304,7 @@ def webhooks_list(account: dict = Depends(current_account)):
 
 @app.post('/api/webhooks', status_code=201)
 def webhooks_create(body: WebhookCreateRequest, account: dict = Depends(current_account)):
+    auth.enforce_feature(account, 'api_keys')
     try:
         return api_keys.create_webhook(
             db_path(), account['id'], body.url, events=body.events, secret=body.secret, enabled=body.enabled
@@ -1229,6 +1342,7 @@ def generate_clip_thumbnails(
     body: ThumbnailGenerateRequest = ThumbnailGenerateRequest(),
     account: dict = Depends(current_account),
 ):
+    auth.enforce_feature(account, 'thumbnails')
     items = clip_list(id, account['id'])
     if not 1 <= index <= len(items):
         raise HTTPException(404, 'Clip not found')
@@ -1288,6 +1402,7 @@ async def broll_library_upload(
     tags: str = Form(''),
     account: dict = Depends(current_account),
 ):
+    auth.enforce_feature(account, 'broll')
     data = await file.read()
     try:
         return brandkit.add_broll_asset(ROOT, account['id'], file.filename or 'broll.mp4', data, tags=tags)
@@ -1304,6 +1419,7 @@ def broll_library_delete(asset_id: str, account: dict = Depends(current_account)
 
 @app.get('/projects/{id}/clips/{index}/broll-suggestions')
 def clip_broll_suggestions(id: str, index: int, account: dict = Depends(current_account)):
+    auth.enforce_feature(account, 'broll')
     items = clip_list(id, account['id'])
     if not 1 <= index <= len(items):
         raise HTTPException(404, 'Clip not found')
@@ -1357,6 +1473,7 @@ def update_clip_captions(id: str, index: int, body: CaptionsUpdateRequest, accou
 
 @app.post('/projects/{id}/clips/{index}/enhance-speech')
 def enhance_clip_speech_endpoint(id: str, index: int, account: dict = Depends(current_account)):
+    auth.enforce_feature(account, 'enhance_speech')
     items = clip_list(id, account['id'])
     if not 1 <= index <= len(items):
         raise HTTPException(404, 'Clip not found')
@@ -1396,6 +1513,7 @@ def download_enhanced_speech(id: str, index: int, account: dict = Depends(curren
 
 @app.post('/projects/{id}/search')
 def search_project_clips(id: str, body: ProjectSearchRequest, account: dict = Depends(current_account)):
+    auth.enforce_feature(account, 'catalog_search')
     job(id, account['id'])
     pdir = ROOT / id
     if not (pdir / 'source.mp4').is_file():
@@ -1427,6 +1545,7 @@ def catalog_search(
     limit: int = 50,
     account: dict = Depends(current_account),
 ):
+    auth.enforce_feature(account, 'catalog_search')
     results = catalog.search_catalog(
         db_path(),
         ROOT,
@@ -1502,6 +1621,7 @@ class GalleryPublishRequest(BaseModel):
 
 @app.post('/projects/{id}/produce')
 def produce_project_clips(id: str, body: ProduceRequest = ProduceRequest(), account: dict = Depends(current_account)):
+    auth.enforce_feature(account, 'ai_producer')
     info = job(id, account['id'], require_write=body.render)
     clips = clip_list(id, account['id'], require_write=body.render)
     pdir = ROOT / id
@@ -1562,6 +1682,7 @@ async def extract_project_reference_style(
     clip_index: int | None = Form(None),
     account: dict = Depends(current_account),
 ):
+    auth.enforce_feature(account, 'ai_producer')
     job(id, account['id'])
     pdir = ROOT / id
 
@@ -1724,6 +1845,7 @@ def api_teams_list(account: dict = Depends(current_account)):
 
 @app.post('/api/teams', status_code=201)
 def api_teams_create(body: TeamCreateRequest, account: dict = Depends(current_account)):
+    auth.enforce_feature(account, 'teams')
     try:
         return teams.create_team(db_path(), account['id'], body.name)
     except ValueError as exc:
@@ -1740,9 +1862,25 @@ def api_team_members_list(team_id: str, account: dict = Depends(current_account)
 
 @app.post('/api/teams/{team_id}/members', status_code=201)
 def api_team_members_add(team_id: str, body: TeamMemberAddRequest, account: dict = Depends(current_account)):
+    auth.enforce_feature(account, 'teams')
     role = teams.get_member_role(db_path(), team_id, account['id'])
     if role not in teams.ADMIN_ROLES:
         raise HTTPException(403, 'Owner or admin role required to manage members')
+    if auth.entitlements_enforced():
+        max_seats = auth.entitlements_for_plan(account.get('plan'))['max_team_seats']
+        current_m = teams.list_members(db_path(), team_id)
+        if len(current_m['members']) + len(current_m['invites']) >= max_seats:
+            raise HTTPException(
+                403,
+                detail={
+                    'code': 'upgrade_required',
+                    'message': f'Team seat limit ({max_seats}) reached.',
+                    'feature': 'teams',
+                    'current_plan': accounts.normalize_plan(account.get('plan')),
+                    'required_plan': 'business',
+                    'upgrade_url': '/pricing',
+                },
+            )
     try:
         return teams.add_or_invite_member(db_path(), team_id, account['id'], body.email, body.role)
     except ValueError as exc:
@@ -1775,6 +1913,7 @@ def api_team_audit_logs(team_id: str, limit: int = 100, account: dict = Depends(
 
 @app.post('/projects/{id}/clips/{index}/dub', status_code=201)
 def dub_project_clip(id: str, index: int, body: DubRequest, account: dict = Depends(current_account)):
+    auth.enforce_feature(account, 'dubbing')
     items = clip_list(id, account['id'], require_write=True)
     if not 1 <= index <= len(items):
         raise HTTPException(404, 'Clip not found')
@@ -1842,6 +1981,7 @@ def api_gallery_list(
 
 @app.post('/api/gallery', status_code=201)
 def api_gallery_publish(body: GalleryPublishRequest, account: dict = Depends(current_account)):
+    auth.enforce_feature(account, 'gallery_publish')
     items = clip_list(body.project_id, account['id'])
     if not 1 <= body.clip_index <= len(items):
         raise HTTPException(404, 'Clip not found')
@@ -1867,6 +2007,7 @@ def api_gallery_publish(body: GalleryPublishRequest, account: dict = Depends(cur
 
 @app.post('/api/gallery/{item_id}/apply-template')
 def api_gallery_apply_template(item_id: str, account: dict = Depends(current_account)):
+    auth.enforce_feature(account, 'gallery_publish')
     result = gallery.apply_template(db_path(), ROOT, account['id'], item_id)
     if result is None:
         raise HTTPException(404, 'Gallery item not found')
@@ -1877,6 +2018,7 @@ def api_gallery_apply_template(item_id: str, account: dict = Depends(current_acc
 
 @app.post('/publishing/{id}/dispatch-now')
 def publishing_dispatch_now(id: str, account: dict = Depends(current_account)):
+    auth.enforce_feature(account, 'publishing')
     try:
         res = publishing.dispatch_now(db_path(), id, owner=account['id'])
     except ValueError as exc:
@@ -1905,3 +2047,34 @@ def publishing_bundle(id: str, account: dict = Depends(current_account)):
         media_type='application/zip',
         headers={'Content-Disposition': f'attachment; filename="publishing-{id[:8]}.zip"'},
     )
+
+
+# =============================================================================
+# Task D: Stripe Billing Endpoints
+# =============================================================================
+
+@app.get('/api/billing/status')
+def api_billing_status():
+    return billing.billing_status()
+
+
+@app.get('/api/billing/me')
+def api_billing_me(account: dict = Depends(current_account)):
+    return billing.billing_me(db_path(), account)
+
+
+@app.post('/api/billing/checkout')
+def api_billing_checkout(body: CheckoutRequest, account: dict = Depends(current_account)):
+    return billing.create_checkout_session(db_path(), account, body.plan, body.interval)
+
+
+@app.post('/api/billing/portal')
+def api_billing_portal(account: dict = Depends(current_account)):
+    return billing.create_portal_session(db_path(), account)
+
+
+@app.post('/api/billing/webhook')
+async def api_billing_webhook(request: Request):
+    raw_body = await request.body()
+    sig_header = request.headers.get('stripe-signature')
+    return billing.process_webhook(db_path(), raw_body, sig_header)

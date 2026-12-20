@@ -474,11 +474,14 @@ export function Editor({
             )}
             {tool === 'caption' && (
               <>
-                <p className="font-semibold">Caption</p>
+                <div className="flex items-center justify-between"><p className="font-semibold">Caption</p><span className="flex gap-2 text-[11px] font-mono"><a href={api.captionsSrtUrl(projectId, clipIndex)} download className="text-lime-300 hover:underline">SRT</a><a href={api.captionsVttUrl(projectId, clipIndex)} download className="text-lime-300 hover:underline">VTT</a></span></div>
                 <select className="w-full rounded-lg bg-black border border-white/10 px-2 py-1.5" value={brand.style} onChange={(e) => setBrand({ ...brand, style: e.target.value as Brand['style'] })}>
                   <option value="karaoke">Karaoke</option>
                   <option value="clean">Clean</option>
                   <option value="bold">Bold</option>
+                  <option value="pop">Pop</option>
+                  <option value="bounce">Bounce</option>
+                  <option value="box-highlight">Box highlight</option>
                 </select>
                 <label className="block text-xs">Highlight <input type="color" value={brand.highlight} onChange={(e) => setBrand({ ...brand, highlight: e.target.value.toUpperCase(), accent: e.target.value.toUpperCase() })} /></label>
                 <label className="block text-xs">Size {brand.font_size}<input className="w-full" type="range" min={24} max={120} value={brand.font_size} onChange={(e) => setBrand({ ...brand, font_size: Number(e.target.value) })} /></label>

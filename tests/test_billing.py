@@ -1,0 +1,308 @@
+"""Comprehensive tests for Task D: Stripe Billing, Webhooks, Idempotency & Plan Entitlements.
+Never calls live Stripe APIs: Stripe SDK calls are mocked for Checkout/Portal, and
+webhook signature verification uses real stripe.Webhook.construct_event with a local test secret.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import subprocess
+import time
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+from fastapi.testclient import TestClient
+
+from clipper import accounts, api, auth, billing, media_env
+
+TEST_WH_SECRET = 'whsec_test_local_clipper_signing_key_12345'
+
+
+def _sign_stripe_payload(payload_bytes: bytes, secret: str = TEST_WH_SECRET, ts: int | None = None) -> str:
+    timestamp = int(time.time()) if ts is None else ts
+    signed = f'{timestamp}.'.encode('utf-8') + payload_bytes
+    sig = hmac.new(secret.encode('utf-8'), signed, hashlib.sha256).hexdigest()
+    return f't={timestamp},v1={sig}'
+
+
+def _register_and_login(client: TestClient, email: str, password: str = 'SuperSecurePass123!') -> dict:
+    r = client.post('/auth/register', json={'email': email, 'password': password, 'display_name': 'Tester'})
+    assert r.status_code == 201, r.text
+    r2 = client.post('/auth/login', json={'email': email, 'password': password})
+    assert r2.status_code == 200, r2.text
+    return r2.json()
+
+
+def _make_tiny_video(path: Path, duration: float = 2.0) -> None:
+    ff = media_env.ffmpeg_bin()
+    subprocess.run(
+        [
+            ff, '-v', 'error', '-y',
+            '-f', 'lavfi', '-i', f'color=c=blue:size=160x120:rate=10:duration={duration}',
+            '-f', 'lavfi', '-i', f'sine=frequency=440:sample_rate=48000:duration={duration}',
+            '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', str(path),
+        ],
+        check=True,
+        timeout=30,
+    )
+
+
+@pytest.fixture()
+def billing_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    old_root = api.ROOT
+    api.ROOT = tmp_path / 'data'
+    api.ROOT.mkdir(parents=True, exist_ok=True)
+    auth.auth_rate_limiter.reset()
+
+    # Explicitly clear all STRIPE_* env vars so tests never touch host secrets
+    for var in (
+        'STRIPE_SECRET_KEY',
+        'STRIPE_WEBHOOK_SECRET',
+        'STRIPE_PRICE_STARTER_MONTHLY',
+        'STRIPE_PRICE_STARTER_ANNUAL',
+        'STRIPE_PRICE_PRO_MONTHLY',
+        'STRIPE_PRICE_PRO_ANNUAL',
+        'STRIPE_PRICE_BUSINESS_MONTHLY',
+        'STRIPE_PRICE_BUSINESS_ANNUAL',
+    ):
+        monkeypatch.delenv(var, raising=False)
+
+    monkeypatch.setenv('CLIPPER_ENFORCE_ENTITLEMENTS', '1')
+    monkeypatch.setenv('CLIPPER_PUBLIC_URL', 'https://clipper-wheat.vercel.app')
+
+    try:
+        yield {'root': api.ROOT, 'tmp': tmp_path}
+    finally:
+        api.ROOT = old_root
+        auth.auth_rate_limiter.reset()
+
+
+def test_unconfigured_stripe_fallback(billing_env):
+    client = TestClient(api.app)
+    _register_and_login(client, 'unconf@example.com')
+
+    st = client.get('/api/billing/status')
+    assert st.status_code == 200
+    data = st.json()
+    assert data['configured'] is False
+    assert data['mode'] == 'unconfigured'
+    assert data['webhook_configured'] is False
+    assert all(p['checkout_enabled'] is False for p in data['plans'])
+
+    co = client.post('/api/billing/checkout', json={'plan': 'pro', 'interval': 'month'})
+    assert co.status_code == 503
+    assert co.json()['detail']['error'] == 'billing_not_configured'
+
+    po = client.post('/api/billing/portal')
+    assert po.status_code == 503
+    assert po.json()['detail']['error'] == 'billing_not_configured'
+
+    wh = client.post('/api/billing/webhook', content=b'{}')
+    assert wh.status_code == 503
+    assert wh.json()['detail']['error'] == 'webhook_not_configured'
+
+
+def test_checkout_and_portal_with_mocked_stripe_sdk(billing_env, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv('STRIPE_SECRET_KEY', 'sk_test_mock_only_never_live')
+    monkeypatch.setenv('STRIPE_WEBHOOK_SECRET', TEST_WH_SECRET)
+    monkeypatch.setenv('STRIPE_PRICE_PRO_MONTHLY', 'price_pro_month_test')
+    monkeypatch.setenv('STRIPE_PRICE_PRO_ANNUAL', 'price_pro_year_test')
+
+    client = TestClient(api.app)
+    _register_and_login(client, 'buyer@example.com')
+
+    st = client.get('/api/billing/status').json()
+    assert st['configured'] is True
+    assert st['mode'] == 'test'
+    pro_plan = next(p for p in st['plans'] if p['id'] == 'pro')
+    assert pro_plan['checkout_enabled'] is True
+    assert pro_plan['intervals'] == {'month': True, 'year': True}
+
+    # Portal before having a customer -> 400 no_billing_customer
+    no_cust = client.post('/api/billing/portal')
+    assert no_cust.status_code == 400
+    assert no_cust.json()['detail']['error'] == 'no_billing_customer'
+
+    # Checkout creates Stripe customer + Checkout Session with CLIPPER_PUBLIC_URL redirects
+    with patch('stripe.Customer.create', return_value={'id': 'cus_test_001'}) as mock_cust,          patch('stripe.checkout.Session.create', return_value={'id': 'cs_test_123', 'url': 'https://checkout.stripe.com/c/pay/cs_test_123'}) as mock_sess:
+        co = client.post('/api/billing/checkout', json={'plan': 'pro', 'interval': 'month'})
+        assert co.status_code == 200, co.text
+        assert co.json() == {'url': 'https://checkout.stripe.com/c/pay/cs_test_123', 'session_id': 'cs_test_123'}
+        mock_cust.assert_called_once()
+        kwargs = mock_sess.call_args.kwargs
+        assert kwargs['customer'] == 'cus_test_001'
+        assert kwargs['line_items'] == [{'price': 'price_pro_month_test', 'quantity': 1}]
+        assert kwargs['success_url'].startswith('https://clipper-wheat.vercel.app/account/billing?checkout=success')
+        assert kwargs['cancel_url'] == 'https://clipper-wheat.vercel.app/pricing?checkout=canceled'
+        assert kwargs['metadata']['plan'] == 'pro'
+        assert 'account_id' in kwargs['metadata']
+
+    # Portal now works using persisted stripe_customer_id
+    with patch('stripe.billing_portal.Session.create', return_value={'url': 'https://billing.stripe.com/p/session/test'}) as mock_portal:
+        po = client.post('/api/billing/portal')
+        assert po.status_code == 200, po.text
+        assert po.json() == {'url': 'https://billing.stripe.com/p/session/test'}
+        assert mock_portal.call_args.kwargs['customer'] == 'cus_test_001'
+        assert mock_portal.call_args.kwargs['return_url'] == 'https://clipper-wheat.vercel.app/account/billing'
+
+
+def test_webhook_signature_idempotency_and_subscription_lifecycle(billing_env, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv('STRIPE_SECRET_KEY', 'sk_test_mock_only_never_live')
+    monkeypatch.setenv('STRIPE_WEBHOOK_SECRET', TEST_WH_SECRET)
+    monkeypatch.setenv('STRIPE_PRICE_PRO_MONTHLY', 'price_pro_month_test')
+
+    client = TestClient(api.app)
+    _register_and_login(client, 'sub@example.com')
+    acct_id = accounts.overview(api.db_path())[0]['id']
+
+    # Missing signature -> 400
+    r_miss = client.post('/api/billing/webhook', content=b'{}', headers={'Origin': 'https://stripe.com'})
+    assert r_miss.status_code == 400
+    assert r_miss.json()['detail']['error'] == 'missing_signature'
+
+    # Tampered signature -> 400 (also verifies same_origin exemption with external Origin header!)
+    r_bad = client.post(
+        '/api/billing/webhook',
+        content=b'{"id":"evt_bad"}',
+        headers={'stripe-signature': 't=123,v1=deadbeef', 'Origin': 'https://stripe.com'},
+    )
+    assert r_bad.status_code == 400
+    assert r_bad.json()['detail']['error'] == 'invalid_signature'
+
+    def _send_event(event_dict: dict):
+        raw = json.dumps(event_dict).encode('utf-8')
+        sig = _sign_stripe_payload(raw)
+        return client.post(
+            '/api/billing/webhook',
+            content=raw,
+            headers={'stripe-signature': sig, 'content-type': 'application/json'},
+        )
+
+    # 1. checkout.session.completed -> upgrades to pro (500 min)
+    ev1 = {
+        'id': 'evt_checkout_001',
+        'type': 'checkout.session.completed',
+        'data': {
+            'object': {
+                'id': 'cs_test_1',
+                'customer': 'cus_lifecycle_1',
+                'subscription': 'sub_lifecycle_1',
+                'client_reference_id': acct_id,
+                'metadata': {'account_id': acct_id, 'plan': 'pro', 'interval': 'month'},
+                'current_period_start': 1700000000,
+                'current_period_end': 1702592000,
+            }
+        },
+    }
+    res1 = _send_event(ev1)
+    assert res1.status_code == 200, res1.text
+    assert res1.json()['duplicate'] is False
+    assert accounts.account(api.db_path(), acct_id)['plan'] == 'pro'
+    assert accounts.account(api.db_path(), acct_id)['allowance'] == 500
+
+    # 2. Idempotency replay of evt_checkout_001
+    res1_dup = _send_event(ev1)
+    assert res1_dup.status_code == 200
+    assert res1_dup.json()['duplicate'] is True
+
+    # Simulate some usage on Pro
+    assert accounts.charge(api.db_path(), acct_id, 40) is True
+    assert accounts.account(api.db_path(), acct_id)['used'] == 40
+
+    # 3. customer.subscription.updated with advancing current_period_start -> resets used to 0 & logs usage_ledger
+    ev2 = {
+        'id': 'evt_sub_upd_002',
+        'type': 'customer.subscription.updated',
+        'data': {
+            'object': {
+                'id': 'sub_lifecycle_1',
+                'customer': 'cus_lifecycle_1',
+                'status': 'active',
+                'current_period_start': 1702592000,
+                'current_period_end': 1705184000,
+                'cancel_at_period_end': False,
+                'items': {'data': [{'price': {'id': 'price_pro_month_test', 'recurring': {'interval': 'month'}}}]},
+                'metadata': {'account_id': acct_id, 'plan': 'pro', 'interval': 'month'},
+            }
+        },
+    }
+    assert _send_event(ev2).status_code == 200
+    assert accounts.account(api.db_path(), acct_id)['used'] == 0
+    ledger = billing.list_usage_ledger(api.db_path(), acct_id)
+    assert any(row['reason'] == 'period.reset' for row in ledger)
+
+    # 4. invoice.payment_failed -> past_due
+    ev3 = {
+        'id': 'evt_inv_fail_003',
+        'type': 'invoice.payment_failed',
+        'data': {'object': {'id': 'in_1', 'customer': 'cus_lifecycle_1'}},
+    }
+    assert _send_event(ev3).status_code == 200
+    me_billing = client.get('/api/billing/me').json()
+    assert me_billing['subscription']['status'] == 'past_due'
+    assert me_billing['account']['plan'] == 'pro'
+
+    # 5. customer.subscription.deleted -> canceled + downgraded to free (30 min)
+    ev4 = {
+        'id': 'evt_sub_del_004',
+        'type': 'customer.subscription.deleted',
+        'data': {'object': {'id': 'sub_lifecycle_1', 'customer': 'cus_lifecycle_1', 'status': 'canceled'}},
+    }
+    assert _send_event(ev4).status_code == 200
+    acct_after = accounts.account(api.db_path(), acct_id)
+    assert acct_after['plan'] == 'free'
+    assert acct_after['allowance'] == 30
+    assert billing.get_subscription(api.db_path(), acct_id)['status'] == 'canceled'
+
+
+def test_entitlement_gates_legacy_aliases_and_402_quota_exceeded(billing_env):
+    client = TestClient(api.app)
+    _register_and_login(client, 'gated@example.com')
+    acct_id = accounts.overview(api.db_path())[0]['id']
+
+    # Legacy alias normalization check
+    assert accounts.normalize_plan('creator') == 'starter'
+    assert accounts.normalize_plan('agency') == 'business'
+
+    # Free user blocked on Pro features (API keys, AI Producer) -> 403 upgrade_required
+    r_key = client.post('/api/keys', json={'name': 'Blocked Key'})
+    assert r_key.status_code == 403
+    d_key = r_key.json()['detail']
+    assert d_key['code'] == 'upgrade_required'
+    assert d_key['required_plan'] == 'pro'
+    assert d_key['upgrade_url'] == '/pricing'
+
+    # Upgrade to Pro -> API keys succeed, Teams still blocked (requires Business)
+    accounts.set_plan(api.db_path(), acct_id, 'pro')
+    assert client.post('/api/keys', json={'name': 'Pro Key'}).status_code == 201
+
+    r_team = client.post('/api/teams', json={'name': 'Pro Team Blocked'})
+    assert r_team.status_code == 403
+    assert r_team.json()['detail']['code'] == 'upgrade_required'
+    assert r_team.json()['detail']['required_plan'] == 'business'
+
+    # Upgrade via legacy alias 'agency' -> normalizes to 'business' -> Teams succeed
+    accounts.set_plan(api.db_path(), acct_id, 'agency')
+    assert accounts.account(api.db_path(), acct_id)['plan'] == 'business'
+    assert client.post('/api/teams', json={'name': 'Business Studio'}).status_code == 201
+
+    # Minute exhaustion -> structured 402 quota_exceeded
+    accounts.set_plan(api.db_path(), acct_id, 'free', reset_usage=True)
+    assert accounts.charge(api.db_path(), acct_id, 30) is True
+    vid = billing_env['tmp'] / 'tiny.mp4'
+    _make_tiny_video(vid, duration=2.0)
+    with vid.open('rb') as fh:
+        r_402 = client.post(
+            '/projects',
+            files={'video': ('tiny.mp4', fh, 'video/mp4')},
+            data={'transcript': json.dumps([{'start': 0.1, 'end': 1.5, 'text': 'hello'}])},
+        )
+    assert r_402.status_code == 402, r_402.text
+    d_402 = r_402.json()['detail']
+    assert d_402['code'] == 'quota_exceeded'
+    assert d_402['current_plan'] == 'free'
+    assert d_402['allowance'] == 30
+    assert d_402['remaining'] == 0
+    assert d_402['upgrade_url'] == '/pricing'

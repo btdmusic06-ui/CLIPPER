@@ -84,6 +84,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     api.ROOT.mkdir(parents=True, exist_ok=True)
     api_keys.rate_limiter.reset()
     monkeypatch.setenv('CLIPPER_ALLOW_LOCAL_WEBHOOKS', '1')
+    monkeypatch.setenv('CLIPPER_ENFORCE_ENTITLEMENTS', '0')
     monkeypatch.setenv('CLIPPER_RATE_LIMIT', '200')
     media_env._CAP_CACHE = None
 

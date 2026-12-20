@@ -17,6 +17,7 @@ dependencies = [
   "yt-dlp",
   "opencv-python-headless",
   "numpy",
+  "stripe>=11.0",
 ]
 
 [project.optional-dependencies]

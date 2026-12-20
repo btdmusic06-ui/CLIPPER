@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { Kicker, PageShell } from '../components/PageShell';
 import { PricingTiers } from '../components/PricingTiers';
@@ -5,10 +6,10 @@ import { FeatureVideo } from '../components/features/FeatureVideo';
 import { VIDEOS } from '../lib/catalog';
 
 const ENGINE_PLANS = [
-  { id: 'free', name: 'Free', mins: '30 min', note: 'Default local account quota in accounts.py for testing clip workflows.' },
-  { id: 'creator', name: 'Creator', mins: '150 min', note: 'Weekly solo video clipping with Faster-Whisper, libass captions, and Brand Kit.' },
-  { id: 'pro', name: 'Pro', mins: '500 min', note: 'High-volume podcast & campaign repurposing with FCPXML 1.9 and batch ZIP.' },
-  { id: 'agency', name: 'Agency', mins: '1,500 min', note: 'Heavy local workstation throughput; multi-seat Team workspaces are on the roadmap.' },
+  { id: 'free', name: 'Free', mins: '30 min', note: 'Core clipping, Faster-Whisper captions, active-speaker reframe, and 720p export.' },
+  { id: 'starter', name: 'Starter', mins: '150 min', note: 'Watermark-free 1080p, full Brand Kit, AI Speech Enhancement, Thumbnails, B-Roll, and Scheduler.' },
+  { id: 'pro', name: 'Pro', mins: '500 min', note: '4K export, AI Producer, ClipAnything & FTS5 search, AI Dubbing, FCPXML 1.9, ZIP, API & MCP.' },
+  { id: 'business', name: 'Business', mins: '1,500 min', note: 'Up to 10 team seats with RBAC & Audit Logs, shared Brand Kits, and 300 req/min API throughput.' },
 ];
 
 export default function PricingPage() {
@@ -16,31 +17,33 @@ export default function PricingPage() {
     <PageShell>
       <section className="pt-14 pb-16 px-4 max-w-6xl mx-auto">
         <div className="text-center">
-          <Kicker>Pricing &amp; Local Quotas</Kicker>
+          <Kicker>Pricing &amp; Plans</Kicker>
           <h1 className="mt-3 text-4xl sm:text-5xl font-semibold tracking-[-0.03em] text-white">
-            Simple plans for every local workflow.
+            Transparent plans for local-first clipping.
           </h1>
           <p className="mt-3 text-[15px] text-zinc-400 max-w-2xl mx-auto">
-            CLIPPER runs on your own machine against a local FastAPI engine on port 8000. Billing is not active during the local beta — no card required.
+            Start on the Free plan with 30 processing minutes every month, or upgrade via Stripe Checkout for 4K exports, AI Producer, dubbing, API keys, and Team Workspaces.
           </p>
         </div>
 
         <div className="mt-8">
-          <PricingTiers />
+          <Suspense fallback={<div className="py-12 text-center text-[13px] text-zinc-400">Loading plans...</div>}>
+            <PricingTiers />
+          </Suspense>
         </div>
 
-        {/* Real backend plan minute allocations from accounts.py */}
+        {/* Real backend plan minute allocations from accounts.py + auth.py */}
         <div className="mt-14 max-w-5xl mx-auto rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-6 sm:p-8">
           <div className="grid lg:grid-cols-12 gap-6 items-center">
             <div className="lg:col-span-7">
               <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">
-                Engine Plan Tiers · accounts.py
+                Engine Entitlements · auth.py &amp; billing.py
               </p>
               <h2 className="mt-2 text-2xl font-semibold text-white">
-                Built-in local processing minute allocations
+                Enforced per-plan processing minutes &amp; capabilities
               </h2>
               <p className="mt-2 text-[13px] text-zinc-400 leading-relaxed">
-                CLIPPER’s local SQLite account schema tracks per-project processing minutes across four tiers. All core local rendering (FFmpeg, libass, OpenCV reframe, FCPXML) runs on your own CPU/GPU.
+                CLIPPER tracks per-project processing minutes in SQLite and syncs paid plans automatically from verified Stripe webhooks. All rendering (FFmpeg, libass, OpenCV reframe, FCPXML) executes directly on your workstation.
               </p>
               <div className="mt-4 grid sm:grid-cols-2 gap-3">
                 {ENGINE_PLANS.map((p) => (
@@ -61,12 +64,12 @@ export default function PricingPage() {
                 media={VIDEOS.solMarketer}
                 aspect="video"
                 label="Local Workstation"
-                specBadge="No Cloud Per-Minute Fees"
+                specBadge="Stripe Checkout + Portal"
                 className="rounded-2xl border border-white/[0.09]"
               />
               <div className="text-center">
-                <Link href="/studio?auth=signup" className="text-[12px] text-zinc-300 hover:text-white underline underline-offset-4">
-                  Open local Studio and inspect /api/capabilities →
+                <Link href="/studio" className="text-[12px] text-zinc-300 hover:text-white underline underline-offset-4">
+                  Open Studio and inspect /api/capabilities →
                 </Link>
               </div>
             </div>

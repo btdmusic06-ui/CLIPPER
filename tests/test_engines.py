@@ -208,6 +208,7 @@ class CapabilitiesAndBatchZipApiTests(unittest.TestCase):
     def setUp(self):
         self._root = tempfile.TemporaryDirectory()
         self.root = Path(self._root.name)
+        os.environ['CLIPPER_ENFORCE_ENTITLEMENTS'] = '0'
         api.ROOT = self.root
         self.c = TestClient(api.app)
 

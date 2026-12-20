@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
   ChevronDown,
@@ -41,9 +42,14 @@ import {
   GitBranch,
   Sliders,
   Workflow,
+  CreditCard,
+  LogOut,
+  LayoutDashboard,
   type LucideIcon,
 } from 'lucide-react';
 import { ClipperLogo } from './ClipperLogo';
+import { useAuth } from './AuthProvider';
+import { normalizePlan, planLabel } from '../lib/authClient';
 import { AI_PRODUCER_NAV, BUSINESS_NAV, FEATURES, RESOURCES, SOLUTIONS, VIDEOS } from '../lib/catalog';
 
 const FEATURE_META: Record<string, { icon: LucideIcon; desc: string }> = {
@@ -134,7 +140,16 @@ function Badge({ kind }: { kind?: 'New' | 'Updated' }) {
 type Menu = 'features' | 'solutions' | 'resources' | 'business' | 'ai-producer' | null;
 
 export function SiteHeader() {
+  const router = useRouter();
+  const { authenticated, account, loading, logout } = useAuth();
   const [open, setOpen] = useState<Menu>(null);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+
+  const handleSignOut = async () => {
+    setAccountMenuOpen(false);
+    await logout();
+    router.refresh();
+  };
   const trigger = (id: Exclude<Menu, null>, label: string) => (
     <button
       type="button"
@@ -265,16 +280,110 @@ export function SiteHeader() {
               </button>
             </div>
           </nav>
-          <div className="flex items-center gap-3">
-            <Link href="/studio?auth=signin" className="text-[13px] text-zinc-300 hover:text-white px-2 py-1">
-              Sign in
-            </Link>
-            <Link
-              href="/studio?auth=signup"
-              className="rounded-full bg-white text-black text-[13px] font-semibold px-4 py-1.5 hover:bg-zinc-200"
-            >
-              Sign up - It&apos;s FREE
-            </Link>
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {loading ? (
+              <div
+                aria-hidden="true"
+                className="h-8 w-28 sm:w-36 rounded-full bg-white/[0.06] animate-pulse"
+              />
+            ) : authenticated && account ? (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(null);
+                    setAccountMenuOpen((prev) => !prev);
+                  }}
+                  aria-expanded={accountMenuOpen}
+                  aria-haspopup="menu"
+                  className="inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.08] pl-2 pr-2.5 py-1 text-[12px] text-white transition-colors cursor-pointer"
+                >
+                  <span className="w-6 h-6 rounded-full bg-lime-300/20 border border-lime-300/40 text-lime-300 text-[11px] font-semibold flex items-center justify-center uppercase shrink-0">
+                    {(account.display_name || account.email || 'U').slice(0, 1)}
+                  </span>
+                  <span className="hidden sm:inline max-w-[130px] truncate text-zinc-200">
+                    {account.display_name || account.email}
+                  </span>
+                  <span className="rounded-full bg-lime-400/15 border border-lime-400/30 px-2 py-0.5 text-[10px] font-mono uppercase text-lime-300">
+                    {planLabel(account.plan)}
+                  </span>
+                  <ChevronDown
+                    className={'w-3.5 h-3.5 text-zinc-400 transition-transform ' + (accountMenuOpen ? 'rotate-180' : '')}
+                  />
+                </button>
+
+                {accountMenuOpen ? (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-2 w-56 rounded-2xl border border-white/[0.1] bg-[#0e0e10] p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.85)] z-50"
+                  >
+                    <div className="px-3 py-2 border-b border-white/[0.07]">
+                      <p className="text-[12px] font-medium text-white truncate">
+                        {account.display_name || account.email}
+                      </p>
+                      <p className="text-[11px] text-zinc-400 truncate">{account.email}</p>
+                    </div>
+                    <div className="py-1 space-y-0.5">
+                      <Link
+                        href="/studio"
+                        role="menuitem"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] text-zinc-200 hover:bg-white/[0.06] hover:text-white"
+                      >
+                        <LayoutDashboard className="w-4 h-4 text-zinc-400" />
+                        Open Studio
+                      </Link>
+                      <Link
+                        href="/account/billing"
+                        role="menuitem"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] text-zinc-200 hover:bg-white/[0.06] hover:text-white"
+                      >
+                        <CreditCard className="w-4 h-4 text-zinc-400" />
+                        Billing &amp; Plan
+                      </Link>
+                      {normalizePlan(account.plan) !== 'business' ? (
+                        <Link
+                          href="/pricing"
+                          role="menuitem"
+                          onClick={() => setAccountMenuOpen(false)}
+                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] text-lime-300 hover:bg-lime-400/10"
+                        >
+                          <Sparkles className="w-4 h-4" />
+                          Upgrade Plan
+                        </Link>
+                      ) : null}
+                    </div>
+                    <div className="pt-1 border-t border-white/[0.07]">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleSignOut}
+                        className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] text-zinc-300 hover:bg-white/[0.06] hover:text-white cursor-pointer"
+                      >
+                        <LogOut className="w-4 h-4 text-zinc-400" />
+                        Sign out
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className="text-[13px] text-zinc-300 hover:text-white px-2 py-1 whitespace-nowrap"
+                >
+                  Sign in
+                </Link>
+                <Link
+                  href="/signup"
+                  className="rounded-full bg-white text-black text-[12px] sm:text-[13px] font-semibold px-3 sm:px-4 py-1.5 hover:bg-zinc-200 whitespace-nowrap"
+                >
+                  Get started free
+                </Link>
+              </>
+            )}
           </div>
         </div>
         {open ? (

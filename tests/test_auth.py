@@ -15,11 +15,15 @@ FUTURE=(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat()
 
 class AuthTests(unittest.TestCase):
     def setUp(self):
+        self._old_ent = os.environ.get('CLIPPER_ENFORCE_ENTITLEMENTS')
+        os.environ['CLIPPER_ENFORCE_ENTITLEMENTS'] = '0'
         self._root=tempfile.TemporaryDirectory()
         self.root=Path(self._root.name)
         api.ROOT=self.root
         self.c=TestClient(api.app)
     def tearDown(self):
+        if self._old_ent is None: os.environ.pop('CLIPPER_ENFORCE_ENTITLEMENTS', None)
+        else: os.environ['CLIPPER_ENFORCE_ENTITLEMENTS'] = self._old_ent
         self._root.cleanup()
     def register(self,c,email=EMAIL,password=PASSWORD):
         r=c.post('/auth/register',json={'email':email,'password':password})
@@ -57,7 +61,7 @@ class AuthTests(unittest.TestCase):
         r=self.login(self.c)
         self.assertEqual(r.json()['email'],EMAIL)
         cookie=r.headers.get('set-cookie','').lower()
-        self.assertIn('httponly',cookie); self.assertIn('samesite=strict',cookie)
+        self.assertIn('httponly',cookie); self.assertIn('samesite=lax',cookie)
         self.assertIn('path=/',cookie); self.assertIn('max-age=',cookie)
         token=r.cookies.get('clipper_session'); self.assertTrue(token)
         with closing(accounts.connect(self.root/'jobs.db')) as db:
@@ -220,6 +224,52 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(self.c.get('/auth/me').json()['used'],0)
         self.assertEqual(self.c.get('/projects').json(),[])
         self.assertEqual([p.name for p in self.root.iterdir()],['jobs.db'])
+
+
+    def test_login_rate_limiting_returns_429(self):
+        self.register(self.c, 'ratelimit@example.com')
+        for _ in range(10):
+            r = self.c.post('/auth/login', json={'email': 'ratelimit@example.com', 'password': 'wrong-password-123'})
+            self.assertEqual(r.status_code, 401)
+        blocked = self.c.post('/auth/login', json={'email': 'ratelimit@example.com', 'password': 'wrong-password-123'})
+        self.assertEqual(blocked.status_code, 429)
+        self.assertIn('retry-after', {k.lower() for k in blocked.headers.keys()})
+
+    def test_change_password_and_revoke_other_sessions(self):
+        self.register(self.c, 'pw@example.com')
+        c1 = TestClient(api.app)
+        c2 = TestClient(api.app)
+        self.login(c1, 'pw@example.com')
+        self.login(c2, 'pw@example.com')
+        self.assertEqual(c2.get('/auth/me').status_code, 200)
+
+        # Wrong current password -> 401
+        bad = c1.post('/auth/change-password', json={'current_password': 'wrong-password-123', 'new_password': 'brand-new-password-456'})
+        self.assertEqual(bad.status_code, 401)
+
+        # Valid password change -> keeps c1 signed in with fresh cookie, revokes c2
+        ok = c1.post('/auth/change-password', json={'current_password': PASSWORD, 'new_password': 'brand-new-password-456'})
+        self.assertEqual(ok.status_code, 200)
+        self.assertIn('samesite=lax', ok.headers.get('set-cookie', '').lower())
+        self.assertEqual(c1.get('/auth/me').status_code, 200)
+        self.assertEqual(c2.get('/auth/me').status_code, 401)
+
+        # Old password rejected, new password works
+        c3 = TestClient(api.app)
+        self.assertEqual(c3.post('/auth/login', json={'email': 'pw@example.com', 'password': PASSWORD}).status_code, 401)
+        self.assertEqual(c3.post('/auth/login', json={'email': 'pw@example.com', 'password': 'brand-new-password-456'}).status_code, 200)
+
+    def test_logout_all_revokes_all_sessions(self):
+        self.register(self.c, 'all@example.com')
+        c1 = TestClient(api.app)
+        c2 = TestClient(api.app)
+        self.login(c1, 'all@example.com')
+        self.login(c2, 'all@example.com')
+        r = c1.post('/auth/logout-all')
+        self.assertEqual(r.status_code, 200)
+        self.assertGreaterEqual(r.json()['revoked_sessions'], 2)
+        self.assertEqual(c1.get('/auth/me').status_code, 401)
+        self.assertEqual(c2.get('/auth/me').status_code, 401)
 
 if __name__=='__main__':
     unittest.main()

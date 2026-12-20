@@ -8,7 +8,11 @@ import {
   Palette,
   Plus,
   Search,
+  KeyRound,
+  LayoutGrid,
   Settings2,
+  Users,
+  Wand2,
 } from 'lucide-react';
 import * as api from './lib/api';
 import { shortId } from './lib/format';
@@ -18,20 +22,30 @@ import { Editor } from './views/Editor';
 import { CalendarView } from './views/Calendar';
 import { BrandKitView } from './views/BrandKit';
 import { EnginesView } from './views/Engines';
+import { ProducerWorkbench } from './views/ProducerWorkbench';
+import { TeamsView } from './views/TeamsView';
+import { GalleryView } from './views/GalleryView';
+import { DeveloperApiView } from './views/DeveloperApiView';
 
-type View = 'home' | 'projects' | 'calendar' | 'brand' | 'engines' | 'editor';
+type View = 'home' | 'projects' | 'producer' | 'calendar' | 'brand' | 'teams' | 'gallery' | 'api' | 'engines' | 'editor';
 
 const NAV: Array<{ id: View; label: string; icon: typeof Home }> = [
   { id: 'home', label: 'Home', icon: Home },
   { id: 'projects', label: 'Projects', icon: FolderOpen },
+  { id: 'producer', label: 'AI Producer', icon: Wand2 },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   { id: 'brand', label: 'Brand Kit', icon: Palette },
+  { id: 'teams', label: 'Teams', icon: Users },
+  { id: 'gallery', label: 'Gallery', icon: LayoutGrid },
+  { id: 'api', label: 'API & Webhooks', icon: KeyRound },
   { id: 'engines', label: 'AI Engines', icon: Activity },
 ];
 
 const TOOL_VIEW: Record<string, View> = {
-  'brand-templates': 'brand', brand: 'brand', scheduler: 'calendar', workspace: 'projects',
-  api: 'engines', mcp: 'engines', 'enhance-speech': 'engines', 'ai-dubbing': 'engines',
+  'ai-producer': 'producer', 'clip-anything': 'producer', 'ai-dubbing': 'producer',
+  thumbnails: 'producer', captions: 'producer', 'enhance-speech': 'producer', 'ai-b-roll': 'brand',
+  'brand-templates': 'brand', brand: 'brand', scheduler: 'calendar', workspace: 'teams',
+  gallery: 'gallery', api: 'api', mcp: 'api',
 };
 const TOOL_LABEL: Record<string, string> = {
   'ai-producer': 'AI Producer', 'clip-anything': 'ClipAnything', 'ai-b-roll': 'AI B-Roll', editor: 'Editor', 'ai-dubbing': 'AI video dubbing',
@@ -60,6 +74,10 @@ export default function App() {
   const [engineLabel, setEngineLabel] = useState('Engine');
   const [launchUrl, setLaunchUrl] = useState('');
   const [launchAutoEdit, setLaunchAutoEdit] = useState(false);
+  const [launchQuery, setLaunchQuery] = useState('');
+  const [handoff, setHandoff] = useState<Record<string, unknown> | null>(null);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [producerTab, setProducerTab] = useState<'produce' | 'comments' | 'thumbnails' | 'captions' | 'dubbing' | 'search'>('produce');
   const [signupMode, setSignupMode] = useState(false);
   const desktopBridge = typeof window !== 'undefined' ? window.clipper : undefined;
 
@@ -82,8 +100,25 @@ export default function App() {
     if (nextUrl) setLaunchUrl(nextUrl);
     if (params.get('mode') === 'auto-edit') setLaunchAutoEdit(true);
     if (params.get('auth') === 'signup') setSignupMode(true);
+    try {
+      const rawPending = sessionStorage.getItem('clipper_pending_import');
+      if (rawPending) {
+        const parsed = JSON.parse(rawPending) as { url?: string; query?: string; auto_edit?: boolean; [k: string]: unknown };
+        setHandoff(parsed);
+        if (parsed.url) setLaunchUrl(parsed.url);
+        if (parsed.query) setLaunchQuery(parsed.query);
+        if (parsed.auto_edit) setLaunchAutoEdit(true);
+        sessionStorage.removeItem('clipper_pending_import');
+        setView('producer');
+        setMessage('Loaded your AI Producer preset handoff into Studio.');
+      }
+    } catch { /* ignore */ }
     const tool = params.get('tool') || '';
     if (tool && TOOL_VIEW[tool]) setView(TOOL_VIEW[tool]);
+    if (tool === 'thumbnails') setProducerTab('thumbnails');
+    else if (tool === 'captions' || tool === 'enhance-speech') setProducerTab('captions');
+    else if (tool === 'ai-dubbing') setProducerTab('dubbing');
+    else if (tool === 'clip-anything') setProducerTab('search');
     if (tool) setMessage(`Opened ${TOOL_LABEL[tool] || tool}. ${TOOL_VIEW[tool] ? 'This panel holds its local settings and engine status.' : 'Import a video to use it in the AI Editor.'}`);
   }, []);
 
@@ -210,12 +245,13 @@ export default function App() {
     );
   }
 
-  const title = view === 'editor' ? 'AI Editor' : view === 'home' ? 'Home' : view === 'brand' ? 'Brand Kit' : view === 'engines' ? 'AI Engines' : view === 'calendar' ? 'Calendar' : 'Projects';
+  const offline = health === 'Local engine offline';
+  const title = view === 'producer' ? 'AI Producer' : view === 'teams' ? 'Teams' : view === 'gallery' ? 'Gallery' : view === 'api' ? 'API & Webhooks' : view === 'editor' ? 'AI Editor' : view === 'home' ? 'Home' : view === 'brand' ? 'Brand Kit' : view === 'engines' ? 'AI Engines' : view === 'calendar' ? 'Calendar' : 'Projects';
   const activeEngine = caps?.faster_whisper.available ? 'Whisper ready' : caps?.ffmpeg.available ? 'FFmpeg ready' : 'Engine limited';
 
   return (
-    <div className="min-h-screen bg-[#0a0a0b] text-white flex">
-      <aside className="w-[72px] shrink-0 border-r border-white/[0.08] bg-[rgba(28,28,30,0.72)] backdrop-blur-xl flex flex-col items-center py-4 gap-2">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#0a0a0b] text-white flex">
+      <aside className="w-14 sm:w-[72px] shrink-0 overflow-y-auto border-r border-white/[0.08] bg-[rgba(28,28,30,0.72)] backdrop-blur-xl flex flex-col items-center py-4 gap-2">
         <img src="/brand/clipper-mark.png" alt="CLIPPER" className="w-8 h-8 mb-3" />
         {NAV.map((item) => {
           const Icon = item.icon;
@@ -229,7 +265,7 @@ export default function App() {
                 setView(item.id);
                 if (item.id !== 'projects') setEditorProject(null);
               }}
-              className={`w-12 h-12 rounded-2xl grid place-items-center ${active ? 'bg-white text-black' : 'text-zinc-400 hover:bg-white/5 hover:text-white'}`}
+              className={`w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-2xl grid place-items-center ${active ? 'bg-white text-black' : 'text-zinc-400 hover:bg-white/5 hover:text-white'}`}
             >
               <Icon className="w-5 h-5" />
             </button>
@@ -258,28 +294,34 @@ export default function App() {
         </div>
       </aside>
 
-      <div className={`flex-1 min-w-0 flex flex-col ${account ? '' : 'blur-sm pointer-events-none select-none'}`}>
-        <header className="h-16 border-b border-white/[0.08] px-5 flex items-center justify-between gap-4">
-          <div>
+      <div className={`flex-1 min-w-0 flex flex-col ${account || offline ? '' : 'blur-sm pointer-events-none select-none'}`}>
+        <header className="min-h-16 border-b border-white/[0.08] px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
             <p className="font-mono text-[10px] tracking-[0.2em] text-zinc-500 uppercase">CLIPPER Studio</p>
             <h1 className="text-lg font-semibold">{title}</h1>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="rounded-full border border-white/10 px-3 py-1 text-xs font-mono">{account ? `${account.remaining} min left` : 'Signed out'}</span>
-            <span className="rounded-full border border-white/10 px-3 py-1 text-xs">{activeEngine} · {engineLabel}</span>
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="hidden md:inline-flex rounded-full border border-white/10 px-3 py-1 text-xs font-mono">{account ? `${account.remaining} min left` : 'Signed out'}</span>
+            <span className="hidden sm:inline-flex rounded-full border border-white/10 px-3 py-1 text-xs truncate max-w-[220px]">{activeEngine} · {engineLabel}</span>
             <button type="button" onClick={() => setSearchOpen(true)} className="w-9 h-9 rounded-full border border-white/10 grid place-items-center"><Search className="w-4 h-4" /></button>
-            <button type="button" onClick={() => { setView('home'); setEditorProject(null); }} className="rounded-full bg-white text-black text-sm font-semibold px-4 py-2 flex items-center gap-1"><Plus className="w-4 h-4" /> New Import</button>
+            <button type="button" onClick={() => { setView('home'); setEditorProject(null); }} className="rounded-full bg-white text-black text-sm font-semibold px-4 py-2 flex items-center gap-1"><Plus className="w-4 h-4" /> <span className="hidden sm:inline">New Import</span></button>
           </div>
         </header>
 
-        <main className={`flex-1 overflow-auto ${view === 'editor' ? 'p-3' : 'p-6'}`}>
+        <main className={`flex-1 min-w-0 overflow-y-auto overflow-x-hidden ${view === 'editor' ? 'p-3' : 'p-3 sm:p-6'}`}>
+          {offline && !bannerDismissed ? (
+            <div role="status" className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+              <span className="min-w-0 break-words">Local CLIPPER backend offline — <code>python -m clipper.serve</code>. You can browse every Studio tab; actions need the local engine on port 8000.</span>
+              <button type="button" onClick={() => setBannerDismissed(true)} className="shrink-0 rounded-full border border-amber-400/30 px-2 py-0.5">Dismiss</button>
+            </div>
+          ) : null}
           {message && view !== 'editor' ? <p className="mb-4 text-sm text-amber-200">{message}</p> : null}
           {view === 'home' && (
             <Dashboard
               projects={projects}
               caps={caps}
               initialUrl={launchUrl}
-              initialAutoEdit={launchAutoEdit}
+              initialAutoEdit={launchAutoEdit} initialQuery={launchQuery}
               onOpen={openProject}
               onCreated={async (id) => {
                 setMessage(`Project ${shortId(id)} queued`);
@@ -290,8 +332,8 @@ export default function App() {
           {view === 'projects' && (
             <div className="space-y-3">
               {projects.map((project) => (
-                <button key={project.id} type="button" onClick={() => openProject(project.id)} className="w-full rounded-2xl border border-white/[0.08] bg-[#141417] p-4 text-left flex justify-between">
-                  <span>{project.title || shortId(project.id)}</span>
+                <button key={project.id} type="button" onClick={() => openProject(project.id)} className="w-full rounded-2xl border border-white/[0.08] bg-[#141417] p-4 text-left flex justify-between gap-2 min-w-0">
+                  <span className="truncate min-w-0">{project.title || shortId(project.id)}</span>
                   <span className="text-sm text-zinc-400">{project.status}</span>
                 </button>
               ))}
@@ -300,13 +342,17 @@ export default function App() {
           )}
           {view === 'calendar' && <CalendarView plans={plans} projects={projects} onRefresh={refreshWorkspace} onOpen={openProject} />}
           {view === 'brand' && <BrandKitView />}
+          {view === 'producer' && <ProducerWorkbench projects={projects} offline={offline} initialTab={producerTab} onOpenProject={openProject} handoff={handoff} />}
+          {view === 'teams' && <TeamsView offline={offline} />}
+          {view === 'gallery' && <GalleryView projects={projects} offline={offline} />}
+          {view === 'api' && <DeveloperApiView offline={offline} />}
           {view === 'engines' && <EnginesView caps={caps} onRefresh={async () => setCaps(await api.getCapabilities(true))} />}
           {view === 'editor' && editorProject && <Editor projectId={editorProject} caps={caps} onBack={() => setView('projects')} />}
           {view === 'editor' && !editorProject && <p className="text-zinc-400">Open a completed project to edit clips.</p>}
         </main>
       </div>
 
-      {!account ? (
+      {!account && !offline ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 backdrop-blur-md px-4">
           <section className="w-full max-w-md rounded-[28px] border border-white/12 bg-[rgba(28,28,30,0.72)] p-7 shadow-2xl backdrop-blur-[28px]">
             <img src="/brand/clipper-lockup.png" alt="CLIPPER" className="h-7 mb-4" />
@@ -328,6 +374,11 @@ export default function App() {
               {authError ? <p className="text-sm text-rose-400">{authError}</p> : null}
             </form>
             <p className="mt-4 text-xs font-mono text-zinc-500">{health}</p>
+            {health === 'Local engine offline' ? (
+              <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                Local CLIPPER backend is offline. Start it on your machine with <code>python -m clipper.serve</code> (port 8000) to sign in and run real local endpoints.
+              </div>
+            ) : null}
           </section>
         </div>
       ) : null}

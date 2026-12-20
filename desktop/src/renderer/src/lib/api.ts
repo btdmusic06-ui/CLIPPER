@@ -37,10 +37,25 @@ async function parseError(response: Response): Promise<string> {
   }
 }
 
+export const OFFLINE_MESSAGE = 'Local CLIPPER backend offline — python -m clipper.serve';
+
+export function isOfflineStatus(status: number): boolean {
+  return status === 0 || status === 500 || status === 502 || status === 503 || status === 504;
+}
+
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(path, { credentials: 'include', ...options });
+  let response: Response;
+  try {
+    response = await fetch(path, { credentials: 'include', ...options });
+  } catch {
+    throw new ApiError(0, OFFLINE_MESSAGE);
+  }
   if (!response.ok) {
-    throw new ApiError(response.status, await parseError(response));
+    const detail = await parseError(response);
+    if (isOfflineStatus(response.status) && /internal server error|bad gateway|service unavailable|gateway timeout|econnrefused|^HTTP 5/i.test(detail)) {
+      throw new ApiError(response.status, OFFLINE_MESSAGE);
+    }
+    throw new ApiError(response.status, detail);
   }
   if (response.status === 204) return undefined as T;
   const contentType = response.headers.get('content-type') || '';
@@ -196,4 +211,244 @@ export function downloadBlob(blob: Blob, filename: string): void {
   link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+/* ── Wave A & Wave B API Client Methods ─────────────────────────── */
+import type {
+  ApiKeyItem,
+  AuditLogEntry,
+  BrollAsset,
+  BrollSuggestion,
+  CaptionSegmentItem,
+  CatalogHit,
+  ClipComment,
+  DubItem,
+  EnhanceSpeechResult,
+  GalleryItem,
+  TeamItem,
+  TeamMember,
+  ThumbnailItem,
+  WebhookItem,
+} from './types';
+
+export async function listApiKeys(): Promise<ApiKeyItem[]> {
+  const res = await request<{ keys: ApiKeyItem[] }>('/api/keys');
+  return res.keys || [];
+}
+
+export async function createApiKey(name: string, scopes: string[] = ['read', 'write']): Promise<ApiKeyItem> {
+  return jsonRequest('/api/keys', 'POST', { name, scopes });
+}
+
+export async function revokeApiKey(keyId: string): Promise<{ id: string; revoked: boolean }> {
+  return request(`/api/keys/${encodeURIComponent(keyId)}`, { method: 'DELETE' });
+}
+
+export async function listWebhooks(): Promise<WebhookItem[]> {
+  const res = await request<{ webhooks: WebhookItem[] }>('/api/webhooks');
+  return res.webhooks || [];
+}
+
+export async function createWebhook(payload: { url: string; events: string[]; secret?: string | null; enabled?: boolean }): Promise<WebhookItem> {
+  return jsonRequest('/api/webhooks', 'POST', payload);
+}
+
+export async function deleteWebhook(webhookId: string): Promise<{ id: string; deleted: boolean }> {
+  return request(`/api/webhooks/${encodeURIComponent(webhookId)}`, { method: 'DELETE' });
+}
+
+export async function testWebhook(webhookId: string): Promise<Record<string, unknown>> {
+  return request(`/api/webhooks/${encodeURIComponent(webhookId)}/test`, { method: 'POST' });
+}
+
+export async function generateThumbnails(
+  projectId: string,
+  index: number,
+  body: { headline?: string; aspect_ratio?: '16:9' | '9:16' | '1:1'; count?: number; use_brand_kit?: boolean }
+): Promise<ThumbnailItem[]> {
+  const res = await jsonRequest<{ thumbnails: ThumbnailItem[] }>(`/projects/${projectId}/clips/${index}/thumbnails`, 'POST', body);
+  return res.thumbnails || [];
+}
+
+export async function listThumbnails(projectId: string, index: number): Promise<ThumbnailItem[]> {
+  const res = await request<{ thumbnails: ThumbnailItem[] }>(`/projects/${projectId}/clips/${index}/thumbnails`);
+  return res.thumbnails || [];
+}
+
+export function thumbnailUrl(projectId: string, thumbId: string): string {
+  return `/projects/${projectId}/thumbnails/${encodeURIComponent(thumbId)}`;
+}
+
+export async function listBrollAssets(): Promise<BrollAsset[]> {
+  const res = await request<{ assets: BrollAsset[] }>('/api/brand-kit/broll');
+  return res.assets || [];
+}
+
+export async function uploadBrollAsset(file: File, tags = ''): Promise<BrollAsset> {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('tags', tags);
+  return request('/api/brand-kit/broll', { method: 'POST', body: form });
+}
+
+export async function deleteBrollAsset(assetId: string): Promise<{ id: string; deleted: boolean }> {
+  return request(`/api/brand-kit/broll/${encodeURIComponent(assetId)}`, { method: 'DELETE' });
+}
+
+export async function getBrollSuggestions(projectId: string, index: number): Promise<BrollSuggestion[]> {
+  const res = await request<{ suggestions: BrollSuggestion[] }>(`/projects/${projectId}/clips/${index}/broll-suggestions`);
+  return res.suggestions || [];
+}
+
+export function captionsSrtUrl(projectId: string, index: number): string {
+  return `/projects/${projectId}/clips/${index}/captions.srt`;
+}
+
+export function captionsVttUrl(projectId: string, index: number): string {
+  return `/projects/${projectId}/clips/${index}/captions.vtt`;
+}
+
+export async function updateClipCaptions(projectId: string, index: number, segments: CaptionSegmentItem[]): Promise<{ clip_index: number; segments: CaptionSegmentItem[] }> {
+  return jsonRequest(`/projects/${projectId}/clips/${index}/captions`, 'PUT', { segments });
+}
+
+export async function enhanceClipSpeech(projectId: string, index: number): Promise<EnhanceSpeechResult> {
+  return request(`/projects/${projectId}/clips/${index}/enhance-speech`, { method: 'POST' });
+}
+
+export function enhancedSpeechDownloadUrl(projectId: string, index: number): string {
+  return `/projects/${projectId}/clips/${index}/enhance-speech/download`;
+}
+
+export async function searchProjectClips(
+  projectId: string,
+  body: { query: string; limit?: number; min_duration?: number; max_duration?: number }
+): Promise<Record<string, unknown>> {
+  return jsonRequest(`/projects/${projectId}/search`, 'POST', body);
+}
+
+export async function searchCatalog(params: { q: string; project_id?: string; has_face?: boolean; limit?: number }): Promise<{ query: string; count: number; results: CatalogHit[] }> {
+  const sp = new URLSearchParams();
+  if (params.q) sp.set('q', params.q);
+  if (params.project_id) sp.set('project_id', params.project_id);
+  if (params.has_face !== undefined) sp.set('has_face', String(params.has_face));
+  if (params.limit) sp.set('limit', String(params.limit));
+  return request(`/api/catalog/search?${sp.toString()}`);
+}
+
+export async function produceProjectClips(
+  projectId: string,
+  body: { max_clips?: number; aspect_ratio?: '9:16' | '16:9' | '1:1' | '4:5'; caption_style?: string | null; apply_style_profile?: Record<string, unknown> | null; render?: boolean }
+): Promise<Record<string, unknown>> {
+  return jsonRequest(`/projects/${projectId}/produce`, 'POST', body);
+}
+
+export async function extractReferenceStyle(projectId: string, opts: { file?: File; clip_index?: number }): Promise<Record<string, unknown>> {
+  const form = new FormData();
+  if (opts.file) form.append('file', opts.file);
+  if (opts.clip_index !== undefined) form.append('clip_index', String(opts.clip_index));
+  return request(`/projects/${projectId}/reference-style`, { method: 'POST', body: form });
+}
+
+export async function listClipComments(projectId: string, index: number): Promise<ClipComment[]> {
+  const res = await request<{ comments: ClipComment[] }>(`/projects/${projectId}/clips/${index}/comments`);
+  return res.comments || [];
+}
+
+export async function createClipComment(
+  projectId: string,
+  index: number,
+  body: { timestamp_sec: number; x?: number; y?: number; instruction: string }
+): Promise<ClipComment> {
+  return jsonRequest(`/projects/${projectId}/clips/${index}/comments`, 'POST', body);
+}
+
+export async function patchClipComment(
+  projectId: string,
+  index: number,
+  commentId: string,
+  body: { instruction?: string; status?: 'open' | 'resolved' | 'dismissed'; timestamp_sec?: number }
+): Promise<ClipComment> {
+  return jsonRequest(`/projects/${projectId}/clips/${index}/comments/${encodeURIComponent(commentId)}`, 'PATCH', body);
+}
+
+export async function applyClipComments(projectId: string, index: number, commentIds: string[] = []): Promise<Record<string, unknown>> {
+  return jsonRequest(`/projects/${projectId}/clips/${index}/comments/apply`, 'POST', { comment_ids: commentIds });
+}
+
+export async function listTeams(): Promise<TeamItem[]> {
+  const res = await request<{ teams: TeamItem[] }>('/api/teams');
+  return res.teams || [];
+}
+
+export async function createTeam(name: string): Promise<TeamItem> {
+  return jsonRequest('/api/teams', 'POST', { name });
+}
+
+export async function listTeamMembers(teamId: string): Promise<TeamMember[]> {
+  const res = await request<{ members: TeamMember[] }>(`/api/teams/${encodeURIComponent(teamId)}/members`);
+  return res.members || [];
+}
+
+export async function addTeamMember(teamId: string, email: string, role: 'admin' | 'editor' | 'viewer' = 'editor'): Promise<TeamMember> {
+  return jsonRequest(`/api/teams/${encodeURIComponent(teamId)}/members`, 'POST', { email, role });
+}
+
+export async function removeTeamMember(teamId: string, memberId: string): Promise<{ id: string; removed: boolean }> {
+  return request(`/api/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(memberId)}`, { method: 'DELETE' });
+}
+
+export async function listTeamAuditLogs(teamId: string, limit = 100): Promise<AuditLogEntry[]> {
+  const res = await request<{ logs: AuditLogEntry[] }>(`/api/teams/${encodeURIComponent(teamId)}/audit-logs?limit=${limit}`);
+  return res.logs || [];
+}
+
+export async function dubClip(
+  projectId: string,
+  index: number,
+  body: { target_language: string; translated_text?: string | null; voice?: string; duck_original_db?: number; burn_captions?: boolean }
+): Promise<DubItem> {
+  return jsonRequest(`/projects/${projectId}/clips/${index}/dub`, 'POST', body);
+}
+
+export async function listClipDubs(projectId: string, index: number): Promise<DubItem[]> {
+  const res = await request<{ dubs: DubItem[] }>(`/projects/${projectId}/clips/${index}/dubs`);
+  return res.dubs || [];
+}
+
+export function dubDownloadUrl(projectId: string, dubId: string): string {
+  return `/projects/${projectId}/dubs/${encodeURIComponent(dubId)}/download`;
+}
+
+export async function listGallery(params?: { aspect_ratio?: string; category?: string; search?: string }): Promise<GalleryItem[]> {
+  const sp = new URLSearchParams();
+  if (params?.aspect_ratio) sp.set('aspect_ratio', params.aspect_ratio);
+  if (params?.category) sp.set('category', params.category);
+  if (params?.search) sp.set('search', params.search);
+  const q = sp.toString();
+  const res = await request<{ items: GalleryItem[] }>(`/api/gallery${q ? '?' + q : ''}`);
+  return res.items || [];
+}
+
+export async function publishToGallery(body: {
+  project_id: string;
+  clip_index: number;
+  title: string;
+  description?: string;
+  category?: string;
+  aspect_ratio?: '9:16' | '16:9' | '1:1' | '4:5';
+}): Promise<GalleryItem> {
+  return jsonRequest('/api/gallery', 'POST', body);
+}
+
+export async function applyGalleryTemplate(itemId: string): Promise<Record<string, unknown>> {
+  return request(`/api/gallery/${encodeURIComponent(itemId)}/apply-template`, { method: 'POST' });
+}
+
+export async function dispatchPublishingNow(planId: string): Promise<Record<string, unknown>> {
+  return request(`/publishing/${encodeURIComponent(planId)}/dispatch-now`, { method: 'POST' });
+}
+
+export function publishingBundleUrl(planId: string): string {
+  return `/publishing/${encodeURIComponent(planId)}/bundle`;
 }
