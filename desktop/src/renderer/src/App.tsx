@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   Bell,
@@ -21,19 +21,28 @@ import { UpgradeResolutionModal } from './components/UpgradeResolutionModal';
 import * as api from './lib/api';
 import { shortId } from './lib/format';
 import type { Account, Capabilities, ProjectSummary, PublishingPlan } from './lib/types';
-import { BrandKitView } from './views/BrandKit';
-import { CalendarView } from './views/Calendar';
 import { Dashboard } from './views/Dashboard';
-import { DeveloperApiView } from './views/DeveloperApiView';
-import { Editor } from './views/Editor';
-import { EnginesView } from './views/Engines';
-import { GalleryView } from './views/GalleryView';
-import { ProducerWorkbench } from './views/ProducerWorkbench';
-import { ProjectResults } from './views/ProjectResults';
-import { ProjectsView } from './views/ProjectsView';
-import { AnalyticsView, LabsHubView, SocialAccountsView } from './views/StudioExtras';
-import { TeamsView } from './views/TeamsView';
-import { VideoGenView } from './views/VideoGenView';
+
+const BrandKitView = lazy(() => import('./views/BrandKit').then((m) => ({ default: m.BrandKitView })));
+const CalendarView = lazy(() => import('./views/Calendar').then((m) => ({ default: m.CalendarView })));
+const DeveloperApiView = lazy(() => import('./views/DeveloperApiView').then((m) => ({ default: m.DeveloperApiView })));
+const Editor = lazy(() => import('./views/Editor').then((m) => ({ default: m.Editor })));
+const EnginesView = lazy(() => import('./views/Engines').then((m) => ({ default: m.EnginesView })));
+const GalleryView = lazy(() => import('./views/GalleryView').then((m) => ({ default: m.GalleryView })));
+const ProducerWorkbench = lazy(() => import('./views/ProducerWorkbench').then((m) => ({ default: m.ProducerWorkbench })));
+const ProjectResults = lazy(() => import('./views/ProjectResults').then((m) => ({ default: m.ProjectResults })));
+const ProjectsView = lazy(() => import('./views/ProjectsView').then((m) => ({ default: m.ProjectsView })));
+const AnalyticsView = lazy(() => import('./views/StudioExtras').then((m) => ({ default: m.AnalyticsView })));
+const LabsHubView = lazy(() => import('./views/StudioExtras').then((m) => ({ default: m.LabsHubView })));
+const SocialAccountsView = lazy(() => import('./views/StudioExtras').then((m) => ({ default: m.SocialAccountsView })));
+const TeamsView = lazy(() => import('./views/TeamsView').then((m) => ({ default: m.TeamsView })));
+const VideoGenView = lazy(() => import('./views/VideoGenView').then((m) => ({ default: m.VideoGenView })));
+
+const viewFallback = (
+  <div className="grid min-h-[260px] place-items-center text-zinc-500">
+    <span className="font-mono text-[11px] uppercase tracking-[0.2em]">Loading view…</span>
+  </div>
+);
 
 const TOOL_VIEW: Record<string, StudioView> = {
   'video-gen': 'videogen',
@@ -153,7 +162,7 @@ export default function App() {
   }, []);
 
   const hostedGpu = window.location.hostname === 'clipper-wheat.vercel.app';
-  const refreshWorkspace = useCallback(async () => {
+  const refreshWorkspace = useCallback(async (syncSession = false) => {
     const [nextProjects, nextPlans, nextCaps] = await Promise.all([
       api.listProjects(),
       api.listPublishing(),
@@ -162,8 +171,10 @@ export default function App() {
     setProjects(nextProjects);
     setPlans(nextPlans);
     setCaps(nextCaps);
-    const session = await api.getSession();
-    if (session.account) setAccount(session.account);
+    if (syncSession) {
+      const session = await api.getSession();
+      if (session.account) setAccount(session.account);
+    }
   }, []);
 
   // Keyboard shortcut Cmd/Ctrl + K for command palette
@@ -226,27 +237,40 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const live = await api.getHealth();
+    // Check health asynchronously without blocking Studio or sign-in render.
+    void api
+      .getHealth()
+      .then((live) => {
         if (!cancelled) setHealth(live.status === 'ok' ? 'Local engine ready' : 'Engine responded');
-      } catch {
+      })
+      .catch(() => {
         if (!cancelled) setHealth('Local engine offline');
-      }
+      });
+
+    // Resolve session quickly with a safety timeout so slow/offline bridges never stall boot.
+    const safetyTimer = window.setTimeout(() => {
+      if (!cancelled) setBooting(false);
+    }, 1500);
+
+    (async () => {
       try {
         const session = await api.getSession();
         if (!cancelled && session.authenticated && session.account) {
           setAccount(session.account);
-          await refreshWorkspace();
+          setBooting(false);
+          void refreshWorkspace(false).catch(() => undefined);
+          return;
         }
       } catch {
         /* signed out */
       } finally {
+        window.clearTimeout(safetyTimer);
         if (!cancelled) setBooting(false);
       }
     })();
     return () => {
       cancelled = true;
+      window.clearTimeout(safetyTimer);
     };
   }, [refreshWorkspace]);
 
@@ -589,6 +613,7 @@ export default function App() {
             </div>
           ) : null}
 
+          <Suspense fallback={viewFallback}>
           {view === 'home' ? (
             <Dashboard
               projects={projects}
@@ -713,6 +738,7 @@ export default function App() {
               }}
             />
           ) : null}
+          </Suspense>
         </main>
       </div>
 

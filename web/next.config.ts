@@ -29,6 +29,18 @@ const nextConfig: NextConfig = {
     ];
     return config;
   },
+  async headers() {
+    return [
+      {
+        source: '/media/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
+        source: '/brand/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+    ];
+  },
   async rewrites() {
     if (process.env.VERCEL && !process.env.CLIPPER_API_URL) {
       return ['health', 'auth/:path*', 'api/:path*', 'projects/:path*', 'publishing'].map(

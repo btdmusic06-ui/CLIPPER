@@ -1,5 +1,7 @@
 'use client';
 
+import { LazyVideo } from './LazyVideo';
+
 import {
   Code2,
   Folder,
@@ -50,14 +52,14 @@ export function TeamsBentoSection() {
             <article className="h-full rounded-[24px] border border-white/[0.08] bg-[#121214] p-6 flex flex-col justify-between">
               <div className="relative h-56 rounded-2xl border border-white/[0.07] bg-black/60 overflow-hidden p-3 flex items-center gap-3">
                 <div className="relative h-full w-28 shrink-0 rounded-xl overflow-hidden border border-white/15 bg-black">
-                  <video
+                  <LazyVideo
                     src="/media/sol-ecommerce.mp4"
                     poster="/media/sol-ecommerce-poster.jpg"
                     autoPlay={!reduced}
                     muted
                     loop
                     playsInline
-                    preload="metadata"
+                    preload="none"
                     className="h-full w-full object-cover"
                   />
                   <span className="absolute top-1.5 left-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[8px] font-mono text-white">

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Pause, Play } from 'lucide-react';
+import { LazyVideo } from './LazyVideo';
 
 type ShowcaseClip = {
   id: string;
@@ -137,14 +138,13 @@ function ShowcaseCard({
         isSelected ? 'border-lime-300/65 -translate-y-1' : 'border-white/[0.11]',
       ].join(' ')}
     >
-      <video
+      <LazyVideo
         ref={videoRef}
         src={clip.video}
         poster={clip.poster}
         muted
         loop
         playsInline
-        preload="metadata"
         autoPlay={!reducedMotion}
         className="h-full w-full object-cover"
       />

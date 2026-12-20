@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Captions, Crop, Download, Palette, Play, Sparkles, SlidersHorizontal } from 'lucide-react';
+import { LazyVideo } from './LazyVideo';
 
 const TOOLS = [
   { id: 'captions', label: 'Captions', icon: Captions },
@@ -90,14 +91,14 @@ export function EditorPreview() {
               height: aspect === '9:16' ? 306 : aspect === '1:1' ? 248 : 180,
             }}
           >
-            <video
+            <LazyVideo
               src="/media/sol-agency.mp4"
               poster="/media/sol-agency-poster.jpg"
               autoPlay
               muted
               loop
               playsInline
-              preload="metadata"
+              preload="none"
               className="w-full h-full object-cover"
             />
             {track && (

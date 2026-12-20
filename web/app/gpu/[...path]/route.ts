@@ -68,12 +68,12 @@ async function worker(req: NextRequest, queue: PollingQueueClient) {
 async function waitForPart(queue: PollingQueueClient, id: string, index: number, until: number) {
   const name = 'reply-' + id + '-' + index;
   const results: Reply[] = [];
-  let delay = 200;
+  let delay = 80;
   while (Date.now() < until) {
     await new Promise(resolve => setTimeout(resolve, delay));
     await queue.receive(name, 'web', s => { results.push(open(String(s), name)); });
     if (results.length) return results[0]!;
-    delay = Math.min(delay + 150, 1000);
+    delay = Math.min(delay + 60, 300);
   }
   throw new Error('Worker timeout');
 }

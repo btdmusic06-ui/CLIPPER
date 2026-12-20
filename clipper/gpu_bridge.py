@@ -233,9 +233,9 @@ async def run(app, path: Path, key: str):
                     task = asyncio.create_task(deliver(client, app, path, msg))
                     tasks.add(task)
                     task.add_done_callback(tasks.discard)
-                    busy_until = now + 18
+                    busy_until = now + 45
                 delay = 1
-                await asyncio.sleep(.5 if now < busy_until else 6)
+                await asyncio.sleep(.2 if now < busy_until else .8)
             except Exception as exc:
                 online = False
                 LOG.warning('GPU worker reconnecting (%s, HTTP %s)', type(exc).__name__,

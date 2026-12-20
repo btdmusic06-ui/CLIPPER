@@ -2,6 +2,7 @@
 
 import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { LazyVideo } from './LazyVideo';
 import {
   Check,
   ChevronLeft,
@@ -73,14 +74,14 @@ function WeekOfClipsStage({ reduced }: { reduced: boolean }) {
             className="flex flex-col items-center justify-center gap-6"
           >
             <div className="relative w-[210px] sm:w-[260px] aspect-video rounded-xl overflow-hidden border border-white/15 bg-black shadow-[0_18px_45px_rgba(0,0,0,0.65)]">
-              <video
+              <LazyVideo
                 src="/media/clipper-hero.mp4"
                 poster="/media/clipper-hero-poster.jpg"
                 autoPlay={!reduced}
                 muted
                 loop
                 playsInline
-                preload="metadata"
+                preload="none"
                 className="h-full w-full object-cover"
               />
               <span className="absolute bottom-2 left-2 rounded-md bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-zinc-950 shadow">
@@ -360,14 +361,14 @@ function RawPolishedStage({ reduced }: { reduced: boolean }) {
       >
         {/* Polished Base Layer (Right side) */}
         <div className="absolute inset-0">
-          <video
+          <LazyVideo
             src="/media/creator-vertical.mp4"
             poster="/media/creator-vertical-poster.jpg"
             autoPlay={!reduced}
             muted
             loop
             playsInline
-            preload="metadata"
+            preload="none"
             className="h-full w-full object-cover saturate-[1.18] contrast-[1.08] brightness-[1.05]"
           />
           <AnimatePresence initial={false}>
@@ -380,14 +381,14 @@ function RawPolishedStage({ reduced }: { reduced: boolean }) {
                 transition={{ duration: 0.35 }}
                 className="pointer-events-none absolute right-3 bottom-14 w-[112px] aspect-[16/10] rounded-xl overflow-hidden shadow-lg border border-white/25 bg-black"
               >
-                <video
+                <LazyVideo
                   src="/media/feat-broll.mp4"
                   poster="/media/feat-broll-poster.jpg"
                   autoPlay={!reduced}
                   muted
                   loop
                   playsInline
-                  preload="metadata"
+                  preload="none"
                   className="h-full w-full object-cover"
                 />
               </motion.div>
@@ -408,14 +409,14 @@ function RawPolishedStage({ reduced }: { reduced: boolean }) {
           className="pointer-events-none absolute inset-0"
           style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
         >
-          <video
+          <LazyVideo
             src="/media/creator-vertical.mp4"
             poster="/media/creator-vertical-poster.jpg"
             autoPlay={!reduced}
             muted
             loop
             playsInline
-            preload="metadata"
+            preload="none"
             className="h-full w-full object-cover saturate-[0.5] contrast-[0.86] brightness-[0.84] sepia-[0.08]"
           />
         </div>
@@ -673,14 +674,14 @@ function BrandKitStage({ reduced }: { reduced: boolean }) {
           boxShadow: `0 16px 40px -12px ${active.tintBg}`,
         }}
       >
-        <video
+        <LazyVideo
           src="/media/sol-broadcast.mp4"
           poster="/media/sol-broadcast-poster.jpg"
           autoPlay={!reduced}
           muted
           loop
           playsInline
-          preload="metadata"
+          preload="none"
           className="h-full w-full object-cover"
         />
         <div

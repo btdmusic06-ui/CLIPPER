@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { CalendarDays, Check, Palette, Sparkles } from 'lucide-react';
 import { HeroImport } from './HeroImport';
 import { useReducedMotion } from './useReducedMotion';
+import { LazyVideo } from './LazyVideo';
 
 type HeroTab = {
   id: 'clips' | 'edits' | 'scheduled' | 'brand';
@@ -126,14 +127,14 @@ export function HomeHero() {
                             key={`${dup}-${card.video}`}
                             className="relative w-[132px] sm:w-[154px] shrink-0 aspect-[9/16] rounded-2xl overflow-hidden border border-white/[0.14] bg-black shadow-xl"
                           >
-                            <video
+                            <LazyVideo
                               src={card.video}
                               poster={card.poster}
                               autoPlay={!reduced}
                               muted
                               loop
                               playsInline
-                              preload="metadata"
+                              preload="none"
                               className="h-full w-full object-cover"
                             />
                             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/35" />
@@ -161,14 +162,14 @@ export function HomeHero() {
                   className="space-y-3"
                 >
                   <div className="relative aspect-video rounded-2xl overflow-hidden border border-white/[0.12] bg-black shadow-2xl">
-                    <video
+                    <LazyVideo
                       src="/media/clipper-hero.mp4"
                       poster="/media/clipper-hero-poster.jpg"
                       autoPlay={!reduced}
                       muted
                       loop
                       playsInline
-                      preload="metadata"
+                      preload="none"
                       className="h-full w-full object-cover"
                     />
                     <span className="absolute left-3 top-3 rounded-lg border border-white/15 bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-md">
@@ -259,14 +260,14 @@ export function HomeHero() {
                   className="flex items-center justify-center gap-4"
                 >
                   <div className="relative w-[176px] sm:w-[196px] aspect-[9/16] rounded-2xl overflow-hidden border border-white/15 bg-black shadow-2xl">
-                    <video
+                    <LazyVideo
                       src="/media/clipper-v1.mp4"
                       poster="/media/clipper-v1-poster.jpg"
                       autoPlay={!reduced}
                       muted
                       loop
                       playsInline
-                      preload="metadata"
+                      preload="none"
                       className="h-full w-full object-cover"
                     />
                     <span className="absolute left-2.5 top-2.5 rounded-md bg-black/70 px-2 py-0.5 font-mono text-[9px] font-semibold text-white">

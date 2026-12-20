@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'motion/react';
 import { Check, FolderSync, Palette, RefreshCw, Sparkles } from 'lucide-react';
 import { useReducedMotion } from './useReducedMotion';
+import { LazyVideo } from './LazyVideo';
 
 type StepDef = {
   id: string;
@@ -190,14 +191,14 @@ export function StickyWorkflowSection() {
                       transition={{ duration: 0.35 }}
                       className="h-full w-full"
                     >
-                      <video
+                      <LazyVideo
                         src={active.video}
                         poster={active.poster}
                         autoPlay={!reduced}
                         muted
                         loop
                         playsInline
-                        preload="metadata"
+                        preload="none"
                         className="h-full w-full object-cover"
                       />
                     </motion.div>
