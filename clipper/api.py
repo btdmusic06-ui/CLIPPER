@@ -74,6 +74,12 @@ def state(id, status, error=None):
 
 @app.middleware('http')
 async def same_origin(request: Request, call_next):
+    if os.environ.get('CLIPPER_REQUIRE_GATEWAY_HMAC', '0').strip() in ('1', 'true', 'yes'):
+        try:
+            raw_body = await request.body()
+            gateway_security.verify_gateway_hmac(request, raw_body)
+        except HTTPException as exc:
+            return JSONResponse(status_code=exc.status_code, content={'detail': exc.detail})
     if request.method not in ('GET', 'HEAD', 'OPTIONS') and request.url.path != '/api/billing/webhook':
         origin = request.headers.get('origin')
         if origin:
@@ -1096,11 +1102,61 @@ def edit_download(id: str, rev: str, account: dict = Depends(current_account)):
     return FileResponse(p, media_type='video/mp4', filename=p.name)
 
 
+def cleanup_expired_projects(db_file: Path | str | None = None, root_dir: Path | None = None) -> int:
+    """Delete projects older than their owner's retention_days (or CLIPPER_RETENTION_DAYS)."""
+    import time as _time
+    qdb = Path(db_file) if db_file is not None else db_path()
+    root = Path(root_dir) if root_dir is not None else ROOT
+    default_days = max(1, int(os.environ.get('CLIPPER_RETENTION_DAYS') or 90))
+    now = _time.time()
+    deleted = 0
+    accounts.connect(qdb).close()
+    with closing(sqlite3.connect(qdb, timeout=30.0)) as c:
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='jobs'").fetchone():
+            return 0
+        rows = c.execute(
+            'SELECT j.id, j.owner, a.retention_days FROM jobs j LEFT JOIN accounts a ON a.id=j.owner'
+        ).fetchall()
+    for pid, owner_id, ret_days in rows:
+        proj_dir = root / str(pid)
+        if not proj_dir.is_dir():
+            continue
+        days = int(ret_days) if (ret_days is not None and int(ret_days) >= 1) else default_days
+        cutoff = now - (days * 86400)
+        try:
+            mtime = proj_dir.stat().st_mtime
+        except OSError:
+            continue
+        if mtime < cutoff:
+            shutil.rmtree(proj_dir, ignore_errors=True)
+            if owner_id:
+                try:
+                    storage.delete_project_objects(qdb, root, str(owner_id), str(pid))
+                except Exception:
+                    pass
+            try:
+                queue_worker.delete_project_jobs(qdb, str(pid))
+            except Exception:
+                pass
+            with closing(sqlite3.connect(qdb, timeout=30.0)) as c, c:
+                c.execute('DELETE FROM jobs WHERE id=?', (str(pid),))
+                try:
+                    c.execute('DELETE FROM exports WHERE project_id=?', (str(pid),))
+                except Exception:
+                    pass
+            deleted += 1
+    return deleted
+
+
 @app.on_event('startup')
 def recover_interrupted():
     qdb = db_path()
     try:
         storage.cleanup_expired_temp_files(qdb, ROOT)
+    except Exception:
+        pass
+    try:
+        cleanup_expired_projects(qdb, ROOT)
     except Exception:
         pass
     recovered_set: set[str] = set()

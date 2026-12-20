@@ -305,7 +305,91 @@ def test_clippa_full_e2e_workflows():
             assert after_rec['status'] == 'complete'
             assert any('Recovered after server restart' in l['message'] for l in after_rec['logs'])
 
-            # 11. GDPR data export, project delete, and account erasure
+            # 11. Authorized URL import + real Faster-Whisper transcription + SRT/VTT + tracking + 16:9/1:1 reframing
+            import functools
+            import http.server
+            import threading
+            from clipper import ingestion
+
+            class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+                def log_message(self, format, *args):
+                    pass
+
+            handler = functools.partial(_QuietHandler, directory=str(tmp))
+            httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+            port = httpd.server_address[1]
+            srv_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+            srv_thread.start()
+            orig_validate = ingestion.validate_public_url
+            orig_download = ingestion.download_remote_media
+            test_url = f'http://127.0.0.1:{port}/source_test.mp4'
+            try:
+                ingestion.validate_public_url = lambda url, resolve_dns=True: url if url == test_url else orig_validate(url, resolve_dns=resolve_dns)
+                def _local_dl(url, dest_dir):
+                    if url == test_url:
+                        dest = Path(dest_dir) / 'remote_src.mp4'
+                        shutil.copy2(vid, dest)
+                        return dest, {'source_url': url, 'title': 'Authorized Local Speech Video'}
+                    return orig_download(url, dest_dir)
+                ingestion.download_remote_media = _local_dl
+
+                imp = user_a.post('/projects/import-url', json={'url': test_url, 'query': 'hook'})
+                assert imp.status_code == 202, imp.text
+                imp_pid = imp.json()['id']
+                imp_st = _wait_project(user_a, imp_pid, timeout_s=120.0)
+                assert imp_st['status'] == 'complete', imp_st
+                tr = user_a.get(f'/projects/{imp_pid}/transcript')
+                assert tr.status_code == 200 and len(tr.json().get('words') or []) >= 3, tr.text
+                srt = user_a.get(f'/projects/{imp_pid}/clips/1/captions.srt')
+                vtt = user_a.get(f'/projects/{imp_pid}/clips/1/captions.vtt')
+                assert srt.status_code == 200 and '-->' in srt.text, srt.text
+                assert vtt.status_code == 200 and vtt.text.startswith('WEBVTT'), vtt.text
+                trk = user_a.get(f'/projects/{imp_pid}/clips/1/tracking')
+                assert trk.status_code == 200 and isinstance(trk.json(), dict)
+
+                # Multi-ratio reframing: 16:9 (1920x1080) and 1:1 (1080x1080)
+                for ratio, expected_dims in (('16:9', (1920, 1080)), ('1:1', (1080, 1080))):
+                    ae_r = user_a.post(
+                        f'/projects/{imp_pid}/auto-edit',
+                        json={'prompt': f'Clean {ratio} edit with captions', 'clip_index': 1, 'aspect_ratio': ratio},
+                    )
+                    assert ae_r.status_code == 200, ae_r.text
+                    rev_file = tmp / imp_pid / f"edit-{ae_r.json()['revision']}.mp4"
+                    dims_out = subprocess.check_output(
+                        ['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', str(rev_file)],
+                        text=True,
+                    ).strip()
+                    assert dims_out == f'{expected_dims[0]},{expected_dims[1]}', dims_out
+            finally:
+                ingestion.validate_public_url = orig_validate
+                ingestion.download_remote_media = orig_download
+                httpd.shutdown()
+                httpd.server_close()
+
+            # 12. HMAC gateway auth check
+            os.environ['CLIPPER_GATEWAY_SECRET'] = 'gw_test_secret_987'
+            os.environ['CLIPPER_REQUIRE_GATEWAY_HMAC'] = '1'
+            try:
+                assert user_a.get('/api/social-formats').status_code == 401
+                ts = str(int(time.time()))
+                msg = f'{ts}.GET./api/social-formats.'.encode('utf-8')
+                sig = hmac.new(b'gw_test_secret_987', msg, hashlib.sha256).hexdigest()
+                ok_gw = user_a.get('/api/social-formats', headers={'X-Clipper-Timestamp': ts, 'X-Clipper-Signature': sig})
+                assert ok_gw.status_code == 200, ok_gw.text
+            finally:
+                os.environ.pop('CLIPPER_REQUIRE_GATEWAY_HMAC', None)
+                os.environ.pop('CLIPPER_GATEWAY_SECRET', None)
+
+            # 13. GDPR retention cleanup deletes backdated project while preserving current project
+            old_dir = tmp / imp_pid
+            old_ts = time.time() - (61 * 86400)  # Alice retention_days=60
+            os.utime(old_dir, (old_ts, old_ts))
+            removed_count = api.cleanup_expired_projects(api.db_path(), tmp)
+            assert removed_count == 1
+            assert not old_dir.exists()
+            assert (tmp / pid).exists()
+
+            # 14. GDPR data export, project delete, and account erasure
             exp = user_a.get('/api/account/export')
             assert exp.status_code == 200 and exp.json()['account']['email'] == 'alice@clippa.test'
             assert user_a.delete(f'/projects/{pid}').status_code == 200
