@@ -88,8 +88,9 @@ export const SOLUTIONS = [
 ].map(([slug, name, tagline, media]) => ({ slug: slug as string, name: name as string, tagline: tagline as string, media: media as Media }));
 
 export const RESOURCES = [
+  { slug: 'customer-stories', name: 'Customer stories' },
+  { slug: 'blog', name: 'Blog' },
   { slug: 'learning-center', name: 'Learning center' },
   { slug: 'help-center', name: 'Help center' },
-  { slug: 'blog', name: 'Blog' },
   { slug: 'changelog', name: 'Product changelog' },
 ];

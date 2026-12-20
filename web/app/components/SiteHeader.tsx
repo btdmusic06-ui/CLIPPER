@@ -30,6 +30,11 @@ import {
   HeartHandshake,
   ShoppingBag,
   Building2,
+  BookOpen,
+  FileText,
+  GraduationCap,
+  HelpCircle,
+  History,
   type LucideIcon,
 } from 'lucide-react';
 import { ClipperLogo } from './ClipperLogo';
@@ -78,6 +83,14 @@ const SOLUTION_META: Record<string, { icon: LucideIcon; desc: string }> = {
   church: { icon: HeartHandshake, desc: 'Share Sunday sermon moments with readable captions.' },
   ecommerce: { icon: ShoppingBag, desc: 'Clip product demos with local close-up B-roll overlays.' },
   'real-estate': { icon: Building2, desc: 'Turn property walkthroughs into vertical listing shorts.' },
+};
+
+const RESOURCE_META: Record<string, { icon: LucideIcon; desc: string }> = {
+  'customer-stories': { icon: BookOpen, desc: 'Real CLIPPER workflow blueprints across creator and team use cases.' },
+  blog: { icon: FileText, desc: 'Technical guides on Whisper, libass captions, OpenCV and FCPXML.' },
+  'learning-center': { icon: GraduationCap, desc: 'Step-by-step video walkthroughs and quickstart checklists.' },
+  'help-center': { icon: HelpCircle, desc: 'Searchable docs for local setup, Studio Editor, API and troubleshooting.' },
+  changelog: { icon: History, desc: 'Transparent timeline of live releases and upcoming roadmap work.' },
 };
 
 function Badge({ kind }: { kind?: 'New' | 'Updated' }) {
@@ -294,8 +307,78 @@ export function SiteHeader() {
               ) : null}
 
               {open === 'resources' ? (
-                <div className="grid grid-cols-4 gap-2">
-                  {RESOURCES.map((r) => item('/resources/' + r.slug, r.name))}
+                <div className="grid grid-cols-12 gap-4 items-stretch">
+                  <div className="col-span-7">
+                    <p className="px-2 pb-1.5 text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500">
+                      Resources &amp; documentation
+                    </p>
+                    <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+                      {RESOURCES.map((r) => {
+                        const meta = RESOURCE_META[r.slug];
+                        const Icon = meta?.icon ?? BookOpen;
+                        return (
+                          <Link
+                            key={r.slug}
+                            href={'/resources/' + r.slug}
+                            onClick={() => setOpen(null)}
+                            className="flex items-start gap-2.5 rounded-lg px-2 py-2 hover:bg-white/[0.06] group"
+                          >
+                            <span className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-zinc-300 group-hover:text-white">
+                              <Icon className="w-4 h-4" />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block text-[13px] text-zinc-200 group-hover:text-white">
+                                {r.name}
+                              </span>
+                              <span className="block text-[11px] leading-snug text-zinc-400 line-clamp-2">
+                                {meta?.desc}
+                              </span>
+                            </span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="col-span-5 border-l border-white/[0.07] pl-4 grid grid-cols-2 gap-3">
+                    {[
+                      {
+                        media: VIDEOS.solAgency,
+                        label: 'Workflow blueprints',
+                        sub: 'How agencies & teams structure local clipping',
+                        href: '/resources/customer-stories',
+                      },
+                      {
+                        media: VIDEOS.featCooking,
+                        label: 'Quickstart walkthroughs',
+                        sub: 'From raw file to 9:16 captioned MP4 locally',
+                        href: '/resources/learning-center',
+                      },
+                    ].map((card) => (
+                      <Link
+                        key={card.href}
+                        href={card.href}
+                        onClick={() => setOpen(null)}
+                        className="group rounded-xl overflow-hidden border border-white/[0.08] bg-black hover:border-white/25 transition-colors flex flex-col justify-between"
+                      >
+                        <div className="px-3 pt-3 pb-2">
+                          <p className="text-[12px] font-semibold text-white group-hover:text-lime-300 transition-colors">
+                            {card.label}
+                          </p>
+                          <p className="text-[11px] text-zinc-400 mt-0.5 line-clamp-2">{card.sub}</p>
+                        </div>
+                        <video
+                          src={card.media.video}
+                          poster={card.media.poster}
+                          autoPlay
+                          muted
+                          loop
+                          playsInline
+                          preload="metadata"
+                          className="w-full h-36 object-cover"
+                        />
+                      </Link>
+                    ))}
+                  </div>
                 </div>
               ) : null}
             </div>
