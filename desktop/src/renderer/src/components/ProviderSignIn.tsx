@@ -10,7 +10,7 @@ export function providerLabel(name: string | null) {
   return name && Object.hasOwn(labels, name) ? labels[name] : null;
 }
 
-export function ProviderSignIn() {
+export function ProviderSignIn({ theme = 'dark' }: { theme?: 'dark' | 'light' } = {}) {
   const [providers, setProviders] = useState<string[]>([]);
   useEffect(() => {
     if (location.hostname !== 'clipper-wheat.vercel.app') return;
@@ -22,15 +22,27 @@ export function ProviderSignIn() {
     return () => controller.abort();
   }, []);
   if (!providers.length) return null;
+  const isLight = theme === 'light';
   return (
-    <div className="mt-5 space-y-2">
-      {providers.map(name => (
-        <a key={name} href={'/gpu/oauth/' + name}
-          className="flex items-center justify-center rounded-xl border border-white/20 bg-white/5 px-4 py-2.5 text-sm font-medium text-white hover:bg-white/10">
-          Continue with {labels[name]}
-        </a>
-      ))}
-      <div className="pt-2 text-center text-xs text-zinc-400">or sign in with email</div>
+    <div className="space-y-2">
+      <div className={isLight ? 'pb-1 text-center text-[11px] text-[#8d8b84]' : 'pb-1 text-center text-[11px] text-[#7e818c]'}>
+        or continue with
+      </div>
+      <div className="flex flex-wrap justify-center gap-2">
+        {providers.map(name => (
+          <a
+            key={name}
+            href={'/gpu/oauth/' + name}
+            className={
+              isLight
+                ? 'flex-1 min-w-[96px] flex items-center justify-center rounded-full bg-[#f4f3ef] px-3 py-2 text-[12px] font-semibold text-[#171717] shadow-[3px_3px_8px_rgba(168,165,156,0.5),-3px_-3px_8px_rgba(255,255,255,0.95)] hover:text-[#ea5a36] transition-colors'
+                : 'flex-1 min-w-[96px] flex items-center justify-center rounded-full bg-[#24262e] px-3 py-2 text-[12px] font-semibold text-[#f5f5f7] shadow-[4px_4px_10px_rgba(5,6,9,0.75),-3px_-3px_8px_rgba(255,255,255,0.04)] hover:text-[#ea5a36] transition-colors'
+            }
+          >
+            {labels[name]}
+          </a>
+        ))}
+      </div>
     </div>
   );
 }

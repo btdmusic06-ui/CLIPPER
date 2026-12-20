@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   Bell,
@@ -14,7 +14,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { CommandSearchModal } from './components/CommandSearchModal';
-import { ProviderSignIn } from './components/ProviderSignIn';
+import { SoftAuthCard } from './components/SoftAuthCard';
 import { StudioSidebar, type ProducerTabId, type StudioView } from './components/StudioSidebar';
 import { ToastBar, type ToastItem, type ToastTone } from './components/ToastBar';
 import { UpgradeResolutionModal } from './components/UpgradeResolutionModal';
@@ -138,9 +138,6 @@ export default function App() {
   const [toast, setToast] = useState<ToastItem | null>(null);
 
   // Auth form
-  const [authError, setAuthError] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [signupMode, setSignupMode] = useState(false);
 
   // URL / AI Producer handoffs
@@ -275,30 +272,23 @@ export default function App() {
     return window.clipper.on('engine:status', (status) => setEngineLabel(status.state));
   }, [health]);
 
-  async function onLogin(event: FormEvent) {
-    event.preventDefault();
-    setAuthError('');
-    try {
-      const next = await api.login(email, password);
+  async function onStudioSignIn(nextEmail: string, nextPassword: string) {
+    const next = await api.login(nextEmail, nextPassword);
+    window.setTimeout(() => {
       setAccount(next);
-      await refreshWorkspace();
+      void refreshWorkspace();
       notify(`Welcome back, ${next.email}`, 'success');
-    } catch (error) {
-      setAuthError(error instanceof Error ? error.message : 'Login failed');
-    }
+    }, 650);
   }
 
-  async function onRegister() {
-    setAuthError('');
-    try {
-      await api.register(email, password);
-      const next = await api.login(email, password);
+  async function onStudioJoin(displayName: string, nextEmail: string, nextPassword: string) {
+    await api.register(nextEmail, nextPassword);
+    const next = await api.login(nextEmail, nextPassword);
+    window.setTimeout(() => {
       setAccount(next);
-      await refreshWorkspace();
-      notify('Account created — ready to clip!', 'success');
-    } catch (error) {
-      setAuthError(error instanceof Error ? error.message : 'Registration failed');
-    }
+      void refreshWorkspace();
+      notify(displayName ? `Welcome, ${displayName} — ready to clip!` : 'Account created — ready to clip!', 'success');
+    }, 650);
   }
 
   async function onLogout() {
@@ -787,66 +777,17 @@ export default function App() {
 
       {/* Sign In / Create Account Overlay */}
       {!account && !offline ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/65 px-4 backdrop-blur-md">
-          <section className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-3xl border border-white/12 bg-[#141416] p-7 shadow-[0_32px_90px_rgba(0,0,0,0.85)]">
-            <img src="/brand/clipper-lockup.png" alt="CLIPPER" className="mb-5 h-7" />
-            <h1 className="text-2xl font-bold tracking-tight text-white">
-              {signupMode ? 'Create your Studio account' : 'Sign in to CLIPPER Studio'}
-            </h1>
-            <p className="mt-2 text-sm text-zinc-400">
-              {hostedGpu
-                ? 'GPU access is by approval only. Sign in with an account approved on LILCHASER.'
-                : 'Your projects, brand templates, and clip exports stay private to this local workspace.'}
-            </p>
-            {hostedGpu && <ProviderSignIn />}
-            <form className="mt-6 space-y-4" onSubmit={(e) => void onLogin(e)}>
-              <label className="block space-y-1.5 text-xs">
-                <span className="text-zinc-300">Email</span>
-                <input
-                  className="w-full rounded-xl border border-white/12 bg-[#0e0e10] px-3.5 py-2.5 text-sm text-white outline-none focus:border-white/35"
-                  type="email"
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
-              </label>
-              <label className="block space-y-1.5 text-xs">
-                <span className="text-zinc-300">Password (min 12 chars)</span>
-                <input
-                  className="w-full rounded-xl border border-white/12 bg-[#0e0e10] px-3.5 py-2.5 text-sm text-white outline-none focus:border-white/35"
-                  type="password"
-                  autoComplete="current-password"
-                  minLength={12}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </label>
-              <div className="flex gap-2 pt-1">
-                <button
-                  className="flex-1 rounded-xl bg-white py-2.5 text-sm font-semibold text-[#111111] transition-colors hover:bg-zinc-200"
-                  type={signupMode ? 'button' : 'submit'}
-                  onClick={signupMode ? () => void onRegister() : undefined}
-                >
-                  {signupMode ? 'Create account' : 'Sign in'}
-                </button>
-                {!hostedGpu ? (
-                  <button
-                    className="flex-1 rounded-xl border border-white/12 bg-[#222226] py-2.5 text-sm font-medium text-zinc-200 hover:bg-[#2c2c32]"
-                    type="button"
-                    onClick={() => (signupMode ? setSignupMode(false) : void onRegister())}
-                  >
-                    {signupMode ? 'Have an account' : 'Create account'}
-                  </button>
-                ) : null}
-              </div>
-              {authError ? <p className="text-xs text-rose-400">{authError}</p> : null}
-            </form>
-            <p className="mt-5 flex items-center gap-1.5 font-mono text-[11px] text-zinc-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> {health}
-            </p>
-          </section>
+        <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/70 px-4 py-8 backdrop-blur-md">
+          <SoftAuthCard
+            overlay
+            initialMode={signupMode ? 'join' : 'signin'}
+            allowJoin={!hostedGpu}
+            showProviders={hostedGpu}
+            footerStatus={health}
+            onModeChange={(nextMode) => setSignupMode(nextMode === 'join')}
+            onSignIn={onStudioSignIn}
+            onJoin={onStudioJoin}
+          />
         </div>
       ) : null}
 
