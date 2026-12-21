@@ -26,6 +26,8 @@ ROUTES = re.compile(
     r'|GET /api/video-gen/(?:status|jobs(?:/[a-f0-9]{32}(?:/media)?)?)'
     r'|POST /api/video-gen/jobs(?:/[a-f0-9]{32}/(?:cancel|open-in-editor))?'
     r'|DELETE /api/video-gen/jobs/[a-f0-9]{32}'
+    r'|GET /api/openmotion/(?:status|styles|jobs(?:/[a-f0-9]{32}(?:/(?:media|package))?)?)'
+    r'|POST /api/openmotion/(?:analyze-reference|jobs(?:/[a-f0-9]{32}/cancel)?)'
     r'|GET /projects/[a-f0-9]{32}(?:/(?:clips|transcript|revisions|poster|clips/1/download))?'
 )
 

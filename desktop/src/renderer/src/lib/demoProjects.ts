@@ -52,6 +52,13 @@ export const STUDIO_RECIPES: StudioRecipe[] = [
     producerTab: 'captions',
   },
   {
+    id: 'openmotion',
+    label: 'OpenMotion Auto-Edit',
+    poster: '/media/creator-vertical-poster.jpg',
+    isNew: true,
+    navigateView: 'openmotion',
+  },
+  {
     id: 'ai-video-gen',
     label: 'AI Video Gen',
     poster: '/media/clipper-hero-poster.jpg',

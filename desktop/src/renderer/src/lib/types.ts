@@ -459,3 +459,135 @@ export interface VideoGenJob {
   created_at: number;
   updated_at: number;
 }
+
+export type OpenMotionStyleId =
+  | 'podcast_captions'
+  | 'social_highlights'
+  | 'business_promo'
+  | 'cinematic_storytelling';
+
+export interface OpenMotionStyle {
+  id: OpenMotionStyleId;
+  name: string;
+  tagline: string;
+  description: string;
+  default_ratio: '9:16' | '16:9' | '1:1' | '4:5';
+  default_platform: string;
+  caption_style: string;
+  color_grade: string;
+  transition: string;
+  default_primary: string;
+  default_accent: string;
+  intro_default: boolean;
+  outro_default: boolean;
+  waveform: boolean;
+  progress_bar: boolean;
+  dynamic_zoom: boolean;
+  letterbox: boolean;
+  music_default: boolean;
+  badges: string[];
+}
+
+export interface OpenMotionPlatform {
+  id: string;
+  label: string;
+  ratio: '9:16' | '16:9' | '1:1' | '4:5';
+  width: number;
+  height: number;
+  max_duration_s: number;
+}
+
+export interface OpenMotionStatus {
+  ready: boolean;
+  engine: string;
+  spec_version: string;
+  license: string;
+  external_api_required: boolean;
+  cost_per_render_usd: number;
+  optional_llm_configured: boolean;
+  styles_count: number;
+  platforms_count: number;
+  capabilities: {
+    ffmpeg: boolean;
+    nvenc: boolean;
+    libass_captions: boolean;
+    faster_whisper: boolean;
+    pillow: boolean;
+    opencv: boolean;
+  };
+  storage?: {
+    configured: boolean;
+    backend: string;
+    bucket_set: boolean;
+  };
+}
+
+export interface OpenMotionReferenceProfile {
+  reference_id?: string;
+  filename?: string;
+  aspect_ratio: string;
+  width?: number;
+  height?: number;
+  duration?: number;
+  cut_count?: number;
+  cuts_per_minute?: number;
+  avg_shot_duration_sec?: number;
+  avg_motion?: number;
+  avg_brightness?: number;
+  pacing: string;
+  primary_color: string;
+  dominant_color?: string;
+  accent_color: string;
+  palette: string[];
+  recommended_style: OpenMotionStyleId;
+  recommended_transition?: string;
+  recommended_dynamic_zoom?: boolean;
+}
+
+export interface OpenMotionJobResult {
+  job_id: string;
+  project_id: string;
+  clip_index: number;
+  mode: 'preview' | 'export';
+  style_id: OpenMotionStyleId;
+  style_name: string;
+  ratio: string;
+  platform: string;
+  width: number;
+  height: number;
+  fps: number;
+  duration: number;
+  has_audio: boolean;
+  size_bytes: number;
+  encoder: string;
+  effects_applied: string[];
+  media_url: string;
+  preview_url: string;
+  download_url: string;
+  package_url: string;
+  storage_backend: string;
+  storage_key?: string | null;
+  signed_download_url?: string | null;
+  brand_name: string;
+  primary_color: string;
+  accent_color: string;
+  motion_md: string;
+  design_md: string;
+  reference_profile?: OpenMotionReferenceProfile | null;
+}
+
+export interface OpenMotionJob {
+  id: string;
+  project_id?: string;
+  job_type: string;
+  status: 'queued' | 'running' | 'complete' | 'failed' | 'canceled';
+  progress_pct: number;
+  current_step: string;
+  eta_seconds?: number | null;
+  error?: string | null;
+  logs: Array<{ ts: string; step: string; message: string }>;
+  payload: Record<string, unknown>;
+  result: OpenMotionJobResult | null;
+  created_at: string;
+  updated_at: string;
+}

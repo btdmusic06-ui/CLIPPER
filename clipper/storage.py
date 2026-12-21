@@ -384,6 +384,52 @@ def put_bytes_private(
     return {'key': key, 'size_bytes': len(data), 'backend': backend}
 
 
+def store_file_private(
+    db_path: Path | str,
+    root: Path,
+    owner_id: str,
+    key: str,
+    src_path: Path | str,
+    *,
+    content_type: str = 'video/mp4',
+    project_id: str | None = None,
+    kind: str = 'exports',
+    expires_at: int | None = None,
+) -> dict[str, Any]:
+    """Stream a local file to R2 (when configured) or private local storage without loading into RAM."""
+    assert_owner(key, owner_id)
+    src = Path(src_path).resolve()
+    if not src.is_file():
+        raise FileNotFoundError(f'Source file missing: {src}')
+    size_bytes = int(src.stat().st_size)
+    if is_r2_configured():
+        client = _s3_client()
+        client.upload_file(
+            str(src),
+            _r2_bucket(),
+            key,
+            ExtraArgs={'ContentType': content_type},
+        )
+        backend = 'r2'
+    else:
+        dest = _local_path(root, key)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dest)
+        backend = 'local-private'
+    record_object(
+        db_path,
+        key=key,
+        owner_id=owner_id,
+        size_bytes=size_bytes,
+        content_type=content_type,
+        backend=backend,
+        project_id=project_id,
+        kind=kind,
+        expires_at=expires_at,
+    )
+    return {'key': key, 'size_bytes': size_bytes, 'backend': backend}
+
+
 def resolve_local_file(db_path: Path | str, root: Path, key: str, owner_id: str) -> Path:
     assert_owner(key, owner_id)
     target = _local_path(root, key)

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from clipper import media_env
 from clipper import ingestion
 from clipper import vision
-from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, producer, publishing, queue_worker, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index
+from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index
 from clipper.engine import candidates
 from clipper.advanced import rank, render
 from clipper.intelligence import ollama_embed, ollama_rerank_clips, score_candidate
@@ -2746,7 +2746,7 @@ def project_auto_edit(id: str, body: AutoEditRequest, account: dict = Depends(cu
     probe = media_env.probe_media(source)
     from clipper import brandkit
     try:
-        bk = brandkit.load_brand(ROOT, account['id']) if hasattr(brandkit, 'load_brand') else None
+        bk = brandkit.load_kit(ROOT, account['id'])
     except Exception:
         bk = None
     try:
@@ -3130,3 +3130,575 @@ def api_admin_support_reply(ticket_id: str, body: AdminSupportReplyRequest, requ
         metadata={'status': updated['status']}, ip_address=_client_ip(request),
     )
     return updated
+
+
+# =============================================================================
+# OpenMotion Motion-Graphics Auto-Edit Endpoints (Async Background Jobs)
+# =============================================================================
+
+_OM_VIDEO_EXTS = {'.mp4', '.mov', '.mkv', '.webm', '.m4v'}
+_OM_LOGO_EXTS = {'.png', '.webp', '.jpg', '.jpeg'}
+_OM_MAX_VIDEO_BYTES = 500 * 1024 * 1024
+_OM_MAX_REF_BYTES = 200 * 1024 * 1024
+_OM_MAX_LOGO_BYTES = 8 * 1024 * 1024
+
+
+def _om_bool(val: str | bool | None, default: bool | None = None) -> bool | None:
+    if val is None or val == '':
+        return default
+    if isinstance(val, bool):
+        return val
+    low = str(val).strip().lower()
+    if low in ('1', 'true', 'yes', 'on'):
+        return True
+    if low in ('0', 'false', 'no', 'off'):
+        return False
+    return default
+
+
+def _om_save_upload(upload: UploadFile, dest: Path, max_bytes: int, allowed_exts: set[str], label: str) -> None:
+    ext = Path(upload.filename or '').suffix.lower()
+    if ext not in allowed_exts:
+        raise HTTPException(422, f'Unsupported {label} file type ({ext or "unknown"}). Allowed: {", ".join(sorted(allowed_exts))}')
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    written = 0
+    with dest.open('wb') as fh:
+        while chunk := upload.file.read(1024 * 1024):
+            written += len(chunk)
+            if written > max_bytes:
+                dest.unlink(missing_ok=True)
+                raise HTTPException(413, f'{label} exceeds {max_bytes // (1024 * 1024)} MiB limit.')
+            fh.write(chunk)
+    if written == 0:
+        dest.unlink(missing_ok=True)
+        raise HTTPException(422, f'Uploaded {label} file is empty.')
+
+
+def _om_job_result(project_id: str, job_id: str, owner_id: str) -> dict | None:
+    meta_file = ROOT / project_id / f'openmotion-{job_id}.json'
+    if not meta_file.is_file():
+        return None
+    try:
+        data = json.loads(meta_file.read_text(encoding='utf-8'))
+    except Exception:
+        return None
+    if data.get('storage_key') and data.get('storage_backend') == 'r2':
+        try:
+            signed = storage.create_signed_download(db_path(), owner_id, data['storage_key'])
+            data['signed_download_url'] = signed.get('download_url')
+        except Exception:
+            pass
+    return data
+
+
+def _om_format_job(item: dict) -> dict:
+    pid = str(item.get('project_id') or '')
+    jid = str(item.get('id') or '')
+    out = dict(item)
+    if pid and jid and item.get('status') == 'complete':
+        out['result'] = _om_job_result(pid, jid, str(item.get('owner') or ''))
+    else:
+        out['result'] = None
+    return out
+
+
+def _run_openmotion_job(
+    job_id: str,
+    account_id: str,
+    project_id: str,
+    clip_index: int,
+    params: dict,
+    logo_file_str: str | None,
+    ref_file_str: str | None,
+) -> None:
+    qdb = db_path()
+    try:
+        queue_worker.mark_running(qdb, job_id, 'Starting OpenMotion render pipeline')
+        if queue_worker.is_canceled(qdb, job_id):
+            return
+
+        pdir = ROOT / project_id
+        source = pdir / 'source.mp4'
+        if not source.is_file():
+            raise RuntimeError('Source video file is missing.')
+
+        queue_worker.update_progress(qdb, job_id, progress_pct=12, step='preparing_source', message='Inspecting source footage')
+        probe = media_env.probe_media(source)
+        src_dur = float(probe.get('duration') or 1.0)
+
+        # Build clip descriptor (clip_index == 0 means full uploaded video)
+        clip: dict
+        if clip_index > 0 and (pdir / 'clips.json').is_file():
+            clips = json.loads((pdir / 'clips.json').read_text(encoding='utf-8'))
+            if not 1 <= clip_index <= len(clips):
+                raise RuntimeError(f'Clip #{clip_index} not found in project.')
+            clip = clips[clip_index - 1]
+        else:
+            words = []
+            if (pdir / 'transcript.json').is_file():
+                try:
+                    t_data = json.loads((pdir / 'transcript.json').read_text(encoding='utf-8'))
+                    words = t_data.get('words') or []
+                except Exception:
+                    words = []
+            clip = {'start': 0.0, 'end': src_dur, 'words': words, 'title': params.get('headline') or ''}
+
+        # Optional reference video analysis
+        ref_profile = params.get('reference_profile')
+        if ref_file_str and Path(ref_file_str).is_file():
+            queue_worker.update_progress(qdb, job_id, progress_pct=26, step='analyzing_reference', message='Analyzing reference video pacing & color palette')
+            ref_profile = openmotion.analyze_reference_video(Path(ref_file_str))
+
+        if queue_worker.is_canceled(qdb, job_id):
+            return
+
+        queue_worker.update_progress(qdb, job_id, progress_pct=38, step='compiling_motion_md', message='Compiling Motion Package v0.2 & style plan')
+        bk = None
+        try:
+            bk = brandkit.load_kit(ROOT, account_id)
+        except Exception:
+            bk = None
+
+        eff_logo = Path(logo_file_str) if (logo_file_str and Path(logo_file_str).is_file()) else None
+        if eff_logo is None:
+            try:
+                eff_logo = brandkit.asset_file(ROOT, account_id, 'logo')
+            except Exception:
+                eff_logo = None
+
+        plan = openmotion.compile_motion_plan(
+            style_id=str(params.get('style') or 'social_highlights'),
+            clip=clip,
+            source_duration=src_dur,
+            mode=str(params.get('mode') or 'export'),
+            platform=params.get('platform') or None,
+            aspect_ratio=params.get('aspect_ratio') or None,
+            resolution=params.get('resolution') or '1080p',
+            prompt=str(params.get('prompt') or ''),
+            brand_name=str(params.get('brand_name') or ''),
+            primary_color=str(params.get('primary_color') or ''),
+            accent_color=str(params.get('accent_color') or ''),
+            headline=str(params.get('headline') or ''),
+            subtitle=str(params.get('subtitle') or ''),
+            outro_cta=str(params.get('outro_cta') or ''),
+            include_intro=params.get('include_intro'),
+            include_outro=params.get('include_outro'),
+            captions_enabled=bool(params.get('captions_enabled', True)),
+            background_music=params.get('background_music'),
+            brand_kit=bk,
+            has_logo=eff_logo is not None,
+            reference_profile=ref_profile,
+        )
+
+        # Persist portable Motion Package v0.2 files
+        pkg_files = openmotion.build_motion_package_files(plan)
+        pkg_dir = pdir / f'openmotion-{job_id}-pkg'
+        pkg_dir.mkdir(parents=True, exist_ok=True)
+        for fname, content in pkg_files.items():
+            (pkg_dir / fname).write_text(content, encoding='utf-8')
+
+        mode = plan['mode']
+        out_mp4 = pdir / f'openmotion-{job_id}-{mode}.mp4'
+
+        with queue_worker.gpu_slot():
+            if queue_worker.is_canceled(qdb, job_id):
+                return
+            rendered = openmotion.render_openmotion(
+                source,
+                clip,
+                plan,
+                out_mp4,
+                root=ROOT,
+                account_id=account_id,
+                logo_path=eff_logo,
+                progress_cb=lambda pct, step, msg: queue_worker.update_progress(qdb, job_id, progress_pct=pct, step=step, message=msg),
+                cancel_cb=lambda: queue_worker.is_canceled(qdb, job_id),
+            )
+
+        if queue_worker.is_canceled(qdb, job_id):
+            out_mp4.unlink(missing_ok=True)
+            return
+
+        queue_worker.update_progress(qdb, job_id, progress_pct=94, step='saving_artifacts', message='Saving rendered video & Motion Package')
+
+        storage_backend = 'local-private'
+        storage_key = None
+        if mode == 'export':
+            rev_id = job_id
+            # Also mirror as project revision so existing download/export flows work seamlessly
+            rev_mp4 = pdir / f'edit-{rev_id}.mp4'
+            try:
+                shutil.copy2(out_mp4, rev_mp4)
+                (pdir / f'edit-{rev_id}.json').write_text(json.dumps({
+                    'index': clip_index,
+                    'kind': 'openmotion',
+                    'style_id': plan['style_id'],
+                    'ratio': plan['ratio'],
+                    'resolution': plan['resolution'],
+                    'encoder': rendered['encoder'],
+                    'duration': rendered['duration'],
+                    'width': rendered['width'],
+                    'height': rendered['height'],
+                    'effects_applied': rendered['effects_applied'],
+                }), encoding='utf-8')
+            except Exception:
+                pass
+
+            try:
+                key = storage.make_object_key(
+                    account_id,
+                    f"openmotion-{plan['style_id']}-{plan['ratio'].replace(':', 'x')}-{job_id[:8]}.mp4",
+                    project_id=project_id,
+                    kind='exports',
+                )
+                stored_obj = storage.store_file_private(
+                    qdb, ROOT, account_id, key, out_mp4,
+                    content_type='video/mp4',
+                    project_id=project_id,
+                    kind='exports',
+                )
+                storage_backend = stored_obj['backend']
+                storage_key = stored_obj['key']
+            except Exception:
+                storage_backend = 'local-private'
+
+            try:
+                billing.record_export(
+                    qdb, account_id, project_id, rev_id,
+                    kind='openmotion',
+                    aspect_ratio=plan['ratio'],
+                    resolution=plan['resolution'],
+                    encoder=rendered['encoder'],
+                    duration_seconds=rendered['duration'],
+                    size_bytes=rendered['size_bytes'],
+                    effects_applied=rendered['effects_applied'],
+                )
+                billing.create_notification(
+                    qdb, account_id, 'export_complete',
+                    'OpenMotion export ready',
+                    f"{plan['style_name']} ({plan['width']}x{plan['height']}, {rendered['duration']}s) is ready to download.",
+                    project_id=project_id,
+                )
+            except Exception:
+                pass
+
+        result_payload = {
+            'job_id': job_id,
+            'project_id': project_id,
+            'clip_index': clip_index,
+            'mode': mode,
+            'style_id': plan['style_id'],
+            'style_name': plan['style_name'],
+            'ratio': plan['ratio'],
+            'platform': plan['platform'],
+            'width': rendered['width'],
+            'height': rendered['height'],
+            'fps': rendered['fps'],
+            'duration': rendered['duration'],
+            'has_audio': rendered['has_audio'],
+            'size_bytes': rendered['size_bytes'],
+            'encoder': rendered['encoder'],
+            'effects_applied': rendered['effects_applied'],
+            'media_file': out_mp4.name,
+            'media_url': f'/api/openmotion/jobs/{job_id}/media',
+            'preview_url': f'/api/openmotion/jobs/{job_id}/media',
+            'download_url': f'/api/openmotion/jobs/{job_id}/media?download=1',
+            'package_url': f'/api/openmotion/jobs/{job_id}/package',
+            'storage_backend': storage_backend,
+            'storage_key': storage_key,
+            'brand_name': plan['brand_name'],
+            'primary_color': plan['primary_color'],
+            'accent_color': plan['accent_color'],
+            'motion_md': pkg_files['MOTION.md'],
+            'design_md': pkg_files['DESIGN.md'],
+            'reference_profile': ref_profile,
+            'plan': plan,
+        }
+        (pdir / f'openmotion-{job_id}.json').write_text(json.dumps(result_payload, indent=2), encoding='utf-8')
+        queue_worker.mark_complete(
+            qdb, job_id,
+            f"OpenMotion {mode} complete ({rendered['width']}x{rendered['height']}, {rendered['duration']}s via {rendered['encoder']})",
+        )
+    except Exception as exc:
+        if queue_worker.is_canceled(qdb, job_id):
+            return
+        queue_worker.mark_failed(qdb, job_id, str(exc)[:400])
+    finally:
+        # Clean up ephemeral per-job reference upload after analysis
+        if ref_file_str:
+            try:
+                Path(ref_file_str).unlink(missing_ok=True)
+            except Exception:
+                pass
+
+
+@app.get('/api/openmotion/status')
+def api_openmotion_status(account: dict = Depends(current_account)):
+    st = openmotion.engine_status()
+    st['storage'] = storage.storage_status()
+    return st
+
+
+@app.get('/api/openmotion/styles')
+def api_openmotion_styles(account: dict = Depends(current_account)):
+    return openmotion.list_styles_payload()
+
+
+@app.post('/api/openmotion/analyze-reference')
+def api_openmotion_analyze_reference(
+    reference_video: UploadFile = File(...),
+    account: dict = Depends(current_account),
+):
+    if not billing.is_feature_flag_enabled(db_path(), 'openmotion', default=True):
+        raise HTTPException(403, 'OpenMotion Auto-Edit is temporarily disabled.')
+    ref_dir = ROOT / '_openmotion' / account['id'] / 'refs'
+    ref_id = uuid.uuid4().hex
+    ext = Path(reference_video.filename or 'ref.mp4').suffix.lower() or '.mp4'
+    temp_path = ref_dir / f'{ref_id}{ext}'
+    try:
+        _om_save_upload(reference_video, temp_path, _OM_MAX_REF_BYTES, _OM_VIDEO_EXTS, 'reference video')
+        profile = openmotion.analyze_reference_video(temp_path)
+        profile['reference_id'] = ref_id
+        profile['filename'] = Path(reference_video.filename or 'reference.mp4').name[:120]
+        (ref_dir / f'{ref_id}.json').write_text(json.dumps(profile, indent=2), encoding='utf-8')
+        return profile
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(422, f'Could not analyze reference video: {str(exc)[:220]}')
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+
+@app.post('/api/openmotion/jobs', status_code=202)
+def api_openmotion_create_job(
+    style: str = Form('social_highlights'),
+    mode: str = Form('preview'),
+    project_id: str = Form(''),
+    clip_index: int = Form(0),
+    platform: str = Form(''),
+    aspect_ratio: str = Form(''),
+    resolution: str = Form('1080p'),
+    prompt: str = Form(''),
+    brand_name: str = Form(''),
+    primary_color: str = Form(''),
+    accent_color: str = Form(''),
+    headline: str = Form(''),
+    subtitle: str = Form(''),
+    outro_cta: str = Form(''),
+    include_intro: str = Form(''),
+    include_outro: str = Form(''),
+    captions_enabled: str = Form('true'),
+    background_music: str = Form(''),
+    save_brand_kit: str = Form('false'),
+    reference_profile_json: str = Form(''),
+    video: UploadFile | None = File(None),
+    logo: UploadFile | None = File(None),
+    reference_video: UploadFile | None = File(None),
+    account: dict = Depends(current_account),
+):
+    if not billing.is_feature_flag_enabled(db_path(), 'openmotion', default=True):
+        raise HTTPException(403, 'OpenMotion Auto-Edit is temporarily disabled.')
+    eff_mode = 'preview' if str(mode).strip().lower() == 'preview' else 'export'
+    if eff_mode == 'export' and resolution in ('720p', '1080p', '1440p', '4k'):
+        auth.enforce_resolution(account, resolution)
+    if style not in openmotion.OPENMOTION_STYLES:
+        raise HTTPException(422, f'Unknown OpenMotion style: {style}')
+
+    eff_project_id = project_id.strip()
+    eff_clip_index = max(0, int(clip_index or 0))
+    aid = account['id']
+
+    if video is not None and (video.filename or ''):
+        eff_project_id = uuid.uuid4().hex
+        pdir = ROOT / eff_project_id
+        pdir.mkdir(parents=True, exist_ok=True)
+        src_dest = pdir / 'source.mp4'
+        try:
+            _om_save_upload(video, src_dest, _OM_MAX_VIDEO_BYTES, _OM_VIDEO_EXTS, 'video')
+            probe = media_env.probe_media(src_dest)
+            if not probe.get('valid'):
+                raise HTTPException(422, 'Uploaded file is not a valid video.')
+            dur = float(probe.get('duration') or 1.0)
+            title_stem = Path(video.filename or 'Uploaded Video').stem[:80]
+            (pdir / 'meta.json').write_text(json.dumps({
+                'title': title_stem,
+                'origin': 'openmotion_upload',
+                'source': probe,
+                'clip_count': 1,
+            }), encoding='utf-8')
+            (pdir / 'clips.json').write_text(json.dumps([
+                {'start': 0.0, 'end': dur, 'score': 90, 'rank': 1, 'title': title_stem, 'words': []}
+            ]), encoding='utf-8')
+            with closing(db()) as c, c:
+                c.execute('INSERT INTO jobs(id,status,error,owner,team_id) VALUES(?,?,NULL,?,NULL)', (eff_project_id, 'complete', aid))
+            eff_clip_index = 0
+        except Exception:
+            shutil.rmtree(pdir, ignore_errors=True)
+            raise
+    else:
+        if not eff_project_id or not re.fullmatch(r'[a-f0-9]{32}', eff_project_id):
+            raise HTTPException(422, 'Provide either a valid project_id or upload a video file.')
+        job(eff_project_id, aid, require_write=True)
+        if not (ROOT / eff_project_id / 'source.mp4').is_file():
+            raise HTTPException(404, 'Project source video not found.')
+
+    job_id = uuid.uuid4().hex
+    asset_dir = ROOT / eff_project_id / f'openmotion-{job_id}-assets'
+
+    logo_saved: str | None = None
+    if logo is not None and (logo.filename or ''):
+        ext = Path(logo.filename or 'logo.png').suffix.lower() or '.png'
+        logo_dest = asset_dir / f'logo{ext}'
+        _om_save_upload(logo, logo_dest, _OM_MAX_LOGO_BYTES, _OM_LOGO_EXTS, 'logo')
+        logo_saved = str(logo_dest)
+        if _om_bool(save_brand_kit, False) and ext in ('.png', '.webp'):
+            try:
+                brandkit.store_asset(ROOT, aid, 'logo', logo.filename or f'logo{ext}', logo_dest.read_bytes())
+            except Exception:
+                pass
+
+    if _om_bool(save_brand_kit, False) and (brand_name.strip() or accent_color.strip()):
+        try:
+            patch: dict = {}
+            if brand_name.strip():
+                patch['name'] = brand_name.strip()[:80]
+            if re.fullmatch(r'#[0-9a-fA-F]{6}', accent_color.strip()):
+                patch['accent'] = accent_color.strip().upper()
+                patch['highlight'] = accent_color.strip().upper()
+            if patch:
+                brandkit.save_kit(ROOT, aid, patch)
+        except Exception:
+            pass
+
+    ref_saved: str | None = None
+    if reference_video is not None and (reference_video.filename or ''):
+        ext = Path(reference_video.filename or 'ref.mp4').suffix.lower() or '.mp4'
+        ref_dest = asset_dir / f'reference{ext}'
+        _om_save_upload(reference_video, ref_dest, _OM_MAX_REF_BYTES, _OM_VIDEO_EXTS, 'reference video')
+        ref_saved = str(ref_dest)
+
+    ref_profile = None
+    if reference_profile_json.strip():
+        try:
+            parsed = json.loads(reference_profile_json)
+            if isinstance(parsed, dict):
+                ref_profile = parsed
+        except Exception:
+            ref_profile = None
+
+    params = {
+        'style': style,
+        'mode': eff_mode,
+        'clip_index': eff_clip_index,
+        'platform': platform.strip() or None,
+        'aspect_ratio': aspect_ratio.strip() or None,
+        'resolution': resolution.strip() or '1080p',
+        'prompt': prompt.strip()[:1000],
+        'brand_name': brand_name.strip()[:60],
+        'primary_color': primary_color.strip()[:16],
+        'accent_color': accent_color.strip()[:16],
+        'headline': headline.strip()[:72],
+        'subtitle': subtitle.strip()[:100],
+        'outro_cta': outro_cta.strip()[:56],
+        'include_intro': _om_bool(include_intro, None),
+        'include_outro': _om_bool(include_outro, None),
+        'captions_enabled': bool(_om_bool(captions_enabled, True)),
+        'background_music': _om_bool(background_music, None),
+        'reference_profile': ref_profile,
+    }
+
+    queued = queue_worker.enqueue_job(
+        db_path(),
+        owner=aid,
+        project_id=eff_project_id,
+        job_type=f'openmotion_{eff_mode}',
+        plan=account.get('plan'),
+        gpu_required=True,
+        max_attempts=2,
+        payload={
+            'style': style,
+            'mode': eff_mode,
+            'clip_index': eff_clip_index,
+            'aspect_ratio': params['aspect_ratio'],
+            'platform': params['platform'],
+            'brand_name': params['brand_name'],
+        },
+        job_id=job_id,
+    )
+    pool.submit(_run_openmotion_job, job_id, aid, eff_project_id, eff_clip_index, params, logo_saved, ref_saved)
+    return _om_format_job(queued)
+
+
+@app.get('/api/openmotion/jobs')
+def api_openmotion_list_jobs(limit: int = 30, account: dict = Depends(current_account)):
+    rows = queue_worker.list_jobs(db_path(), owner=account['id'], limit=max(1, min(100, int(limit) * 3)))
+    om_rows = [_om_format_job(r) for r in rows if str(r.get('job_type') or '').startswith('openmotion_')]
+    return {'jobs': om_rows[:max(1, min(100, int(limit)))]}
+
+
+@app.get('/api/openmotion/jobs/{job_id}')
+def api_openmotion_get_job(job_id: str, account: dict = Depends(current_account)):
+    item = queue_worker.get_job(db_path(), job_id)
+    if not item or not str(item.get('job_type') or '').startswith('openmotion_'):
+        raise HTTPException(404, 'OpenMotion job not found')
+    if item['owner'] != account['id'] and account.get('role') != 'admin':
+        raise HTTPException(403, 'Access denied')
+    return _om_format_job(item)
+
+
+@app.post('/api/openmotion/jobs/{job_id}/cancel')
+def api_openmotion_cancel_job(job_id: str, account: dict = Depends(current_account)):
+    item = queue_worker.get_job(db_path(), job_id)
+    if not item or not str(item.get('job_type') or '').startswith('openmotion_'):
+        raise HTTPException(404, 'OpenMotion job not found')
+    try:
+        updated = queue_worker.cancel_job(db_path(), job_id, owner=account['id'], is_admin=(account.get('role') == 'admin'))
+    except PermissionError:
+        raise HTTPException(403, 'Access denied')
+    return _om_format_job(updated or item)
+
+
+@app.get('/api/openmotion/jobs/{job_id}/media')
+def api_openmotion_media(job_id: str, download: int = 0, account: dict = Depends(current_account)):
+    item = queue_worker.get_job(db_path(), job_id)
+    if not item or not str(item.get('job_type') or '').startswith('openmotion_'):
+        raise HTTPException(404, 'OpenMotion job not found')
+    if item['owner'] != account['id'] and account.get('role') != 'admin':
+        raise HTTPException(403, 'Access denied')
+    pid = str(item.get('project_id') or '')
+    meta = _om_job_result(pid, job_id, item['owner'])
+    if not meta or not meta.get('media_file'):
+        raise HTTPException(404, 'Rendered OpenMotion video is not ready yet')
+    target = (ROOT / pid / str(meta['media_file'])).resolve()
+    if not target.is_file():
+        raise HTTPException(404, 'Rendered OpenMotion file missing')
+    style_slug = re.sub(r'[^a-z0-9_-]+', '-', str(meta.get('style_id') or 'video'))
+    filename = f'clipper-openmotion-{style_slug}-{job_id[:8]}.mp4'
+    return FileResponse(
+        target,
+        media_type='video/mp4',
+        filename=filename,
+        headers={'Content-Disposition': f'{"attachment" if download else "inline"}; filename="{filename}"'},
+    )
+
+
+@app.get('/api/openmotion/jobs/{job_id}/package')
+def api_openmotion_package(job_id: str, account: dict = Depends(current_account)):
+    item = queue_worker.get_job(db_path(), job_id)
+    if not item or not str(item.get('job_type') or '').startswith('openmotion_'):
+        raise HTTPException(404, 'OpenMotion job not found')
+    if item['owner'] != account['id'] and account.get('role') != 'admin':
+        raise HTTPException(403, 'Access denied')
+    pid = str(item.get('project_id') or '')
+    pkg_dir = ROOT / pid / f'openmotion-{job_id}-pkg'
+    if not pkg_dir.is_dir():
+        raise HTTPException(404, 'Motion Package not found')
+    files = {p.name: p.read_text(encoding='utf-8') for p in sorted(pkg_dir.iterdir()) if p.is_file()}
+    zip_bytes = openmotion.build_motion_package_zip(files)
+    filename = f'clipper-motion-package-{job_id[:8]}.zip'
+    return StreamingResponse(
+        io.BytesIO(zip_bytes),
+        media_type='application/zip',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'},
+    )

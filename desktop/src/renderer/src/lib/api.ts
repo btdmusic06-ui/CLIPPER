@@ -5,6 +5,11 @@ import type {
   Capabilities,
   Clip,
   ExportResolution,
+  OpenMotionJob,
+  OpenMotionPlatform,
+  OpenMotionReferenceProfile,
+  OpenMotionStatus,
+  OpenMotionStyle,
   ProjectSummary,
   PublishingPlan,
   Revision,
@@ -622,4 +627,49 @@ export async function cancelJob(jobId: string): Promise<unknown> {
 
 export async function retryJob(jobId: string): Promise<unknown> {
   return request(`/api/jobs/${encodeURIComponent(jobId)}/retry`, { method: 'POST' });
+}
+
+/* ── OpenMotion Auto-Edit API Client ─────────────────────────────── */
+
+export async function getOpenMotionStatus(): Promise<OpenMotionStatus> {
+  return request('/api/openmotion/status');
+}
+
+export async function getOpenMotionStyles(): Promise<{
+  spec_version: string;
+  styles: OpenMotionStyle[];
+  platforms: OpenMotionPlatform[];
+}> {
+  return request('/api/openmotion/styles');
+}
+
+export async function analyzeOpenMotionReference(file: File): Promise<OpenMotionReferenceProfile> {
+  const form = new FormData();
+  form.append('reference_video', file);
+  return request('/api/openmotion/analyze-reference', { method: 'POST', body: form });
+}
+
+export async function createOpenMotionJob(form: FormData): Promise<OpenMotionJob> {
+  return request('/api/openmotion/jobs', { method: 'POST', body: form });
+}
+
+export async function listOpenMotionJobs(limit = 20): Promise<OpenMotionJob[]> {
+  const res = await request<{ jobs: OpenMotionJob[] }>(`/api/openmotion/jobs?limit=${limit}`);
+  return res.jobs || [];
+}
+
+export async function getOpenMotionJob(jobId: string): Promise<OpenMotionJob> {
+  return request(`/api/openmotion/jobs/${encodeURIComponent(jobId)}`);
+}
+
+export async function cancelOpenMotionJob(jobId: string): Promise<OpenMotionJob> {
+  return request(`/api/openmotion/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' });
+}
+
+export function openMotionMediaUrl(jobId: string, download = false): string {
+  return `/api/openmotion/jobs/${encodeURIComponent(jobId)}/media${download ? '?download=1' : ''}`;
+}
+
+export function openMotionPackageUrl(jobId: string): string {
+  return `/api/openmotion/jobs/${encodeURIComponent(jobId)}/package`;
 }

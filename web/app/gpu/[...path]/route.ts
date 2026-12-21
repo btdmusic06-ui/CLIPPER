@@ -84,6 +84,8 @@ const allowed = [
   /^GET \/api\/video-gen\/(status|jobs(\/[a-f0-9]{32}(\/media)?)?)$/,
   /^POST \/api\/video-gen\/jobs(\/[a-f0-9]{32}\/(cancel|open-in-editor))?$/,
   /^DELETE \/api\/video-gen\/jobs\/[a-f0-9]{32}$/,
+  /^GET \/api\/openmotion\/(status|styles|jobs(\/[a-f0-9]{32}(\/(media|package))?)?)$/,
+  /^POST \/api\/openmotion\/(analyze-reference|jobs(\/[a-f0-9]{32}\/cancel)?)$/,
   /^GET \/projects\/[a-f0-9]{32}(\/(clips|transcript|revisions|poster|clips\/1\/download))?$/,
 ];
 

@@ -37,6 +37,7 @@ export type StudioView =
   | 'labs'
   | 'producer'
   | 'videogen'
+  | 'openmotion'
   | 'teams'
   | 'gallery'
   | 'api'
@@ -152,6 +153,7 @@ export function StudioSidebar({
       return (
         activeView === 'labs' ||
         activeView === 'videogen' ||
+        activeView === 'openmotion' ||
         activeView === 'producer' ||
         activeView === 'gallery' ||
         activeView === 'engines'

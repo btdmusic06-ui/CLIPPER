@@ -44,6 +44,15 @@ export function LabsHubView({
     meta: string;
   }> = [
     {
+      id: 'openmotion',
+      title: 'OpenMotion Auto-Edit',
+      desc: 'Apply branded intros, lower-thirds, kinetic captions, waveforms, and 9:16 motion graphics with reference-video styling.',
+      badge: 'New',
+      icon: Wand2,
+      view: 'openmotion',
+      meta: 'Apache-2.0 · $0/render',
+    },
+    {
       id: 'videogen',
       title: 'AI Video Gen',
       desc: 'Generate stylized 2–5 second transitions, text-to-video, and image-to-video beats using LTX-Video 2B.',

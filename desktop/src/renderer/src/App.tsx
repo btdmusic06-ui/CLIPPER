@@ -37,6 +37,7 @@ const LabsHubView = lazy(() => import('./views/StudioExtras').then((m) => ({ def
 const SocialAccountsView = lazy(() => import('./views/StudioExtras').then((m) => ({ default: m.SocialAccountsView })));
 const TeamsView = lazy(() => import('./views/TeamsView').then((m) => ({ default: m.TeamsView })));
 const VideoGenView = lazy(() => import('./views/VideoGenView').then((m) => ({ default: m.VideoGenView })));
+const OpenMotionView = lazy(() => import('./views/OpenMotionView').then((m) => ({ default: m.OpenMotionView })));
 
 const viewFallback = (
   <div className="grid min-h-[260px] place-items-center text-zinc-500">
@@ -47,6 +48,8 @@ const viewFallback = (
 const TOOL_VIEW: Record<string, StudioView> = {
   'video-gen': 'videogen',
   'ai-video': 'videogen',
+  openmotion: 'openmotion',
+  'auto-edit': 'openmotion',
   'ai-producer': 'producer',
   'clip-anything': 'producer',
   'ai-dubbing': 'producer',
@@ -69,6 +72,8 @@ const TOOL_VIEW: Record<string, StudioView> = {
 const TOOL_LABEL: Record<string, string> = {
   'video-gen': 'AI Video Gen',
   'ai-video': 'AI Video Gen',
+  openmotion: 'OpenMotion Auto-Edit',
+  'auto-edit': 'OpenMotion Auto-Edit',
   'ai-producer': 'AI Producer',
   'clip-anything': 'ClipAnything',
   'ai-b-roll': 'AI B-Roll',
@@ -103,6 +108,7 @@ const VIEW_TITLE: Record<StudioView, string> = {
   labs: 'CLIPPER Labs',
   producer: 'AI Producer',
   videogen: 'AI Video Generation',
+  openmotion: 'OpenMotion Auto-Edit',
   teams: 'Team Workspaces',
   gallery: 'Inspiration Gallery',
   api: 'MCP & API',
@@ -116,6 +122,7 @@ const LABS_SUBNAV: Array<{
   producerTab?: ProducerTabId;
 }> = [
   { id: 'labs', label: 'Overview', view: 'labs' },
+  { id: 'openmotion', label: 'OpenMotion', view: 'openmotion' },
   { id: 'videogen', label: 'AI Video Gen', view: 'videogen' },
   { id: 'producer', label: 'AI Producer', view: 'producer', producerTab: 'produce' },
   { id: 'clipanything', label: 'ClipAnything', view: 'producer', producerTab: 'search' },
@@ -136,6 +143,8 @@ export default function App() {
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [lastProjectId, setLastProjectId] = useState<string>('');
   const [editorClipIndex, setEditorClipIndex] = useState<number>(1);
+  const [openMotionProjectId, setOpenMotionProjectId] = useState<string>('');
+  const [openMotionClipIndex, setOpenMotionClipIndex] = useState<number>(0);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -369,7 +378,7 @@ export default function App() {
   const offline = health === 'Local engine offline';
   const isEditor = view === 'editor';
   const showLabsStrip =
-    view === 'videogen' || view === 'producer' || view === 'gallery' || view === 'engines';
+    view === 'videogen' || view === 'openmotion' || view === 'producer' || view === 'gallery' || view === 'engines';
   const showUpgradePill = !account || account.plan === 'free' || account.plan === 'starter';
   const activeEngine = caps?.faster_whisper.available
     ? caps.nvenc.available
@@ -652,6 +661,11 @@ export default function App() {
               account={account}
               onBack={() => navigate('projects')}
               onEditClip={(idx) => openProjectEditor(activeProjectId, idx)}
+              onOpenMotion={(pid, clipIdx) => {
+                setOpenMotionProjectId(pid);
+                setOpenMotionClipIndex(clipIdx);
+                navigate('openmotion');
+              }}
               onOpenTool={(tab) => navigate('producer', tab)}
               onRefreshPlans={refreshWorkspace}
               onNotify={notify}
@@ -722,6 +736,17 @@ export default function App() {
                 void refreshWorkspace();
                 openProjectEditor(projectId, 1);
               }}
+              onNotify={notify}
+            />
+          ) : null}
+
+          {view === 'openmotion' ? (
+            <OpenMotionView
+              key={account?.email || 'signed-out'}
+              projects={projects}
+              offline={offline}
+              initialProjectId={openMotionProjectId || lastProjectId}
+              initialClipIndex={openMotionClipIndex}
               onNotify={notify}
             />
           ) : null}
