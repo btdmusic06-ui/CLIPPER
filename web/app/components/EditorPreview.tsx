@@ -177,8 +177,8 @@ export function EditorPreview() {
                 }
               >
                 <LazyVideo
-                  src="/media/feat-captions.mp4"
-                  poster="/media/feat-captions-poster.jpg"
+                  src="/media/feat-cooking.mp4"
+                  poster="/media/feat-cooking-poster.jpg"
                   className="h-full w-full object-cover"
                 />
                 <div className="pointer-events-none absolute inset-x-3 bottom-4 text-center">
