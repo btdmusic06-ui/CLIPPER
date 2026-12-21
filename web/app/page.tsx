@@ -14,17 +14,6 @@ import { StickyWorkflowSection } from './components/StickyWorkflowSection';
 import { TeamsBentoSection } from './components/TeamsBentoSection';
 import { VideoShowcaseCarousel } from './components/VideoShowcaseCarousel';
 
-const ENGINE_TRUST_PILLS = [
-  { name: 'Faster-Whisper', dot: 'bg-sky-400' },
-  { name: 'FFmpeg + libass', dot: 'bg-[#FF5E1A]' },
-  { name: '4K UHD Export', dot: 'bg-violet-400' },
-  { name: 'Smart Reframe', dot: 'bg-sky-400' },
-  { name: 'Face Tracking', dot: 'bg-[#FF5E1A]' },
-  { name: 'FCPXML 1.9', dot: 'bg-violet-400' },
-  { name: '8-Tool MCP', dot: 'bg-sky-400' },
-  { name: 'Local Privacy', dot: 'bg-[#FF5E1A]' },
-];
-
 export default function HomePage() {
   return (
     <div className="relative min-h-screen bg-[#050505] text-white overflow-x-clip">
@@ -32,24 +21,6 @@ export default function HomePage() {
       <main className="relative z-0">
         <HomeHero />
         <PlatformMarqueeStrip />
-        <section className="relative border-t border-white/[0.1] py-10 px-4 sm:px-6 text-center">
-          <MotionReveal>
-            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#9A9AA6]">
-              Powered by production local media engines
-            </p>
-            <div className="mt-4 max-w-4xl mx-auto flex flex-wrap items-center justify-center gap-2.5">
-              {ENGINE_TRUST_PILLS.map(({ name, dot }) => (
-                <span
-                  key={name}
-                  className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-white/[0.12] bg-white/[0.04] px-3.5 py-1.5 text-[11.5px] font-mono text-zinc-200 backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 hover:border-sky-400/40 hover:bg-white/[0.07] hover:text-white"
-                >
-                  <span className={'h-1.5 w-1.5 rounded-full ' + dot} aria-hidden="true" />
-                  {name}
-                </span>
-              ))}
-            </div>
-          </MotionReveal>
-        </section>
         <VideoShowcaseCarousel />
         <ActionFeatureStrip />
         <ScrollFocusQuote

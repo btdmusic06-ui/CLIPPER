@@ -67,7 +67,7 @@ export function PlatformFormatsSection() {
         </div>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.025] px-6 py-5 text-sm text-zinc-400">
           <p>Export an MP4 to share wherever your audience watches.</p>
-          <Link href="/studio" className="inline-flex items-center gap-2 font-semibold text-violet-200 transition-colors hover:text-white">Open Clippa Studio <ArrowUpRight className="h-4 w-4" /></Link>
+          <Link href="/studio" className="inline-flex items-center gap-2 font-semibold text-violet-200 transition-colors hover:text-white">Open CLIPPER Studio <ArrowUpRight className="h-4 w-4" /></Link>
         </div>
       </div>
     </section>
