@@ -13,6 +13,7 @@ import {
   Webhook,
 } from 'lucide-react';
 import { EngineStatus } from './EngineStatus';
+import { PlatformFormatsSection } from './PlatformFormatsSection';
 import { AmbientHalo, MotionReveal } from './MotionReveal';
 import { useReducedMotion } from './useReducedMotion';
 
@@ -22,6 +23,8 @@ export function TeamsBentoSection() {
   const reduced = useReducedMotion();
 
   return (
+    <>
+    <PlatformFormatsSection />
     <section
       id="features"
       className="relative scroll-mt-24 py-20 sm:py-28 px-4 sm:px-6 border-t border-white/[0.08] overflow-x-clip"
@@ -162,5 +165,6 @@ export function TeamsBentoSection() {
         </div>
       </div>
     </section>
+    </>
   );
 }
