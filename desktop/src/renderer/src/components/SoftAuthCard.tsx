@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   Check,
   Eye,
@@ -36,6 +37,8 @@ export interface SoftAuthCardProps {
   forgotHref?: string | null;
   planNotice?: string | null;
   overlay?: boolean;
+  /** Leaves the card: what Back does on the first screen. Without it Back is hidden there. */
+  onBack?: () => void;
   onSignIn: (email: string, password: string) => Promise<void>;
   onJoin?: (displayName: string, email: string, password: string) => Promise<void>;
   onModeChange?: (mode: 'signin' | 'join') => void;
@@ -57,6 +60,7 @@ export function SoftAuthCard({
   forgotHref = '/forgot-password',
   planNotice = null,
   overlay = false,
+  onBack,
   onSignIn,
   onJoin,
   onModeChange,
@@ -132,6 +136,15 @@ export function SoftAuthCard({
     setSlideDir(target > step ? 'right' : 'left');
     setStep(target);
     setLocalError(null);
+  }
+
+  const canGoBack = phase === 'idle' && (step > 0 || mode === 'join' || Boolean(onBack));
+
+  // One level at a time: previous field, then the Sign in tab, then out.
+  function goBack() {
+    if (step > 0) goToStep(step - 1);
+    else if (mode === 'join') switchMode('signin');
+    else onBack?.();
   }
 
   async function handleAdvance(e: FormEvent) {
@@ -212,7 +225,15 @@ export function SoftAuthCard({
     <div className={`${styles.stage} ${themeClass} ${overlay ? styles.stageOverlay : ''}`}>
       <div className={styles.shell}>
         <div className={styles.topBar}>
-          <span className={styles.brandTag}>CLIPPER</span>
+          <div className={styles.topLeft}>
+            {canGoBack ? (
+              <button type="button" onClick={goBack} className={styles.backBtn}>
+                <ArrowLeft size={14} strokeWidth={2.2} aria-hidden="true" />
+                Back
+              </button>
+            ) : null}
+            <span className={styles.brandTag}>CLIPPER</span>
+          </div>
           <button
             type="button"
             onClick={toggleTheme}
@@ -460,16 +481,6 @@ export function SoftAuthCard({
           </form>
 
           <div className={styles.metaRow}>
-            {step > 0 && phase === 'idle' ? (
-              <button
-                type="button"
-                onClick={() => goToStep(step - 1)}
-                className={styles.metaLink}
-                style={{ border: 0, background: 'transparent', cursor: 'pointer', padding: 0 }}
-              >
-                ← Back
-              </button>
-            ) : null}
             {mode === 'signin' && forgotHref && !linkProviderLabel ? (
               <a href={forgotHref} className={styles.metaLink}>
                 Forgot password?

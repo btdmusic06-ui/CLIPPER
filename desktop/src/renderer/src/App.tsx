@@ -159,6 +159,9 @@ export default function App() {
 
   // Auth form
   const [signupMode, setSignupMode] = useState(false);
+  // Back on the sign-in card: the installed app has no website behind it, so
+  // the card closes and the Studio can be looked around signed out.
+  const [authDismissed, setAuthDismissed] = useState(false);
 
   // URL / AI Producer handoffs
   const [launchUrl, setLaunchUrl] = useState('');
@@ -385,6 +388,7 @@ export default function App() {
       /* cookie may already be gone */
     }
     setAccount(null);
+    setAuthDismissed(false);
     setProjects([]);
     setPlans([]);
     setActiveProjectId(null);
@@ -469,7 +473,7 @@ export default function App() {
 
       <div
         className={`flex min-w-0 flex-1 flex-col ${
-          account || offline ? '' : 'pointer-events-none select-none blur-sm'
+          account || offline || authDismissed ? '' : 'pointer-events-none select-none blur-sm'
         }`}
       >
         {/* Minimal obsidian top bar matching reference video */}
@@ -562,6 +566,16 @@ export default function App() {
               >
                 Add credits
               </button>
+
+              {!account && !offline ? (
+                <button
+                  type="button"
+                  onClick={() => setAuthDismissed(false)}
+                  className="rounded-lg bg-white px-3.5 py-1.5 text-xs font-semibold text-black transition-colors hover:bg-zinc-200"
+                >
+                  Sign in
+                </button>
+              ) : null}
 
               {/* Notifications & Engine Status Popover */}
               {notificationsOpen ? (
@@ -913,10 +927,14 @@ export default function App() {
       ) : null}
 
       {/* Sign In / Create Account Overlay */}
-      {!account && !offline ? (
+      {!account && !offline && !authDismissed ? (
         <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/70 px-4 py-8 backdrop-blur-md">
           <SoftAuthCard
             overlay
+            onBack={() => {
+              if (window.location.protocol === 'app:') setAuthDismissed(true);
+              else window.location.assign('/');
+            }}
             initialMode={signupMode ? 'join' : 'signin'}
             allowJoin={!hostedGpu}
             showProviders={hostedGpu}
