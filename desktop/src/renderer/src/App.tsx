@@ -8,6 +8,7 @@ import {
   Headphones,
   HelpCircle,
   Menu,
+  RefreshCw,
   Search,
   Sparkles,
   X,
@@ -152,6 +153,7 @@ export default function App() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
   const [engineLabel, setEngineLabel] = useState('ready');
   const [toast, setToast] = useState<ToastItem | null>(null);
 
@@ -283,6 +285,58 @@ export default function App() {
     };
   }, [refreshWorkspace]);
 
+  const checkConnection = useCallback(
+    async (manual = false) => {
+      if (manual) setReconnecting(true);
+      try {
+        const live = await api.getHealth();
+        setHealth(live.status === 'ok' ? 'Local engine ready' : 'Engine responded');
+        setBannerDismissed(false);
+        try {
+          const session = await api.getSession();
+          if (session.authenticated && session.account) {
+            setAccount(session.account);
+            await refreshWorkspace(false).catch(() => undefined);
+          }
+        } catch {
+          /* signed out or transient */
+        }
+        if (manual) notify('Studio refreshed and connected.', 'success');
+      } catch {
+        setHealth('Local engine offline');
+        if (manual) notify('Backend unreachable — retrying automatically.', 'error');
+      } finally {
+        if (manual) setReconnecting(false);
+      }
+    },
+    [refreshWorkspace, notify],
+  );
+
+  useEffect(() => {
+    if (health !== 'Local engine offline') return;
+    const timer = window.setInterval(() => {
+      void checkConnection(false);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [health, checkConnection]);
+
+  useEffect(() => {
+    const onOnline = () => {
+      void checkConnection(false);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void checkConnection(false);
+      }
+    };
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [checkConnection]);
+
   useEffect(() => {
     if (!account || hostedGpu) return;
     const timer = window.setInterval(() => {
@@ -372,8 +426,8 @@ export default function App() {
     return (
       <div className="grid min-h-screen place-items-center bg-[#0e0e10] text-zinc-400">
         <div className="space-y-3 text-center">
-          <img src="/brand/clipper-mark.png" alt="CLIPPER" className="mx-auto h-11 w-11" />
-          <p className="font-mono text-[11px] uppercase tracking-[0.22em]">Loading CLIPPER Studio</p>
+          <img src="/brand/clipper-mark.png" alt="Clippa" className="mx-auto h-11 w-11" />
+          <p className="font-mono text-[11px] uppercase tracking-[0.22em]">Loading Clippa Studio</p>
         </div>
       </div>
     );
@@ -463,6 +517,17 @@ export default function App() {
 
             {/* Right Controls */}
             <div className="relative flex shrink-0 items-center gap-2.5 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => void checkConnection(true)}
+                disabled={reconnecting}
+                aria-label="Refresh Studio"
+                title="Refresh & reconnect"
+                className="grid h-8 w-8 place-items-center rounded-lg text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-50"
+              >
+                <RefreshCw className={`h-4 w-4 ${reconnecting ? 'animate-spin' : ''}`} />
+              </button>
+
               <button
                 type="button"
                 onClick={() => {
@@ -590,13 +655,24 @@ export default function App() {
               <span className="min-w-0 break-words">
                 Local CLIPPER backend offline — run <code>python -m clipper.serve</code>. You can browse every Studio tab while offline.
               </span>
-              <button
-                type="button"
-                onClick={() => setBannerDismissed(true)}
-                className="shrink-0 rounded-full border border-amber-400/30 px-2.5 py-0.5 text-[11px]"
-              >
-                Dismiss
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  disabled={reconnecting}
+                  onClick={() => void checkConnection(true)}
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-300/40 bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-100 hover:bg-amber-400/25 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3 w-3 ${reconnecting ? 'animate-spin' : ''}`} />
+                  {reconnecting ? 'Connecting…' : 'Reconnect'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBannerDismissed(true)}
+                  className="shrink-0 rounded-full border border-amber-400/30 px-2.5 py-0.5 text-[11px]"
+                >
+                  Dismiss
+                </button>
+              </div>
             </div>
           ) : null}
 
