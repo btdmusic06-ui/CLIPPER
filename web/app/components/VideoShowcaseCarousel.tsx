@@ -201,7 +201,6 @@ export function VideoShowcaseCarousel() {
   const [reducedMotion, setReducedMotion] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
-  const [userPaused, setUserPaused] = useState(false);
   const [activeCardKey, setActiveCardKey] = useState<string | null>(null);
   const activeVideoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -213,7 +212,7 @@ export function VideoShowcaseCarousel() {
     return () => mq.removeEventListener('change', apply);
   }, []);
 
-  const isPaused = isHovered || isFocused || userPaused || reducedMotion || activeCardKey !== null;
+  const isPaused = isHovered || isFocused || reducedMotion || activeCardKey !== null;
 
   function handleToggleSelect(cardKey: string, videoEl: HTMLVideoElement | null) {
     if (activeCardKey === cardKey) {
@@ -252,40 +251,13 @@ export function VideoShowcaseCarousel() {
           </h2>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            disabled={reducedMotion}
-            aria-pressed={userPaused}
-            onClick={() => {
-              setActiveCardKey(null);
-              setUserPaused((p) => !p);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-[#0B0B0F] px-3.5 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {reducedMotion ? (
-              'Reduced motion'
-            ) : userPaused ? (
-              <>
-                <Play className="h-3.5 w-3.5 fill-current text-cyan-300" />
-                Resume
-              </>
-            ) : (
-              <>
-                <Pause className="h-3.5 w-3.5 text-cyan-300" />
-                Pause
-              </>
-            )}
-          </button>
-
-          <Link
-            href="/studio"
-            className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-black transition-colors hover:bg-zinc-200"
-          >
-            Open Studio
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
+        <Link
+          href="/studio"
+          className="inline-flex shrink-0 self-start items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-black transition-colors hover:bg-zinc-200 sm:self-auto"
+        >
+          Open Studio
+          <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
       </div>
 
       <div
