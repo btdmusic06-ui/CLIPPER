@@ -61,14 +61,13 @@ source .venv/bin/activate  # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 # optional:
 # pip install -e ".[analysis]"
-# pip install -e ".[clipsai]"
 # export HF_TOKEN=...   # required before pyannote.audio can load models
 uvicorn clipper.api:app --host 127.0.0.1 --port 8000
 ```
 
 Open `http://127.0.0.1:8000/studio` for the original HTML studio, or run the React desktop renderer.
 
-`GET /api/capabilities` reports the real install state of FFmpeg, Faster-Whisper, pyannote, InsightFace, ONNX Runtime, ClipsAI, OpenCV, and yt-dlp.
+`GET /api/capabilities` reports the real install state of FFmpeg, Faster-Whisper, pyannote, InsightFace, ONNX Runtime, OpenCV, and yt-dlp.
 
 ## Desktop Studio
 

@@ -7,7 +7,6 @@ type Caps = {
   faster_whisper?: { available?: boolean };
   pyannote?: { active?: boolean; fallback?: string | null };
   insightface?: { active?: boolean; fallback?: string | null };
-  clipsai?: { active?: boolean; fallback?: string | null };
   features?: { url_import?: boolean; auto_transcription?: boolean };
 };
 
@@ -46,7 +45,6 @@ export function EngineStatus() {
     ['Whisper', Boolean(caps.faster_whisper?.available)],
     ['pyannote', Boolean(caps.pyannote?.active)],
     ['InsightFace', Boolean(caps.insightface?.active)],
-    ['ClipsAI', Boolean(caps.clipsai?.active)],
   ] as const;
 
   return (

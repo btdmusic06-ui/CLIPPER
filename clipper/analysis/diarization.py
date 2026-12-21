@@ -2,12 +2,39 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
+
+from clipper import media_env
 
 
 def _hf_token() -> str:
     return (os.environ.get('HF_TOKEN') or os.environ.get('HUGGINGFACE_TOKEN') or '').strip()
+
+
+def _checkpoint_globals():
+    """Allow the types pyannote stores in its checkpoints.
+
+    Since torch 2.6, torch.load only unpickles allow-listed types. Naming them
+    keeps that protection, unlike loading with weights_only=False.
+    """
+    import torch
+    from pyannote.audio.core.task import Problem, Resolution, Specifications
+
+    return torch.serialization.safe_globals(
+        [torch.torch_version.TorchVersion, Problem, Resolution, Specifications]
+    )
+
+
+def _extract_wav(media_path: Path, wav_path: Path) -> None:
+    """Write 16 kHz mono audio. torchaudio on Windows cannot open video containers."""
+    subprocess.run(
+        [media_env.ffmpeg_bin(), '-v', 'error', '-nostdin', '-y', '-i', str(media_path),
+         '-vn', '-ac', '1', '-ar', '16000', str(wav_path)],
+        check=True, capture_output=True, timeout=1800,
+    )
 
 
 def diarize_speakers(media_path: str | Path) -> dict[str, Any]:
@@ -40,11 +67,17 @@ def diarize_speakers(media_path: str | Path) -> dict[str, Any]:
         }
 
     try:
-        pipeline = Pipeline.from_pretrained(
-            'pyannote/speaker-diarization-3.1',
-            use_auth_token=token,
-        )
-        diarization = pipeline(str(path))
+        with _checkpoint_globals():
+            pipeline = Pipeline.from_pretrained(
+                'pyannote/speaker-diarization-3.1',
+                use_auth_token=token,
+            )
+        if pipeline is None:
+            raise RuntimeError('model access denied; check HF_TOKEN and accept the model terms')
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / 'audio.wav'
+            _extract_wav(path, wav)
+            diarization = pipeline(str(wav))
     except Exception as exc:
         return {
             'engine': 'fallback-single-speaker',

@@ -90,7 +90,6 @@ export interface Capabilities {
   pyannote: EngineFlag;
   insightface: EngineFlag;
   onnxruntime: EngineFlag;
-  clipsai: EngineFlag;
   av: EngineFlag;
   video_gen?: VideoGenStatus;
   engines: Record<string, EngineFlag>;
@@ -103,7 +102,6 @@ export interface Capabilities {
     speaker_diarization: boolean;
     face_reframe: boolean;
     active_speaker_reframe: boolean;
-    clipsai_boundaries: boolean;
     reframe_modes: string[];
     audio_cleanup: boolean;
     gpu_rendering: boolean;

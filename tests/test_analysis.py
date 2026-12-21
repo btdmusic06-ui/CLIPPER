@@ -7,7 +7,6 @@ from unittest.mock import patch
 
 os.environ.setdefault('CLIPPER_DATA', tempfile.mkdtemp())
 
-from clipper.analysis.clipsai_backend import find_clip_windows, words_in_window
 from clipper.analysis.detect import probe_optional_engines
 from clipper.analysis.diarization import assign_speakers, diarize_speakers
 from clipper.analysis.faces import detect_faces_insightface, insightface_available
@@ -18,7 +17,7 @@ from fastapi.testclient import TestClient
 class CapabilityProbeTests(unittest.TestCase):
     def test_probe_reports_real_install_state(self):
         body = probe_optional_engines()
-        for key in ('faster_whisper', 'av', 'pyannote', 'insightface', 'onnxruntime', 'clipsai', 'numpy', 'opencv'):
+        for key in ('faster_whisper', 'av', 'pyannote', 'insightface', 'onnxruntime', 'numpy', 'opencv'):
             self.assertIn(key, body)
             self.assertIn('installed', body[key])
             self.assertIsInstance(body[key]['installed'], bool)
@@ -33,14 +32,12 @@ class CapabilityProbeTests(unittest.TestCase):
         r = client.get('/api/capabilities')
         self.assertEqual(r.status_code, 200)
         body = r.json()
-        for key in ('ffmpeg', 'faster_whisper', 'opencv', 'pyannote', 'insightface', 'clipsai', 'engines', 'features'):
+        for key in ('ffmpeg', 'faster_whisper', 'opencv', 'pyannote', 'insightface', 'engines', 'features'):
             self.assertIn(key, body)
         self.assertIn('whisper', body['engines'])
         self.assertIn('speaker_diarization', body['features'])
-        self.assertIn('clipsai_boundaries', body['features'])
         # Status must match the live probe, not a hardcoded claim
         self.assertEqual(body['features']['speaker_diarization'], bool(body['pyannote']['active']))
-        self.assertEqual(body['features']['clipsai_boundaries'], bool(body['clipsai']['active']))
 
 
 class DiarizationFallbackTests(unittest.TestCase):
@@ -73,27 +70,8 @@ class DiarizationFallbackTests(unittest.TestCase):
         self.assertTrue(all('speaker' not in w for w in unlabeled))
 
 
-class FaceAndClipsFallbackTests(unittest.TestCase):
+class FaceFallbackTests(unittest.TestCase):
     def test_insightface_absent_returns_none_not_fake_boxes(self):
         if insightface_available():
             self.skipTest('InsightFace is installed; absence path is not under test')
         self.assertIsNone(detect_faces_insightface(object()))
-
-    def test_clipsai_unavailable_is_honest(self):
-        result = find_clip_windows('missing.mp4')
-        if result['available']:
-            self.assertEqual(result['engine'], 'clipsai')
-            self.assertTrue(result['windows'])
-        else:
-            self.assertEqual(result['engine'], 'clipper-intelligence')
-            self.assertEqual(result['windows'], [])
-            self.assertTrue(result['reason'])
-
-    def test_words_in_window_uses_real_timestamps(self):
-        words = [
-            {'start': 0.0, 'end': 1.0, 'text': 'A'},
-            {'start': 1.2, 'end': 2.0, 'text': 'B'},
-            {'start': 5.0, 'end': 6.0, 'text': 'C'},
-        ]
-        kept = words_in_window(words, 1.0, 2.5)
-        self.assertEqual([w['text'] for w in kept], ['B'])

@@ -32,23 +32,11 @@ analysis = [
   "numpy",
   # pyannote.audio 3.x passes use_auth_token, which huggingface_hub 1.0 removed.
   "huggingface_hub<1.0",
-  # Keep the torch stack on one release line. clipsai's facenet-pytorch requires
-  # torch<2.3, and the other caps are the versions that work with that torch.
-  "torch>=2.2.2,<2.3; python_version < '3.13'",
-  "torchaudio>=2.2.2,<2.3; python_version < '3.13'",
-  "numpy>=1.26.4,<2; python_version < '3.13'",
-  "transformers>=4.41,<4.50; python_version < '3.13'",
-  "ml_dtypes<0.6; python_version < '3.13'",
-  "tifffile<2025.6; python_version < '3.13'",
-]
-clipsai = [
-  "clipsai>=0.2",
-  "huggingface_hub<1.0",
-  "torch>=2.2.2,<2.3; python_version < '3.13'",
-  "torchaudio>=2.2.2,<2.3; python_version < '3.13'",
-  "numpy>=1.26.4,<2; python_version < '3.13'",
-  "transformers>=4.41,<4.50; python_version < '3.13'",
-  "sentence-transformers>=5.0,<6; python_version < '3.13'",
+  # torchaudio 2.9 removed APIs pyannote.audio 3.x calls, so stay on 2.8.
+  "torch>=2.8,<2.9",
+  "torchaudio>=2.8,<2.9",
+  # pyannote.audio 3.x still uses np.NaN, which NumPy 2 removed.
+  "numpy<2; python_version < '3.13'",
 ]
 dev = [
   "pytest>=8",

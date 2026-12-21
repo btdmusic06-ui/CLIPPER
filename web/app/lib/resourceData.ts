@@ -54,7 +54,7 @@ export const WORKFLOW_BLUEPRINTS: WorkflowBlueprint[] = [
     media: VIDEOS.featPodcastDuo,
     specBadge: 'OpenCV · Mouth-Motion',
     inputSpec: '16:9 multi-host video podcast episode (MP4/MOV)',
-    engineSteps: 'Faster-Whisper + ClipsAI boundaries → vision.py Haar + mouth-motion tracking → FFmpeg afftdn + -14 LUFS loudnorm',
+    engineSteps: 'Faster-Whisper + sentence boundaries → vision.py Haar + mouth-motion tracking → FFmpeg afftdn + -14 LUFS loudnorm',
     exportSpec: 'Smoothed 9:16 vertical MP4s with synced captions and balanced speech levels',
     toolsUsed: ['AI Reframe', 'Enhance speech', 'ClipAnything'],
     studioHref: '/studio?tool=ai-reframe',
@@ -136,7 +136,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: '2. Deterministic fallbacks via /api/capabilities',
-        body: 'Optional accelerators — CUDA/NVENC, Ollama, InsightFace, pyannote, and ClipsAI — are probed at runtime. If an optional package is missing, CLIPPER falls back cleanly to CPU libx264, lexical candidate scoring, and OpenCV Haar + mouth-motion tracking.',
+        body: 'Optional accelerators — CUDA/NVENC, Ollama, InsightFace, and pyannote — are probed at runtime. If an optional package is missing, CLIPPER falls back cleanly to CPU libx264, lexical candidate scoring, and OpenCV Haar + mouth-motion tracking.',
       },
       {
         heading: '3. Immutable revisions & zero external posting',
@@ -374,7 +374,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     body: [
       'Install Python 3.11+, Node.js 22+, and an FFmpeg build compiled with libass support on your system PATH. CLIPPER probes ffmpeg and ffprobe automatically via media_env.',
       'Core dependencies (fastapi, uvicorn, yt-dlp, opencv-python-headless, numpy) install via pip install -e . from the repository root.',
-      'Optional extras: install .[analysis] for Faster-Whisper, pyannote.audio (requires HF_TOKEN), and InsightFace + ONNX Runtime; install .[clipsai] for ClipsAI window refinement. CUDA/NVENC is auto-detected when available.',
+      'Optional extras: install .[analysis] for Faster-Whisper, pyannote.audio (requires HF_TOKEN), and InsightFace + ONNX Runtime. CUDA/NVENC is auto-detected when available.',
     ],
     code: 'pip install -e .\npip install -e ".[analysis]"\npython -m clipper.serve\n# Verify manually: curl http://127.0.0.1:8000/api/capabilities',
   },

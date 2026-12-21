@@ -649,27 +649,6 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
             min_duration=min_d,
             max_duration=max_d,
         )
-        from clipper.analysis.clipsai_backend import find_clip_windows, words_in_window
-        clipsai_result = find_clip_windows(p / 'source.mp4', min_duration=min_d, max_duration=max_d)
-        if clipsai_result.get('available') and clipsai_result.get('windows'):
-            refined = []
-            for window in clipsai_result['windows']:
-                ws = words_in_window(words, window['start'], window['end'])
-                if len(ws) < 2:
-                    continue
-                scored = score_candidate(ws, query=query)
-                refined.append(dict(
-                    start=ws[0]['start'],
-                    end=ws[-1]['end'],
-                    score=scored['score'],
-                    subscores=scored['subscores'],
-                    reasons=scored['reasons'],
-                    hook_window=scored['hook_window'],
-                    scoring_mode='clipsai+' + scored['scoring_mode'],
-                    words=ws,
-                ))
-            if refined:
-                clips = rank(refined, query)[:5]
         if not semantic:
             clips = rank(clips, query)
         if os.environ.get('CLIPPER_OLLAMA') == '1' and clips:
@@ -721,11 +700,6 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
             'source': media_env.probe_media(p / 'source.mp4'),
             'clip_count': len(clips),
             'score_disclaimer': 'Engagement scores are AI estimates, not guaranteed performance predictions.',
-            'clipsai': {
-                'engine': clipsai_result.get('engine'),
-                'available': bool(clipsai_result.get('available')),
-                'reason': clipsai_result.get('reason'),
-            },
             'diarization': transcription_meta.get('diarization'),
         }
         (p / 'meta.json').write_text(json.dumps(meta))

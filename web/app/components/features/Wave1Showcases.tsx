@@ -180,7 +180,7 @@ const CLIP_PROMPTS = [
     media: VIDEOS.featPodcastDuo,
     timecode: '00:18:30 – 00:19:05',
     excerpt: '“When two hosts disagree in real time, you do not need fancy transitions — just clean framing and tight captions.”',
-    scoring: 'ClipsAI boundary + transcript rank',
+    scoring: 'Sentence boundary + transcript rank',
     caption: 'PODCAST TEASER',
   },
   {

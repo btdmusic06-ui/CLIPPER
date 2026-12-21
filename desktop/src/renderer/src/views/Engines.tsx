@@ -16,7 +16,6 @@ export function EnginesView({ caps, onRefresh }: { caps: Capabilities | null; on
     ['Faster-Whisper', caps?.faster_whisper, 'GPU word-level speech transcription'],
     ['InsightFace', caps?.insightface, 'Active speaker face detection'],
     ['ONNX Runtime', caps?.onnxruntime, 'Accelerated vision inference runtime'],
-    ['ClipsAI', caps?.clipsai, 'Semantic clip boundary detection'],
     ['PyAV', caps?.av, 'Direct media decode & frame access'],
     ['OpenCV', caps?.opencv, 'Haar fallback face tracking'],
     ['LTX-Video 2B (AI Gen)', videoGenFlag, 'Local image/video/live-transition generation'],

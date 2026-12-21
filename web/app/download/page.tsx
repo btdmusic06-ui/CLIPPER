@@ -35,7 +35,6 @@ export default function DownloadPage() {
             <li>Install Python 3.11+, Node.js 22+, and FFmpeg with libass on PATH.</li>
             <li>From the repository root: <code className="font-mono text-white">pip install -e .</code></li>
             <li>Optional analysis extras: <code className="font-mono text-white">pip install -e &quot;.[analysis]&quot;</code></li>
-            <li>Optional clip boundaries: <code className="font-mono text-white">pip install -e &quot;.[clipsai]&quot;</code></li>
             <li>In <code className="font-mono text-white">desktop/</code>: <code className="font-mono text-white">npm install</code> then <code className="font-mono text-white">npm run package</code></li>
             <li>The NSIS and portable artifacts are written to <code className="font-mono text-white">desktop/release/</code>.</li>
           </ol>
@@ -50,7 +49,6 @@ export default function DownloadPage() {
             <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-cyan-300 shrink-0" /> Faster-Whisper enables automatic transcription. Without it, supply timed transcript JSON.</li>
             <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-cyan-300 shrink-0" /> pyannote.audio requires HF_TOKEN and accepted model terms. Without the token, diarization stays unavailable.</li>
             <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-cyan-300 shrink-0" /> InsightFace needs ONNX Runtime. Otherwise CLIPPER uses OpenCV Haar tracking and mouth-activity scoring.</li>
-            <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-cyan-300 shrink-0" /> ClipsAI is optional. CLIPPER’s own candidate windows remain the default boundary finder.</li>
           </ul>
         </section>
 

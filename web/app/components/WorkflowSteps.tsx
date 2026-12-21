@@ -7,7 +7,7 @@ const STEPS = [
   {
     num: '02',
     title: 'Score windows',
-    body: 'CLIPPER ranks candidate clip windows from the transcript and refines boundaries when ClipsAI is installed.',
+    body: 'CLIPPER ranks candidate clip windows from the transcript and cuts them on sentence boundaries.',
   },
   {
     num: '03',

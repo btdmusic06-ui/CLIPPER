@@ -128,7 +128,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
     ],
     endpoints: ['POST /projects (query=...)', 'GET /projects/{id}/clips', 'GET /projects/{id}/transcript'],
     engineNote:
-      'Powered by engine.py:candidates, intelligence.py (lexical + Ollama semantic scoring), and optional ClipsAI boundary refinement.',
+      'Powered by engine.py:candidates, intelligence.py (lexical + Ollama semantic scoring).',
     bentoEyebrow: 'Smart Discovery',
     bentoTitle: 'Search spoken topics across long interviews and podcasts',
     bentoSubtitle:
@@ -147,8 +147,8 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
         span: 5,
         badge: 'Live',
         eyebrow: 'Clean boundaries',
-        title: 'ClipsAI window refinement',
-        body: 'When the optional analysis extras are installed, ClipsAI refines start and end timestamps so clips begin on a complete thought.',
+        title: 'Sentence-aligned windows',
+        body: 'Clip windows are built from whole sentences in the word-level transcript, so clips start and end cleanly.',
         media: VIDEOS.podcast,
         caption: 'CLEAN BOUNDARIES',
       },

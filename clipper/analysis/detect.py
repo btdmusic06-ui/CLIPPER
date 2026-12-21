@@ -30,7 +30,6 @@ def probe_optional_engines() -> dict[str, Any]:
     pyannote = _spec('pyannote.audio') or _spec('pyannote')
     insight = _spec('insightface')
     onnx = _spec('onnxruntime')
-    clipsai = _spec('clipsai')
     numpy_ok = _spec('numpy')
     opencv = _spec('cv2')
 
@@ -78,13 +77,6 @@ def probe_optional_engines() -> dict[str, Any]:
             'available': onnx,
             'version': _version('onnxruntime') if onnx else None,
             'active': onnx,
-        },
-        'clipsai': {
-            'installed': clipsai,
-            'available': clipsai,
-            'version': _version('clipsai') if clipsai else None,
-            'active': clipsai,
-            'fallback': None if clipsai else 'CLIPPER intelligence candidate windows',
         },
         'numpy': {
             'installed': numpy_ok,

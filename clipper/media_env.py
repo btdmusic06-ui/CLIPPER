@@ -398,7 +398,6 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
         optional = probe_optional_engines()
         insight_active = bool(optional['insightface']['active'])
         pyannote_active = bool(optional['pyannote']['active'])
-        clipsai_active = bool(optional['clipsai']['active'])
         try:
             from clipper import video_gen as _video_gen
             vgen = _video_gen.probe_video_gen(refresh=refresh)
@@ -425,7 +424,6 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
             'pyannote': optional['pyannote'],
             'insightface': optional['insightface'],
             'onnxruntime': optional['onnxruntime'],
-            'clipsai': optional['clipsai'],
             'av': optional['av'],
             'video_gen': vgen,
             'engines': {
@@ -436,7 +434,6 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 },
                 'pyannote': optional['pyannote'],
                 'insightface': optional['insightface'],
-                'clipsai': optional['clipsai'],
                 'ffmpeg': {
                     'installed': bool(ff.get('available')),
                     'active': bool(ff.get('available')),
@@ -456,7 +453,6 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'speaker_diarization': pyannote_active,
                 'face_reframe': bool((cv.get('available') or insight_active) and ff.get('available')),
                 'active_speaker_reframe': bool((insight_active or cv.get('available')) and ff.get('available')),
-                'clipsai_boundaries': clipsai_active,
                 'reframe_modes': ['auto', 'manual', 'split'] if (cv.get('available') or insight_active) else ['manual', 'split'],
                 'audio_cleanup': bool(ff.get('available') and ff.get('afftdn') and ff.get('loudnorm')),
                 'gpu_rendering': bool(ff.get('nvenc_verified')),

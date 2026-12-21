@@ -16,7 +16,7 @@ RIQCO / LILCHASER Processing Server (Windows 11, Ryzen 7 9800X3D, RTX 5070 12 GB
   • FastAPI backend (clipper/api.py on 127.0.0.1:8000)
   • Persistent Queue (Redis optional + SQLite WAL fallback, GPU semaphore = 1)
   • AI Pipelines: FFmpeg 9.1 + NVENC, Faster-Whisper CUDA, InsightFace/OpenCV,
-    ClipsAI, Pyannote/diarization, eSpeak-NG dubbing, LTX-Video 2B, Auto-Edit
+    Pyannote/diarization, eSpeak-NG dubbing, LTX-Video 2B, Auto-Edit
   • Local Storage Fallback (CLIPPER_DATA/_storage) OR Private Cloudflare R2
   • Local SQLite DB (F:\CLIPPER\data\jobs.db) OR Supabase PostgreSQL (RLS)
   • Stripe Billing (Subscriptions, Credit Packs, Customer Portal, Webhooks)

@@ -29,7 +29,7 @@ const APPS: AppScene[] = [
     fg: '/media/scene-0-fg.jpg',
     specs: [
       { k: 'Import', v: 'MP4, MOV, MKV, WebM, or a public URL' },
-      { k: 'Boundaries', v: 'CLIPPER candidate windows. ClipsAI when installed.' },
+      { k: 'Boundaries', v: 'CLIPPER candidate windows on sentence boundaries.' },
       { k: 'Cap', tag: '4 GiB DEFAULT' },
     ],
   },
