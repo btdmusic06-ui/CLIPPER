@@ -4,18 +4,91 @@ import { useState } from 'react';
 import { Captions, Crop, Download, Palette, Play, Sparkles, SlidersHorizontal } from 'lucide-react';
 import { LazyVideo } from './LazyVideo';
 
-const TOOLS = [
-  { id: 'captions', label: 'Captions', icon: Captions },
-  { id: 'layout', label: 'Reframe', icon: Crop },
-  { id: 'brand', label: 'Brand Kit', icon: Palette },
-  { id: 'enhance', label: 'Timing', icon: SlidersHorizontal },
-  { id: 'export', label: 'Export', icon: Download },
+type ToolId = 'captions' | 'layout' | 'brand' | 'enhance' | 'export';
+
+interface StudioTool {
+  id: ToolId;
+  label: string;
+  shortHint: string;
+  eyebrow: string;
+  title: string;
+  description: string;
+  detail: string;
+  icon: typeof Captions;
+}
+
+const TOOLS: StudioTool[] = [
+  {
+    id: 'captions',
+    label: 'Captions',
+    shortHint: 'Whisper karaoke sync',
+    eyebrow: 'Caption Preset',
+    title: 'Karaoke Bold · Lime',
+    description:
+      'Word-level karaoke captions synced with Whisper transcription and customizable presets.',
+    detail: 'Saved in local SQLite brand kit.',
+    icon: Captions,
+  },
+  {
+    id: 'layout',
+    label: 'Reframe',
+    shortHint: '9:16, 1:1 & 4:5 auto-crop',
+    eyebrow: 'Auto Reframe',
+    title: '9:16 · Active Speaker',
+    description:
+      'Auto-crop widescreen video to 9:16 vertical, 1:1 square, or 4:5 with active-speaker tracking.',
+    detail: 'Synced with the aspect & Track toggles.',
+    icon: Crop,
+  },
+  {
+    id: 'brand',
+    label: 'Brand Kit',
+    shortHint: 'Fonts, colors & logo',
+    eyebrow: 'Brand Kit',
+    title: 'Consistent Channel Styling',
+    description:
+      'Apply saved fonts, colors, logo watermark, and caption styles across every clip.',
+    detail: 'Saved locally in SQLite for instant reuse.',
+    icon: Palette,
+  },
+  {
+    id: 'enhance',
+    label: 'Timing',
+    shortHint: 'Frame-accurate trim',
+    eyebrow: 'Clip Timing',
+    title: '00:00 – 00:38 · Frame Trim',
+    description:
+      'Trim clip start/end points and tighten pacing on the frame-accurate timeline.',
+    detail: 'Keeps word timestamps aligned to cuts.',
+    icon: SlidersHorizontal,
+  },
+  {
+    id: 'export',
+    label: 'Export',
+    shortHint: 'GPU-accelerated MP4',
+    eyebrow: 'Export Pipeline',
+    title: 'H.264 MP4 · NVENC Ready',
+    description:
+      'Render clean MP4 clips with GPU acceleration (NVENC) ready for Shorts, Reels, and TikTok.',
+    detail: 'Local FFmpeg render with CPU fallback.',
+    icon: Download,
+  },
 ];
 
 export function EditorPreview() {
   const [aspect, setAspect] = useState<'9:16' | '1:1' | '16:9'>('9:16');
   const [track, setTrack] = useState(true);
-  const [activeTool, setActiveTool] = useState('captions');
+  const [activeTool, setActiveTool] = useState<ToolId>('captions');
+  const [hoveredTool, setHoveredTool] = useState<ToolId | null>(null);
+
+  const displayedId = hoveredTool ?? activeTool;
+  const displayedTool = TOOLS.find((t) => t.id === displayedId) ?? TOOLS[0];
+  const isPreviewingHover = hoveredTool !== null && hoveredTool !== activeTool;
+
+  const displayedTitle =
+    displayedTool.id === 'layout'
+      ? `${aspect} · ${track ? 'Active Speaker' : 'Static Crop'}`
+      : displayedTool.title;
 
   return (
     <div className="mt-7 rounded-[20px] border border-white/[0.09] clipper-editor-frame overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.6)]">
@@ -123,31 +196,80 @@ export function EditorPreview() {
 
         <div className="lg:col-span-3 border-t lg:border-t-0 lg:border-l border-white/[0.07] p-4 flex flex-col justify-between bg-black/25">
           <div>
-            <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-400">Studio Tools</div>
-            <div className="mt-3 space-y-1.5">
-              {TOOLS.map(({ id, label, icon: Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setActiveTool(id)}
-                  className={[
-                    'w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] border transition-colors cursor-pointer',
-                    activeTool === id
-                      ? 'border-white/20 bg-white/10 text-white font-medium'
-                      : 'border-transparent text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200',
-                  ].join(' ')}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{label}</span>
-                </button>
-              ))}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-400">Studio Tools</span>
+              <span className="text-[10px] font-mono text-zinc-500">Click to inspect</span>
+            </div>
+            <div className="mt-2.5 space-y-1">
+              {TOOLS.map((tool) => {
+                const Icon = tool.icon;
+                const isSelected = activeTool === tool.id;
+                const isHovered = hoveredTool === tool.id;
+                return (
+                  <button
+                    key={tool.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    title={tool.description}
+                    onClick={() => setActiveTool(tool.id)}
+                    onMouseEnter={() => setHoveredTool(tool.id)}
+                    onMouseLeave={() => setHoveredTool((curr) => (curr === tool.id ? null : curr))}
+                    onFocus={() => setHoveredTool(tool.id)}
+                    onBlur={() => setHoveredTool((curr) => (curr === tool.id ? null : curr))}
+                    className={[
+                      'w-full text-left flex items-start gap-2.5 px-2.5 py-2 rounded-xl border transition-colors cursor-pointer',
+                      isSelected
+                        ? 'border-lime-300/35 bg-white/10 text-white ring-1 ring-lime-300/15'
+                        : isHovered
+                          ? 'border-white/15 bg-white/[0.06] text-zinc-100'
+                          : 'border-transparent text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200',
+                    ].join(' ')}
+                  >
+                    <Icon
+                      className={[
+                        'w-3.5 h-3.5 mt-0.5 shrink-0 transition-colors',
+                        isSelected ? 'text-lime-300' : isHovered ? 'text-zinc-200' : 'text-zinc-400',
+                      ].join(' ')}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className={['text-[13px] leading-tight', isSelected ? 'font-medium text-white' : ''].join(' ')}>
+                          {tool.label}
+                        </span>
+                        {isSelected && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-lime-300 shrink-0" aria-hidden="true" />
+                        )}
+                      </div>
+                      <p
+                        className={[
+                          'mt-0.5 text-[11px] leading-snug truncate transition-colors',
+                          isSelected || isHovered ? 'text-zinc-300' : 'text-zinc-500',
+                        ].join(' ')}
+                      >
+                        {tool.shortHint}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="mt-4 rounded-xl border border-white/[0.08] bg-[#141418] p-3">
-            <div className="text-[10px] font-mono uppercase tracking-[0.14em] text-zinc-500">Caption Preset</div>
-            <div className="mt-1.5 text-[12px] font-semibold text-white">Karaoke Bold · Lime</div>
-            <div className="mt-1 text-[11px] text-zinc-400">Saved in local SQLite brand kit.</div>
+          <div
+            aria-live="polite"
+            className="mt-3.5 rounded-xl border border-white/[0.1] bg-[#141418] p-3 transition-colors"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-lime-300/90">
+                {displayedTool.eyebrow}
+              </span>
+              <span className="text-[9px] font-mono uppercase tracking-wider text-zinc-500">
+                {isPreviewingHover ? 'Preview' : 'Selected'}
+              </span>
+            </div>
+            <div className="mt-1 text-[12px] font-semibold text-white">{displayedTitle}</div>
+            <p className="mt-1 text-[11.5px] leading-relaxed text-zinc-300">{displayedTool.description}</p>
+            <div className="mt-1.5 text-[10.5px] font-mono text-zinc-500">{displayedTool.detail}</div>
           </div>
         </div>
       </div>
