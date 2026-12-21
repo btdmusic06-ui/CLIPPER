@@ -200,6 +200,9 @@ export function OpenMotionView({
   const [showLogs, setShowLogs] = useState(false);
 
   const pollTimer = useRef<number | null>(null);
+  const pollGeneration = useRef(0);
+  const referenceGeneration = useRef(0);
+  const colorWasChanged = useRef(false);
 
   const currentPlatform = useMemo(
     () => platforms.find((p) => p.id === platformId) || platforms[0]!,
@@ -230,8 +233,8 @@ export function OpenMotionView({
       .then((kit) => {
         if (cancelled) return;
         if (kit.name && kit.name.toLowerCase() !== 'default') setBrandName((prev) => prev || kit.name);
-        if (kit.accent) {
-          setAccentColor((prev) => prev || kit.accent);
+        if (kit.accent && !colorWasChanged.current) {
+          setAccentColor(kit.accent);
         }
         if (kit.assets?.logo) setLogoSavedName(kit.assets.logo);
       })
@@ -289,10 +292,12 @@ export function OpenMotionView({
     if (!activeJob || (activeJob.status !== 'queued' && activeJob.status !== 'running')) {
       return;
     }
+    const generation = ++pollGeneration.current;
     pollTimer.current = window.setInterval(() => {
       void api
         .getOpenMotionJob(activeJob.id)
         .then((fresh) => {
+          if (generation !== pollGeneration.current) return;
           setActiveJob(fresh);
           setJobs((prev) => {
             const exists = prev.some((j) => j.id === fresh.id);
@@ -310,6 +315,7 @@ export function OpenMotionView({
         .catch(() => undefined);
     }, 1200);
     return () => {
+      pollGeneration.current += 1;
       if (pollTimer.current) {
         window.clearInterval(pollTimer.current);
         pollTimer.current = null;
@@ -324,6 +330,7 @@ export function OpenMotionView({
       setIncludeOutro(style.outro_default);
       setBackgroundMusic(style.music_default);
       if (!colorsCustomized) {
+        colorWasChanged.current = true;
         setPrimaryColor(style.default_primary);
         setAccentColor(style.default_accent);
       }
@@ -333,16 +340,18 @@ export function OpenMotionView({
 
   async function handleAnalyzeReference() {
     if (!refFile) return;
+    const generation = ++referenceGeneration.current;
     setRefBusy(true);
     setRefError('');
     try {
       const profile = await api.analyzeOpenMotionReference(refFile);
+      if (generation !== referenceGeneration.current) return;
       setRefProfile(profile);
       onNotify?.(`Reference analyzed: ${profile.pacing} pacing, recommended ${profile.recommended_style.replace('_', ' ')}.`, 'success');
     } catch (err) {
-      setRefError(err instanceof Error ? err.message : 'Reference analysis failed.');
+      if (generation === referenceGeneration.current) setRefError(err instanceof Error ? err.message : 'Reference analysis failed.');
     } finally {
-      setRefBusy(false);
+      if (generation === referenceGeneration.current) setRefBusy(false);
     }
   }
 
@@ -352,6 +361,7 @@ export function OpenMotionView({
     if (matched) applyStylePreset(matched);
     if (refProfile.primary_color) setPrimaryColor(refProfile.primary_color);
     if (refProfile.accent_color) setAccentColor(refProfile.accent_color);
+    colorWasChanged.current = true;
     setColorsCustomized(true);
     const matchingPlat = platforms.find((p) => p.ratio === refProfile.aspect_ratio);
     if (matchingPlat) setPlatformId(matchingPlat.id);
@@ -407,6 +417,7 @@ export function OpenMotionView({
       }
 
       const queued = await api.createOpenMotionJob(form);
+      pollGeneration.current += 1;
       setActiveJob(queued);
       setJobs((prev) => [queued, ...prev.filter((j) => j.id !== queued.id)]);
       onNotify?.(
@@ -424,6 +435,7 @@ export function OpenMotionView({
     if (!activeJob) return;
     try {
       const updated = await api.cancelOpenMotionJob(activeJob.id);
+      pollGeneration.current += 1;
       setActiveJob(updated);
       onNotify?.('Canceled OpenMotion job.', 'info');
     } catch (err) {
@@ -676,6 +688,7 @@ export function OpenMotionView({
                     type="color"
                     value={accentColor}
                     onChange={(e) => {
+                      colorWasChanged.current = true;
                       setAccentColor(e.target.value.toUpperCase());
                       setColorsCustomized(true);
                     }}
@@ -684,6 +697,7 @@ export function OpenMotionView({
                   <input
                     value={accentColor}
                     onChange={(e) => {
+                      colorWasChanged.current = true;
                       setAccentColor(e.target.value);
                       setColorsCustomized(true);
                     }}
@@ -810,7 +824,10 @@ export function OpenMotionView({
                       accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.mkv"
                       className="sr-only focus:not-sr-only focus:outline focus:outline-2 focus:outline-lime-400"
                       onChange={(e) => {
+                        referenceGeneration.current += 1;
                         setRefFile(e.target.files?.[0] || null);
+                        setRefProfile(null);
+                        setRefBusy(false);
                         setRefError('');
                       }}
                     />
@@ -1032,7 +1049,7 @@ export function OpenMotionView({
                   <button
                     key={job.id}
                     type="button"
-                    onClick={() => setActiveJob(job)}
+                    onClick={() => { if (job.id !== activeJob?.id) pollGeneration.current += 1; setActiveJob(job); }}
                     className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
                       activeJob?.id === job.id
                         ? 'border-white/25 bg-[#1f1f26] text-white'
