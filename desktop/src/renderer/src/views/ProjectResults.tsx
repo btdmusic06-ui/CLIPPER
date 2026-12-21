@@ -90,9 +90,8 @@ function ClipVideoStage({
 
   return (
     <div
-      className={`group relative overflow-hidden rounded-2xl border border-white/10 bg-black ${
-        compact ? 'aspect-[9/16] w-full' : 'aspect-[9/16] w-full sm:w-[236px] shrink-0'
-      }`}
+      className={`group relative overflow-hidden rounded-2xl border border-white/10 bg-black ${compact ? 'mx-auto' : 'shrink-0'}`}
+      style={{ width: '100%', maxWidth: compact ? 150 : 160, aspectRatio: '9 / 16', flexShrink: 0 }}
     >
       <video
         ref={(el) => {
@@ -107,7 +106,8 @@ function ClipVideoStage({
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onClick={togglePlay}
-        className="h-full w-full cursor-pointer object-cover"
+        className="absolute inset-0 h-full w-full cursor-pointer object-contain"
+        style={{ position: 'absolute', inset: 0, display: 'block', width: '100%', height: '100%', objectFit: 'contain' }}
       />
 
       {/* Top badges */}
@@ -173,7 +173,7 @@ export function ProjectResults({
   const [clips, setClips] = useState<Clip[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [layout, setLayout] = useState<'list' | 'grid'>('list');
+  const [layout, setLayout] = useState<'list' | 'grid'>('grid');
   const [sortBy, setSortBy] = useState<'score' | 'time' | 'duration'>('score');
   const [filterMode, setFilterMode] = useState<'all' | 'liked'>('all');
   const [showDisliked, setShowDisliked] = useState(false);
@@ -965,7 +965,7 @@ export function ProjectResults({
           })}
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
           {orderedEntries.map(({ clip, clipNumber }) => {
             const breakdown = computeScoreBreakdown(clip);
             const tone = scoreTone(breakdown.overall);
