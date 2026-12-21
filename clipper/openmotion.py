@@ -923,7 +923,7 @@ Compatible with OpenMotion Motion Package v{OPENMOTION_SPEC_VERSION} (`nexu-io/o
         'license': 'LicenseRef-All-Rights-Reserved',
         'licenseFile': 'LICENSE.txt',
         'motion': 'MOTION.md',
-        'design': {'path': 'DESIGN.md', 'format': 'design-md'},
+        'design': {'path': 'DESIGN.md', 'format': 'markdown'},
         'files': inventory,
         'extensions': {'clipper.render': {
             'composition': 'index.html',
@@ -1047,7 +1047,7 @@ def _render_motion_card_mp4(
             '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2',
             '-shortest', str(dest),
         ]
-        raw_buf = bytearray()
+        raw_buf = tempfile.TemporaryFile(dir=dest.parent)
         for fidx in range(total_frames):
             t_norm = fidx / max(1, total_frames - 1)
             # Entry curves
@@ -1157,9 +1157,13 @@ def _render_motion_card_mp4(
                 )
 
             out_rgb = Image.alpha_composite(frame, overlay).convert('RGB')
-            raw_buf.extend(out_rgb.tobytes())
+            raw_buf.write(out_rgb.tobytes())
 
-        return subprocess.run(cmd, input=bytes(raw_buf), capture_output=True, check=True, timeout=180)
+        raw_buf.seek(0)
+        try:
+            return subprocess.run(cmd, stdin=raw_buf, capture_output=True, check=True, timeout=180)
+        finally:
+            raw_buf.close()
 
     try:
         if media_env.capabilities().get('nvenc', {}).get('available'):

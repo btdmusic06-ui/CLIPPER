@@ -161,6 +161,7 @@ export function OpenMotionView({
     initialProjectId || completedProjects[0]?.id || '',
   );
   const [projectClips, setProjectClips] = useState<Clip[]>([]);
+  const [clipsProjectId, setClipsProjectId] = useState('');
   const [selectedClipIndex, setSelectedClipIndex] = useState<number>(initialClipIndex);
   const [videoFile, setVideoFile] = useState<File | null>(null);
 
@@ -268,15 +269,16 @@ export function OpenMotionView({
   // Load clips for selected project
   useEffect(() => {
     setProjectClips([]);
+    setClipsProjectId('');
     if (offline || !selectedProjectId || sourceMode !== 'project') return;
     let cancelled = false;
     void api
       .getClips(selectedProjectId)
       .then((list) => {
-        if (!cancelled) setProjectClips(list);
+        if (!cancelled) { setProjectClips(list); setClipsProjectId(selectedProjectId); }
       })
       .catch(() => {
-        if (!cancelled) setProjectClips([]);
+        if (!cancelled) { setProjectClips([]); setSelectedClipIndex(0); setClipsProjectId(selectedProjectId); }
       });
     return () => {
       cancelled = true;
@@ -380,6 +382,10 @@ export function OpenMotionView({
     }
     if (sourceMode === 'project' && !selectedProjectId) {
       setFormError('Select a completed project or upload a video file.');
+      return;
+    }
+    if (sourceMode === 'project' && clipsProjectId !== selectedProjectId) {
+      setFormError('Wait for this project’s clips to load.');
       return;
     }
 
@@ -541,6 +547,7 @@ export function OpenMotionView({
                   <span className="text-[11px] font-medium text-zinc-400">Clip or full video</span>
                   <select
                     value={selectedClipIndex}
+                    disabled={clipsProjectId !== selectedProjectId}
                     onChange={(e) => setSelectedClipIndex(Number(e.target.value))}
                     className="w-full rounded-xl border border-white/10 bg-[#0e0e10] px-3 py-2 text-xs text-white outline-none focus:border-white/25"
                   >

@@ -306,7 +306,7 @@ def test_openmotion_upload_preview_export_reference_package_and_isolation(env_cl
         fmt = manifest['extensions']['clipper.render']['format']
         assert fmt['width'] == 1080 and fmt['height'] == 1920
         assert manifest['motion'] == 'MOTION.md'
-        assert manifest['design'] == {'path': 'DESIGN.md', 'format': 'design-md'}
+        assert manifest['design'] == {'path': 'DESIGN.md', 'format': 'markdown'}
         assert manifest['licenseFile'] in names
         assert {entry['path'] for entry in manifest['files']} == names - {'motion-package.json'}
 
@@ -332,6 +332,8 @@ def test_openmotion_social_and_cinematic_styles(env_clients):
                     'aspect_ratio': '9:16',
                     'resolution': '1080p',
                     'brand_name': 'Clippa Test',
+                    'accent_color': '#00FF00',
+                    'include_intro': 'false',
                 },
                 files={'video': (f'{style_id}.mp4', vf, 'video/mp4')},
             )
@@ -340,6 +342,22 @@ def test_openmotion_social_and_cinematic_styles(env_clients):
         assert done['status'] == 'complete', done
         assert expected_fx in done['result']['effects_applied']
         assert done['result']['width'] == 540 and done['result']['height'] == 960
+        if style_id == 'social_highlights':
+            video = owner.get(done['result']['preview_url'])
+            assert video.status_code == 200
+            video_path = env_clients['tmp'] / 'progress-check.mp4'
+            video_path.write_bytes(video.content)
+            cap = cv2.VideoCapture(str(video_path))
+            widths = []
+            for second in (0.5, 3.2):
+                cap.set(cv2.CAP_PROP_POS_MSEC, second * 1000)
+                ok, frame = cap.read()
+                assert ok
+                strip = frame[-4:-1, :, :].astype(np.int16).mean(axis=0)
+                green = (strip[:, 1] > 170) & (strip[:, 1] > strip[:, 0] + 45) & (strip[:, 1] > strip[:, 2] + 45)
+                widths.append(int(green.sum()))
+            cap.release()
+            assert widths[1] > widths[0] + 150, widths
 
 
 def test_openmotion_export_resolution_is_normalized_and_authorized(env_clients, monkeypatch):
@@ -369,3 +387,52 @@ def test_openmotion_history_filters_before_limit(tmp_path, monkeypatch):
     queue_worker.enqueue_job(path, owner='other', job_type='openmotion_export', plan='business')
     result = queue_worker.list_jobs(path, owner='owner', job_type_prefix='openmotion_', limit=1)
     assert [job['id'] for job in result] == [expected['id']]
+
+
+def test_short_clip_transition_duration_uses_actual_overlap():
+    from clipper import openmotion
+    plan = openmotion.compile_motion_plan(style_id='business_promo', clip={'start': 0, 'end': 0.6}, source_duration=0.6, include_intro=True, include_outro=True)
+    durations = [plan['intro_duration_s'], plan['body_duration_s'], plan['outro_duration_s']]
+    schedule, expected = openmotion._transition_schedule(durations, openmotion.XFADE_DURATION_S)
+    assert schedule[0][1] == pytest.approx(0.252)
+    assert plan['total_duration_s'] == pytest.approx(expected, abs=0.001)
+
+
+def test_openmotion_recovery_uses_saved_render_inputs(tmp_path, monkeypatch):
+    monkeypatch.setattr(api, 'ROOT', tmp_path)
+    submitted = []
+    monkeypatch.setattr(api.pool, 'submit', lambda *args: submitted.append(args))
+    pid, jid = 'a' * 32, 'b' * 32
+    assets = tmp_path / pid / f'openmotion-{jid}-assets'
+    assets.mkdir(parents=True)
+    (assets / 'logo.png').write_bytes(b'logo')
+    params = {'style': 'business_promo', 'resolution': '1080p', 'clip_index': 2, 'brand_name': 'Test'}
+    item = {'id': jid, 'owner': 'owner', 'project_id': pid, 'payload': {'render_params': params, 'logo_filename': 'logo.png'}}
+    api._submit_openmotion_job(item)
+    assert submitted[0][1:6] == (jid, 'owner', pid, 2, params)
+    assert submitted[0][6] == str(assets / 'logo.png')
+    item['payload']['logo_filename'] = '../other.png'
+    with pytest.raises(ValueError):
+        api._submit_openmotion_job(item)
+
+
+def test_retry_submits_openmotion_only_after_failure(tmp_path, monkeypatch):
+    from clipper import queue_worker
+    path = tmp_path / 'queue.sqlite'
+    monkeypatch.setattr(api, 'db_path', lambda: path)
+    monkeypatch.setattr(queue_worker, '_redis_client', lambda: None)
+    submitted = []
+    monkeypatch.setattr(api.pool, 'submit', lambda *args: submitted.append(args))
+    pid, jid = 'c' * 32, 'd' * 32
+    params = {'style': 'social_highlights', 'mode': 'preview', 'clip_index': 0, 'resolution': '1080p'}
+    queue_worker.enqueue_job(path, owner='owner', project_id=pid, job_id=jid, job_type='openmotion_preview', payload={'render_params': params})
+    account = {'id': 'owner', 'role': 'user'}
+    api.api_retry_job(jid, account)
+    assert submitted == []  # A queued job must not be submitted twice.
+    queue_worker.mark_failed(path, jid, 'render failed')
+    api.api_retry_job(jid, account)
+    assert len(submitted) == 1
+    assert submitted[0][1:6] == (jid, 'owner', pid, 0, params)
+    queue_worker.mark_complete(path, jid)
+    api.api_retry_job(jid, account)
+    assert len(submitted) == 1  # A completed job must not be started again.

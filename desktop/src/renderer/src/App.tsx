@@ -334,6 +334,9 @@ export default function App() {
     setProjects([]);
     setPlans([]);
     setActiveProjectId(null);
+    setLastProjectId('');
+    setOpenMotionProjectId('');
+    setOpenMotionClipIndex(0);
     setView('home');
   }
 

@@ -1214,6 +1214,9 @@ def recover_interrupted():
             pid = item.get('project_id')
             if not pid:
                 return
+            if str(item.get('job_type') or '').startswith('openmotion_'):
+                _submit_openmotion_job(item)
+                return
             req = json.loads((ROOT / pid / 'request.json').read_text())
             pool.submit(
                 process, pid, req.get('words'), req.get('query', ''),
@@ -2738,14 +2741,23 @@ def api_cancel_job(job_id: str, account: dict = Depends(current_account)):
 
 @app.post('/api/jobs/{job_id}/retry')
 def api_retry_job(job_id: str, account: dict = Depends(current_account)):
+    previous = queue_worker.get_job(db_path(), job_id)
     try:
         item = queue_worker.retry_job(db_path(), job_id, owner=account['id'], is_admin=(account.get('role') == 'admin'))
     except PermissionError:
         raise HTTPException(403, 'Access denied')
     if not item:
         raise HTTPException(404, 'Job not found')
+    if previous and previous.get('status') not in ('failed', 'canceled'):
+        return item
     pid = item.get('project_id')
-    if pid and (ROOT / pid / 'request.json').is_file():
+    if str(item.get('job_type') or '').startswith('openmotion_'):
+        try:
+            _submit_openmotion_job(item)
+        except Exception as exc:
+            queue_worker.mark_failed(db_path(), job_id, f'Retry failed: {str(exc)[:180]}')
+            raise HTTPException(422, 'OpenMotion recovery information unavailable.')
+    elif pid and (ROOT / pid / 'request.json').is_file():
         req = json.loads((ROOT / pid / 'request.json').read_text())
         state(pid, 'queued', None)
         pool.submit(
@@ -3073,11 +3085,20 @@ def api_admin_queue(status: str | None = None, limit: int = 100, account: dict =
 
 @app.post('/api/admin/jobs/{job_id}/retry')
 def api_admin_retry_job(job_id: str, request: Request, account: dict = Depends(require_admin)):
+    previous = queue_worker.get_job(db_path(), job_id)
     item = queue_worker.retry_job(db_path(), job_id, is_admin=True)
     if not item:
         raise HTTPException(404, 'Job not found')
+    if previous and previous.get('status') not in ('failed', 'canceled'):
+        return item
     pid = item.get('project_id')
-    if pid and (ROOT / pid / 'request.json').is_file():
+    if str(item.get('job_type') or '').startswith('openmotion_'):
+        try:
+            _submit_openmotion_job(item)
+        except Exception as exc:
+            queue_worker.mark_failed(db_path(), job_id, f'Retry failed: {str(exc)[:180]}')
+            raise HTTPException(422, 'OpenMotion recovery information unavailable.')
+    elif pid and (ROOT / pid / 'request.json').is_file():
         req = json.loads((ROOT / pid / 'request.json').read_text())
         state(pid, 'queued', None)
         pool.submit(
@@ -3249,6 +3270,25 @@ def _om_format_job(item: dict) -> dict:
     else:
         out['result'] = None
     return out
+
+
+def _submit_openmotion_job(item: dict) -> None:
+    project_id = str(item.get('project_id') or '')
+    job_id = str(item.get('id') or '')
+    owner = str(item.get('owner') or '')
+    payload = item.get('payload') or {}
+    params = payload.get('render_params')
+    if not re.fullmatch(r'[a-f0-9]{32}', project_id) or not re.fullmatch(r'[a-f0-9]{32}', job_id) or not owner or not isinstance(params, dict):
+        raise ValueError('Missing saved OpenMotion render parameters')
+    asset_dir = ROOT / project_id / f'openmotion-{job_id}-assets'
+    def asset(key: str) -> str | None:
+        name = payload.get(key)
+        if not name:
+            return None
+        if not isinstance(name, str) or Path(name).name != name or not (asset_dir / name).is_file():
+            raise ValueError('Saved OpenMotion asset is unavailable')
+        return str(asset_dir / name)
+    pool.submit(_run_openmotion_job, job_id, owner, project_id, int(params.get('clip_index') or 0), params, asset('logo_filename'), asset('reference_filename'))
 
 
 def _run_openmotion_job(
@@ -3476,12 +3516,13 @@ def _run_openmotion_job(
             return
         queue_worker.mark_failed(qdb, job_id, str(exc)[:400])
     finally:
-        # Clean up ephemeral per-job reference upload after analysis
-        if ref_file_str:
-            try:
+        # Keep reference uploads for failed or canceled jobs so retry can reproduce them.
+        try:
+            item = queue_worker.get_job(qdb, job_id)
+            if ref_file_str and item and item.get('status') == 'complete':
                 Path(ref_file_str).unlink(missing_ok=True)
-            except Exception:
-                pass
+        except Exception:
+            pass
 
 
 @app.get('/api/openmotion/status')
@@ -3678,6 +3719,9 @@ def api_openmotion_create_job(
             'aspect_ratio': params['aspect_ratio'],
             'platform': params['platform'],
             'brand_name': params['brand_name'],
+            'render_params': params,
+            'logo_filename': Path(logo_saved).name if logo_saved else None,
+            'reference_filename': Path(ref_saved).name if ref_saved else None,
         },
         job_id=job_id,
     )
