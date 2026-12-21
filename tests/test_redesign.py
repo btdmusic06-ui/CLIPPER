@@ -82,7 +82,7 @@ def _login(client, email):
 
 
 def test_brand_kit_persistence_and_logo_upload():
-    with tempfile.TemporaryDirectory() as data:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
         os.environ['CLIPPER_DATA'] = data
         from clipper import api
         api.ROOT = Path(data)
@@ -128,7 +128,7 @@ def test_brand_kit_persistence_and_logo_upload():
 
 
 def test_xml_export_endpoint_returns_fcpxml():
-    with tempfile.TemporaryDirectory() as data:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
         os.environ['CLIPPER_DATA'] = data
         from clipper import api
         api.ROOT = Path(data)
@@ -136,6 +136,13 @@ def test_xml_export_endpoint_returns_fcpxml():
 
         client = TestClient(api.app)
         _login(client, 'xml@example.com')
+        import sqlite3
+        conn = sqlite3.connect(Path(data) / 'jobs.db')
+        try:
+            conn.execute("UPDATE accounts SET plan='pro' WHERE email='xml@example.com'")
+            conn.commit()
+        finally:
+            conn.close()
         source = Path(data) / 'test.mp4'
         subprocess.run(
             ['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=s=320x180:r=10', '-t', '16', '-c:v', 'libx264', str(source)],
@@ -181,4 +188,5 @@ def test_web_studio_rewrites_proxy_local_api():
     assert Path('desktop/src/renderer/src/lib/pending.ts').is_file()
     home = Path('web/app/page.tsx').read_text(encoding='utf-8')
     assert 'HeroImport' in home
-    assert 'StickyImportBar' in home
+    assert 'StickyImportBar' not in home
+    assert 'PlatformMarquee' in home

@@ -14,23 +14,23 @@ const SLUGS = ['how-it-works', 'presets', 'revisions', 'reference-style', 'api']
 const META: Record<string, { title: string; description: string }> = {
   'how-it-works': {
     title: 'How it works · AI Producer — CLIPPER',
-    description: 'Inspect all 7 local FastAPI, Faster-Whisper, OpenCV, libass, and FFmpeg stages.',
+    description: 'See how CLIPPER turns raw footage into captioned, broadcast-ready clips in minutes.',
   },
   presets: {
     title: 'Style presets · AI Producer — CLIPPER',
-    description: '7 niche style presets with live JSON edit spec and direct Studio launch.',
+    description: '7 creator style presets ready to apply and fine-tune directly inside CLIPPER Studio.',
   },
   revisions: {
     title: 'Revision loop · AI Producer — CLIPPER',
-    description: 'Immutable SQLite revisions, Studio timeline edits, batch ZIP, and FCPXML 1.9 handoff.',
+    description: 'Every edit saved as a clean revision with Studio timeline control, batch ZIP, and Premiere/Final Cut export.',
   },
   'reference-style': {
     title: 'Reference style · AI Producer — CLIPPER',
-    description: 'Extract cut cadence, aspect ratio, and loudness from a reference clip via POST /projects/{id}/reference-style.',
+    description: 'Match the pacing, framing, and audio loudness of any reference video automatically.',
   },
   api: {
     title: 'Producer API & MCP · AI Producer — CLIPPER',
-    description: 'Live POST /projects/{id}/produce, Bearer API keys, and 12-tool clipper-mcp server.',
+    description: 'Connect Claude, ChatGPT, and your workflow automations to CLIPPER.',
   },
 };
 
