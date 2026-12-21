@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -129,9 +130,12 @@ def validate_public_url(url: str, *, resolve_dns: bool = True) -> str:
 
 def _yt_dlp_base_cmd() -> list[str]:
     exe = media_env.yt_dlp_bin()
-    if exe:
-        return [exe]
-    return [sys.executable, '-m', 'yt_dlp']
+    cmd = [exe] if exe else [sys.executable, '-m', 'yt_dlp']
+    # YouTube answers 403 unless yt-dlp can run its JavaScript checks. Only Deno
+    # is used by default, so allow Node, which the web app already needs.
+    if shutil.which('node'):
+        cmd += ['--js-runtimes', 'node']
+    return cmd
 
 
 def inspect_remote_media(url: str) -> dict[str, Any]:
@@ -143,6 +147,7 @@ def inspect_remote_media(url: str) -> dict[str, Any]:
         '--dump-single-json',
         '--no-warnings',
         '--socket-timeout', '20',
+        '-f', YTDLP_FORMAT,  # so the size estimate is for what gets downloaded
         safe_url,
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
@@ -179,7 +184,8 @@ def inspect_remote_media(url: str) -> dict[str, Any]:
 
     filesize = info.get('filesize') or info.get('filesize_approx')
     limit = max_upload_bytes()
-    if filesize is not None and int(filesize) > limit:
+    # Long videos are fetched at 720p, so the 1080p estimate does not apply to them.
+    if filesize is not None and int(filesize) > limit and (duration or 0) <= 40 * 60:
         raise ValueError(f'Media file size exceeds {limit // (1024 * 1024)} MiB limit')
 
     return {
@@ -192,6 +198,48 @@ def inspect_remote_media(url: str) -> dict[str, Any]:
     }
 
 
+def search_videos(query: str, source: str = 'youtube', limit: int = 8) -> list[dict[str, Any]]:
+    """YouTube: search by words. Twitch: list a channel's videos (yt-dlp cannot search Twitch)."""
+    query = ' '.join(str(query or '').split())[:120]
+    if source == 'twitch':
+        channel = query.lstrip('@').rstrip('/').rsplit('/', 1)[-1]
+        if not re.fullmatch(r'[A-Za-z0-9_]{3,25}', channel):
+            raise ValueError('Type a Twitch channel name, for example "shroud"')
+        target = f'https://www.twitch.tv/{channel}/videos?filter=all&sort=time'
+    elif len(query) >= 2:
+        target = f'ytsearch{limit}:{query}'
+    else:
+        raise ValueError('Type something to search for')
+    cmd = _yt_dlp_base_cmd() + [
+        '--flat-playlist', '--dump-single-json', '--no-warnings',
+        '--playlist-end', str(limit), '--socket-timeout', '20', target,
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=45,
+                          env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
+    try:
+        entries = json.loads(proc.stdout).get('entries') or []
+    except (json.JSONDecodeError, AttributeError) as exc:
+        raise ValueError('Search failed. Check the spelling and try again.') from exc
+
+    results = []
+    for entry in entries[:limit]:
+        url = entry.get('url') or entry.get('webpage_url') or ''
+        if not url.startswith('https://'):
+            continue
+        duration = entry.get('duration')
+        thumbnails = entry.get('thumbnails') or []
+        thumbnail = entry.get('thumbnail') or (thumbnails[-1].get('url') if thumbnails else '') or ''
+        results.append({
+            'url': url,
+            'title': str(entry.get('title') or 'Untitled')[:200],
+            'channel': str(entry.get('channel') or entry.get('uploader') or '')[:100],
+            'duration': duration,
+            'thumbnail': thumbnail if thumbnail.startswith('https://') else '',
+            'too_long': bool(duration and duration > MAX_DURATION_SECONDS),
+        })
+    return results
+
+
 def download_remote_media(url: str, dest_dir: Path) -> tuple[Path, dict[str, Any]]:
     """SSRF-safe download via yt-dlp into dest_dir, enforcing size, duration, and dimension limits."""
     meta = inspect_remote_media(url)
@@ -200,12 +248,15 @@ def download_remote_media(url: str, dest_dir: Path) -> tuple[Path, dict[str, Any
     ff_dir = str(Path(media_env.ffmpeg_bin()).parent) if media_env.find_binary('ffmpeg') else None
 
     limit = max_upload_bytes()
+    # A long stream at 1080p passes the size cap, so take 720p above 40 minutes.
+    long_video = (meta.get('duration') or 0) > 40 * 60
+    video_format = YTDLP_FORMAT.replace('height<=1080', 'height<=720') if long_video else YTDLP_FORMAT
     cmd = _yt_dlp_base_cmd() + [
         '--no-playlist',
         '--no-warnings',
         '--socket-timeout', '20',
         '--max-filesize', f'{limit}',
-        '-f', YTDLP_FORMAT,
+        '-f', video_format,
         '--merge-output-format', 'mp4',
         '-o', out_tpl,
     ]

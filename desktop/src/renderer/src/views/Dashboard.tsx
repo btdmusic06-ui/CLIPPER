@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { CaptionStylePreview } from '../components/CaptionStylePreview';
 import { DemoPreviewModal, type PreviewModalItem } from '../components/DemoPreviewModal';
+import { VideoSearch } from '../components/VideoSearch';
 import type { ProducerTabId, StudioView } from '../components/StudioSidebar';
 import * as api from '../lib/api';
 import {
@@ -75,6 +76,7 @@ export function Dashboard({
   const [previewItem, setPreviewItem] = useState<PreviewModalItem | null>(null);
   const [previewAction, setPreviewAction] = useState<(() => void) | null>(null);
   const [recipeScrolled, setRecipeScrolled] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const recipesRef = useRef<HTMLDivElement | null>(null);
@@ -312,6 +314,17 @@ export function Dashboard({
               <ChevronDown className={`h-3.5 w-3.5 transition-transform ${recipeOpen ? 'rotate-180' : ''}`} />
             </button>
 
+            {caps?.features.url_import ? (
+              <button
+                type="button"
+                onClick={() => setSearchOpen((v) => !v)}
+                aria-expanded={searchOpen}
+                className="text-xs font-medium text-zinc-400 transition-colors hover:text-white"
+              >
+                Search YouTube / Twitch
+              </button>
+            ) : null}
+
             <button
               type="button"
               onClick={() => openDemo(0)}
@@ -331,6 +344,18 @@ export function Dashboard({
             <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
               {error}
             </p>
+          ) : null}
+
+          {searchOpen ? (
+            <VideoSearch
+              onPick={(url) => {
+                setFile(null);
+                setValue(url);
+                setError('');
+                setSearchOpen(false);
+                inputRef.current?.focus();
+              }}
+            />
           ) : null}
 
           {/* Expandable Recipe Configuration Panel */}

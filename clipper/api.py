@@ -14,7 +14,8 @@ from clipper import vision
 from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index
 from clipper.engine import candidates
 from clipper.advanced import rank, render
-from clipper.intelligence import ollama_embed, ollama_rerank_clips, score_candidate
+from clipper.intelligence import ollama_embed, score_candidate
+from clipper.moments import pick_moments
 
 ROOT = media_env.default_data_dir()
 ROOT.mkdir(parents=True, exist_ok=True)
@@ -414,8 +415,8 @@ def _validate_transcript(transcript: str):
         raise HTTPException(422, 'Invalid transcript')
 
 
-def _enqueue_project(media_file: Path, *, account: dict, words, query: str, language: str | None = None, target_length: str = 'auto', source_meta: dict | None = None, auto_edit: bool = False, team_id: str | None = None):
-    probe = media_env.probe_media(media_file)
+def _enqueue_project(media_file: Path | None, *, account: dict, words, query: str, language: str | None = None, target_length: str = 'auto', source_meta: dict | None = None, auto_edit: bool = False, team_id: str | None = None, source_url: str | None = None):
+    probe = media_env.probe_media(media_file) if media_file else {'duration': (source_meta or {}).get('duration')}
     w, h = probe.get('width') or 0, probe.get('height') or 0
     if w > ingestion.MAX_VIDEO_DIMENSION or h > ingestion.MAX_VIDEO_DIMENSION:
         raise HTTPException(422, f'Video dimensions ({w}x{h}) exceed {ingestion.MAX_VIDEO_DIMENSION}px limit')
@@ -446,7 +447,8 @@ def _enqueue_project(media_file: Path, *, account: dict, words, query: str, lang
     p = ROOT / id
     try:
         p.mkdir()
-        shutil.move(str(media_file), str(p / 'source.mp4'))
+        if media_file:
+            shutil.move(str(media_file), str(p / 'source.mp4'))
         req_payload = {
             'words': words,
             'query': query,
@@ -454,6 +456,7 @@ def _enqueue_project(media_file: Path, *, account: dict, words, query: str, lang
             'target_length': target_length,
             'source_meta': source_meta or {},
             'auto_edit': bool(auto_edit),
+            'source_url': source_url,
         }
         (p / 'request.json').write_text(json.dumps(req_payload))
         with closing(db()) as c, c:
@@ -600,6 +603,13 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
     state(id, 'processing')
     queue_worker.mark_running(qdb, qid, 'Starting video clipping pipeline')
     try:
+        if not (p / 'source.mp4').is_file():
+            url = json.loads((p / 'request.json').read_text()).get('source_url')
+            if url:
+                queue_worker.update_progress(qdb, qid, progress_pct=5, step='downloading', message='Downloading the video')
+                with tempfile.TemporaryDirectory(dir=p) as tmp:
+                    downloaded, _ = ingestion.download_remote_media(url, Path(tmp))
+                    shutil.move(str(downloaded), str(p / 'source.mp4'))
         transcription_meta = {'engine': 'provided'}
         if words is None:
             queue_worker.update_progress(qdb, qid, progress_pct=12, step='transcribing', message='Transcribing audio')
@@ -643,17 +653,21 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
             min_d = max(1.0, round(total_span * 0.5, 2))
 
         semantic = os.environ.get('CLIPPER_SEMANTIC') == '1' and bool(query)
-        clips = candidates(
-            words,
-            query=query,
-            embed=ollama_embed if semantic else None,
-            min_duration=min_d,
-            max_duration=max_d,
-        )
-        if not semantic:
-            clips = rank(clips, query)
-        if os.environ.get('CLIPPER_OLLAMA') == '1' and clips:
-            clips = ollama_rerank_clips(clips, query=query)
+        clips = []
+        if os.environ.get('CLIPPER_OLLAMA') == '1':
+            queue_worker.update_progress(qdb, qid, progress_pct=35, step='picking_moments', message='AI is choosing the best moments')
+            clips = pick_moments(words, query=query, min_duration=min_d, max_duration=max_d)
+            rank(clips, query)  # adds relevance fields; the AI order is kept
+        if not clips:
+            clips = candidates(
+                words,
+                query=query,
+                embed=ollama_embed if semantic else None,
+                min_duration=min_d,
+                max_duration=max_d,
+            )
+            if not semantic:
+                clips = rank(clips, query)
         if not clips:
             raise ValueError('No eligible clips')
 
@@ -967,17 +981,31 @@ def import_url(body: UrlImportRequest, account: dict = Depends(current_account))
         ingestion.validate_public_url(body.url, resolve_dns=True)
     except ingestion.UnsafeURLError as exc:
         raise HTTPException(422, str(exc))
-    with tempfile.TemporaryDirectory() as tmp:
-        try:
-            downloaded, meta = ingestion.download_remote_media(body.url, Path(tmp))
-        except ingestion.UnsafeURLError as exc:
-            raise HTTPException(422, str(exc))
-        except ValueError as exc:
-            raise HTTPException(422, str(exc))
-        return _enqueue_project(
-            downloaded, account=account, words=None, query=body.query,
-            language=body.language, target_length=body.target_length, source_meta=meta, auto_edit=body.auto_edit,
-        )
+    # Only read the metadata here. Downloading can take many minutes, longer than
+    # the hosted site's proxy waits, so the job does it.
+    try:
+        meta = ingestion.inspect_remote_media(body.url)
+    except (ValueError, subprocess.TimeoutExpired) as exc:
+        raise HTTPException(422, _public_error_message(
+            exc, context='url_import', default='Could not read that link. Check it opens in a browser.'))
+    if not meta.get('duration'):
+        raise HTTPException(422, 'This link has no known length. Live streams can be clipped after they end.')
+    return _enqueue_project(
+        None, account=account, words=None, query=body.query,
+        language=body.language, target_length=body.target_length, source_meta=meta,
+        auto_edit=body.auto_edit, source_url=meta['url'],
+    )
+
+
+@app.get('/api/video-search')
+def video_search(q: str, source: Literal['youtube', 'twitch'] = 'youtube', account: dict = Depends(current_account)):
+    ok, _ = auth.auth_rate_limiter.check(f"search:{account['id']}", limit=20, window=60.0)
+    if not ok:
+        raise HTTPException(429, 'Too many searches. Wait a minute.')
+    try:
+        return {'results': ingestion.search_videos(q, source)}
+    except (ValueError, subprocess.TimeoutExpired) as exc:
+        raise HTTPException(422, str(exc) if isinstance(exc, ValueError) else 'Search timed out. Try again.')
 
 
 @app.get('/projects/{id}')

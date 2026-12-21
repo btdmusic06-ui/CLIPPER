@@ -322,6 +322,7 @@ def test_clippa_full_e2e_workflows():
             srv_thread.start()
             orig_validate = ingestion.validate_public_url
             orig_download = ingestion.download_remote_media
+            orig_inspect = ingestion.inspect_remote_media
             test_url = f'http://127.0.0.1:{port}/source_test.mp4'
             try:
                 ingestion.validate_public_url = lambda url, resolve_dns=True: url if url == test_url else orig_validate(url, resolve_dns=resolve_dns)
@@ -332,6 +333,9 @@ def test_clippa_full_e2e_workflows():
                         return dest, {'source_url': url, 'title': 'Authorized Local Speech Video'}
                     return orig_download(url, dest_dir)
                 ingestion.download_remote_media = _local_dl
+                ingestion.inspect_remote_media = lambda url: (
+                    {'url': url, 'title': 'Authorized Local Speech Video', 'duration': 20.0}
+                    if url == test_url else orig_inspect(url))
 
                 imp = user_a.post('/projects/import-url', json={'url': test_url, 'query': 'hook'})
                 assert imp.status_code == 202, imp.text
@@ -363,6 +367,7 @@ def test_clippa_full_e2e_workflows():
             finally:
                 ingestion.validate_public_url = orig_validate
                 ingestion.download_remote_media = orig_download
+                ingestion.inspect_remote_media = orig_inspect
                 httpd.shutdown()
                 httpd.server_close()
 

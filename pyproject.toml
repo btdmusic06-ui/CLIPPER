@@ -14,7 +14,7 @@ dependencies = [
   "pydantic>=2.6",
   "python-multipart",
   "httpx",
-  "yt-dlp",
+  "yt-dlp[default]",
   "opencv-python-headless",
   "Pillow>=10",
   "numpy",

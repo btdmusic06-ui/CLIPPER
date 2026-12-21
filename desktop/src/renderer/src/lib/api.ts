@@ -258,6 +258,19 @@ export async function importUrl(payload: {
   return jsonRequest('/projects/import-url', 'POST', payload);
 }
 
+export type VideoSearchResult = {
+  url: string;
+  title: string;
+  channel: string;
+  duration: number | null;
+  thumbnail: string;
+  too_long: boolean;
+};
+
+export async function searchVideos(q: string, source: 'youtube' | 'twitch'): Promise<{ results: VideoSearchResult[] }> {
+  return request(`/api/video-search?source=${source}&q=${encodeURIComponent(q)}`);
+}
+
 export async function saveEdit(projectId: string, index: number, body: unknown, timeline: boolean): Promise<{ revision: string; download: string }> {
   const path = timeline
     ? `/projects/${projectId}/clips/${index}/timeline`
