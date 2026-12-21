@@ -1,4 +1,4 @@
-import io, json, os, re, sqlite3, shutil, uuid, math, subprocess, tempfile, zipfile
+import io, json, os, time, re, sqlite3, shutil, uuid, math, subprocess, tempfile, zipfile
 from contextlib import closing
 from pathlib import Path
 from typing import Literal
@@ -27,6 +27,7 @@ _CORS_ORIGINS = [
     'http://127.0.0.1:5273',
     'http://localhost:5273',
     'app://clipper',
+    'https://clipper.chaseros.eu',
 ]
 for _extra_origin in os.environ.get('CLIPPER_CORS_ORIGINS', '').split(','):
     _extra_origin = _extra_origin.strip()
@@ -141,6 +142,36 @@ class BatchZipRequest(BaseModel):
     prefer_latest_revision: bool = True
 
 
+_DIRECT_UPLOAD_PATH_PREFIXES = (
+    '/projects',
+    '/api/openmotion/',
+    '/api/brand-kit/',
+    '/api/video-gen/',
+)
+
+
+def _authenticate_upload_token(request: Request) -> dict | None:
+    upload_token = (request.headers.get('x-clipper-upload-token') or '').strip()
+    if not upload_token:
+        return None
+    if request.method != 'POST' or not any(
+        request.url.path == prefix or request.url.path.startswith(prefix)
+        for prefix in _DIRECT_UPLOAD_PATH_PREFIXES
+    ):
+        raise HTTPException(403, 'Upload token is only valid for direct upload POST endpoints')
+    try:
+        payload = storage.verify_token(upload_token)
+    except HTTPException:
+        raise HTTPException(401, 'Invalid or expired upload token')
+    if payload.get('purpose') != 'direct_upload':
+        raise HTTPException(401, 'Invalid upload token purpose')
+    account_id = str(payload.get('account_id') or '').strip()
+    info = accounts.account(db_path(), account_id) if account_id else None
+    if not info:
+        raise HTTPException(401, 'Invalid upload token account')
+    return info
+
+
 def current_account(request: Request):
     auth_header = request.headers.get('authorization') or ''
     if auth_header.lower().startswith('bearer '):
@@ -160,6 +191,9 @@ def current_account(request: Request):
         if not api_keys.has_scope(info, required_scope):
             raise HTTPException(403, f'API key missing required scope: {required_scope}')
         return info
+    upload_info = _authenticate_upload_token(request)
+    if upload_info is not None:
+        return upload_info
     token = request.cookies.get(COOKIE)
     info = accounts.session_account(db_path(), token) if token else None
     if not info:
@@ -298,6 +332,21 @@ def auth_session(request: Request):
     if not info:
         return {'authenticated': False, 'account': None}
     return {'authenticated': True, 'account': public_account(info)}
+
+
+@app.post('/auth/upload-token')
+def auth_upload_token(account: dict = Depends(current_account)):
+    ttl = 900
+    token = storage._sign_token({
+        'purpose': 'direct_upload',
+        'account_id': account['id'],
+        'exp': int(time.time()) + ttl,
+    })
+    return {
+        'token': token,
+        'expires_in': ttl,
+        'max_upload_mb': int(os.environ.get('CLIPPER_MAX_UPLOAD_MB', '4096') or '4096'),
+    }
 
 
 def job(id, owner, require_write: bool = False):

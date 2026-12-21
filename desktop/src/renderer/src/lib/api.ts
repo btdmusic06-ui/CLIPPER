@@ -94,12 +94,55 @@ export function isOfflineStatus(status: number): boolean {
   return status === 0 || status === 500 || status === 502 || status === 503 || status === 504;
 }
 
+const DIRECT_API_URL = (process.env.NEXT_PUBLIC_CLIPPER_API_URL || '').trim().replace(/\/+$/, '');
+
+function shouldUseDirectUpload(path: string, options: RequestInit): boolean {
+  if (!DIRECT_API_URL || typeof window === 'undefined') return false;
+  if (!(options.body instanceof FormData)) return false;
+  if (!path.startsWith('/')) return false;
+  const host = window.location.hostname;
+  if (host === '127.0.0.1' || host === 'localhost') return false;
+  try {
+    if (new URL(DIRECT_API_URL).origin === window.location.origin) return false;
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+async function mintDirectUploadToken(): Promise<string> {
+  const res = await fetch('/auth/upload-token', {
+    method: 'POST',
+    credentials: 'include',
+  });
+  if (!res.ok) {
+    const parsed = await parseErrorDetail(res);
+    throw new ApiError(res.status, parsed.message, { code: parsed.code, upgradeUrl: parsed.upgradeUrl, requiredPlan: parsed.requiredPlan });
+  }
+  const data = (await res.json()) as { token?: string };
+  if (!data.token) {
+    throw new ApiError(500, 'Direct upload token unavailable');
+  }
+  return data.token;
+}
+
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   let response: Response;
-  try {
-    response = await fetch(path, { credentials: 'include', ...options });
-  } catch {
-    throw new ApiError(0, OFFLINE_MESSAGE);
+  if (shouldUseDirectUpload(path, options)) {
+    const uploadToken = await mintDirectUploadToken();
+    const headers = new Headers(options.headers);
+    headers.set('X-Clipper-Upload-Token', uploadToken);
+    try {
+      response = await fetch(DIRECT_API_URL + path, { ...options, headers, credentials: 'omit' });
+    } catch {
+      throw new ApiError(0, OFFLINE_MESSAGE);
+    }
+  } else {
+    try {
+      response = await fetch(path, { credentials: 'include', ...options });
+    } catch {
+      throw new ApiError(0, OFFLINE_MESSAGE);
+    }
   }
   if (!response.ok) {
     const parsed = await parseErrorDetail(response);
