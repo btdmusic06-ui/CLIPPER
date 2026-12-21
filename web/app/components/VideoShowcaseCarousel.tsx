@@ -132,10 +132,10 @@ function ShowcaseCard({
       onClick={() => onToggleSelect(cardKey, videoRef.current)}
       className={[
         'group relative w-[172px] sm:w-[216px] lg:w-[244px] shrink-0 snap-start',
-        'aspect-[9/16] rounded-[22px] overflow-hidden border bg-[#0e0e10] text-left',
+        'aspect-[9/16] rounded-[22px] overflow-hidden border bg-[#0B0B0F] text-left',
         'shadow-[0_18px_48px_rgba(0,0,0,0.65)] transition-all duration-300',
-        'hover:-translate-y-1 hover:border-lime-300/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-300/70',
-        isSelected ? 'border-lime-300/65 -translate-y-1' : 'border-white/[0.11]',
+        'hover:-translate-y-1 hover:border-cyan-300/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-300/70',
+        isSelected ? 'border-cyan-300/65 -translate-y-1' : 'border-white/[0.11]',
       ].join(' ')}
     >
       <LazyVideo
@@ -156,7 +156,7 @@ function ShowcaseCard({
         <span className="truncate rounded-full border border-white/12 bg-black/70 px-2.5 py-0.5 text-[10px] font-medium text-zinc-100 backdrop-blur-md">
           {clip.category}
         </span>
-        <span className="shrink-0 rounded-full bg-lime-400 px-2 py-0.5 font-mono text-[10px] font-bold text-black">
+        <span className="shrink-0 rounded-full bg-cyan-400 px-2 py-0.5 font-mono text-[10px] font-bold text-black">
           {clip.score}
         </span>
       </div>
@@ -181,7 +181,7 @@ function ShowcaseCard({
               key={word}
               className={[
                 'text-[11px] sm:text-[13px] font-extrabold tracking-tight uppercase drop-shadow',
-                word === clip.accentWord ? 'text-lime-300' : 'text-white',
+                word === clip.accentWord ? 'text-cyan-300' : 'text-white',
               ].join(' ')}
             >
               {word}
@@ -244,7 +244,7 @@ export function VideoShowcaseCarousel() {
     >
       <div className="max-w-5xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-lime-400">
+          <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-cyan-300">
             Made with CLIPPER · 9:16 Vertical Showcase
           </p>
           <h2 className="mt-2 text-2xl sm:text-3xl font-semibold tracking-[-0.03em] text-white">
@@ -261,18 +261,18 @@ export function VideoShowcaseCarousel() {
               setActiveCardKey(null);
               setUserPaused((p) => !p);
             }}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-[#141418] px-3.5 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-[#0B0B0F] px-3.5 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {reducedMotion ? (
               'Reduced motion'
             ) : userPaused ? (
               <>
-                <Play className="h-3.5 w-3.5 fill-current text-lime-300" />
+                <Play className="h-3.5 w-3.5 fill-current text-cyan-300" />
                 Resume
               </>
             ) : (
               <>
-                <Pause className="h-3.5 w-3.5 text-lime-300" />
+                <Pause className="h-3.5 w-3.5 text-cyan-300" />
                 Pause
               </>
             )}

@@ -41,9 +41,9 @@ export function HeroShowcase() {
   }, []);
 
   return (
-    <div className="mt-9 max-w-5xl mx-auto rounded-[22px] border border-white/[0.09] clipper-hero-frame p-3.5 sm:p-5 shadow-[0_24px_80px_rgba(0,0,0,0.65)] text-left">
+    <div className="mt-9 max-w-5xl mx-auto rounded-[22px] border border-white/[0.14] clipper-hero-frame p-3.5 sm:p-5 shadow-[0_24px_80px_rgba(0,0,0,0.65)] text-left">
       <div className="grid lg:grid-cols-12 gap-3.5 items-stretch">
-        <div className="lg:col-span-5 rounded-2xl border border-white/[0.08] bg-[#0b0b0d]/95 overflow-hidden flex flex-col">
+        <div className="lg:col-span-5 rounded-2xl border border-white/[0.13] bg-[#0b0b0d]/95 overflow-hidden flex flex-col">
           <div className="px-3 py-2 border-b border-white/[0.06] flex items-center justify-between text-[11px] font-mono text-zinc-400">
             <span className="truncate text-zinc-300">podcast_episode_14.mp4</span>
             <span className="shrink-0 text-zinc-500">16:9 · 42:18</span>
@@ -84,7 +84,7 @@ export function HeroShowcase() {
                   className={[
                     'rounded-lg px-2 py-1.5 border text-[11px]',
                     idx === 0
-                      ? 'border-lime-400/40 bg-lime-400/10 text-lime-200'
+                      ? 'border-cyan-400/40 bg-cyan-400/10 text-lime-200'
                       : 'border-white/[0.07] bg-white/[0.03] text-zinc-400',
                   ].join(' ')}
                 >
@@ -119,7 +119,7 @@ export function HeroShowcase() {
                   <span className="px-1.5 py-0.5 rounded-md bg-black/70 backdrop-blur text-[10px] font-mono text-zinc-200 border border-white/10 truncate">
                     {clip.tag}
                   </span>
-                  <span className="px-1.5 py-0.5 rounded-md bg-lime-400 text-black text-[10px] font-mono font-bold">
+                  <span className="px-1.5 py-0.5 rounded-md bg-cyan-400 text-black text-[10px] font-mono font-bold">
                     {clip.score}
                   </span>
                 </div>
@@ -130,7 +130,7 @@ export function HeroShowcase() {
                         key={word}
                         className={[
                           'text-[11px] sm:text-xs font-extrabold tracking-tight uppercase drop-shadow transition-all duration-150',
-                          wIdx === activeWord ? 'text-lime-300 scale-105' : 'text-white',
+                          wIdx === activeWord ? 'text-cyan-300 scale-105' : 'text-white',
                         ].join(' ')}
                       >
                         {word}

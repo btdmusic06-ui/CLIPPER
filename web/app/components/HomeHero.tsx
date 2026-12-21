@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CalendarDays, Check, Palette, Sparkles } from 'lucide-react';
 import { HeroImport } from './HeroImport';
+import { AmbientHalo, HeroParallaxFrame } from './MotionReveal';
 import { useReducedMotion } from './useReducedMotion';
 import { LazyVideo } from './LazyVideo';
 
@@ -54,7 +55,7 @@ export function HomeHero() {
 
   return (
     <section
-      className="relative pt-10 sm:pt-14 pb-8 px-4 sm:px-6 max-w-6xl mx-auto"
+      className="relative pt-10 sm:pt-16 pb-10 px-4 sm:px-6 max-w-6xl mx-auto"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocusCapture={() => setPaused(true)}
@@ -64,14 +65,15 @@ export function HomeHero() {
         }
       }}
     >
-      <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+      <AmbientHalo variant="hero" />
+      <div className="relative z-10 grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
         {/* Left Copy + Import Bar */}
         <div className="lg:col-span-6 text-left">
-          <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-zinc-400">
+          <p className="obsidian-pill-badge">
             #1 Local AI Editing &amp; Video Clipping Studio
           </p>
 
-          <h1 className="mt-4 text-4xl sm:text-5xl lg:text-[56px] font-bold tracking-[-0.035em] leading-[1.06] text-white">
+          <h1 className="mt-4 text-4xl sm:text-5xl lg:text-[58px] font-extrabold tracking-[-0.04em] leading-[1.04] text-white">
             <span className="block">Turn any footage into</span>
             <span className="relative block min-h-[1.12em] overflow-hidden">
               <AnimatePresence mode="wait" initial={false}>
@@ -90,7 +92,7 @@ export function HomeHero() {
             <span className="block">10x faster</span>
           </h1>
 
-          <p className="mt-4 text-sm sm:text-[15.5px] text-zinc-400 max-w-lg leading-relaxed">
+          <p className="mt-4 text-sm sm:text-[15.5px] text-[#8E8E98] max-w-lg leading-relaxed">
             Paste a link or drop a raw take. CLIPPER transcribes, clips, captions, and exports to every platform locally in one click.
           </p>
 
@@ -99,7 +101,7 @@ export function HomeHero() {
 
         {/* Right Animated Stage */}
         <div className="lg:col-span-6">
-          <div className="relative clipper-hero-ambient rounded-[28px] border border-white/[0.09] p-4 sm:p-5 overflow-hidden min-h-[340px] sm:min-h-[410px] flex flex-col justify-center shadow-[0_28px_80px_rgba(0,0,0,0.72)]">
+          <HeroParallaxFrame><div className="relative clipper-hero-ambient rounded-[34px] border border-white/[0.16] p-4 sm:p-5 overflow-hidden min-h-[340px] sm:min-h-[410px] flex flex-col justify-center shadow-[0_32px_90px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.1)]">
             <AnimatePresence mode="wait" initial={false}>
               {currentTab.id === 'clips' ? (
                 <motion.div
@@ -110,8 +112,8 @@ export function HomeHero() {
                   transition={{ duration: 0.32 }}
                   className="relative -mx-4 sm:-mx-5 overflow-hidden py-2"
                 >
-                  <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-[#111114] to-transparent" />
-                  <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-[#111114] to-transparent" />
+                  <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-[#0B0B0F] to-transparent" />
+                  <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-[#0B0B0F] to-transparent" />
                   <div
                     data-paused={paused || reduced ? 'true' : 'false'}
                     className="clipper-marquee-track clipper-marquee-slow"
@@ -138,7 +140,7 @@ export function HomeHero() {
                               className="h-full w-full object-cover"
                             />
                             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/35" />
-                            <span className="absolute right-2 top-2 rounded-full bg-lime-400 px-1.5 py-0.5 font-mono text-[9px] font-bold text-black">
+                            <span className="absolute right-2 top-2 rounded-full bg-cyan-300 px-1.5 py-0.5 font-mono text-[9px] font-bold text-black">
                               {card.score}
                             </span>
                             <span className="absolute bottom-2.5 inset-x-2 text-center font-extrabold uppercase tracking-tight text-[10px] text-white drop-shadow">
@@ -179,13 +181,13 @@ export function HomeHero() {
                       54:12
                     </span>
                   </div>
-                  <div className="rounded-xl border border-white/[0.08] bg-black/60 p-2">
+                  <div className="rounded-xl border border-white/[0.13] bg-black/60 p-2">
                     <div className="grid grid-cols-7 gap-1">
                       {Array.from({ length: 7 }).map((_, idx) => (
                         <div
                           key={idx}
                           className={`relative h-10 overflow-hidden rounded-md border ${
-                            idx === 1 || idx === 4 ? 'border-lime-400/80 ring-1 ring-lime-400/40' : 'border-white/10 opacity-70'
+                            idx === 1 || idx === 4 ? 'border-cyan-400/80 ring-1 ring-cyan-400/40' : 'border-white/10 opacity-70'
                           }`}
                         >
                           <img
@@ -197,7 +199,7 @@ export function HomeHero() {
                       ))}
                     </div>
                     <p className="mt-2 text-center font-mono text-[11px] text-zinc-300">
-                      <Sparkles className="mr-1 inline h-3 w-3 text-lime-300" />
+                      <Sparkles className="mr-1 inline h-3 w-3 text-cyan-300" />
                       10 ranked moments found locally
                     </p>
                   </div>
@@ -215,14 +217,14 @@ export function HomeHero() {
                 >
                   <div className="flex items-center justify-between px-1 pb-1">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white">
-                      <CalendarDays className="h-4 w-4 text-lime-300" /> Local Publishing Queue
+                      <CalendarDays className="h-4 w-4 text-cyan-300" /> Local Publishing Queue
                     </span>
                     <span className="font-mono text-[10px] text-zinc-400">4 platforms</span>
                   </div>
                   {SCHEDULE_PREVIEW.map((item) => (
                     <div
                       key={item.platform}
-                      className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-black/60 p-2.5"
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.13] bg-black/60 p-2.5"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <img
@@ -273,16 +275,16 @@ export function HomeHero() {
                     <span className="absolute left-2.5 top-2.5 rounded-md bg-black/70 px-2 py-0.5 font-mono text-[9px] font-semibold text-white">
                       CLIPPER
                     </span>
-                    <span className="absolute right-2.5 top-2.5 rounded-md bg-lime-400 px-1.5 py-0.5 font-mono text-[9px] font-bold text-black">
+                    <span className="absolute right-2.5 top-2.5 rounded-md bg-cyan-300 px-1.5 py-0.5 font-mono text-[9px] font-bold text-black">
                       4K UHD
                     </span>
-                    <span className="absolute bottom-3 inset-x-2 text-center text-xs font-extrabold uppercase text-lime-300 drop-shadow">
+                    <span className="absolute bottom-3 inset-x-2 text-center text-xs font-extrabold uppercase text-cyan-300 drop-shadow">
                       ON-BRAND ALWAYS
                     </span>
                   </div>
                   <div className="hidden sm:block w-44 rounded-2xl border border-white/[0.1] bg-[#131318]/95 p-4 space-y-3 shadow-2xl">
                     <div className="flex items-center gap-2 text-xs font-semibold text-white">
-                      <Palette className="h-3.5 w-3.5 text-lime-300" /> Brand Kit
+                      <Palette className="h-3.5 w-3.5 text-cyan-300" /> Brand Kit
                     </div>
                     <div className="flex items-center gap-1.5">
                       {['#a3e635', '#a855f7', '#ffffff', '#18181b'].map((sw) => (
@@ -302,12 +304,12 @@ export function HomeHero() {
                 </motion.div>
               ) : null}
             </AnimatePresence>
-          </div>
+          </div></HeroParallaxFrame>
         </div>
       </div>
 
       {/* Bottom 4-Tab Progress Rail */}
-      <div className="mt-8 sm:mt-10 grid grid-cols-2 md:grid-cols-4 gap-3 border-t border-white/[0.08] pt-3">
+      <div className="mt-8 sm:mt-10 grid grid-cols-2 md:grid-cols-4 gap-3 border-t border-white/[0.13] pt-3">
         {HERO_TABS.map((tab, idx) => {
           const active = idx === activeIdx;
           return (

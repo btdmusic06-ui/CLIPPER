@@ -30,7 +30,7 @@ export default function ForgotPasswordPage() {
   return (
     <PageShell>
       <section className="py-16 px-4">
-        <div className="max-w-md mx-auto rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-6 sm:p-8">
+        <div className="max-w-md mx-auto rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6 sm:p-8">
           <div className="flex flex-col items-center text-center">
             <ClipperLogo />
             <h1 className="mt-5 text-2xl font-semibold text-white">Reset your password</h1>
@@ -67,7 +67,7 @@ export default function ForgotPasswordPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@studio.com"
-                  className="w-full rounded-xl border border-white/[0.1] bg-black/70 px-3.5 py-2.5 text-[14px] text-white placeholder:text-zinc-500 focus:outline-none focus:border-lime-400/60"
+                  className="w-full rounded-xl border border-white/[0.1] bg-black/70 px-3.5 py-2.5 text-[14px] text-white placeholder:text-zinc-500 focus:outline-none focus:border-cyan-400/60"
                 />
               </div>
               <button

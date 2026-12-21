@@ -132,7 +132,7 @@ export function PricingTiers() {
   return (
     <div className="max-w-5xl mx-auto">
       {checkoutCanceled ? (
-        <div className="mb-5 rounded-xl border border-white/[0.1] bg-[#141418] p-3.5 text-[13px] text-zinc-300 text-center">
+        <div className="mb-5 rounded-xl border border-white/[0.1] bg-[#0B0B0F] p-3.5 text-[13px] text-zinc-300 text-center">
           Checkout was canceled — no charge was made. Choose a plan below whenever you&apos;re ready.
         </div>
       ) : null}
@@ -142,20 +142,20 @@ export function PricingTiers() {
           role="alert"
           className="mb-5 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3.5 flex items-start justify-center gap-2 text-[13px] text-amber-100"
         >
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-300" />
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-violet-300" />
           <span>{error}</span>
         </div>
       ) : null}
 
       {/* Monthly / Yearly Toggle */}
       <div className="flex justify-center">
-        <div className="inline-flex items-center rounded-xl border border-white/[0.08] bg-[#141418] p-1 text-[13px]">
+        <div className="inline-flex items-center rounded-xl border border-white/[0.13] bg-[#0B0B0F] p-1 text-[13px]">
           <button
             type="button"
             onClick={() => setInterval('month')}
             className={
-              'rounded-lg px-4 py-1.5 font-medium cursor-pointer transition-colors ' +
-              (interval === 'month' ? 'bg-[#27272c] text-white' : 'text-zinc-400 hover:text-zinc-200')
+              'rounded-full px-4 py-1.5 font-medium cursor-pointer transition-colors ' +
+              (interval === 'month' ? 'bg-white/[0.12] text-white border border-white/[0.14]' : 'text-zinc-400 hover:text-zinc-200')
             }
           >
             Monthly
@@ -164,8 +164,8 @@ export function PricingTiers() {
             type="button"
             onClick={() => setInterval('year')}
             className={
-              'rounded-lg px-4 py-1.5 font-medium cursor-pointer transition-colors ' +
-              (interval === 'year' ? 'bg-[#27272c] text-white' : 'text-zinc-400 hover:text-zinc-200')
+              'rounded-full px-4 py-1.5 font-medium cursor-pointer transition-colors ' +
+              (interval === 'year' ? 'bg-white/[0.12] text-white border border-white/[0.14]' : 'text-zinc-400 hover:text-zinc-200')
             }
           >
             Yearly <span className="font-semibold text-emerald-400">(save 20%)</span>
@@ -176,7 +176,7 @@ export function PricingTiers() {
       {/* 3-Column Grid */}
       <div className="mt-7 grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
         {/* STARTER */}
-        <article className="rounded-2xl border border-white/[0.14] bg-[#141418] p-6 sm:p-7 flex flex-col">
+        <article className="rounded-[26px] border border-white/[0.14] bg-[#0B0B0F]/95 backdrop-blur-xl p-6 sm:p-7 flex flex-col transition-all duration-300 hover:border-white/[0.28]">
           <h2 className="text-[22px] font-bold text-white">Starter</h2>
 
           <div className="mt-4 min-h-[82px]">
@@ -230,10 +230,10 @@ export function PricingTiers() {
         </article>
 
         {/* PRO (Most popular) */}
-        <article className="rounded-2xl border-2 border-white/95 bg-[#15151a] p-6 sm:p-7 flex flex-col shadow-[0_0_40px_rgba(255,255,255,0.12)]">
+        <article className="rounded-[26px] border border-cyan-300/50 bg-gradient-to-b from-[#111118] to-[#0B0B0F] p-6 sm:p-7 flex flex-col shadow-[0_0_60px_rgba(34,211,238,0.14),0_0_90px_rgba(124,58,237,0.12),inset_0_1px_0_rgba(255,255,255,0.14)] transition-all duration-300 hover:border-cyan-300/80">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[22px] font-bold text-white">Pro</h2>
-            <span className="rounded-md bg-[#f5f3ec] px-2.5 py-1 text-[11px] font-semibold text-[#111115]">
+            <span className="rounded-full bg-cyan-400/15 border border-cyan-300/40 px-3 py-1 text-[10.5px] font-mono uppercase tracking-[0.12em] text-cyan-200">
               Most popular
             </span>
           </div>
@@ -319,7 +319,7 @@ export function PricingTiers() {
         </article>
 
         {/* BUSINESS */}
-        <article className="rounded-2xl border border-white/[0.14] bg-[#141418] p-6 sm:p-7 flex flex-col">
+        <article className="rounded-[26px] border border-white/[0.14] bg-[#0B0B0F]/95 backdrop-blur-xl p-6 sm:p-7 flex flex-col transition-all duration-300 hover:border-white/[0.28]">
           <h2 className="text-[22px] font-bold text-white">Business</h2>
 
           <div className="mt-4 min-h-[82px]">

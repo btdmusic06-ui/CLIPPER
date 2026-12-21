@@ -30,12 +30,12 @@ import {
 function StatusPill({ status, label }: { status: ReadinessStatus; label: string }) {
   const styles =
     status === 'ready'
-      ? 'border-lime-400/35 bg-lime-400/10 text-lime-300'
+      ? 'border-cyan-400/35 bg-cyan-400/10 text-cyan-300'
       : status === 'partial'
-        ? 'border-amber-400/35 bg-amber-400/10 text-amber-300'
+        ? 'border-violet-400/35 bg-amber-400/10 text-violet-300'
         : 'border-sky-400/35 bg-sky-400/10 text-sky-300';
   const dot =
-    status === 'ready' ? 'bg-lime-400' : status === 'partial' ? 'bg-amber-400' : 'bg-sky-400';
+    status === 'ready' ? 'bg-cyan-400' : status === 'partial' ? 'bg-amber-400' : 'bg-sky-400';
 
   return (
     <span
@@ -172,17 +172,17 @@ export function FeaturePageView({ config }: { config: FeatureConfig }) {
 
       {/* TRANSPARENT ENGINE READINESS STRIP */}
       <section className="px-4 sm:px-6 pb-16 sm:pb-20">
-        <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-5 sm:p-7">
+        <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-5 sm:p-7">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-white/[0.07]">
             <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-              <Cpu className="w-4 h-4 text-lime-400" />
+              <Cpu className="w-4 h-4 text-cyan-300" />
               <span>Local Engine Readiness · Honest Status</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {config.endpoints.map((ep) => (
                 <code
                   key={ep}
-                  className="rounded-md border border-white/[0.08] bg-black px-2.5 py-1 text-[11px] font-mono text-zinc-300"
+                  className="rounded-md border border-white/[0.13] bg-black px-2.5 py-1 text-[11px] font-mono text-zinc-300"
                 >
                   {ep}
                 </code>
@@ -192,14 +192,14 @@ export function FeaturePageView({ config }: { config: FeatureConfig }) {
 
           <div className="mt-5 grid md:grid-cols-2 gap-6">
             <div>
-              <p className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.14em] text-lime-400">
+              <p className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.14em] text-cyan-300">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>Live Today in CLIPPER</span>
               </p>
               <ul className="mt-3 space-y-2 text-[13px] text-zinc-300 leading-relaxed">
                 {config.liveCapabilities.map((item) => (
                   <li key={item} className="flex gap-2.5">
-                    <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-lime-400 shrink-0" />
+                    <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-cyan-400 shrink-0" />
                     <span>{item}</span>
                   </li>
                 ))}
@@ -236,22 +236,22 @@ export function FeaturePageView({ config }: { config: FeatureConfig }) {
       {/* INPUT -> ENGINE -> EXPORT PIPELINE DETAIL */}
       <section className="px-4 sm:px-6 pb-16 sm:pb-20">
         <div className="max-w-5xl mx-auto grid md:grid-cols-3 gap-4">
-          <div className="rounded-[20px] border border-white/[0.08] bg-[#0e0e10] p-5">
-            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">01 · What goes in</p>
+          <div className="rounded-[20px] border border-white/[0.13] bg-[#0B0B0F] p-5">
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">01 · What goes in</p>
             <h3 className="mt-2 text-[15px] font-semibold text-white">Local files or clean URLs</h3>
             <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
               MP4, MOV, MKV, or WebM up to 4 GiB default, or public URLs via <code className="text-zinc-200">yt-dlp</code> with SSRF guard.
             </p>
           </div>
-          <div className="rounded-[20px] border border-white/[0.08] bg-[#0e0e10] p-5">
-            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">02 · What CLIPPER runs</p>
+          <div className="rounded-[20px] border border-white/[0.13] bg-[#0B0B0F] p-5">
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">02 · What CLIPPER runs</p>
             <h3 className="mt-2 text-[15px] font-semibold text-white">Local FastAPI + FFmpeg pipeline</h3>
             <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
               Faster-Whisper word timings, OpenCV active-speaker tracking, <code className="text-zinc-200">afftdn</code> + −14 LUFS audio, and <code className="text-zinc-200">libass</code> captions.
             </p>
           </div>
-          <div className="rounded-[20px] border border-white/[0.08] bg-[#0e0e10] p-5">
-            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">03 · What you export</p>
+          <div className="rounded-[20px] border border-white/[0.13] bg-[#0B0B0F] p-5">
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">03 · What you export</p>
             <h3 className="mt-2 text-[15px] font-semibold text-white">MP4, batch ZIP &amp; FCPXML 1.9</h3>
             <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
               720p–4K NVENC/libx264 MP4s, immutable SQLite revisions, batch ZIP downloads, and NLE-ready FCPXML timelines.
@@ -280,7 +280,7 @@ export function FeaturePageView({ config }: { config: FeatureConfig }) {
               <div
                 key={card.title}
                 className={[
-                  'rounded-[22px] border border-white/[0.08] bg-[#0e0e10] p-5 sm:p-6 flex flex-col justify-between gap-4 hover:border-white/[0.15] transition-colors',
+                  'rounded-[22px] border border-white/[0.13] bg-[#0B0B0F] p-5 sm:p-6 flex flex-col justify-between gap-4 hover:border-white/[0.15] transition-colors',
                   SPAN_MAP[card.span] || 'md:col-span-6',
                 ].join(' ')}
               >
@@ -298,7 +298,7 @@ export function FeaturePageView({ config }: { config: FeatureConfig }) {
                         className={[
                           'rounded-full px-2.5 py-0.5 text-[10px] font-mono uppercase border',
                           card.badge === 'Live'
-                            ? 'border-lime-400/30 bg-lime-400/10 text-lime-300'
+                            ? 'border-cyan-400/30 bg-cyan-400/10 text-cyan-300'
                             : 'border-white/15 bg-white/[0.05] text-zinc-400',
                         ].join(' ')}
                       >
@@ -320,7 +320,7 @@ export function FeaturePageView({ config }: { config: FeatureConfig }) {
                     aspect={card.vertical ? 'vertical' : 'video'}
                     caption={card.caption}
                     className={
-                      'rounded-xl border border-white/[0.08] ' +
+                      'rounded-xl border border-white/[0.13] ' +
                       (card.vertical ? 'max-h-[300px] w-[170px] mx-auto' : 'w-full')
                     }
                   />
@@ -348,7 +348,7 @@ export function FeaturePageView({ config }: { config: FeatureConfig }) {
             {config.steps.map((step, i) => (
               <div
                 key={step.title}
-                className="rounded-[20px] border border-white/[0.08] bg-[#0e0e10] p-5"
+                className="rounded-[20px] border border-white/[0.13] bg-[#0B0B0F] p-5"
               >
                 <span className="inline-flex items-center justify-center rounded-full border border-white/10 bg-black w-7 h-7 text-[11px] font-mono text-zinc-300">
                   0{i + 1}
@@ -386,13 +386,13 @@ export function FeaturePageView({ config }: { config: FeatureConfig }) {
                 <Link
                   key={item.slug}
                   href={'/features/' + item.slug}
-                  className="group rounded-[20px] border border-white/[0.08] bg-[#0e0e10] p-5 hover:border-white/[0.2] transition-colors flex flex-col justify-between"
+                  className="group rounded-[20px] border border-white/[0.13] bg-[#0B0B0F] p-5 hover:border-white/[0.2] transition-colors flex flex-col justify-between"
                 >
                   <div>
                     <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-500">
                       {item.name}
                     </p>
-                    <h3 className="mt-2 text-[16px] font-semibold text-white group-hover:text-lime-300 transition-colors">
+                    <h3 className="mt-2 text-[16px] font-semibold text-white group-hover:text-cyan-300 transition-colors">
                       {item.tagline}
                     </h3>
                     <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">{item.body}</p>
@@ -422,7 +422,7 @@ export function FeaturePageView({ config }: { config: FeatureConfig }) {
 
       {/* CLOSING CTA */}
       <section className="px-4 sm:px-6 pb-20">
-        <div className="max-w-5xl mx-auto rounded-[28px] border border-white/[0.1] bg-[#0e0e10] p-8 sm:p-12 text-center relative overflow-hidden">
+        <div className="max-w-5xl mx-auto rounded-[28px] border border-white/[0.1] bg-[#0B0B0F] p-8 sm:p-12 text-center relative overflow-hidden">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 opacity-60"

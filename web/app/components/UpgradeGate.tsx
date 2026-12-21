@@ -33,9 +33,9 @@ export function UpgradeGate({
 
   const currentPlan = account?.plan || 'free';
   return (
-    <div className="rounded-2xl border border-white/[0.08] bg-[#0e0e10] p-5 text-left">
+    <div className="rounded-2xl border border-white/[0.13] bg-[#0B0B0F] p-5 text-left">
       <div className="flex items-start gap-3">
-        <span className="w-9 h-9 shrink-0 rounded-xl bg-lime-400/10 border border-lime-400/25 flex items-center justify-center text-lime-300">
+        <span className="w-9 h-9 shrink-0 rounded-xl bg-cyan-400/10 border border-cyan-400/25 flex items-center justify-center text-cyan-300">
           <Lock className="w-4 h-4" />
         </span>
         <div className="min-w-0 flex-1">
@@ -49,7 +49,7 @@ export function UpgradeGate({
           <div className="mt-3 flex flex-wrap items-center gap-2.5">
             <Link
               href="/pricing"
-              className="inline-flex items-center gap-1.5 rounded-full bg-lime-300 text-black text-[12px] font-semibold px-3.5 py-1.5 hover:bg-lime-200 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full bg-cyan-300 text-black text-[12px] font-semibold px-3.5 py-1.5 hover:bg-lime-200 transition-colors"
             >
               <Sparkles className="w-3.5 h-3.5" />
               View plans
@@ -98,7 +98,7 @@ export function UpgradeModal({
       aria-modal="true"
       aria-labelledby="clipper-upgrade-modal-title"
     >
-      <div className="relative w-full max-w-md rounded-2xl border border-white/[0.1] bg-[#0e0e10] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
+      <div className="relative w-full max-w-md rounded-2xl border border-white/[0.1] bg-[#0B0B0F] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
         <button
           type="button"
           onClick={onClose}
@@ -109,7 +109,7 @@ export function UpgradeModal({
         </button>
 
         <div className="flex items-center gap-2.5">
-          <span className="w-9 h-9 rounded-xl bg-lime-400/10 border border-lime-400/25 flex items-center justify-center text-lime-300">
+          <span className="w-9 h-9 rounded-xl bg-cyan-400/10 border border-cyan-400/25 flex items-center justify-center text-cyan-300">
             {prompt.kind === 'quota' || isPastDue ? (
               <AlertTriangle className="w-4 h-4" />
             ) : (
@@ -117,7 +117,7 @@ export function UpgradeModal({
             )}
           </span>
           <div>
-            <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-lime-300">
+            <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-cyan-300">
               {isPastDue
                 ? 'Payment past due'
                 : prompt.kind === 'quota'
@@ -134,7 +134,7 @@ export function UpgradeModal({
 
         <p className="mt-3 text-[13px] text-zinc-300 leading-relaxed">{prompt.message}</p>
 
-        <div className="mt-4 rounded-xl border border-white/[0.08] bg-black/60 p-3.5 text-[12px] space-y-1.5">
+        <div className="mt-4 rounded-xl border border-white/[0.13] bg-black/60 p-3.5 text-[12px] space-y-1.5">
           <div className="flex items-center justify-between text-zinc-400">
             <span>Current plan</span>
             <span className="font-mono text-white">{planLabel(prompt.currentPlan || account?.plan)}</span>
@@ -142,13 +142,13 @@ export function UpgradeModal({
           {prompt.requiredPlan ? (
             <div className="flex items-center justify-between text-zinc-400">
               <span>Required plan</span>
-              <span className="font-mono text-lime-300">{planLabel(prompt.requiredPlan)}</span>
+              <span className="font-mono text-cyan-300">{planLabel(prompt.requiredPlan)}</span>
             </div>
           ) : null}
           {prompt.kind === 'quota' && typeof prompt.remaining === 'number' ? (
             <div className="flex items-center justify-between text-zinc-400">
               <span>Minutes remaining</span>
-              <span className="font-mono text-amber-300">
+              <span className="font-mono text-violet-300">
                 {prompt.remaining} min{typeof prompt.requiredMinutes === 'number' ? ` (need ${prompt.requiredMinutes} min)` : ''}
               </span>
             </div>
@@ -166,7 +166,7 @@ export function UpgradeModal({
           <Link
             href={targetHref}
             onClick={onClose}
-            className="rounded-full bg-lime-300 text-black text-[13px] font-semibold px-4 py-2 hover:bg-lime-200 transition-colors"
+            className="rounded-full bg-cyan-300 text-black text-[13px] font-semibold px-4 py-2 hover:bg-lime-200 transition-colors"
           >
             {ctaLabel}
           </Link>

@@ -88,10 +88,10 @@ export function AiProducerShowcase() {
         </div>
       </div>
 
-      <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+      <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
           <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-            <Wand2 className="w-3.5 h-3.5 text-lime-400" />
+            <Wand2 className="w-3.5 h-3.5 text-cyan-300" />
             <span>Auto-Edit Preset Preview</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -122,14 +122,14 @@ export function AiProducerShowcase() {
               captionStyle={active.captionStyle}
               label={active.ratio}
               className={
-                'rounded-2xl border border-white/[0.09] ' +
+                'rounded-2xl border border-white/[0.14] ' +
                 (active.id === 'vertical' ? 'max-w-[260px] mx-auto' : 'w-full')
               }
             />
           </div>
           <div className="lg:col-span-5 space-y-4">
-            <div className="rounded-xl border border-white/[0.08] bg-black/60 p-4">
-              <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-lime-400">
+            <div className="rounded-xl border border-white/[0.13] bg-black/60 p-4">
+              <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-cyan-300">
                 Live Local Pass · POST /projects (auto_edit=true)
               </p>
               <p className="mt-2 text-[14px] font-medium text-white">{active.name}</p>
@@ -139,7 +139,7 @@ export function AiProducerShowcase() {
               </div>
             </div>
             <div className="rounded-xl border border-amber-400/20 bg-amber-400/[0.04] p-4">
-              <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.14em] text-amber-300">
+              <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.14em] text-violet-300">
                 <MessageSquare className="w-3.5 h-3.5" />
                 <span>Live · Multi-Clip Producer Plan (POST /projects/{'{id}'}/produce)</span>
               </div>
@@ -199,13 +199,13 @@ export function ClipAnythingShowcase() {
   const current = CLIP_PROMPTS[idx];
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <Search className="w-3.5 h-3.5 text-lime-400" />
+          <Search className="w-3.5 h-3.5 text-cyan-300" />
           <span>Interactive Transcript Prompt Selector</span>
         </div>
-        <span className="rounded-full border border-white/[0.09] bg-black px-2.5 py-0.5 text-[11px] font-mono text-zinc-400">
+        <span className="rounded-full border border-white/[0.14] bg-black px-2.5 py-0.5 text-[11px] font-mono text-zinc-400">
           Live: POST /projects/{'{id}'}/search (Transcript + OpenCV Visual Frame Indexing)
         </span>
       </div>
@@ -220,7 +220,7 @@ export function ClipAnythingShowcase() {
               'rounded-full px-3.5 py-1.5 text-[12px] sm:text-[13px] font-medium border transition-colors cursor-pointer',
               idx === i
                 ? 'bg-white text-black border-white'
-                : 'bg-[#141417] text-zinc-300 border-white/[0.08] hover:border-white/25 hover:text-white',
+                : 'bg-[#141417] text-zinc-300 border-white/[0.13] hover:border-white/25 hover:text-white',
             ].join(' ')}
           >
             “{item.prompt}”
@@ -236,16 +236,16 @@ export function ClipAnythingShowcase() {
             caption={current.caption}
             captionStyle="karaoke"
             label={current.timecode}
-            className="rounded-2xl border border-white/[0.09]"
+            className="rounded-2xl border border-white/[0.14]"
           />
         </div>
         <div className="lg:col-span-5 space-y-3">
-          <div className="rounded-xl border border-white/[0.08] bg-black/70 p-4">
+          <div className="rounded-xl border border-white/[0.13] bg-black/70 p-4">
             <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500">Matched Transcript Window</p>
             <p className="mt-2 text-[14px] text-white leading-relaxed">{current.excerpt}</p>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-mono text-zinc-400">
               <span className="rounded bg-white/[0.06] px-2 py-0.5 text-zinc-200">{current.timecode}</span>
-              <span className="rounded bg-lime-400/10 px-2 py-0.5 text-lime-300">{current.scoring}</span>
+              <span className="rounded bg-cyan-400/10 px-2 py-0.5 text-cyan-300">{current.scoring}</span>
             </div>
           </div>
           <div className="rounded-xl border border-white/[0.07] bg-[#131316] p-3.5 flex items-center justify-between gap-3">
@@ -277,10 +277,10 @@ export function AiBRollShowcase() {
   const activeRange = BROLL_RANGES[rangeIdx];
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <Film className="w-3.5 h-3.5 text-lime-400" />
+          <Film className="w-3.5 h-3.5 text-cyan-300" />
           <span>Timeline Cutaway Preview</span>
         </div>
         <button
@@ -288,7 +288,7 @@ export function AiBRollShowcase() {
           onClick={() => setBrollOn(!brollOn)}
           className={[
             'rounded-full px-3.5 py-1 text-[12px] font-semibold transition-colors cursor-pointer',
-            brollOn ? 'bg-lime-400 text-black' : 'bg-white/[0.08] text-zinc-300',
+            brollOn ? 'bg-cyan-400 text-black' : 'bg-white/[0.08] text-zinc-300',
           ].join(' ')}
         >
           B-Roll Overlay: {brollOn ? 'ON' : 'OFF'}
@@ -302,17 +302,17 @@ export function AiBRollShowcase() {
             aspect="video"
             caption={brollOn ? 'B-ROLL CUTAWAY ACTIVE' : 'PRIMARY A-ROLL SPEAKER'}
             label={brollOn ? 'Overlay: ' + activeRange.asset : 'A-Roll Track'}
-            className="rounded-2xl border border-white/[0.09]"
+            className="rounded-2xl border border-white/[0.14]"
           />
         </div>
         <div className="lg:col-span-5 space-y-4">
-          <div className="rounded-xl border border-white/[0.08] bg-black/70 p-4 space-y-3">
+          <div className="rounded-xl border border-white/[0.13] bg-black/70 p-4 space-y-3">
             <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-500">Timeline Tracks</p>
             <div className="space-y-2">
-              <div className="rounded-lg border border-white/[0.08] bg-[#141417] p-2.5">
+              <div className="rounded-lg border border-white/[0.13] bg-[#141417] p-2.5">
                 <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400 mb-1.5">
                   <span>V2 · B-Roll Overlay</span>
-                  <span className={brollOn ? 'text-lime-400' : 'text-zinc-500'}>{brollOn ? activeRange.label : 'Muted'}</span>
+                  <span className={brollOn ? 'text-cyan-300' : 'text-zinc-500'}>{brollOn ? activeRange.label : 'Muted'}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   {BROLL_RANGES.map((r, i) => (
@@ -326,8 +326,8 @@ export function AiBRollShowcase() {
                       className={[
                         'rounded-md px-2.5 py-1.5 text-left text-[11px] font-mono border transition-colors cursor-pointer',
                         brollOn && rangeIdx === i
-                          ? 'border-lime-400/60 bg-lime-400/15 text-lime-200'
-                          : 'border-white/[0.08] bg-black/50 text-zinc-400 hover:text-white',
+                          ? 'border-cyan-400/60 bg-cyan-400/15 text-lime-200'
+                          : 'border-white/[0.13] bg-black/50 text-zinc-400 hover:text-white',
                       ].join(' ')}
                     >
                       {r.label}
@@ -335,13 +335,13 @@ export function AiBRollShowcase() {
                   ))}
                 </div>
               </div>
-              <div className="rounded-lg border border-white/[0.08] bg-[#141417] px-3 py-2 flex items-center justify-between text-[11px] font-mono text-zinc-300">
+              <div className="rounded-lg border border-white/[0.13] bg-[#141417] px-3 py-2 flex items-center justify-between text-[11px] font-mono text-zinc-300">
                 <span>V1 · Primary Speaker A-Roll</span>
                 <span className="text-zinc-500">00:00 – 00:30</span>
               </div>
-              <div className="rounded-lg border border-white/[0.08] bg-[#141417] px-3 py-2 flex items-center justify-between text-[11px] font-mono text-zinc-300">
+              <div className="rounded-lg border border-white/[0.13] bg-[#141417] px-3 py-2 flex items-center justify-between text-[11px] font-mono text-zinc-300">
                 <span>A1 · Dialogue + Captions</span>
-                <span className="text-lime-400">Continuous</span>
+                <span className="text-cyan-300">Continuous</span>
               </div>
             </div>
             <p className="text-[12px] text-zinc-400 leading-relaxed">{activeRange.note}</p>
@@ -368,9 +368,9 @@ export function EditorShowcase() {
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       <div className="grid md:grid-cols-2 gap-4">
-        <div className="rounded-[22px] border border-white/[0.09] bg-[#0e0e10] p-6 flex flex-col justify-between">
+        <div className="rounded-[22px] border border-white/[0.14] bg-[#0B0B0F] p-6 flex flex-col justify-between">
           <div>
-            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">Live in Studio</p>
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">Live in Studio</p>
             <h3 className="mt-2 text-[20px] font-semibold text-white">Long video to short clips</h3>
             <p className="mt-1.5 text-[13px] text-zinc-400">
               Clip, reframe, edit up to 20 timeline segments, and export MP4, ZIP, or FCPXML locally.
@@ -385,7 +385,7 @@ export function EditorShowcase() {
             </Link>
           </div>
         </div>
-        <div className="rounded-[22px] border border-white/[0.09] bg-[#0e0e10] p-6 flex flex-col justify-between">
+        <div className="rounded-[22px] border border-white/[0.14] bg-[#0B0B0F] p-6 flex flex-col justify-between">
           <div>
             <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-400">Automated First Pass</p>
             <h3 className="mt-2 text-[20px] font-semibold text-white">Raw footage to auto-edited clip</h3>
@@ -404,10 +404,10 @@ export function EditorShowcase() {
         </div>
       </div>
 
-      <div className="rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+      <div className="rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
           <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-            <Scissors className="w-3.5 h-3.5 text-lime-400" />
+            <Scissors className="w-3.5 h-3.5 text-cyan-300" />
             <span>Studio Timeline &amp; Ratio Workbench</span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -442,10 +442,10 @@ export function EditorShowcase() {
             />
           </div>
           <div className="lg:col-span-7 space-y-4">
-            <div className="rounded-xl border border-white/[0.08] bg-black/70 p-4">
+            <div className="rounded-xl border border-white/[0.13] bg-black/70 p-4">
               <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500 mb-2.5">
                 <span>TIMELINE SEGMENTS (UP TO 20 VIA POST .../timeline)</span>
-                <span className="text-lime-400">{seg.transition}</span>
+                <span className="text-cyan-300">{seg.transition}</span>
               </div>
               <div className="grid sm:grid-cols-3 gap-2">
                 {EDITOR_SEGMENTS.map((s, i) => (
@@ -456,8 +456,8 @@ export function EditorShowcase() {
                     className={[
                       'rounded-lg border p-2.5 text-left transition-colors cursor-pointer',
                       segIdx === i
-                        ? 'border-lime-400/60 bg-lime-400/10 text-white'
-                        : 'border-white/[0.08] bg-[#141417] text-zinc-400 hover:text-white',
+                        ? 'border-cyan-400/60 bg-cyan-400/10 text-white'
+                        : 'border-white/[0.13] bg-[#141417] text-zinc-400 hover:text-white',
                     ].join(' ')}
                   >
                     <p className="text-[12px] font-semibold">{s.label}</p>
@@ -468,7 +468,7 @@ export function EditorShowcase() {
               <p className="mt-3 text-[13px] text-zinc-300">“{seg.words}”</p>
             </div>
 
-            <div className="rounded-xl border border-white/[0.08] bg-black/70 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="rounded-xl border border-white/[0.13] bg-black/70 p-4 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-500">Immutable Revisions</p>
                 <p className="text-[12px] text-zinc-400 mt-0.5">GET /projects/{'{id}'}/revisions · SQLite</p>
@@ -512,7 +512,7 @@ export function AiDubbingShowcase() {
   const lang = DUB_LANGS[langIdx];
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Globe className="w-3.5 h-3.5 text-sky-400" />
@@ -544,7 +544,7 @@ export function AiDubbingShowcase() {
             captionStyle="clean"
             label={'Dubbed MP4 · ' + lang.name}
             specBadge="POST .../dub · Offline TTS"
-            className="rounded-2xl border border-white/[0.09] max-w-[260px] mx-auto"
+            className="rounded-2xl border border-white/[0.14] max-w-[260px] mx-auto"
           />
         </div>
         <div className="lg:col-span-5 space-y-2.5">
@@ -554,14 +554,14 @@ export function AiDubbingShowcase() {
             { step: '03 · Offline Local TTS', status: 'Live', desc: 'Synthesizes translated voice locally via libflite, espeak-ng, or piper.' },
             { step: '04 · FFmpeg Duck/Mix & Captions', status: 'Live', desc: 'Ducks original audio, mixes the dub, burns translated captions; download via GET .../dubs/{dub_id}/download.' },
           ].map((s) => (
-            <div key={s.step} className="rounded-xl border border-white/[0.08] bg-black/70 p-3.5">
+            <div key={s.step} className="rounded-xl border border-white/[0.13] bg-black/70 p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[12px] font-semibold text-white">{s.step}</span>
                 <span
                   className={[
                     'rounded-full px-2 py-0.5 text-[10px] font-mono uppercase',
                     s.status === 'Live'
-                      ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
+                      ? 'bg-cyan-400/15 text-cyan-300 border border-cyan-400/30'
                       : 'bg-white/[0.06] text-zinc-400 border border-white/[0.1]',
                   ].join(' ')}
                 >
@@ -591,10 +591,10 @@ export function AnimatedCaptionsShowcase() {
   const [color, setColor] = useState(CAPTION_COLORS[0].hex);
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <Type className="w-3.5 h-3.5 text-lime-400" />
+          <Type className="w-3.5 h-3.5 text-cyan-300" />
           <span>Live libass Caption Style Switcher</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -645,7 +645,7 @@ export function AnimatedCaptionsShowcase() {
         </div>
 
         <div className="lg:col-span-5 space-y-4">
-          <div className="rounded-xl border border-white/[0.08] bg-black/70 p-4 space-y-4">
+          <div className="rounded-xl border border-white/[0.13] bg-black/70 p-4 space-y-4">
             <div>
               <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-500 mb-2">Position</p>
               <div className="flex gap-2">
@@ -679,7 +679,7 @@ export function AnimatedCaptionsShowcase() {
                       'flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] cursor-pointer',
                       color === c.hex
                         ? 'border-white bg-white/[0.1] text-white'
-                        : 'border-white/[0.08] bg-[#141417] text-zinc-400 hover:text-white',
+                        : 'border-white/[0.13] bg-[#141417] text-zinc-400 hover:text-white',
                     ].join(' ')}
                   >
                     <span className="w-3 h-3 rounded-full" style={{ backgroundColor: c.hex }} />

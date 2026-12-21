@@ -22,13 +22,13 @@ export default function DownloadPage() {
             aspect="video"
             label="Local Desktop Studio"
             specBadge="FFmpeg · NVENC / libx264 · SQLite"
-            className="rounded-[22px] border border-white/[0.09]"
+            className="rounded-[22px] border border-white/[0.14]"
           />
         </div>
 
-        <section className="mt-8 rounded-3xl border border-white/[0.08] bg-[#141417] p-6 sm:p-8">
+        <section className="mt-8 rounded-3xl border border-white/[0.13] bg-[#141417] p-6 sm:p-8">
           <div className="flex items-center gap-3">
-            <Download className="w-5 h-5 text-lime-300" />
+            <Download className="w-5 h-5 text-cyan-300" />
             <h2 className="text-xl font-semibold">Local Windows installer</h2>
           </div>
           <ol className="mt-5 space-y-3 text-sm text-zinc-400 list-decimal pl-5">
@@ -41,16 +41,16 @@ export default function DownloadPage() {
           </ol>
         </section>
 
-        <section className="mt-6 rounded-3xl border border-white/[0.08] bg-[#141417] p-6 sm:p-8">
+        <section className="mt-6 rounded-3xl border border-white/[0.13] bg-[#141417] p-6 sm:p-8">
           <div className="flex items-center gap-3">
-            <Terminal className="w-5 h-5 text-lime-300" />
+            <Terminal className="w-5 h-5 text-cyan-300" />
             <h2 className="text-xl font-semibold">Optional engines &amp; fallbacks</h2>
           </div>
           <ul className="mt-5 space-y-3 text-sm text-zinc-400">
-            <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-lime-300 shrink-0" /> Faster-Whisper enables automatic transcription. Without it, supply timed transcript JSON.</li>
-            <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-lime-300 shrink-0" /> pyannote.audio requires HF_TOKEN and accepted model terms. Without the token, diarization stays unavailable.</li>
-            <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-lime-300 shrink-0" /> InsightFace needs ONNX Runtime. Otherwise CLIPPER uses OpenCV Haar tracking and mouth-activity scoring.</li>
-            <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-lime-300 shrink-0" /> ClipsAI is optional. CLIPPER’s own candidate windows remain the default boundary finder.</li>
+            <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-cyan-300 shrink-0" /> Faster-Whisper enables automatic transcription. Without it, supply timed transcript JSON.</li>
+            <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-cyan-300 shrink-0" /> pyannote.audio requires HF_TOKEN and accepted model terms. Without the token, diarization stays unavailable.</li>
+            <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-cyan-300 shrink-0" /> InsightFace needs ONNX Runtime. Otherwise CLIPPER uses OpenCV Haar tracking and mouth-activity scoring.</li>
+            <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-cyan-300 shrink-0" /> ClipsAI is optional. CLIPPER’s own candidate windows remain the default boundary finder.</li>
           </ul>
         </section>
 

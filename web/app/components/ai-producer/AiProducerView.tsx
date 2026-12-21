@@ -149,10 +149,10 @@ export function AiProducerView() {
   return (
     <div className="space-y-24 pb-24">
       {/* 1. HERO + CURVED 3D PERSPECTIVE HORIZONTAL CAROUSEL */}
-      <section className="relative overflow-hidden border-b border-white/[0.08] pt-16 pb-20">
+      <section className="relative overflow-hidden border-b border-white/[0.13] pt-16 pb-20">
         <div className="max-w-7xl mx-auto px-6">
           <div className="max-w-3xl mx-auto text-center">
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3.5 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-lime-300">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3.5 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">
               <Wand2 className="w-3.5 h-3.5" />
               CLIPPER AI Producer · Local Auto-Edit
             </span>
@@ -177,7 +177,7 @@ export function AiProducerView() {
               </a>
               <Link
                 href="/ai-producer/how-it-works"
-                className="inline-flex items-center gap-1.5 text-xs font-mono text-lime-300 hover:underline px-2 py-2"
+                className="inline-flex items-center gap-1.5 text-xs font-mono text-cyan-300 hover:underline px-2 py-2"
               >
                 7-stage pipeline <ArrowRight className="w-3.5 h-3.5" />
               </Link>
@@ -211,7 +211,7 @@ export function AiProducerView() {
                       <span className="rounded-full border border-white/15 bg-black/75 backdrop-blur px-2 py-0.5 text-[10px] font-mono uppercase text-zinc-200 leading-snug">
                         {c.label}
                       </span>
-                      <span className="rounded-full border border-lime-400/30 bg-black/80 backdrop-blur px-2 py-0.5 text-[10px] font-mono text-lime-300 leading-snug">
+                      <span className="rounded-full border border-cyan-400/30 bg-black/80 backdrop-blur px-2 py-0.5 text-[10px] font-mono text-cyan-300 leading-snug">
                         {c.spec}
                       </span>
                     </div>
@@ -226,7 +226,7 @@ export function AiProducerView() {
       {/* 2. INTERACTIVE "HOW IT WORKS" CHIP SENTENCE */}
       <section id="how-it-works" className="scroll-mt-24 max-w-7xl mx-auto px-6 space-y-8">
         <div className="max-w-4xl mx-auto text-center space-y-5">
-          <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">How it works</p>
+          <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">How it works</p>
           <p className="text-2xl sm:text-3xl font-semibold text-zinc-300 leading-relaxed">
             CLIPPER takes your{' '}
             {HOW_IT_WORKS_CHIPS.map((chip, idx) => {
@@ -250,7 +250,7 @@ export function AiProducerView() {
                     className={
                       'inline-flex items-center rounded-full px-3 py-0.5 mx-0.5 text-base sm:text-lg font-medium border align-baseline transition-colors ' +
                       (active
-                        ? 'bg-lime-400 text-black border-lime-300'
+                        ? 'bg-cyan-400 text-black border-cyan-300'
                         : 'bg-white/[0.06] text-white border-white/15 hover:border-white/35')
                     }
                   >
@@ -263,7 +263,7 @@ export function AiProducerView() {
           </p>
         </div>
 
-        <div className="rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-6 space-y-4">
             <div className="flex items-center gap-2">
               <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-0.5 text-[10px] font-mono uppercase text-emerald-300">
@@ -276,7 +276,7 @@ export function AiProducerView() {
             <div className="pt-2">
               <Link
                 href={activeChip.href}
-                className="inline-flex items-center gap-1.5 text-sm font-semibold text-lime-300 hover:underline"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-cyan-300 hover:underline"
               >
                 {activeChip.linkLabel} <ArrowRight className="w-4 h-4" />
               </Link>
@@ -322,7 +322,7 @@ export function AiProducerView() {
           </div>
         </div>
 
-        <div className="rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-5 space-y-4">
             <div className="flex flex-wrap items-center gap-2">
               <span
@@ -330,7 +330,7 @@ export function AiProducerView() {
                   'rounded-full px-2.5 py-0.5 text-[10px] font-mono uppercase border ' +
                   (activeSource.status === 'Ready'
                     ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
-                    : 'border-amber-400/30 bg-amber-400/10 text-amber-300')
+                    : 'border-amber-400/30 bg-amber-400/10 text-violet-300')
                 }
               >
                 {activeSource.status}
@@ -371,7 +371,7 @@ export function AiProducerView() {
                   <span className="rounded-full border border-white/15 bg-black/80 px-2 py-0.5 text-[10px] font-mono text-zinc-200">
                     Style reference
                   </span>
-                  <span className="rounded-full border border-amber-400/30 bg-black/80 px-2 py-0.5 text-[10px] font-mono text-amber-300">
+                  <span className="rounded-full border border-amber-400/30 bg-black/80 px-2 py-0.5 text-[10px] font-mono text-violet-300">
                     {activeSource.rawSpec}
                   </span>
                 </div>
@@ -380,10 +380,10 @@ export function AiProducerView() {
 
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs font-mono">
-                <span className="text-lime-300 font-semibold">Your style</span>
+                <span className="text-cyan-300 font-semibold">Your style</span>
                 <span className="text-[10px] text-emerald-300">{activeSource.status}</span>
               </div>
-              <div className="relative aspect-[9/15] rounded-2xl overflow-hidden border border-lime-400/35 bg-black">
+              <div className="relative aspect-[9/15] rounded-2xl overflow-hidden border border-cyan-400/35 bg-black">
                 <video
                   src={activeSource.editedMedia.video}
                   poster={activeSource.editedMedia.poster}
@@ -395,7 +395,7 @@ export function AiProducerView() {
                   className="w-full h-full object-cover object-top"
                 />
                 <div className="absolute top-2.5 left-2.5 right-2.5 flex flex-wrap gap-1 pointer-events-none">
-                  <span className="rounded-full border border-lime-400/40 bg-black/80 px-2 py-0.5 text-[10px] font-mono text-lime-300">
+                  <span className="rounded-full border border-cyan-400/40 bg-black/80 px-2 py-0.5 text-[10px] font-mono text-cyan-300">
                     Your style
                   </span>
                   <span className="rounded-full border border-white/15 bg-black/80 px-2 py-0.5 text-[10px] font-mono text-zinc-200">
@@ -412,7 +412,7 @@ export function AiProducerView() {
       <section id="presets" className="scroll-mt-24 max-w-7xl mx-auto px-6 space-y-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">Ready · 7 Niche Presets</p>
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">Ready · 7 Niche Presets</p>
             <h2 className="mt-2 text-3xl sm:text-4xl font-bold text-white tracking-tight">
               Curated style presets for every niche
             </h2>
@@ -425,7 +425,7 @@ export function AiProducerView() {
           </Link>
         </div>
 
-        <div className="rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           {/* Left: 7 stacked niche categories */}
           <div className="lg:col-span-4 space-y-2">
             {NICHE_PRESETS.map((n) => (
@@ -466,7 +466,7 @@ export function AiProducerView() {
                     className="w-full h-full object-cover object-top"
                   />
                   <div className="absolute bottom-3 left-2.5 right-2.5 flex flex-wrap gap-1 pointer-events-none">
-                    <span className="rounded-full border border-lime-400/35 bg-black/80 backdrop-blur px-2.5 py-0.5 text-[10px] font-mono text-lime-300">
+                    <span className="rounded-full border border-cyan-400/35 bg-black/80 backdrop-blur px-2.5 py-0.5 text-[10px] font-mono text-cyan-300">
                       {activeNiche.specBadge}
                     </span>
                   </div>
@@ -476,7 +476,7 @@ export function AiProducerView() {
 
             <div className="md:col-span-6 space-y-5">
               <div>
-                <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-lime-400">Preset details</p>
+                <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-cyan-300">Preset details</p>
                 <h3 className="mt-1 text-2xl font-bold text-white">{activeNiche.name}</h3>
                 <p className="mt-1.5 text-xs text-zinc-400">{activeNiche.pacing}</p>
               </div>
@@ -498,7 +498,7 @@ export function AiProducerView() {
               <ul className="space-y-2.5 text-xs text-zinc-300">
                 {activeNiche.traits.map((tr) => (
                   <li key={tr} className="flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-lime-400 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
                     <span>{tr}</span>
                   </li>
                 ))}
@@ -506,7 +506,7 @@ export function AiProducerView() {
 
               <Link
                 href="/ai-producer/presets"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-lime-300 hover:underline"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-300 hover:underline"
               >
                 Open full preset configurator <ArrowRight className="w-3.5 h-3.5" />
               </Link>
@@ -536,13 +536,13 @@ export function AiProducerView() {
         </div>
 
         {/* Central vertical video player mockup with surrounding chat-bubble callout pointers + timeline bar */}
-        <div className="rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-10 space-y-6">
+        <div className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-10 space-y-6">
           <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
             {/* Left Callout Bubbles */}
             <div className="lg:col-span-4 space-y-4">
               <div className="rounded-2xl border border-amber-400/30 bg-black p-4 space-y-1.5">
                 <div className="flex items-center justify-between text-[10px] font-mono">
-                  <span className="inline-flex items-center gap-1 text-amber-300">
+                  <span className="inline-flex items-center gap-1 text-violet-300">
                     <MessageSquare className="w-3 h-3" /> Frame Pin #1
                   </span>
                   <span className="text-emerald-300">Ready</span>
@@ -575,7 +575,7 @@ export function AiProducerView() {
                 />
                 {/* Pinned dot markers on frame */}
                 <span className="absolute top-1/4 left-1/3 w-3 h-3 rounded-full bg-amber-400 ring-4 ring-amber-400/25" />
-                <span className="absolute bottom-1/3 right-1/3 w-3 h-3 rounded-full bg-lime-400 ring-4 ring-lime-400/25" />
+                <span className="absolute bottom-1/3 right-1/3 w-3 h-3 rounded-full bg-cyan-400 ring-4 ring-cyan-400/25" />
                 <div className="absolute bottom-2.5 left-2.5 right-2.5 flex flex-wrap gap-1 pointer-events-none">
                   <span className="rounded-full border border-white/15 bg-black/80 px-2 py-0.5 text-[10px] font-mono text-zinc-200">
                     Step {activeRev.step} · {activeRev.status}
@@ -595,15 +595,15 @@ export function AiProducerView() {
                 </div>
                 <p className="text-xs text-white font-medium">“Trim the 1.8s pause at 00:12 and save as v2.”</p>
               </div>
-              <div className="rounded-2xl border border-white/[0.08] bg-black p-4 space-y-1">
+              <div className="rounded-2xl border border-white/[0.13] bg-black p-4 space-y-1">
                 <p className="text-[10px] font-mono uppercase text-zinc-500">Active Step Route</p>
-                <code className="block text-xs font-mono text-lime-300 break-all">{activeRev.endpoint}</code>
+                <code className="block text-xs font-mono text-cyan-300 break-all">{activeRev.endpoint}</code>
               </div>
             </div>
           </div>
 
           {/* Horizontal Video Timeline Bar */}
-          <div className="rounded-2xl border border-white/[0.08] bg-black p-4 space-y-2">
+          <div className="rounded-2xl border border-white/[0.13] bg-black p-4 space-y-2">
             <div className="flex items-center justify-between text-[10px] font-mono text-zinc-500">
               <span>00:00</span>
               <span>00:12 (Trimmed pause · Ready)</span>
@@ -613,8 +613,8 @@ export function AiProducerView() {
             <div className="relative h-7 rounded-lg bg-zinc-900 overflow-hidden flex items-center gap-1 px-1">
               <div className="h-5 w-[26%] rounded bg-emerald-500/25 border border-emerald-400/40" />
               <div className="h-5 w-[10%] rounded bg-rose-500/25 border border-rose-400/40" />
-              <div className="h-5 w-[34%] rounded bg-lime-400/25 border border-lime-400/45" />
-              <div className="h-5 w-[28%] rounded bg-amber-400/20 border border-amber-400/35" />
+              <div className="h-5 w-[34%] rounded bg-cyan-400/25 border border-cyan-400/45" />
+              <div className="h-5 w-[28%] rounded bg-amber-400/20 border border-violet-400/35" />
               <div className="absolute top-0 bottom-0 left-[44%] w-0.5 bg-white shadow-[0_0_8px_#fff]" />
             </div>
           </div>
@@ -629,8 +629,8 @@ export function AiProducerView() {
                 className={
                   'text-left rounded-2xl border p-4 transition-colors space-y-2 ' +
                   (revStepIdx === idx
-                    ? 'border-lime-400/50 bg-lime-400/[0.06]'
-                    : 'border-white/[0.08] bg-black hover:border-white/25')
+                    ? 'border-cyan-400/50 bg-cyan-400/[0.06]'
+                    : 'border-white/[0.13] bg-black hover:border-white/25')
                 }
               >
                 <div className="flex items-center justify-between gap-2">
@@ -640,7 +640,7 @@ export function AiProducerView() {
                       'rounded-full px-2 py-0.5 text-[10px] font-mono uppercase border ' +
                       (st.status === 'Ready'
                         ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
-                        : 'border-amber-400/30 bg-amber-400/10 text-amber-300')
+                        : 'border-amber-400/30 bg-amber-400/10 text-violet-300')
                     }
                   >
                     {st.status}
@@ -659,7 +659,7 @@ export function AiProducerView() {
         <div className="rounded-3xl border border-white/[0.1] bg-[#09090b] p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-6 space-y-5">
             <div>
-              <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400 inline-flex items-center gap-1.5">
+              <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300 inline-flex items-center gap-1.5">
                 <Sliders className="w-3.5 h-3.5" /> Local Auto-Edit Config Builder
               </p>
               <h2 className="mt-2 text-2xl sm:text-3xl font-bold text-white">
@@ -691,7 +691,7 @@ export function AiProducerView() {
                   value={builderUrl}
                   onChange={(e) => setBuilderUrl(e.target.value)}
                   placeholder="https://youtube.com/watch?v=..."
-                  className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-lime-400/60"
+                  className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-cyan-400/60"
                 />
               </label>
             ) : null}
@@ -703,7 +703,7 @@ export function AiProducerView() {
                 value={builderQuery}
                 onChange={(e) => setBuilderQuery(e.target.value)}
                 placeholder="e.g. pricing breakdown, strongest hook"
-                className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-lime-400/60"
+                className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-cyan-400/60"
               />
             </label>
 
@@ -760,18 +760,18 @@ export function AiProducerView() {
           <div className="lg:col-span-6 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-mono text-zinc-400 inline-flex items-center gap-1.5">
-                <Terminal className="w-3.5 h-3.5 text-lime-400" /> Live localhost cURL command
+                <Terminal className="w-3.5 h-3.5 text-cyan-300" /> Live localhost cURL command
               </span>
               <button
                 type="button"
                 onClick={copyCurl}
                 className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-xs text-white hover:bg-white/10"
               >
-                {copiedCurl ? <Check className="w-3.5 h-3.5 text-lime-400" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedCurl ? <Check className="w-3.5 h-3.5 text-cyan-300" /> : <Copy className="w-3.5 h-3.5" />}
                 {copiedCurl ? 'Copied' : 'Copy cURL'}
               </button>
             </div>
-            <pre className="rounded-2xl border border-white/[0.08] bg-black p-5 text-xs font-mono text-lime-300 overflow-x-auto leading-relaxed">
+            <pre className="rounded-2xl border border-white/[0.13] bg-black p-5 text-xs font-mono text-cyan-300 overflow-x-auto leading-relaxed">
               {curlCmd}
             </pre>
             <p className="text-[11px] text-zinc-500">
@@ -787,7 +787,7 @@ export function AiProducerView() {
           <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-500">Frequently asked questions</p>
           <h2 className="mt-2 text-3xl font-bold text-white">AI Producer honesty &amp; specs</h2>
         </div>
-        <div className="divide-y divide-white/[0.08] rounded-3xl border border-white/[0.09] bg-[#09090b] px-6">
+        <div className="divide-y divide-white/[0.08] rounded-3xl border border-white/[0.14] bg-[#09090b] px-6">
           {AI_PRODUCER_FAQS.map((item, i) => {
             const isOpen = openFaq === i;
             return (
@@ -845,7 +845,7 @@ export function AiProducerView() {
 
           {/* Centered Headline & CTAs */}
           <div className="relative z-10 max-w-xl mx-auto space-y-5">
-            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400 inline-flex items-center gap-1.5">
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300 inline-flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" /> Local Auto-Edit Studio
             </p>
             <h2 className="text-3xl sm:text-5xl font-bold text-white tracking-tight">

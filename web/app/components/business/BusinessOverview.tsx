@@ -31,7 +31,7 @@ export function BusinessOverview() {
   return (
     <div className="space-y-24 pb-24">
       {/* 1. HERO — Dark gradient + real playing background MP4 */}
-      <section className="relative overflow-hidden border-b border-white/[0.08]">
+      <section className="relative overflow-hidden border-b border-white/[0.13]">
         <video
           src={VIDEOS.solBroadcast.video}
           poster={VIDEOS.solBroadcast.poster}
@@ -44,7 +44,7 @@ export function BusinessOverview() {
         />
         <div className="absolute inset-0 bg-gradient-to-b from-black/75 via-black/70 to-black" />
         <div className="relative max-w-5xl mx-auto px-6 py-24 sm:py-32 text-center">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/60 backdrop-blur px-3.5 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-lime-300">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/60 backdrop-blur px-3.5 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">
             <Server className="w-3.5 h-3.5" />
             CLIPPER for Business · Local-First Engine
           </span>
@@ -76,7 +76,7 @@ export function BusinessOverview() {
                 key={chip}
                 className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3.5 py-1.5 text-xs font-mono text-zinc-200"
               >
-                <CheckCircle2 className="w-3.5 h-3.5 text-lime-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-cyan-300" />
                 {chip}
               </span>
             ))}
@@ -93,7 +93,7 @@ export function BusinessOverview() {
               Distinct creator &amp; production workflows
             </h2>
           </div>
-          <Link href="/features/gallery" className="text-xs font-medium text-lime-300 hover:underline inline-flex items-center gap-1">
+          <Link href="/features/gallery" className="text-xs font-medium text-cyan-300 hover:underline inline-flex items-center gap-1">
             Browse all 12 gallery demos <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
@@ -103,7 +103,7 @@ export function BusinessOverview() {
             <Link
               key={clip.id}
               href={clip.href}
-              className="group rounded-2xl border border-white/[0.09] bg-[#09090b] overflow-hidden hover:border-white/25 transition-colors flex flex-col"
+              className="group rounded-2xl border border-white/[0.14] bg-[#09090b] overflow-hidden hover:border-white/25 transition-colors flex flex-col"
             >
               <div className="relative aspect-[9/14] w-full overflow-hidden bg-black">
                 <video
@@ -117,7 +117,7 @@ export function BusinessOverview() {
                   className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-300"
                 />
                 <div className="absolute top-2 left-2 right-2 flex flex-wrap gap-1 pointer-events-none">
-                  <span className="rounded-full border border-lime-400/30 bg-black/80 backdrop-blur px-2 py-0.5 text-[10px] font-mono text-lime-300 leading-snug">
+                  <span className="rounded-full border border-cyan-400/30 bg-black/80 backdrop-blur px-2 py-0.5 text-[10px] font-mono text-cyan-300 leading-snug">
                     {clip.badge}
                   </span>
                 </div>
@@ -132,10 +132,10 @@ export function BusinessOverview() {
 
       {/* 4. API WORKFLOW DIAGRAM (5-stage pipeline) */}
       <section className="max-w-7xl mx-auto px-6">
-        <div className="rounded-3xl border border-white/[0.09] bg-[#09090b] p-8 sm:p-10">
+        <div className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-8 sm:p-10">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-8">
             <div className="max-w-2xl">
-              <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">API Pipeline</p>
+              <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">API Pipeline</p>
               <h2 className="mt-2 text-2xl sm:text-4xl font-bold text-white tracking-tight">
                 Automate your editing pipeline with CLIPPER’s FastAPI backend
               </h2>
@@ -152,10 +152,10 @@ export function BusinessOverview() {
             {API_WORKFLOW_STAGES.map((st) => (
               <div
                 key={st.step}
-                className="rounded-2xl border border-white/[0.08] bg-black p-4 flex flex-col justify-between"
+                className="rounded-2xl border border-white/[0.13] bg-black p-4 flex flex-col justify-between"
               >
                 <div>
-                  <span className="text-[11px] font-mono text-lime-400">STAGE {st.step}</span>
+                  <span className="text-[11px] font-mono text-cyan-300">STAGE {st.step}</span>
                   <h3 className="mt-1.5 text-sm font-semibold text-white">{st.title}</h3>
                 </div>
                 <p className="mt-2 text-xs text-zinc-400 leading-relaxed">{st.detail}</p>
@@ -170,7 +170,7 @@ export function BusinessOverview() {
         {BIZ_FEATURE_ROWS.map((row, idx) => (
           <div
             key={row.id}
-            className="rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center"
+            className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center"
           >
             <div className={'lg:col-span-6 space-y-4 ' + (idx % 2 === 1 ? 'lg:order-2' : '')}>
               <div className="flex items-center gap-2.5">
@@ -191,7 +191,7 @@ export function BusinessOverview() {
               <ul className="space-y-2 text-xs text-zinc-300 pt-1">
                 {row.bullets.map((b) => (
                   <li key={b} className="flex items-start gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-lime-400 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-cyan-300 shrink-0 mt-0.5" />
                     <span>{b}</span>
                   </li>
                 ))}
@@ -199,7 +199,7 @@ export function BusinessOverview() {
               <div className="pt-2">
                 <Link
                   href={row.ctaHref}
-                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-white hover:text-lime-300 transition-colors"
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-white hover:text-cyan-300 transition-colors"
                 >
                   {row.ctaLabel} <ArrowRight className="w-4 h-4" />
                 </Link>
@@ -228,11 +228,11 @@ export function BusinessOverview() {
               <Link
                 key={card.href}
                 href={card.href}
-                className="group rounded-2xl border border-white/[0.09] bg-[#09090b] p-6 hover:border-white/25 transition-colors flex flex-col justify-between"
+                className="group rounded-2xl border border-white/[0.14] bg-[#09090b] p-6 hover:border-white/25 transition-colors flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="w-10 h-10 rounded-xl bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-lime-300">
+                    <span className="w-10 h-10 rounded-xl bg-white/[0.06] border border-white/[0.13] flex items-center justify-center text-cyan-300">
                       <Icon className="w-5 h-5" />
                     </span>
                     <span
@@ -242,13 +242,13 @@ export function BusinessOverview() {
                           ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
                           : card.status === 'Partial'
                             ? 'border-sky-400/30 bg-sky-400/10 text-sky-300'
-                            : 'border-amber-400/30 bg-amber-400/10 text-amber-300')
+                            : 'border-amber-400/30 bg-amber-400/10 text-violet-300')
                       }
                     >
                       {card.status}
                     </span>
                   </div>
-                  <h3 className="mt-4 text-base font-semibold text-white group-hover:text-lime-300 transition-colors">
+                  <h3 className="mt-4 text-base font-semibold text-white group-hover:text-cyan-300 transition-colors">
                     {card.title}
                   </h3>
                   <p className="mt-2 text-xs text-zinc-400 leading-relaxed">{card.body}</p>
@@ -289,16 +289,16 @@ export function BusinessOverview() {
             <Link
               key={item.id}
               href="/business/catalog-search"
-              className="group rounded-3xl border border-white/[0.09] bg-[#09090b] p-5 hover:border-white/25 transition-colors flex flex-col justify-between"
+              className="group rounded-3xl border border-white/[0.14] bg-[#09090b] p-5 hover:border-white/25 transition-colors flex flex-col justify-between"
             >
               <div>
                 <FeatureVideo media={item.media} aspect="video" label="Ready" specBadge={item.specBadge} />
-                <div className="mt-4 rounded-xl border border-white/[0.08] bg-black p-3 font-mono text-[11px]">
+                <div className="mt-4 rounded-xl border border-white/[0.13] bg-black p-3 font-mono text-[11px]">
                   <p className="text-zinc-500">Query preview</p>
-                  <p className="text-lime-300 mt-0.5 truncate">{item.query}</p>
+                  <p className="text-cyan-300 mt-0.5 truncate">{item.query}</p>
                   <p className="text-zinc-400 mt-1 truncate">{item.result}</p>
                 </div>
-                <h3 className="mt-4 text-base font-semibold text-white group-hover:text-lime-300 transition-colors">
+                <h3 className="mt-4 text-base font-semibold text-white group-hover:text-cyan-300 transition-colors">
                   {item.title}
                 </h3>
                 <p className="mt-1.5 text-xs text-zinc-400 leading-relaxed">{item.body}</p>
@@ -313,7 +313,7 @@ export function BusinessOverview() {
 
       {/* 8. TECHNICAL AT-A-GLANCE BAND */}
       <section className="max-w-7xl mx-auto px-6">
-        <div className="rounded-3xl border border-white/[0.09] bg-[#09090b] p-8 sm:p-10">
+        <div className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-8 sm:p-10">
           <p className="text-center text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-500">
             CLIPPER Business at a glance
           </p>
@@ -321,7 +321,7 @@ export function BusinessOverview() {
             {AT_A_GLANCE_METRICS.map((m) => (
               <div key={m.label} className="rounded-2xl border border-white/[0.06] bg-black p-6">
                 <p className="text-4xl font-bold tracking-tight text-white">{m.value}</p>
-                <p className="mt-2 text-sm font-semibold text-lime-300">{m.label}</p>
+                <p className="mt-2 text-sm font-semibold text-cyan-300">{m.label}</p>
                 <p className="mt-1 text-xs text-zinc-400">{m.note}</p>
               </div>
             ))}
@@ -345,7 +345,7 @@ export function BusinessOverview() {
           <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/75 to-black/85" />
           <div className="relative px-8 py-16 sm:px-14 sm:py-20 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
             <div className="max-w-2xl">
-              <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400 inline-flex items-center gap-1.5">
+              <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300 inline-flex items-center gap-1.5">
                 <Cpu className="w-3.5 h-3.5" /> Local workstation or team studio
               </p>
               <h2 className="mt-2 text-3xl sm:text-4xl font-bold text-white tracking-tight">

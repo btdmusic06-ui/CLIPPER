@@ -39,7 +39,7 @@ export default function PricingPage() {
         </Suspense>
 
         {/* Full Plan Comparison Table */}
-        <div id="compare" className="mt-20 scroll-mt-24 max-w-5xl mx-auto rounded-2xl border border-white/[0.08] bg-[#101014] p-6 sm:p-8">
+        <div id="compare" className="mt-20 scroll-mt-24 max-w-5xl mx-auto rounded-2xl border border-white/[0.13] bg-[#101014] p-6 sm:p-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-emerald-400">

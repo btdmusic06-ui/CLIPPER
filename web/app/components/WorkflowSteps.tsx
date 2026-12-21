@@ -27,7 +27,7 @@ export function WorkflowSteps() {
       {STEPS.map((step) => (
         <div
           key={step.num}
-          className="rounded-[18px] border border-white/[0.08] bg-[#0e0e10] p-4 flex flex-col justify-between"
+          className="rounded-[18px] border border-white/[0.13] bg-[#0B0B0F] p-4 flex flex-col justify-between"
         >
           <div>
             <span className="text-[11px] font-mono text-zinc-500">{step.num}</span>

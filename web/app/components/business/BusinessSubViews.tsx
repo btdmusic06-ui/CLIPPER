@@ -29,7 +29,7 @@ function PipelineBand({
   exportText: string;
 }) {
   return (
-    <section className="rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-8">
+    <section className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-8">
       <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-500">Local pipeline breakdown</p>
       <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
         <div className="rounded-2xl border border-white/[0.07] bg-black p-4">
@@ -37,7 +37,7 @@ function PipelineBand({
           <p className="mt-1.5 text-zinc-200 leading-relaxed">{inputText}</p>
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-black p-4">
-          <p className="font-mono uppercase tracking-[0.14em] text-lime-400 text-[10px]">02 · What CLIPPER does</p>
+          <p className="font-mono uppercase tracking-[0.14em] text-cyan-300 text-[10px]">02 · What CLIPPER does</p>
           <p className="mt-1.5 text-zinc-200 leading-relaxed">{engineText}</p>
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-black p-4">
@@ -70,7 +70,7 @@ export function BusinessApiView() {
         <div className="lg:col-span-7 space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-300">
-              <Code2 className="w-3.5 h-3.5 text-lime-400" />
+              <Code2 className="w-3.5 h-3.5 text-cyan-300" />
               Developer API
             </span>
             <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-mono text-emerald-300">
@@ -93,10 +93,10 @@ export function BusinessApiView() {
       </section>
 
       {/* Interactive Request/Response Code Tabs */}
-      <section className="rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-8 space-y-4">
+      <section className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-8 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-white flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-lime-400" />
+            <Terminal className="w-4 h-4 text-cyan-300" />
             Local ingest &amp; export example
           </h2>
           <div className="flex flex-wrap gap-1.5">
@@ -117,7 +117,7 @@ export function BusinessApiView() {
             ))}
           </div>
         </div>
-        <pre className="rounded-2xl border border-white/[0.08] bg-black p-5 text-xs font-mono text-lime-300 overflow-x-auto leading-relaxed">
+        <pre className="rounded-2xl border border-white/[0.13] bg-black p-5 text-xs font-mono text-cyan-300 overflow-x-auto leading-relaxed">
           {CODE_TABS[tab]}
         </pre>
       </section>
@@ -127,9 +127,9 @@ export function BusinessApiView() {
         <h2 className="text-2xl font-bold text-white">Live localhost endpoints</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {API_ENDPOINTS.map((ep) => (
-            <div key={ep.path} className="rounded-2xl border border-white/[0.09] bg-[#09090b] p-5 space-y-2">
+            <div key={ep.path} className="rounded-2xl border border-white/[0.14] bg-[#09090b] p-5 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <code className="text-xs font-mono text-lime-300">
+                <code className="text-xs font-mono text-cyan-300">
                   {ep.method} {ep.path}
                 </code>
                 <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-mono text-emerald-300">
@@ -183,10 +183,10 @@ export function BusinessCatalogSearchView() {
       </section>
 
       {/* Interactive Roadmap UI Preview */}
-      <section className="rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-8 space-y-6">
+      <section className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-8 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-amber-300">
+            <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-violet-300">
               Live Endpoint: GET /api/catalog/search?q=...&has_face=...
             </p>
             <h2 className="mt-1 text-xl font-bold text-white">Try filtering a local archive index</h2>
@@ -198,17 +198,17 @@ export function BusinessCatalogSearchView() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Filter: podcast, broadcast, agency, real estate..."
-              className="w-full rounded-full border border-white/15 bg-black pl-10 pr-4 py-2 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-lime-400/60"
+              className="w-full rounded-full border border-white/15 bg-black pl-10 pr-4 py-2 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-cyan-400/60"
             />
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {filtered.map((clip) => (
-            <div key={clip.id} className="rounded-2xl border border-white/[0.08] bg-black p-4 space-y-3">
+            <div key={clip.id} className="rounded-2xl border border-white/[0.13] bg-black p-4 space-y-3">
               <FeatureVideo media={clip.media} aspect="video" label="SQLite FTS5" specBadge={clip.specBadge} />
               <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400">
-                <span className="text-lime-300">{clip.timecode}</span>
+                <span className="text-cyan-300">{clip.timecode}</span>
                 <span>Speaker: {clip.speaker}</span>
               </div>
               <h3 className="text-sm font-semibold text-white">{clip.title}</h3>
@@ -236,7 +236,7 @@ export function BusinessTeamsView() {
         <div className="lg:col-span-7 space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-300">
-              <Users className="w-3.5 h-3.5 text-lime-400" />
+              <Users className="w-3.5 h-3.5 text-cyan-300" />
               Teams &amp; Agencies
             </span>
             <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-mono text-emerald-300">
@@ -259,7 +259,7 @@ export function BusinessTeamsView() {
       </section>
 
       {/* Interactive Ready vs Planned Switcher */}
-      <section className="rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-8 space-y-6">
+      <section className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-8 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-bold text-white">Honest capability split</h2>
           <div className="flex gap-2">
@@ -281,7 +281,7 @@ export function BusinessTeamsView() {
               className={
                 'px-4 py-1.5 rounded-full text-xs font-medium border ' +
                 (viewMode === 'planned'
-                  ? 'bg-amber-400/15 border-amber-400/40 text-amber-200'
+                  ? 'bg-violet-500/15 border-amber-400/40 text-amber-200'
                   : 'bg-white/[0.03] border-white/10 text-zinc-400 hover:text-white')
               }
             >
@@ -342,7 +342,7 @@ export function BusinessSecurityView() {
             <ShieldCheck className="w-3.5 h-3.5" />
             Security &amp; Local Control · Live Architecture
           </span>
-          <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[11px] font-mono text-amber-300">
+          <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[11px] font-mono text-violet-300">
             RBAC &amp; Audit Logs: Ready · External IdP SSO/SAML: Planned
           </span>
         </div>
@@ -364,15 +364,15 @@ export function BusinessSecurityView() {
           { title: 'RBAC & Team Audit Logs', tag: 'Live', body: 'Owner/admin/editor/viewer role management (/api/teams/{id}/members) and local SQLite audit logs (/api/teams/{id}/audit-logs) are live.' },
           { title: 'External IdP SSO / SAML', tag: 'Planned', body: 'Enterprise SAML/OIDC single sign-on against external identity providers remains on the roadmap.' },
         ].map((item) => (
-          <div key={item.title} className="rounded-2xl border border-white/[0.09] bg-[#09090b] p-6 space-y-2.5">
+          <div key={item.title} className="rounded-2xl border border-white/[0.14] bg-[#09090b] p-6 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <Lock className="w-4 h-4 text-lime-400" />
+              <Lock className="w-4 h-4 text-cyan-300" />
               <span
                 className={
                   'rounded-full px-2 py-0.5 text-[10px] font-mono uppercase border ' +
                   (item.tag === 'Live'
                     ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
-                    : 'border-amber-400/30 bg-amber-400/10 text-amber-300')
+                    : 'border-amber-400/30 bg-amber-400/10 text-violet-300')
                 }
               >
                 {item.tag}
@@ -442,7 +442,7 @@ export function BusinessContactView() {
       {/* Left Column: Honest Deployment Readiness Checklist */}
       <div className="lg:col-span-5 space-y-6">
         <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-300">
-          <Mail className="w-3.5 h-3.5 text-lime-400" />
+          <Mail className="w-3.5 h-3.5 text-cyan-300" />
           Contact Sales &amp; Architecture
         </span>
         <h1 className="text-4xl font-bold tracking-tight text-white">
@@ -452,8 +452,8 @@ export function BusinessContactView() {
           Build a structured Architecture Review Brief covering your workstation hardware, NLE handoff format, and API requirements.
         </p>
 
-        <div className="rounded-2xl border border-white/[0.09] bg-[#09090b] p-5 space-y-3">
-          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-lime-400">
+        <div className="rounded-2xl border border-white/[0.14] bg-[#09090b] p-5 space-y-3">
+          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-cyan-300">
             Local-deployment readiness checklist
           </p>
           <ul className="space-y-2.5 text-xs text-zinc-300">
@@ -464,7 +464,7 @@ export function BusinessContactView() {
               'API & Teams: Bearer API keys (/api/keys), webhooks, Teams/RBAC & audit logs are live; external SSO/SAML is planned',
             ].map((item) => (
               <li key={item} className="flex items-start gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-lime-400 shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-cyan-300 shrink-0 mt-0.5" />
                 <span>{item}</span>
               </li>
             ))}
@@ -472,7 +472,7 @@ export function BusinessContactView() {
         </div>
 
         <div className="flex flex-wrap gap-3 text-xs">
-          <Link href="/resources/help-center" className="text-lime-300 hover:underline inline-flex items-center gap-1">
+          <Link href="/resources/help-center" className="text-cyan-300 hover:underline inline-flex items-center gap-1">
             Read Help Center docs <ArrowRight className="w-3.5 h-3.5" />
           </Link>
           <Link href="/business/security" className="text-zinc-300 hover:text-white inline-flex items-center gap-1">
@@ -482,7 +482,7 @@ export function BusinessContactView() {
       </div>
 
       {/* Right Column: Validated Form + Local Brief Generator */}
-      <div className="lg:col-span-7 rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-8">
+      <div className="lg:col-span-7 rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-8">
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <label className="block space-y-1.5 text-xs">
@@ -492,7 +492,7 @@ export function BusinessContactView() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Alex Rivera"
-                className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-lime-400/60"
+                className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-cyan-400/60"
               />
             </label>
             <label className="block space-y-1.5 text-xs">
@@ -502,7 +502,7 @@ export function BusinessContactView() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="alex@studio.example"
-                className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-lime-400/60"
+                className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-cyan-400/60"
               />
             </label>
           </div>
@@ -513,7 +513,7 @@ export function BusinessContactView() {
               <select
                 value={teamSize}
                 onChange={(e) => setTeamSize(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-lime-400/60"
+                className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400/60"
               >
                 <option>Solo creator / 1 editor</option>
                 <option>2–10 editors</option>
@@ -526,7 +526,7 @@ export function BusinessContactView() {
               <select
                 value={workflow}
                 onChange={(e) => setWorkflow(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-lime-400/60"
+                className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-400/60"
               >
                 <option>Agency / Client Deliverables</option>
                 <option>Podcast &amp; Broadcast Clipping</option>
@@ -543,7 +543,7 @@ export function BusinessContactView() {
               value={stack}
               onChange={(e) => setStack(e.target.value)}
               placeholder="e.g. DaVinci Resolve, Final Cut Pro, RTX 4090 / Apple Silicon"
-              className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-lime-400/60"
+              className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-cyan-400/60"
             />
           </label>
 
@@ -554,7 +554,7 @@ export function BusinessContactView() {
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Monthly source hours, local NAS setup, or roadmap questions..."
-              className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-lime-400/60"
+              className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-cyan-400/60"
             />
           </label>
 
@@ -569,9 +569,9 @@ export function BusinessContactView() {
         </form>
 
         {brief ? (
-          <div className="mt-6 rounded-2xl border border-lime-400/30 bg-black p-5 space-y-3">
+          <div className="mt-6 rounded-2xl border border-cyan-400/30 bg-black p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-mono uppercase tracking-[0.14em] text-lime-300">
+              <p className="text-xs font-mono uppercase tracking-[0.14em] text-cyan-300">
                 Local Architecture Review Brief ready
               </p>
               <button
@@ -579,12 +579,12 @@ export function BusinessContactView() {
                 onClick={copyBrief}
                 className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-xs text-white hover:bg-white/10"
               >
-                {copied ? <Check className="w-3.5 h-3.5 text-lime-400" /> : <Copy className="w-3.5 h-3.5" />}
+                {copied ? <Check className="w-3.5 h-3.5 text-cyan-300" /> : <Copy className="w-3.5 h-3.5" />}
                 {copied ? 'Copied' : 'Copy Brief'}
               </button>
             </div>
             <pre className="text-xs font-mono text-zinc-200 whitespace-pre-wrap">{brief}</pre>
-            <p className="text-[11px] text-zinc-400 border-t border-white/[0.08] pt-3">
+            <p className="text-[11px] text-zinc-400 border-t border-white/[0.13] pt-3">
               Notice: This static web app generated your brief locally in your browser — no external email or server request was sent. Copy the brief above to share with your team or architecture contact.
             </p>
           </div>

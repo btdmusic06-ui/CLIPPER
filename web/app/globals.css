@@ -26,18 +26,37 @@
 }
 
 @theme {
-  --color-obsidian: #000000;
-  --color-surface: #0e0e10;
-  --color-elevated: #16161a;
-  --color-crisp: #f4f4f5;
-  --color-silver: #a1a1aa;
-  --color-accent: #a3e635;
+  --color-obsidian: #050505;
+  --color-surface: #0b0b0f;
+  --color-elevated: #111115;
+  --color-crisp: #ffffff;
+  --color-silver: #8e8e98;
+  --color-accent: #22d3ee;
+  --color-halo-cyan: #22d3ee;
+  --color-halo-violet: #7c3aed;
+  --color-halo-magenta: #ec4899;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
+:root {
+  --obsidian-canvas: #050505;
+  --obsidian-canvas-alt: #070709;
+  --obsidian-card: #0b0b0f;
+  --obsidian-card-elevated: #111115;
+  --obsidian-glass: rgba(255, 255, 255, 0.06);
+  --obsidian-glass-strong: rgba(255, 255, 255, 0.09);
+  --obsidian-border: rgba(255, 255, 255, 0.14);
+  --obsidian-border-hover: rgba(255, 255, 255, 0.28);
+  --obsidian-text: #ffffff;
+  --obsidian-muted: #8e8e98;
+  --ease-obsidian: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 html {
   scroll-behavior: smooth;
+  background-color: #050505;
+  color-scheme: dark;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -47,26 +66,168 @@ html {
 }
 
 body {
-  background: #000000;
-  color: #f7f7f8;
+  background: #050505;
+  color: #ffffff;
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* ============================================================
+   Obsidian Glassmorphic Bento & Ambient Backlight System
+   ============================================================ */
+
+.obsidian-glass {
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.obsidian-bento {
+  background: linear-gradient(180deg, rgba(17, 17, 21, 0.94) 0%, rgba(11, 11, 15, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition:
+    border-color 420ms var(--ease-obsidian),
+    transform 480ms var(--ease-obsidian),
+    background-color 420ms var(--ease-obsidian);
+}
+
+.obsidian-bento:hover {
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.obsidian-showcase {
+  background:
+    radial-gradient(80% 70% at 50% 0%, rgba(34, 211, 238, 0.08), transparent 60%),
+    linear-gradient(180deg, rgba(17, 17, 21, 0.92) 0%, rgba(11, 11, 15, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 30px 90px -24px rgba(0, 0, 0, 0.85);
+}
+
+.obsidian-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  padding: 0.35rem 0.85rem;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.84);
+}
+
+/* Dramatic soft atmospheric radial backlights (Cyan + Violet + subtle Magenta) */
 .clipper-hero-frame {
   background:
-    radial-gradient(65% 80% at 15% 20%, rgba(168, 85, 247, 0.22), transparent 60%),
-    radial-gradient(60% 75% at 85% 25%, rgba(217, 119, 6, 0.2), transparent 62%),
-    linear-gradient(180deg, rgba(24, 24, 28, 0.92) 0%, rgba(10, 10, 12, 0.98) 100%);
+    radial-gradient(65% 80% at 18% 18%, rgba(34, 211, 238, 0.22), transparent 62%),
+    radial-gradient(60% 75% at 84% 22%, rgba(124, 58, 237, 0.26), transparent 64%),
+    radial-gradient(50% 60% at 52% 92%, rgba(236, 72, 153, 0.12), transparent 65%),
+    linear-gradient(180deg, rgba(17, 17, 21, 0.92) 0%, rgba(7, 7, 9, 0.98) 100%);
 }
 
 .clipper-editor-frame {
   background:
-    radial-gradient(70% 60% at 50% 0%, rgba(217, 119, 6, 0.12), transparent 58%),
-    linear-gradient(180deg, #131316 0%, #0b0b0d 100%);
+    radial-gradient(72% 58% at 22% 0%, rgba(34, 211, 238, 0.14), transparent 58%),
+    radial-gradient(68% 58% at 80% 0%, rgba(124, 58, 237, 0.18), transparent 60%),
+    linear-gradient(180deg, #111115 0%, #0b0b0f 100%);
 }
 
+.clipper-hero-ambient {
+  background:
+    radial-gradient(58% 68% at 20% 24%, rgba(34, 211, 238, 0.22), transparent 64%),
+    radial-gradient(58% 70% at 82% 28%, rgba(124, 58, 237, 0.26), transparent 64%),
+    radial-gradient(46% 52% at 56% 84%, rgba(236, 72, 153, 0.13), transparent 66%),
+    linear-gradient(180deg, rgba(17, 17, 21, 0.9) 0%, rgba(11, 11, 15, 0.98) 100%);
+}
+
+.clipper-cta-glow {
+  background:
+    radial-gradient(62% 95% at 16% 18%, rgba(34, 211, 238, 0.22), transparent 66%),
+    radial-gradient(58% 95% at 84% 24%, rgba(124, 58, 237, 0.26), transparent 64%),
+    radial-gradient(48% 80% at 50% 95%, rgba(236, 72, 153, 0.14), transparent 66%),
+    linear-gradient(180deg, rgba(17, 17, 21, 0.92) 0%, rgba(11, 11, 15, 0.98) 100%);
+}
+
+/* ============================================================
+   Fluid Motion & Continuous Ambient Loops
+   ============================================================ */
+
+@keyframes obsidian-float {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0);
+  }
+}
+
+.obsidian-float {
+  will-change: transform;
+  animation: obsidian-float 7.5s ease-in-out infinite;
+}
+
+@keyframes obsidian-halo-pulse {
+  0%, 100% {
+    opacity: 0.62;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.06) translate3d(0, -6px, 0);
+  }
+}
+
+.obsidian-halo-pulse {
+  will-change: transform, opacity;
+  animation: obsidian-halo-pulse 9.5s ease-in-out infinite;
+}
+
+.obsidian-halo-pulse-slow {
+  will-change: transform, opacity;
+  animation: obsidian-halo-pulse 13s ease-in-out infinite reverse;
+}
+
+@keyframes obsidian-hero-settle {
+  0% {
+    opacity: 0;
+    transform: scale(1.04) translate3d(0, 18px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.obsidian-hero-settle {
+  animation: obsidian-hero-settle 900ms var(--ease-obsidian) both;
+}
+
+@keyframes obsidian-enter-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.obsidian-enter-up {
+  animation: obsidian-enter-up 820ms var(--ease-obsidian) both;
+}
+
+/* Existing marquee & studio micro-animations */
 @keyframes clipper-3d-pan {
   0% { transform: translateX(0%); }
   50% { transform: translateX(-4%); }
@@ -74,11 +235,6 @@ body {
 }
 .clipper-3d-pan {
   animation: clipper-3d-pan 18s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .clipper-3d-pan {
-    animation: none;
-  }
 }
 
 @keyframes clipper-marquee-left {
@@ -110,18 +266,7 @@ body {
 .clipper-marquee-reverse[data-paused="true"] {
   animation-play-state: paused;
 }
-.clipper-hero-ambient {
-  background:
-    radial-gradient(60% 70% at 72% 38%, rgba(217, 119, 6, 0.2), transparent 64%),
-    radial-gradient(55% 65% at 28% 72%, rgba(56, 189, 248, 0.14), transparent 65%),
-    linear-gradient(180deg, rgba(20, 20, 24, 0.94) 0%, rgba(10, 10, 12, 0.98) 100%);
-}
-.clipper-cta-glow {
-  background:
-    radial-gradient(60% 100% at 15% 20%, rgba(168, 85, 247, 0.2), transparent 65%),
-    radial-gradient(55% 95% at 82% 28%, rgba(217, 119, 6, 0.22), transparent 62%),
-    linear-gradient(180deg, rgba(28, 24, 30, 0.92) 0%, rgba(18, 16, 20, 0.98) 100%);
-}
+
 @keyframes clipper-playhead-sweep {
   0% { left: 4%; }
   100% { left: 94%; }
@@ -168,7 +313,14 @@ body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
 @media (prefers-reduced-motion: reduce) {
+  .obsidian-float,
+  .obsidian-halo-pulse,
+  .obsidian-halo-pulse-slow,
+  .obsidian-hero-settle,
+  .obsidian-enter-up,
+  .clipper-3d-pan,
   .clipper-marquee-track,
   .clipper-marquee-reverse,
   .clipper-playhead-sweep,
@@ -178,5 +330,6 @@ body {
   .clipper-cursor-b {
     animation: none !important;
     transform: none !important;
+    opacity: 1 !important;
   }
 }

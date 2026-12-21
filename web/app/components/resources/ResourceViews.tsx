@@ -43,7 +43,7 @@ export function CustomerStoriesView() {
     <div className="space-y-12">
       <section className="max-w-3xl">
         <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-300">
-          <BookOpen className="w-3.5 h-3.5 text-lime-400" />
+          <BookOpen className="w-3.5 h-3.5 text-cyan-300" />
           Workflow blueprints
         </span>
         <h1 className="mt-4 text-4xl sm:text-5xl font-bold tracking-tight text-white">
@@ -66,7 +66,7 @@ export function CustomerStoriesView() {
         {items.map((bp) => (
           <article
             key={bp.id}
-            className="rounded-3xl border border-white/[0.09] bg-[#09090b] overflow-hidden flex flex-col justify-between"
+            className="rounded-3xl border border-white/[0.14] bg-[#09090b] overflow-hidden flex flex-col justify-between"
           >
             <div>
               <div className="p-4 pb-0">
@@ -88,7 +88,7 @@ export function CustomerStoriesView() {
                     <p className="mt-1 text-zinc-200">{bp.inputSpec}</p>
                   </div>
                   <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
-                    <p className="font-mono uppercase tracking-[0.14em] text-lime-400 text-[10px]">02 · Local engine</p>
+                    <p className="font-mono uppercase tracking-[0.14em] text-cyan-300 text-[10px]">02 · Local engine</p>
                     <p className="mt-1 text-zinc-200">{bp.engineSteps}</p>
                   </div>
                   <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
@@ -101,7 +101,7 @@ export function CustomerStoriesView() {
                   {bp.toolsUsed.map((t) => (
                     <span
                       key={t}
-                      className="rounded-full border border-white/[0.08] bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-mono text-zinc-300"
+                      className="rounded-full border border-white/[0.13] bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-mono text-zinc-300"
                     >
                       {t}
                     </span>
@@ -142,10 +142,10 @@ export function BlogView() {
 
   return (
     <div className="space-y-12">
-      <section className="rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+      <section className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-6">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-300">
-            <FileText className="w-3.5 h-3.5 text-lime-400" />
+            <FileText className="w-3.5 h-3.5 text-cyan-300" />
             CLIPPER Engineering &amp; Creator Blog
           </span>
           <h1 className="mt-4 text-3xl sm:text-4xl font-bold tracking-tight text-white">
@@ -153,7 +153,7 @@ export function BlogView() {
           </h1>
           <p className="mt-3 text-sm sm:text-base text-zinc-400 leading-relaxed">{activeArticle.excerpt}</p>
           <div className="mt-4 flex items-center gap-3 text-xs font-mono text-zinc-500">
-            <span className="text-lime-400">{activeArticle.category}</span>
+            <span className="text-cyan-300">{activeArticle.category}</span>
             <span>·</span>
             <span className="inline-flex items-center gap-1">
               <Clock className="w-3.5 h-3.5" /> {activeArticle.readTime}
@@ -210,8 +210,8 @@ export function BlogView() {
               className={
                 'text-left rounded-2xl border p-4 transition-colors flex flex-col justify-between ' +
                 (isSelected
-                  ? 'border-lime-400/50 bg-lime-400/[0.04]'
-                  : 'border-white/[0.09] bg-[#09090b] hover:border-white/25')
+                  ? 'border-cyan-400/50 bg-cyan-400/[0.04]'
+                  : 'border-white/[0.14] bg-[#09090b] hover:border-white/25')
               }
             >
               <div>
@@ -224,7 +224,7 @@ export function BlogView() {
                 <h2 className="mt-1.5 text-base font-semibold text-white">{art.title}</h2>
                 <p className="mt-1.5 text-xs text-zinc-400 leading-relaxed">{art.excerpt}</p>
               </div>
-              <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-lime-300">
+              <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-cyan-300">
                 {isSelected ? 'Reading below' : 'Open guide'} <ArrowRight className="w-3.5 h-3.5" />
               </span>
             </button>
@@ -234,8 +234,8 @@ export function BlogView() {
       ) : null}
 
       <section id="article-reader" className="rounded-3xl border border-white/[0.1] bg-[#08080a] p-6 sm:p-10 space-y-6">
-        <div className="border-b border-white/[0.08] pb-5">
-          <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-lime-400">
+        <div className="border-b border-white/[0.13] pb-5">
+          <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">
             In-page reader · {activeArticle.category}
           </p>
           <h2 className="mt-2 text-2xl sm:text-3xl font-bold text-white">{activeArticle.title}</h2>
@@ -248,7 +248,7 @@ export function BlogView() {
               <h3 className="text-lg font-semibold text-white">{sec.heading}</h3>
               <p className="text-sm text-zinc-300 leading-relaxed">{sec.body}</p>
               {sec.code ? (
-                <pre className="rounded-xl border border-white/[0.08] bg-black p-4 text-xs font-mono text-lime-300 overflow-x-auto">
+                <pre className="rounded-xl border border-white/[0.13] bg-black p-4 text-xs font-mono text-cyan-300 overflow-x-auto">
                   {sec.code}
                 </pre>
               ) : null}
@@ -256,7 +256,7 @@ export function BlogView() {
           ))}
         </div>
 
-        <div className="pt-4 border-t border-white/[0.08] flex flex-wrap items-center gap-3">
+        <div className="pt-4 border-t border-white/[0.13] flex flex-wrap items-center gap-3">
           <Link
             href={activeArticle.studioHref}
             className="inline-flex items-center gap-1.5 rounded-full bg-white text-black px-5 py-2.5 text-xs font-semibold hover:bg-zinc-200 transition-colors"
@@ -290,7 +290,7 @@ export function LearningCenterView() {
       <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
         <div className="max-w-3xl">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-300">
-            <GraduationCap className="w-3.5 h-3.5 text-lime-400" />
+            <GraduationCap className="w-3.5 h-3.5 text-cyan-300" />
             Learning center
           </span>
           <h1 className="mt-4 text-4xl sm:text-5xl font-bold tracking-tight text-white">
@@ -301,7 +301,7 @@ export function LearningCenterView() {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-white/[0.09] bg-[#09090b] px-5 py-4 shrink-0">
+        <div className="rounded-2xl border border-white/[0.14] bg-[#09090b] px-5 py-4 shrink-0">
           <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-500">Quickstart progress</p>
           <p className="mt-1 text-2xl font-bold text-white">
             {doneIds.length}{' '}
@@ -324,7 +324,7 @@ export function LearningCenterView() {
           return (
             <article
               key={lesson.id}
-              className="rounded-2xl border border-white/[0.09] bg-[#09090b] overflow-hidden flex flex-col justify-between"
+              className="rounded-2xl border border-white/[0.14] bg-[#09090b] overflow-hidden flex flex-col justify-between"
             >
               <div>
                 <div className="p-3.5 pb-0">
@@ -336,7 +336,7 @@ export function LearningCenterView() {
                   />
                 </div>
                 <div className="p-5">
-                  <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-lime-400">{lesson.track}</p>
+                  <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-cyan-300">{lesson.track}</p>
                   <h2 className="mt-1 text-base font-semibold text-white">{lesson.title}</h2>
                   <p className="mt-1.5 text-xs text-zinc-400 leading-relaxed">{lesson.summary}</p>
                   <ol className="mt-4 space-y-1.5 text-xs text-zinc-300">
@@ -353,7 +353,7 @@ export function LearningCenterView() {
               <div className="px-5 pb-5 pt-2 flex items-center justify-between gap-2">
                 <Link
                   href={lesson.studioHref}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-white hover:text-lime-300 transition-colors"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-white hover:text-cyan-300 transition-colors"
                 >
                   Practice in Studio <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
@@ -363,7 +363,7 @@ export function LearningCenterView() {
                   className={
                     'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] border transition-colors ' +
                     (isDone
-                      ? 'border-lime-400/40 bg-lime-400/15 text-lime-300'
+                      ? 'border-cyan-400/40 bg-cyan-400/15 text-cyan-300'
                       : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white')
                   }
                 >
@@ -400,7 +400,7 @@ export function HelpCenterView() {
     <div className="space-y-10">
       <section className="max-w-3xl">
         <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-300">
-          <HelpCircle className="w-3.5 h-3.5 text-lime-400" />
+          <HelpCircle className="w-3.5 h-3.5 text-cyan-300" />
           Help center &amp; local documentation
         </span>
         <h1 className="mt-4 text-4xl sm:text-5xl font-bold tracking-tight text-white">
@@ -417,13 +417,13 @@ export function HelpCenterView() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search docs (e.g. FFmpeg, FCPXML, Brand Kit, CLIPPER_MAX_UPLOAD_MB, MCP)..."
-            className="w-full rounded-full border border-white/15 bg-[#09090b] pl-11 pr-4 py-3 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-lime-400/60"
+            className="w-full rounded-full border border-white/15 bg-[#09090b] pl-11 pr-4 py-3 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-cyan-400/60"
           />
         </div>
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <aside className="lg:col-span-4 lg:sticky lg:top-24 rounded-2xl border border-white/[0.09] bg-[#09090b] p-4 space-y-1">
+        <aside className="lg:col-span-4 lg:sticky lg:top-24 rounded-2xl border border-white/[0.14] bg-[#09090b] p-4 space-y-1">
           <p className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500">
             Documentation index ({visible.length})
           </p>
@@ -443,12 +443,12 @@ export function HelpCenterView() {
             </a>
           ))}
 
-          <div className="mt-4 pt-4 border-t border-white/[0.08] px-2.5 space-y-2">
+          <div className="mt-4 pt-4 border-t border-white/[0.13] px-2.5 space-y-2">
             <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-zinc-500 flex items-center gap-1.5">
-              <Terminal className="w-3.5 h-3.5 text-lime-400" />
+              <Terminal className="w-3.5 h-3.5 text-cyan-300" />
               Manual capability probe
             </p>
-            <code className="block rounded-lg bg-black border border-white/[0.08] p-2.5 text-[11px] font-mono text-zinc-300 break-all">
+            <code className="block rounded-lg bg-black border border-white/[0.13] p-2.5 text-[11px] font-mono text-zinc-300 break-all">
               curl http://127.0.0.1:8000/api/capabilities
             </code>
           </div>
@@ -456,12 +456,12 @@ export function HelpCenterView() {
 
         <div className="lg:col-span-8 space-y-6">
           {visible.length === 0 ? (
-            <div className="rounded-2xl border border-white/[0.09] bg-[#09090b] p-8 text-center">
+            <div className="rounded-2xl border border-white/[0.14] bg-[#09090b] p-8 text-center">
               <p className="text-sm text-zinc-300">No documentation matched “{query}”.</p>
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                className="mt-3 text-xs font-medium text-lime-300 hover:underline"
+                className="mt-3 text-xs font-medium text-cyan-300 hover:underline"
               >
                 Clear search
               </button>
@@ -471,10 +471,10 @@ export function HelpCenterView() {
               <article
                 key={art.id}
                 id={art.id}
-                className="scroll-mt-24 rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-8 space-y-4"
+                className="scroll-mt-24 rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-8 space-y-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-lime-400">
+                  <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-cyan-300">
                     {art.section}
                   </span>
                   {art.statusNote ? (
@@ -493,7 +493,7 @@ export function HelpCenterView() {
                   ))}
                 </div>
                 {art.code ? (
-                  <pre className="rounded-xl border border-white/[0.08] bg-black p-4 text-xs font-mono text-lime-300 overflow-x-auto">
+                  <pre className="rounded-xl border border-white/[0.13] bg-black p-4 text-xs font-mono text-cyan-300 overflow-x-auto">
                     {art.code}
                   </pre>
                 ) : null}
@@ -517,14 +517,14 @@ export function ChangelogView() {
     <div className="space-y-12">
       <section className="max-w-3xl">
         <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-300">
-          <History className="w-3.5 h-3.5 text-lime-400" />
+          <History className="w-3.5 h-3.5 text-cyan-300" />
           Product changelog
         </span>
         <h1 className="mt-4 text-4xl sm:text-5xl font-bold tracking-tight text-white">
           Live releases &amp; transparent roadmap
         </h1>
         <p className="mt-3 text-base text-zinc-400">
-          Every shipped capability in CLIPPER v7 alongside planned backend work — clearly tagged as <span className="text-emerald-300">Live</span> or <span className="text-amber-300">Planned</span>.
+          Every shipped capability in CLIPPER v7 alongside planned backend work — clearly tagged as <span className="text-emerald-300">Live</span> or <span className="text-violet-300">Planned</span>.
         </p>
       </section>
 
@@ -540,7 +540,7 @@ export function ChangelogView() {
         {entries.map((entry) => (
           <article
             key={entry.id}
-            className="rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center"
+            className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center"
           >
             <div className="lg:col-span-7 space-y-3">
               <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono">
@@ -549,7 +549,7 @@ export function ChangelogView() {
                     'rounded-full px-2.5 py-0.5 border text-[11px] ' +
                     (entry.status === 'Live'
                       ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
-                      : 'border-amber-400/30 bg-amber-400/10 text-amber-300')
+                      : 'border-amber-400/30 bg-amber-400/10 text-violet-300')
                   }
                 >
                   {entry.status}
@@ -563,7 +563,7 @@ export function ChangelogView() {
               <ul className="space-y-1.5 pt-1 text-xs text-zinc-300">
                 {entry.highlights.map((h) => (
                   <li key={h} className="flex items-start gap-2">
-                    <Wrench className="w-3.5 h-3.5 text-lime-400 shrink-0 mt-0.5" />
+                    <Wrench className="w-3.5 h-3.5 text-cyan-300 shrink-0 mt-0.5" />
                     <span>{h}</span>
                   </li>
                 ))}

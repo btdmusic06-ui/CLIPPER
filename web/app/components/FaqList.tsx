@@ -40,7 +40,7 @@ export function FaqList({ items = DEFAULT_FAQS }: { items?: FaqItem[] }) {
         return (
           <div
             key={item.q}
-            className="rounded-2xl border border-white/[0.08] bg-[#111114] px-5 sm:px-6 transition-colors hover:border-white/[0.14]"
+            className="rounded-2xl border border-white/[0.13] bg-[#111114] px-5 sm:px-6 transition-colors hover:border-white/[0.14]"
           >
             <button
               type="button"

@@ -9,7 +9,7 @@ export function RawPolished() {
   const [polished, setPolished] = useState(true);
 
   return (
-    <div className="mt-10 glow-card rounded-[28px] border border-white/[0.08] p-6 sm:p-8">
+    <div className="mt-10 glow-card rounded-[28px] border border-white/[0.13] p-6 sm:p-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h3 className="text-2xl font-bold">Record it rough. Post it polished.</h3>
@@ -31,7 +31,7 @@ export function RawPolished() {
               <>
                 <p className="absolute top-4 inset-x-3 text-center text-sm font-black">PRODUCT WALKTHROUGH</p>
                 <p className="absolute bottom-10 inset-x-3 text-center text-lg font-extrabold">
-                  SHIP THE <span className="text-lime-300">CLIP</span> TODAY
+                  SHIP THE <span className="text-cyan-300">CLIP</span> TODAY
                 </p>
               </>
             ) : (

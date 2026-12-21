@@ -22,7 +22,7 @@ import { FeatureVideo } from '../features/FeatureVideo';
 
 function PipelineBand({ i, e, o }: { i: string; e: string; o: string }) {
   return (
-    <section className="rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-8">
+    <section className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-8">
       <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-500">3-stage local pipeline</p>
       <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
         <div className="rounded-2xl border border-white/[0.07] bg-black p-4">
@@ -30,7 +30,7 @@ function PipelineBand({ i, e, o }: { i: string; e: string; o: string }) {
           <p className="mt-1.5 text-zinc-200 leading-relaxed">{i}</p>
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-black p-4">
-          <p className="font-mono uppercase text-[10px] text-lime-400">02 · What CLIPPER runs locally</p>
+          <p className="font-mono uppercase text-[10px] text-cyan-300">02 · What CLIPPER runs locally</p>
           <p className="mt-1.5 text-zinc-200 leading-relaxed">{e}</p>
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-black p-4">
@@ -66,7 +66,7 @@ export function HowItWorksView() {
         </div>
       </section>
 
-      <section className="rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-8 space-y-6">
+      <section className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-8 space-y-6">
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
           {PIPELINE_STAGES.map((st, idx) => (
             <button
@@ -76,17 +76,17 @@ export function HowItWorksView() {
               className={
                 'rounded-xl border p-3 text-left transition-colors ' +
                 (idx === stageIdx
-                  ? 'border-lime-400/60 bg-lime-400/10 text-white'
-                  : 'border-white/[0.08] bg-black text-zinc-400 hover:border-white/25 hover:text-white')
+                  ? 'border-cyan-400/60 bg-cyan-400/10 text-white'
+                  : 'border-white/[0.13] bg-black text-zinc-400 hover:border-white/25 hover:text-white')
               }
             >
-              <span className="block text-[10px] font-mono text-lime-400">{st.num}</span>
+              <span className="block text-[10px] font-mono text-cyan-300">{st.num}</span>
               <span className="mt-1 block text-xs font-semibold leading-snug">{st.name}</span>
             </button>
           ))}
         </div>
 
-        <div className="rounded-2xl border border-white/[0.08] bg-black p-6 space-y-3">
+        <div className="rounded-2xl border border-white/[0.13] bg-black p-6 space-y-3">
           <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
             <span
               className={
@@ -98,7 +98,7 @@ export function HowItWorksView() {
             >
               {active.status}
             </span>
-            <span className="text-lime-300">{active.module}</span>
+            <span className="text-cyan-300">{active.module}</span>
             <span className="text-zinc-600">·</span>
             <span className="text-zinc-300">{active.endpoint}</span>
           </div>
@@ -189,7 +189,7 @@ export function PresetsView() {
       </section>
 
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-7 rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-8 space-y-6">
+        <div className="lg:col-span-7 rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-8 space-y-6">
           <div className="flex flex-wrap gap-2">
             {NICHE_PRESETS.map((n) => (
               <button
@@ -257,19 +257,19 @@ export function PresetsView() {
           </div>
         </div>
 
-        <div className="lg:col-span-5 rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 space-y-4">
+        <div className="lg:col-span-5 rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-mono text-lime-300">Live JSON Edit Spec</span>
+            <span className="text-xs font-mono text-cyan-300">Live JSON Edit Spec</span>
             <button
               type="button"
               onClick={copySpec}
               className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-xs text-white"
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-lime-400" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? <Check className="w-3.5 h-3.5 text-cyan-300" /> : <Copy className="w-3.5 h-3.5" />}
               {copied ? 'Copied' : 'Copy JSON'}
             </button>
           </div>
-          <pre className="rounded-2xl border border-white/[0.08] bg-black p-4 text-xs font-mono text-lime-300 overflow-x-auto">
+          <pre className="rounded-2xl border border-white/[0.13] bg-black p-4 text-xs font-mono text-cyan-300 overflow-x-auto">
             {jsonSpec}
           </pre>
           <button
@@ -319,7 +319,7 @@ export function RevisionsView() {
         </div>
       </section>
 
-      <section className="rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-8 space-y-6">
+      <section className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-8 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-bold text-white">Interactive revision diff preview</h2>
           <div className="flex gap-2">
@@ -340,19 +340,19 @@ export function RevisionsView() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
-          <div className="rounded-2xl border border-white/[0.08] bg-black p-5 space-y-2">
+          <div className="rounded-2xl border border-white/[0.13] bg-black p-5 space-y-2">
             <p className="text-zinc-500 uppercase">Revision state ({selectedVer})</p>
             <p className="text-zinc-200">ratio: {selectedVer === 'v1' ? '"16:9"' : '"9:16"'}</p>
             <p className="text-zinc-200">caption_style: {selectedVer === 'v1' ? '"clean"' : '"karaoke"'}</p>
             <p className="text-zinc-200">silence_trim: {selectedVer === 'v1' ? 'false' : 'true (-14 LUFS)'}</p>
-            <p className="text-lime-300">segments: {selectedVer === 'v1' ? '1 full window' : '4 trimmed segments (Fade)'}</p>
+            <p className="text-cyan-300">segments: {selectedVer === 'v1' ? '1 full window' : '4 trimmed segments (Fade)'}</p>
           </div>
-          <div className="rounded-2xl border border-white/[0.08] bg-black p-5 space-y-2">
+          <div className="rounded-2xl border border-white/[0.13] bg-black p-5 space-y-2">
             <p className="text-zinc-500 uppercase">Live vs. Planned Endpoints</p>
             {REVISION_STEPS.map((st) => (
               <p key={st.step} className="text-zinc-300 flex items-center justify-between gap-2">
                 <span>{st.endpoint}</span>
-                <span className={st.status === 'Ready' ? 'text-emerald-300' : 'text-amber-300'}>{st.status}</span>
+                <span className={st.status === 'Ready' ? 'text-emerald-300' : 'text-violet-300'}>{st.status}</span>
               </p>
             ))}
           </div>
@@ -386,7 +386,7 @@ export function ReferenceStyleView() {
         </p>
       </section>
 
-      <section className="rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-8 space-y-6">
+      <section className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-8 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex gap-2">
             {(['pacing', 'captions'] as const).map((t) => (
@@ -476,10 +476,10 @@ export function ProducerApiView() {
         </div>
       </section>
 
-      <section className="rounded-3xl border border-white/[0.09] bg-[#09090b] p-6 sm:p-8 space-y-4">
+      <section className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-8 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-white flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-lime-400" />
+            <Terminal className="w-4 h-4 text-cyan-300" />
             auto_edit request examples
           </h2>
           <div className="flex flex-wrap gap-1.5">
@@ -498,7 +498,7 @@ export function ProducerApiView() {
             ))}
           </div>
         </div>
-        <pre className="rounded-2xl border border-white/[0.08] bg-black p-5 text-xs font-mono text-lime-300 overflow-x-auto leading-relaxed">
+        <pre className="rounded-2xl border border-white/[0.13] bg-black p-5 text-xs font-mono text-cyan-300 overflow-x-auto leading-relaxed">
           {PRODUCER_CODE[tab]}
         </pre>
 
@@ -508,8 +508,8 @@ export function ProducerApiView() {
             ['POST /projects/{id}/produce', 'Live (Ready)', 'Multi-clip producer plan & batch render with Ollama + deterministic local fallback.'],
             ['clipper-mcp (8 stdio tools)', 'Live (Ready)', 'JSON-RPC 2.0 server exposing list_projects, get_clips, search_catalog, produce_clips, render_edit, export_xml, generate_thumbnail, dub_clip.'],
           ].map(([name, st, desc]) => (
-            <div key={name} className="rounded-2xl border border-white/[0.08] bg-black p-4 space-y-1.5">
-              <span className={st.startsWith('Live') ? 'text-emerald-300 font-mono text-[10px]' : 'text-amber-300 font-mono text-[10px]'}>
+            <div key={name} className="rounded-2xl border border-white/[0.13] bg-black p-4 space-y-1.5">
+              <span className={st.startsWith('Live') ? 'text-emerald-300 font-mono text-[10px]' : 'text-violet-300 font-mono text-[10px]'}>
                 {st}
               </span>
               <p className="font-mono text-white">{name}</p>

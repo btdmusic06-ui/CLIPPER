@@ -31,10 +31,10 @@ export function CreatorsShowcase() {
   const [idx, setIdx] = useState(0);
   const p = CREATOR_PRESETS[idx];
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <Sparkles className="w-3.5 h-3.5 text-lime-400" />
+          <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
           <span>Creator Format &amp; Caption Preset Switcher</span>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -66,8 +66,8 @@ export function CreatorsShowcase() {
           />
         </div>
         <div className="lg:col-span-7 space-y-4">
-          <div className="rounded-xl border border-white/[0.08] bg-black/70 p-4">
-            <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-lime-400">Live Local Render</p>
+          <div className="rounded-xl border border-white/[0.13] bg-black/70 p-4">
+            <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-cyan-300">Live Local Render</p>
             <p className="mt-2 text-[15px] font-semibold text-white">{p.label}</p>
             <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">{p.note}</p>
           </div>
@@ -100,10 +100,10 @@ export function MediaShowcase() {
   ].join('\n');
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <Clapperboard className="w-3.5 h-3.5 text-lime-400" />
+          <Clapperboard className="w-3.5 h-3.5 text-cyan-300" />
           <span>Broadcast Clip-to-FCPXML &amp; Multi-Ratio Preview</span>
         </div>
         <div className="flex gap-1.5">
@@ -130,10 +130,10 @@ export function MediaShowcase() {
             caption={'MASTER -> ' + ratio + ' + FCPXML'}
             label={'Source Linked · ' + dims}
             specBadge="FCPXML 1.9 · 30fps"
-            className="rounded-2xl border border-white/[0.09]"
+            className="rounded-2xl border border-white/[0.14]"
           />
         </div>
-        <div className="lg:col-span-6 rounded-2xl border border-white/[0.08] bg-black p-4">
+        <div className="lg:col-span-6 rounded-2xl border border-white/[0.13] bg-black p-4">
           <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-500 pb-2 border-b border-white/[0.06]">
             GET /projects/{'{id}'}/clips/0/export-xml?ratio={ratio}
           </p>
@@ -155,10 +155,10 @@ export function MarketersShowcase() {
   const [idx, setIdx] = useState(0);
   const ch = CAMPAIGN_CHANNELS[idx];
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <Calendar className="w-3.5 h-3.5 text-lime-400" />
+          <Calendar className="w-3.5 h-3.5 text-cyan-300" />
           <span>Campaign Clip &amp; Local Social-Copy Preview</span>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -185,14 +185,14 @@ export function MarketersShowcase() {
             caption="WEBINAR TAKEAWAY"
             captionStyle="clean"
             label={ch.name}
-            className="rounded-2xl border border-white/[0.09]"
+            className="rounded-2xl border border-white/[0.14]"
           />
         </div>
         <div className="lg:col-span-6 space-y-3">
-          <div className="rounded-xl border border-white/[0.08] bg-black/70 p-4">
+          <div className="rounded-xl border border-white/[0.13] bg-black/70 p-4">
             <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500">
               <span>GET .../social-copy · Draft</span>
-              <span className="rounded-full bg-lime-400/15 border border-lime-400/30 px-2 py-0.5 text-lime-300">{ch.status}</span>
+              <span className="rounded-full bg-cyan-400/15 border border-cyan-400/30 px-2 py-0.5 text-cyan-300">{ch.status}</span>
             </div>
             <p className="mt-3 text-[14px] text-white leading-relaxed">{ch.copy}</p>
           </div>
@@ -211,10 +211,10 @@ export function PodcastersShowcase() {
   const [cap, setCap] = useState<'karaoke' | 'clean' | 'bold'>('karaoke');
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <Mic className="w-3.5 h-3.5 text-lime-400" />
+          <Mic className="w-3.5 h-3.5 text-cyan-300" />
           <span>Active-Speaker Tracking &amp; Caption Preview</span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -242,7 +242,7 @@ export function PodcastersShowcase() {
               onClick={() => setCap(s)}
               className={[
                 'rounded-full px-2.5 py-1 text-[11px] font-mono capitalize cursor-pointer',
-                cap === s ? 'bg-lime-400 text-black font-semibold' : 'bg-white/[0.05] text-zinc-400 hover:text-white',
+                cap === s ? 'bg-cyan-400 text-black font-semibold' : 'bg-white/[0.05] text-zinc-400 hover:text-white',
               ].join(' ')}
             >
               {s}
@@ -257,15 +257,15 @@ export function PodcastersShowcase() {
             aspect="video"
             label="16:9 Two-Shot · vision.py mouth-motion"
             specBadge="OpenCV · Active Speaker"
-            className="rounded-2xl border border-white/[0.09]"
+            className="rounded-2xl border border-white/[0.14]"
           />
           <div
             className={[
-              'pointer-events-none absolute top-3 bottom-3 w-[34%] border-2 border-lime-400 rounded-xl shadow-[0_0_0_9999px_rgba(0,0,0,0.32)] transition-all duration-300',
+              'pointer-events-none absolute top-3 bottom-3 w-[34%] border-2 border-cyan-400 rounded-xl shadow-[0_0_0_9999px_rgba(0,0,0,0.32)] transition-all duration-300',
               speaker === 'host-a' ? 'left-[14%]' : 'left-[52%]',
             ].join(' ')}
           >
-            <span className="absolute -top-2.5 left-2 rounded bg-lime-400 px-1.5 py-0.5 text-[9px] font-mono font-bold uppercase text-black">
+            <span className="absolute -top-2.5 left-2 rounded bg-cyan-400 px-1.5 py-0.5 text-[9px] font-mono font-bold uppercase text-black">
               Active Speaker
             </span>
           </div>
@@ -277,7 +277,7 @@ export function PodcastersShowcase() {
             caption="SPEAKER LOCKED 9:16"
             captionStyle={cap}
             label={'9:16 · ' + cap}
-            className="rounded-2xl border border-lime-400/35 w-[215px]"
+            className="rounded-2xl border border-cyan-400/35 w-[215px]"
           />
         </div>
       </div>
@@ -296,10 +296,10 @@ export function AgenciesShowcase() {
   const [idx, setIdx] = useState(0);
   const prof = AGENCY_PROFILES[idx];
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <Briefcase className="w-3.5 h-3.5 text-lime-400" />
+          <Briefcase className="w-3.5 h-3.5 text-cyan-300" />
           <span>Brand Kit Styling &amp; Deliverable Preview</span>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -335,8 +335,8 @@ export function AgenciesShowcase() {
           </div>
         </div>
         <div className="lg:col-span-7 space-y-3">
-          <div className="rounded-xl border border-white/[0.08] bg-black/70 p-4">
-            <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-lime-400">Live Deliverables</p>
+          <div className="rounded-xl border border-white/[0.13] bg-black/70 p-4">
+            <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-cyan-300">Live Deliverables</p>
             <div className="mt-2.5 flex flex-wrap gap-2">
               {prof.exports.map((ex) => (
                 <span key={ex} className="rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-[12px] font-mono text-zinc-200">
@@ -365,10 +365,10 @@ export function LivestreamersShowcase() {
   const [idx, setIdx] = useState(0);
   const v = VOD_PROMPTS[idx];
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <Radio className="w-3.5 h-3.5 text-lime-400" />
+          <Radio className="w-3.5 h-3.5 text-cyan-300" />
           <span>VOD Transcript Prompt Selector</span>
         </div>
         <span className="text-[11px] font-mono text-zinc-500">Live: POST /projects/{'{id}'}/search (Transcript + OpenCV Visual Indexing)</span>
@@ -381,7 +381,7 @@ export function LivestreamersShowcase() {
             onClick={() => setIdx(i)}
             className={[
               'rounded-full px-3.5 py-1.5 text-[12px] border cursor-pointer',
-              idx === i ? 'bg-white text-black border-white font-semibold' : 'bg-[#141417] text-zinc-300 border-white/[0.08] hover:text-white',
+              idx === i ? 'bg-white text-black border-white font-semibold' : 'bg-[#141417] text-zinc-300 border-white/[0.13] hover:text-white',
             ].join(' ')}
           >
             “{item.prompt}”
@@ -396,11 +396,11 @@ export function LivestreamersShowcase() {
             caption={v.caption}
             captionStyle="bold"
             label={v.tc}
-            className="rounded-2xl border border-white/[0.09]"
+            className="rounded-2xl border border-white/[0.14]"
           />
         </div>
-        <div className="lg:col-span-5 rounded-xl border border-white/[0.08] bg-black/70 p-4 space-y-2">
-          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-lime-400">Matched VOD Window</p>
+        <div className="lg:col-span-5 rounded-xl border border-white/[0.13] bg-black/70 p-4 space-y-2">
+          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-cyan-300">Matched VOD Window</p>
           <p className="text-[14px] font-semibold text-white">{v.tc}</p>
           <p className="text-[12px] text-zinc-400 leading-relaxed">
             Ranked locally via Faster-Whisper + lexical/Ollama scoring on <code className="text-zinc-200">POST /projects</code>.
@@ -424,10 +424,10 @@ export function AdvertisersShowcase() {
   const h = AD_HOOKS[hookIdx];
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <Megaphone className="w-3.5 h-3.5 text-lime-400" />
+          <Megaphone className="w-3.5 h-3.5 text-cyan-300" />
           <span>Multi-Hook Creative Variant Workbench</span>
         </div>
         <div className="flex gap-1.5">
@@ -465,7 +465,7 @@ export function AdvertisersShowcase() {
               onClick={() => setHookIdx(i)}
               className={[
                 'w-full rounded-xl border p-3.5 text-left cursor-pointer transition-colors',
-                hookIdx === i ? 'border-lime-400/60 bg-lime-400/10 text-white' : 'border-white/[0.08] bg-black/60 text-zinc-400 hover:text-white',
+                hookIdx === i ? 'border-cyan-400/60 bg-cyan-400/10 text-white' : 'border-white/[0.13] bg-black/60 text-zinc-400 hover:text-white',
               ].join(' ')}
             >
               <p className="text-[13px] font-semibold">{item.label}</p>
@@ -482,10 +482,10 @@ export function AdvertisersShowcase() {
 export function ChurchShowcase() {
   const [style, setStyle] = useState<'clean' | 'karaoke'>('clean');
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <HeartHandshake className="w-3.5 h-3.5 text-lime-400" />
+          <HeartHandshake className="w-3.5 h-3.5 text-cyan-300" />
           <span>Sermon Highlight &amp; Readable Caption Preview</span>
         </div>
         <div className="flex gap-1.5">
@@ -513,11 +513,11 @@ export function ChurchShowcase() {
             captionStyle={style}
             label={'FFmpeg -14 LUFS · ' + style}
             specBadge="afftdn + -14 LUFS"
-            className="rounded-2xl border border-white/[0.09]"
+            className="rounded-2xl border border-white/[0.14]"
           />
         </div>
-        <div className="lg:col-span-5 rounded-xl border border-white/[0.08] bg-black/70 p-4 space-y-2.5">
-          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-lime-400">Volunteer-Friendly Local Flow</p>
+        <div className="lg:col-span-5 rounded-xl border border-white/[0.13] bg-black/70 p-4 space-y-2.5">
+          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-cyan-300">Volunteer-Friendly Local Flow</p>
           <p className="text-[13px] text-zinc-300 leading-relaxed">
             Search the Sunday transcript for a key quote, apply your saved church Brand Kit and readable libass captions, and export 9:16 or 16:9 clips locally.
           </p>
@@ -532,10 +532,10 @@ export function EcommerceShowcase() {
   const [broll, setBroll] = useState(true);
   const [ratio, setRatio] = useState<'9:16' | '1:1'>('9:16');
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <ShoppingBag className="w-3.5 h-3.5 text-lime-400" />
+          <ShoppingBag className="w-3.5 h-3.5 text-cyan-300" />
           <span>Product Demo Framing &amp; Cutaway Preview</span>
         </div>
         <div className="flex gap-1.5">
@@ -544,7 +544,7 @@ export function EcommerceShowcase() {
             onClick={() => setBroll(!broll)}
             className={[
               'rounded-full px-3 py-1 text-[12px] font-semibold cursor-pointer',
-              broll ? 'bg-lime-400 text-black' : 'bg-white/[0.06] text-zinc-300',
+              broll ? 'bg-cyan-400 text-black' : 'bg-white/[0.06] text-zinc-300',
             ].join(' ')}
           >
             Product B-Roll: {broll ? 'ON' : 'OFF'}
@@ -570,8 +570,8 @@ export function EcommerceShowcase() {
             className={'rounded-2xl border border-white/[0.1] ' + (ratio === '9:16' ? 'w-[220px]' : 'w-[265px]')}
           />
         </div>
-        <div className="lg:col-span-7 rounded-xl border border-white/[0.08] bg-black/70 p-4 space-y-2">
-          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-lime-400">Authentic Local Product Shots</p>
+        <div className="lg:col-span-7 rounded-xl border border-white/[0.13] bg-black/70 p-4 space-y-2">
+          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-cyan-300">Authentic Local Product Shots</p>
           <p className="text-[13px] text-zinc-300 leading-relaxed">
             Upload your real product close-up to <code className="text-zinc-200">/api/brand-kit/assets/broll</code> and overlay it cleanly over the founder’s voiceover without losing caption sync.
           </p>
@@ -585,10 +585,10 @@ export function EcommerceShowcase() {
 export function RealEstateShowcase() {
   const [view, setView] = useState<'agent' | 'tour'>('tour');
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <Building2 className="w-3.5 h-3.5 text-lime-400" />
+          <Building2 className="w-3.5 h-3.5 text-cyan-300" />
           <span>Listing Walkthrough &amp; B-Roll Cutaway Preview</span>
         </div>
         <div className="flex gap-1.5">
@@ -619,11 +619,11 @@ export function RealEstateShowcase() {
             captionStyle="clean"
             label={view === 'tour' ? 'B-Roll Overlay · -14 LUFS' : 'Active Speaker · 9:16 Ready'}
             specBadge="compose.py · FFmpeg"
-            className="rounded-2xl border border-white/[0.09]"
+            className="rounded-2xl border border-white/[0.14]"
           />
         </div>
-        <div className="lg:col-span-5 rounded-xl border border-white/[0.08] bg-black/70 p-4 space-y-2">
-          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-lime-400">On-Site Audio + Branding</p>
+        <div className="lg:col-span-5 rounded-xl border border-white/[0.13] bg-black/70 p-4 space-y-2">
+          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-cyan-300">On-Site Audio + Branding</p>
           <p className="text-[13px] text-zinc-300 leading-relaxed">
             Reduce hollow room echo with FFmpeg <code className="text-zinc-200">afftdn</code>, normalize voice to <code className="text-zinc-200">-14 LUFS</code>, and stamp your brokerage watermark automatically from Brand Kit.
           </p>

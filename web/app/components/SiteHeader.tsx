@@ -186,7 +186,7 @@ export function SiteHeader() {
         onClick={() => setOpen(null)}
         className="flex items-start gap-2.5 rounded-lg px-2 py-2 hover:bg-white/[0.06] group"
       >
-        <span className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-zinc-300 group-hover:text-white">
+        <span className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.06] border border-white/[0.13] flex items-center justify-center text-zinc-300 group-hover:text-white">
           <Icon className="w-4 h-4" />
         </span>
         <span className="min-w-0">
@@ -208,14 +208,14 @@ export function SiteHeader() {
     <header className="sticky top-0 z-50" onMouseLeave={() => setOpen(null)}>
       <Link
         href="/ai-producer"
-        className="block w-full bg-gradient-to-r from-[#0e1522] via-[#131c2e] to-[#0e1522] border-b border-white/[0.06] py-2 px-4 text-center text-[12px] text-zinc-300 hover:text-white transition-colors"
+        className="block w-full bg-[#070709]/90 backdrop-blur-md border-b border-white/[0.13] py-1.5 px-4 text-center text-[11.5px] text-[#8E8E98] hover:text-white transition-colors"
       >
         <span className="font-medium text-white">CLIPPER v7 is here.</span>{' '}
         Local AI video clipping, active-speaker reframing &amp; FCPXML 1.9 export.{' '}
         <span className="underline underline-offset-4">See what&apos;s new →</span>
       </Link>
-      <div className="relative bg-black/80 backdrop-blur-xl border-b border-white/[0.06]">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-6">
+      <div className="relative px-3 sm:px-6 pt-3 pb-1 pointer-events-none">
+        <div className="pointer-events-auto max-w-6xl mx-auto h-14 px-3.5 sm:px-5 rounded-full bg-[#0B0B0F]/75 backdrop-blur-xl border border-white/[0.15] shadow-[0_14px_42px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.09)] flex items-center justify-between gap-3 sm:gap-6 transition-all duration-300 hover:border-white/[0.24]">
           <Link href="/" className="shrink-0" onClick={() => setOpen(null)}>
             <ClipperLogo />
           </Link>
@@ -298,13 +298,13 @@ export function SiteHeader() {
                   aria-haspopup="menu"
                   className="inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.08] pl-2 pr-2.5 py-1 text-[12px] text-white transition-colors cursor-pointer"
                 >
-                  <span className="w-6 h-6 rounded-full bg-lime-300/20 border border-lime-300/40 text-lime-300 text-[11px] font-semibold flex items-center justify-center uppercase shrink-0">
+                  <span className="w-6 h-6 rounded-full bg-cyan-400/15 border border-cyan-400/40 text-cyan-300 text-[11px] font-semibold flex items-center justify-center uppercase shrink-0">
                     {(account.display_name || account.email || 'U').slice(0, 1)}
                   </span>
                   <span className="hidden sm:inline max-w-[130px] truncate text-zinc-200">
                     {account.display_name || account.email}
                   </span>
-                  <span className="rounded-full bg-lime-400/15 border border-lime-400/30 px-2 py-0.5 text-[10px] font-mono uppercase text-lime-300">
+                  <span className="rounded-full bg-cyan-400/15 border border-cyan-400/30 px-2 py-0.5 text-[10px] font-mono uppercase text-cyan-300">
                     {planLabel(account.plan)}
                   </span>
                   <ChevronDown
@@ -315,7 +315,7 @@ export function SiteHeader() {
                 {accountMenuOpen ? (
                   <div
                     role="menu"
-                    className="absolute right-0 mt-2 w-56 rounded-2xl border border-white/[0.1] bg-[#0e0e10] p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.85)] z-50"
+                    className="absolute right-0 mt-2 w-56 rounded-[20px] border border-white/[0.15] bg-[#0B0B0F]/95 backdrop-blur-2xl p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.85)] z-50"
                   >
                     <div className="px-3 py-2 border-b border-white/[0.07]">
                       <p className="text-[12px] font-medium text-white truncate">
@@ -347,7 +347,7 @@ export function SiteHeader() {
                           href="/pricing"
                           role="menuitem"
                           onClick={() => setAccountMenuOpen(false)}
-                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] text-lime-300 hover:bg-lime-400/10"
+                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] text-cyan-300 hover:bg-cyan-400/10"
                         >
                           <Sparkles className="w-4 h-4" />
                           Upgrade Plan
@@ -387,8 +387,8 @@ export function SiteHeader() {
           </div>
         </div>
         {open ? (
-          <div className="absolute inset-x-0 top-full">
-            <div className="max-w-6xl mx-auto mt-1 rounded-2xl border border-white/[0.09] bg-[#0e0e10] shadow-[0_24px_70px_rgba(0,0,0,0.7)] p-4">
+          <div className="pointer-events-auto absolute inset-x-0 top-full px-3 sm:px-6">
+            <div className="max-w-6xl mx-auto mt-2 rounded-[24px] border border-white/[0.15] bg-[#0B0B0F]/92 backdrop-blur-2xl shadow-[0_28px_80px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.08)] p-5">
               {open === 'features' ? (
                 <div className="grid grid-cols-4 gap-3">
                   <p className="col-span-3 px-2 text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500">
@@ -423,7 +423,7 @@ export function SiteHeader() {
                             onClick={() => setOpen(null)}
                             className="flex items-start gap-2.5 rounded-lg px-2 py-2 hover:bg-white/[0.06] group"
                           >
-                            <span className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-zinc-300 group-hover:text-white">
+                            <span className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.06] border border-white/[0.13] flex items-center justify-center text-zinc-300 group-hover:text-white">
                               <Icon className="w-4 h-4" />
                             </span>
                             <span className="min-w-0">
@@ -458,10 +458,10 @@ export function SiteHeader() {
                         key={card.href}
                         href={card.href}
                         onClick={() => setOpen(null)}
-                        className="group rounded-xl overflow-hidden border border-white/[0.08] bg-black hover:border-white/25 transition-colors flex flex-col justify-between"
+                        className="group rounded-[18px] overflow-hidden border border-white/[0.13] bg-[#070709] hover:border-white/[0.28] transition-colors flex flex-col justify-between"
                       >
                         <div className="px-3 pt-3 pb-2">
-                          <p className="text-[12px] font-semibold text-white group-hover:text-lime-300 transition-colors">
+                          <p className="text-[12px] font-semibold text-white group-hover:text-cyan-300 transition-colors">
                             {card.label}
                           </p>
                           <p className="text-[11px] text-zinc-400 mt-0.5">{card.sub}</p>
@@ -499,7 +499,7 @@ export function SiteHeader() {
                             onClick={() => setOpen(null)}
                             className="flex items-start gap-2.5 rounded-lg px-2 py-2 hover:bg-white/[0.06] group"
                           >
-                            <span className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-zinc-300 group-hover:text-white">
+                            <span className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.06] border border-white/[0.13] flex items-center justify-center text-zinc-300 group-hover:text-white">
                               <Icon className="w-4 h-4" />
                             </span>
                             <span className="min-w-0">
@@ -534,10 +534,10 @@ export function SiteHeader() {
                         key={card.href}
                         href={card.href}
                         onClick={() => setOpen(null)}
-                        className="group rounded-xl overflow-hidden border border-white/[0.08] bg-black hover:border-white/25 transition-colors flex flex-col justify-between"
+                        className="group rounded-[18px] overflow-hidden border border-white/[0.13] bg-[#070709] hover:border-white/[0.28] transition-colors flex flex-col justify-between"
                       >
                         <div className="px-3 pt-3 pb-2">
-                          <p className="text-[12px] font-semibold text-white group-hover:text-lime-300 transition-colors">
+                          <p className="text-[12px] font-semibold text-white group-hover:text-cyan-300 transition-colors">
                             {card.label}
                           </p>
                           <p className="text-[11px] text-zinc-400 mt-0.5 line-clamp-2">{card.sub}</p>
@@ -575,7 +575,7 @@ export function SiteHeader() {
                             onClick={() => setOpen(null)}
                             className="flex items-start gap-2.5 rounded-lg px-2 py-2 hover:bg-white/[0.06] group"
                           >
-                            <span className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-zinc-300 group-hover:text-white">
+                            <span className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.06] border border-white/[0.13] flex items-center justify-center text-zinc-300 group-hover:text-white">
                               <Icon className="w-4 h-4" />
                             </span>
                             <span className="min-w-0">
@@ -589,7 +589,7 @@ export function SiteHeader() {
                                         ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
                                         : b.badge === 'Partial'
                                           ? 'border-sky-400/30 bg-sky-400/10 text-sky-300'
-                                          : 'border-amber-400/30 bg-amber-400/10 text-amber-300')
+                                          : 'border-amber-400/30 bg-amber-400/10 text-violet-300')
                                     }
                                   >
                                     {b.badge}
@@ -624,10 +624,10 @@ export function SiteHeader() {
                         key={card.href}
                         href={card.href}
                         onClick={() => setOpen(null)}
-                        className="group rounded-xl overflow-hidden border border-white/[0.08] bg-black hover:border-white/25 transition-colors flex flex-col justify-between"
+                        className="group rounded-[18px] overflow-hidden border border-white/[0.13] bg-[#070709] hover:border-white/[0.28] transition-colors flex flex-col justify-between"
                       >
                         <div className="px-3 pt-3 pb-2">
-                          <p className="text-[12px] font-semibold text-white group-hover:text-lime-300 transition-colors">
+                          <p className="text-[12px] font-semibold text-white group-hover:text-cyan-300 transition-colors">
                             {card.label}
                           </p>
                           <p className="text-[11px] text-zinc-400 mt-0.5 line-clamp-2">{card.sub}</p>
@@ -665,7 +665,7 @@ export function SiteHeader() {
                             onClick={() => setOpen(null)}
                             className="flex items-start gap-2.5 rounded-lg px-2 py-2 hover:bg-white/[0.06] group"
                           >
-                            <span className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-zinc-300 group-hover:text-white">
+                            <span className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.06] border border-white/[0.13] flex items-center justify-center text-zinc-300 group-hover:text-white">
                               <Icon className="w-4 h-4" />
                             </span>
                             <span className="min-w-0">
@@ -679,7 +679,7 @@ export function SiteHeader() {
                                         ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
                                         : item.badge === 'Partial'
                                           ? 'border-sky-400/30 bg-sky-400/10 text-sky-300'
-                                          : 'border-amber-400/30 bg-amber-400/10 text-amber-300')
+                                          : 'border-amber-400/30 bg-amber-400/10 text-violet-300')
                                     }
                                   >
                                     {item.badge}
@@ -714,10 +714,10 @@ export function SiteHeader() {
                         key={card.href}
                         href={card.href}
                         onClick={() => setOpen(null)}
-                        className="group rounded-xl overflow-hidden border border-white/[0.08] bg-black hover:border-white/25 transition-colors flex flex-col justify-between"
+                        className="group rounded-[18px] overflow-hidden border border-white/[0.13] bg-[#070709] hover:border-white/[0.28] transition-colors flex flex-col justify-between"
                       >
                         <div className="px-3 pt-3 pb-2">
-                          <p className="text-[12px] font-semibold text-white group-hover:text-lime-300 transition-colors">
+                          <p className="text-[12px] font-semibold text-white group-hover:text-cyan-300 transition-colors">
                             {card.label}
                           </p>
                           <p className="text-[11px] text-zinc-400 mt-0.5 line-clamp-2">{card.sub}</p>

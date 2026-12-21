@@ -10,7 +10,7 @@ export default function GlobalError({
   reset: () => void;
 }) {
   return (
-    <main className="min-h-screen bg-[#0a0a0b] text-white flex items-center justify-center px-4">
+    <main className="min-h-screen bg-[#050505] text-white flex items-center justify-center px-4">
       <div className="max-w-md w-full rounded-[24px] border border-white/10 bg-[#111113] p-8 text-center">
         <p className="text-[11px] uppercase tracking-[0.2em] text-zinc-500">CLIPPER</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight">Something went wrong</h1>

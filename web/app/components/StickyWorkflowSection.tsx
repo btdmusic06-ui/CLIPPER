@@ -208,7 +208,7 @@ export function StickyWorkflowSection() {
                     CLIPPER
                   </span>
                   <div className="pointer-events-none absolute bottom-4 inset-x-3 text-center">
-                    <span className="inline-block rounded-lg bg-black/60 px-2.5 py-1 text-xs font-extrabold uppercase tracking-tight text-lime-300 backdrop-blur-xs">
+                    <span className="inline-block rounded-lg bg-black/60 px-2.5 py-1 text-xs font-extrabold uppercase tracking-tight text-cyan-300 backdrop-blur-xs">
                       {active.pillMeta}
                     </span>
                   </div>
@@ -233,7 +233,7 @@ export function StickyWorkflowSection() {
                     {active.id === 'brand' ? (
                       <div className="space-y-2">
                         <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-                          <Palette className="h-3.5 w-3.5 text-lime-300" />
+                          <Palette className="h-3.5 w-3.5 text-cyan-300" />
                           <span>Brand Kit</span>
                         </div>
                         <div className="flex items-center gap-1.5">
@@ -249,9 +249,9 @@ export function StickyWorkflowSection() {
                     ) : (
                       <div className="flex items-center gap-2 whitespace-nowrap">
                         {active.id === 'automate' ? (
-                          <FolderSync className="h-4 w-4 text-lime-300" />
+                          <FolderSync className="h-4 w-4 text-cyan-300" />
                         ) : active.id === 'clip' ? null : (
-                          <Sparkles className="h-4 w-4 text-lime-300" />
+                          <Sparkles className="h-4 w-4 text-cyan-300" />
                         )}
                         <span>{active.pillTitle}</span>
                       </div>

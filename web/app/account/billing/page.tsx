@@ -85,7 +85,7 @@ function statusBadgeStyle(status: string): string {
     return 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300';
   }
   if (status === 'past_due' || status === 'unpaid' || status === 'incomplete') {
-    return 'border-amber-400/35 bg-amber-400/15 text-amber-200';
+    return 'border-violet-400/35 bg-violet-500/15 text-amber-200';
   }
   if (status === 'canceled') {
     return 'border-rose-400/30 bg-rose-400/10 text-rose-300';
@@ -246,7 +246,7 @@ function BillingDashboard() {
   if (authLoading || fetching) {
     return (
       <section className="py-20 px-4 max-w-5xl mx-auto flex items-center justify-center gap-2.5 text-[14px] text-zinc-400">
-        <Loader2 className="w-4 h-4 animate-spin text-lime-300" />
+        <Loader2 className="w-4 h-4 animate-spin text-cyan-300" />
         Loading account &amp; billing...
       </section>
     );
@@ -255,9 +255,9 @@ function BillingDashboard() {
   if (backendOffline) {
     return (
       <section className="py-16 px-4 max-w-3xl mx-auto">
-        <div className="rounded-[24px] border border-amber-400/30 bg-[#0e0e10] p-6 sm:p-8">
+        <div className="rounded-[24px] border border-amber-400/30 bg-[#0B0B0F] p-6 sm:p-8">
           <div className="flex items-start gap-3">
-            <span className="w-10 h-10 shrink-0 rounded-xl bg-amber-400/10 border border-amber-400/30 flex items-center justify-center text-amber-300">
+            <span className="w-10 h-10 shrink-0 rounded-xl bg-amber-400/10 border border-amber-400/30 flex items-center justify-center text-violet-300">
               <WifiOff className="w-5 h-5" />
             </span>
             <div className="min-w-0 flex-1">
@@ -293,7 +293,7 @@ function BillingDashboard() {
   if (fetchError || !data) {
     return (
       <section className="py-16 px-4 max-w-3xl mx-auto">
-        <div className="rounded-[24px] border border-rose-500/30 bg-[#0e0e10] p-6 sm:p-8">
+        <div className="rounded-[24px] border border-rose-500/30 bg-[#0B0B0F] p-6 sm:p-8">
           <h1 className="text-xl font-semibold text-white">Could not load billing</h1>
           <p className="mt-2 text-[13px] text-rose-200">{fetchError || 'Unexpected response from backend.'}</p>
           <button
@@ -340,8 +340,8 @@ function BillingDashboard() {
       </div>
 
       {checkoutResult === 'success' ? (
-        <div className="rounded-2xl border border-lime-400/30 bg-lime-400/10 p-4 flex items-start gap-3 text-[13px] text-lime-100">
-          <CheckCircle2 className="w-5 h-5 shrink-0 text-lime-300 mt-0.5" />
+        <div className="rounded-2xl border border-cyan-400/30 bg-cyan-400/10 p-4 flex items-start gap-3 text-[13px] text-lime-100">
+          <CheckCircle2 className="w-5 h-5 shrink-0 text-cyan-300 mt-0.5" />
           <div>
             <p className="font-semibold text-white">Checkout completed</p>
             <p className="mt-0.5 text-lime-200/90">
@@ -354,9 +354,9 @@ function BillingDashboard() {
       ) : null}
 
       {subStatus === 'past_due' ? (
-        <div className="rounded-2xl border border-amber-400/35 bg-amber-400/10 p-4 flex flex-wrap items-center justify-between gap-3 text-[13px] text-amber-100">
+        <div className="rounded-2xl border border-violet-400/35 bg-amber-400/10 p-4 flex flex-wrap items-center justify-between gap-3 text-[13px] text-amber-100">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 shrink-0 text-amber-300 mt-0.5" />
+            <AlertTriangle className="w-5 h-5 shrink-0 text-violet-300 mt-0.5" />
             <div>
               <p className="font-semibold text-white">Payment past due</p>
               <p className="mt-0.5 text-amber-200/90">
@@ -378,8 +378,8 @@ function BillingDashboard() {
       ) : null}
 
       {!billingConfigured ? (
-        <div className="rounded-2xl border border-white/[0.1] bg-[#0e0e10] p-4 flex items-start gap-3 text-[13px] text-zinc-300">
-          <CreditCard className="w-4 h-4 shrink-0 text-amber-300 mt-0.5" />
+        <div className="rounded-2xl border border-white/[0.1] bg-[#0B0B0F] p-4 flex items-start gap-3 text-[13px] text-zinc-300">
+          <CreditCard className="w-4 h-4 shrink-0 text-violet-300 mt-0.5" />
           <p>
             Stripe billing is not configured on this instance (<code className="font-mono text-zinc-200">configured: false</code>).
             Free local accounts and quotas are active; set <code className="font-mono text-zinc-200">STRIPE_SECRET_KEY</code> and{' '}
@@ -390,7 +390,7 @@ function BillingDashboard() {
 
       {/* Plan & Usage Row */}
       <div className="grid md:grid-cols-2 gap-5">
-        <div className="rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-6 flex flex-col justify-between">
+        <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between gap-2">
               <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-400">Current plan</p>
@@ -432,7 +432,7 @@ function BillingDashboard() {
                 'inline-flex items-center gap-1.5 rounded-full text-[13px] font-semibold px-4 py-2 ' +
                 (normalizePlan(data.account.plan) === 'business'
                   ? 'border border-white/15 text-white hover:bg-white/[0.06]'
-                  : 'bg-lime-300 text-black hover:bg-lime-200')
+                  : 'bg-cyan-300 text-black hover:bg-lime-200')
               }
             >
               {normalizePlan(data.account.plan) === 'business' ? 'View plans' : 'Upgrade Plan'}
@@ -440,12 +440,12 @@ function BillingDashboard() {
           </div>
         </div>
 
-        <div className="rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-6">
+        <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-400">
               Processing minutes
             </p>
-            <span className="text-[12px] font-mono text-lime-300">
+            <span className="text-[12px] font-mono text-cyan-300">
               {data.account.remaining.toLocaleString()} min remaining
             </span>
           </div>
@@ -457,7 +457,7 @@ function BillingDashboard() {
           </p>
           <div className="mt-4 h-2.5 w-full rounded-full bg-white/[0.07] overflow-hidden">
             <div
-              className={'h-full rounded-full transition-all ' + (pct >= 90 ? 'bg-amber-400' : 'bg-lime-300')}
+              className={'h-full rounded-full transition-all ' + (pct >= 90 ? 'bg-amber-400' : 'bg-cyan-300')}
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -481,24 +481,24 @@ function BillingDashboard() {
       </div>
 
       {/* Included Entitlements */}
-      <div className="rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-6">
+      <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6">
         <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           Included on {planLabel(data.account.plan)}
         </p>
         <div className="mt-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           <div className="flex items-center gap-2 text-[13px] text-zinc-200">
-            <Check className="w-4 h-4 text-lime-300 shrink-0" />
+            <Check className="w-4 h-4 text-cyan-300 shrink-0" />
             <span>Core clipping, captions &amp; active-speaker reframe</span>
           </div>
           <div className="flex items-center gap-2 text-[13px] text-zinc-200">
-            <Check className="w-4 h-4 text-lime-300 shrink-0" />
+            <Check className="w-4 h-4 text-cyan-300 shrink-0" />
             <span>
               {data.entitlements.watermark_free ? 'Watermark-free exports' : 'Exports include CLIPPER badge'}
             </span>
           </div>
           {data.entitlements.features.map((feat) => (
             <div key={feat} className="flex items-center gap-2 text-[13px] text-zinc-200">
-              <Check className="w-4 h-4 text-lime-300 shrink-0" />
+              <Check className="w-4 h-4 text-cyan-300 shrink-0" />
               <span>{FEATURE_LABELS[feat] || feat}</span>
             </div>
           ))}
@@ -506,7 +506,7 @@ function BillingDashboard() {
       </div>
 
       {/* Usage Ledger */}
-      <div className="rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-6">
+      <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6">
         <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           Recent usage ledger
         </p>
@@ -518,7 +518,7 @@ function BillingDashboard() {
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-[13px]">
               <thead>
-                <tr className="border-b border-white/[0.08] text-[11px] font-mono uppercase tracking-[0.12em] text-zinc-500">
+                <tr className="border-b border-white/[0.13] text-[11px] font-mono uppercase tracking-[0.12em] text-zinc-500">
                   <th className="py-2 pr-4">Date</th>
                   <th className="py-2 pr-4">Reason</th>
                   <th className="py-2 pr-4">Project</th>
@@ -537,9 +537,9 @@ function BillingDashboard() {
                       className={
                         'py-2.5 text-right font-mono ' +
                         (row.delta_minutes > 0
-                          ? 'text-amber-300'
+                          ? 'text-violet-300'
                           : row.delta_minutes < 0
-                            ? 'text-lime-300'
+                            ? 'text-cyan-300'
                             : 'text-zinc-400')
                       }
                     >
@@ -554,9 +554,9 @@ function BillingDashboard() {
       </div>
 
       {/* Security Section */}
-      <div className="rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-6">
+      <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6">
         <div className="flex items-center gap-2">
-          <Shield className="w-4 h-4 text-lime-300" />
+          <Shield className="w-4 h-4 text-cyan-300" />
           <h2 className="text-[16px] font-semibold text-white">Security &amp; sessions</h2>
         </div>
 
@@ -573,7 +573,7 @@ function BillingDashboard() {
               value={currentPw}
               onChange={(e) => setCurrentPw(e.target.value)}
               placeholder="Current password"
-              className="w-full rounded-xl border border-white/[0.1] bg-black/70 px-3.5 py-2 text-[13px] text-white placeholder:text-zinc-500 focus:outline-none focus:border-lime-400/60"
+              className="w-full rounded-xl border border-white/[0.1] bg-black/70 px-3.5 py-2 text-[13px] text-white placeholder:text-zinc-500 focus:outline-none focus:border-cyan-400/60"
             />
             <input
               type="password"
@@ -584,10 +584,10 @@ function BillingDashboard() {
               value={newPw}
               onChange={(e) => setNewPw(e.target.value)}
               placeholder="New password (12–128 characters)"
-              className="w-full rounded-xl border border-white/[0.1] bg-black/70 px-3.5 py-2 text-[13px] text-white placeholder:text-zinc-500 focus:outline-none focus:border-lime-400/60"
+              className="w-full rounded-xl border border-white/[0.1] bg-black/70 px-3.5 py-2 text-[13px] text-white placeholder:text-zinc-500 focus:outline-none focus:border-cyan-400/60"
             />
             {pwMessage ? (
-              <p className={'text-[12px] ' + (pwMessage.kind === 'ok' ? 'text-lime-300' : 'text-rose-300')}>
+              <p className={'text-[12px] ' + (pwMessage.kind === 'ok' ? 'text-cyan-300' : 'text-rose-300')}>
                 {pwMessage.text}
               </p>
             ) : null}
@@ -621,7 +621,7 @@ function BillingDashboard() {
               {data.account.role === 'admin' ? (
                 <Link
                   href="/admin"
-                  className="inline-flex items-center gap-2 rounded-full bg-lime-300 text-black text-[13px] font-semibold px-4 py-2 hover:bg-lime-200"
+                  className="inline-flex items-center gap-2 rounded-full bg-cyan-300 text-black text-[13px] font-semibold px-4 py-2 hover:bg-lime-200"
                 >
                   Open Admin Panel
                   <ArrowUpRight className="w-3.5 h-3.5" />
@@ -634,7 +634,7 @@ function BillingDashboard() {
 
       {/* Profile, Notifications, Invoices & Support */}
       <div className="grid md:grid-cols-2 gap-6">
-        <div className="rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-6 space-y-3">
+        <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6 space-y-3">
           <h2 className="text-[16px] font-semibold text-white">Profile &amp; data retention</h2>
           <input
             type="text"
@@ -654,7 +654,7 @@ function BillingDashboard() {
               className="mt-1 w-full rounded-xl border border-white/[0.1] bg-black/70 px-3.5 py-2 text-[13px] text-white"
             />
           </label>
-          {profileMsg ? <p className="text-[12px] text-lime-300">{profileMsg}</p> : null}
+          {profileMsg ? <p className="text-[12px] text-cyan-300">{profileMsg}</p> : null}
           <button
             type="button"
             onClick={() => {
@@ -668,7 +668,7 @@ function BillingDashboard() {
           </button>
         </div>
 
-        <div className="rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-6 space-y-3">
+        <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-[16px] font-semibold text-white">Notifications</h2>
             {notifications.length > 0 ? (
@@ -679,7 +679,7 @@ function BillingDashboard() {
                     setNotifications((prev) => prev.map((n) => ({ ...n, read_at: n.read_at || new Date().toISOString() })))
                   );
                 }}
-                className="text-[11px] text-lime-300 hover:underline cursor-pointer"
+                className="text-[11px] text-cyan-300 hover:underline cursor-pointer"
               >
                 Mark all read
               </button>
@@ -699,7 +699,7 @@ function BillingDashboard() {
 
       {/* Invoices & Support */}
       <div className="grid md:grid-cols-2 gap-6">
-        <div className="rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-6 space-y-3">
+        <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6 space-y-3">
           <h2 className="text-[16px] font-semibold text-white">Invoices</h2>
           {invoices.length === 0 ? (
             <p className="text-[12px] text-zinc-500">No invoices yet.</p>
@@ -715,7 +715,7 @@ function BillingDashboard() {
           )}
         </div>
 
-        <div className="rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-6 space-y-3">
+        <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6 space-y-3">
           <h2 className="text-[16px] font-semibold text-white">Help &amp; Support</h2>
           <input
             type="text"
@@ -731,7 +731,7 @@ function BillingDashboard() {
             rows={2}
             className="w-full rounded-xl border border-white/[0.1] bg-black/70 px-3.5 py-2 text-[13px] text-white"
           />
-          {ticketNotice ? <p className="text-[12px] text-lime-300">{ticketNotice}</p> : null}
+          {ticketNotice ? <p className="text-[12px] text-cyan-300">{ticketNotice}</p> : null}
           <button
             type="button"
             onClick={() => {
@@ -763,7 +763,7 @@ function BillingDashboard() {
       </div>
 
       {/* GDPR Data Export & Account Deletion */}
-      <div className="rounded-[24px] border border-white/[0.08] bg-[#0e0e10] p-6 space-y-4">
+      <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-[16px] font-semibold text-white">GDPR Privacy &amp; Data Controls</h2>

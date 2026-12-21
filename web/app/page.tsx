@@ -4,8 +4,8 @@ import { EditorPreview } from './components/EditorPreview';
 import { FaqList } from './components/FaqList';
 import { HeroImport } from './components/HeroImport';
 import { HomeHero } from './components/HomeHero';
+import { AmbientHalo, MotionReveal } from './components/MotionReveal';
 import { PartnerResultsSection } from './components/PartnerResultsSection';
-import { Reveal } from './components/Reveal';
 import { ScrollFocusQuote } from './components/ScrollFocusQuote';
 import { SiteFooter } from './components/SiteFooter';
 import { SiteHeader } from './components/SiteHeader';
@@ -27,25 +27,30 @@ const ENGINE_TRUST_PILLS = [
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen bg-black text-[#f7f7f8] overflow-x-clip">
+    <div className="relative min-h-screen bg-[#050505] text-white overflow-x-clip">
       <SiteHeader />
 
-      <main>
+      <main className="relative z-0">
         <HomeHero />
 
         {/* Subtle local engine trust strip */}
-        <div className="border-t border-white/[0.06] py-8 px-4 sm:px-6 text-center">
-          <p className="text-xs font-medium text-zinc-500">
-            Powered by production local media engines
-          </p>
-          <div className="mt-4 max-w-4xl mx-auto flex flex-wrap items-center justify-center gap-x-6 gap-y-2.5 text-xs sm:text-[13px] font-mono text-zinc-400">
-            {ENGINE_TRUST_PILLS.map((name) => (
-              <span key={name} className="whitespace-nowrap opacity-80 hover:opacity-100 transition-opacity">
-                {name}
-              </span>
-            ))}
-          </div>
-        </div>
+        <section className="relative border-t border-white/[0.1] py-10 px-4 sm:px-6 text-center">
+          <MotionReveal>
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#8E8E98]">
+              Powered by production local media engines
+            </p>
+            <div className="mt-4 max-w-4xl mx-auto flex flex-wrap items-center justify-center gap-2.5">
+              {ENGINE_TRUST_PILLS.map((name) => (
+                <span
+                  key={name}
+                  className="whitespace-nowrap rounded-full border border-white/[0.12] bg-white/[0.04] px-3.5 py-1.5 text-[11.5px] font-mono text-zinc-300 backdrop-blur-md transition-colors duration-300 hover:border-white/[0.26] hover:text-white"
+                >
+                  {name}
+                </span>
+              ))}
+            </div>
+          </MotionReveal>
+        </section>
 
         <VideoShowcaseCarousel />
 
@@ -79,25 +84,26 @@ export default function HomePage() {
           ctaHref="/pricing"
         />
 
-        <section id="editor" className="scroll-mt-24 py-20 sm:py-28 border-t border-white/[0.06]">
+        <section id="editor" className="relative scroll-mt-24 py-20 sm:py-28 border-t border-white/[0.1]">
+          <AmbientHalo variant="section" />
           <div className="max-w-5xl mx-auto px-4 sm:px-6">
-            <Reveal>
+            <MotionReveal>
               <div className="text-center max-w-2xl mx-auto">
-                <p className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.2em] text-zinc-400">
-                  <Sparkles className="h-3.5 w-3.5 text-lime-400" />
+                <p className="obsidian-pill-badge">
+                  <Sparkles className="h-3.5 w-3.5 text-cyan-300" />
                   AI Editor
                 </p>
-                <h2 className="mt-3 text-3xl sm:text-4xl lg:text-[46px] font-bold tracking-[-0.03em] text-white">
+                <h2 className="mt-4 text-3xl sm:text-4xl lg:text-[48px] font-bold tracking-[-0.035em] leading-[1.06] text-white">
                   AI that edits with you, not just for you
                 </h2>
-                <p className="mt-3 text-sm sm:text-[15px] text-zinc-400">
+                <p className="mt-3.5 text-sm sm:text-[15px] text-[#8E8E98] leading-relaxed">
                   Take full editing control with transcript editing, reframing, B-roll, and timeline cuts — or let CLIPPER handle the first pass.
                 </p>
               </div>
-            </Reveal>
-            <Reveal delay={0.06}>
+            </MotionReveal>
+            <MotionReveal delayMs={100}>
               <EditorPreview />
-            </Reveal>
+            </MotionReveal>
           </div>
         </section>
 
@@ -105,30 +111,40 @@ export default function HomePage() {
 
         <PartnerResultsSection />
 
-        <section id="faq" className="scroll-mt-24 py-20 sm:py-28 border-t border-white/[0.06]">
+        <section id="faq" className="scroll-mt-24 py-20 sm:py-28 border-t border-white/[0.1]">
           <div className="max-w-3xl mx-auto px-4 sm:px-6">
-            <Reveal>
-              <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-center text-white">
-                Got questions?
-              </h2>
+            <MotionReveal>
+              <div className="text-center mb-10">
+                <p className="obsidian-pill-badge">FAQ</p>
+                <h2 className="mt-4 text-3xl sm:text-4xl font-bold tracking-[-0.035em] text-white">
+                  Got questions? We&apos;ve got answers.
+                </h2>
+              </div>
+            </MotionReveal>
+            <MotionReveal delayMs={80}>
               <FaqList />
-            </Reveal>
+            </MotionReveal>
           </div>
         </section>
 
-        {/* Closing Glow CTA Banner */}
-        <section className="pb-20 px-4 sm:px-6">
-          <Reveal>
-            <div className="max-w-5xl mx-auto clipper-cta-glow rounded-[28px] border border-white/[0.1] px-6 py-14 sm:px-12 sm:py-20 text-center shadow-[0_30px_90px_rgba(0,0,0,0.75)]">
-              <h2 className="text-3xl sm:text-4xl lg:text-[44px] font-bold tracking-[-0.03em] text-white">
-                Get started with CLIPPER
-              </h2>
-              <p className="mt-3 text-sm sm:text-[15px] text-zinc-300 max-w-lg mx-auto">
-                Drop a raw video link or local MP4 file to start clipping in seconds.
-              </p>
-              <HeroImport />
-            </div>
-          </Reveal>
+        <section className="relative py-20 sm:py-28 px-4 sm:px-6 border-t border-white/[0.1]">
+          <AmbientHalo variant="section" />
+          <div className="max-w-4xl mx-auto">
+            <MotionReveal>
+              <div className="relative rounded-[34px] border border-white/[0.15] clipper-cta-glow px-6 sm:px-12 py-12 sm:py-16 text-center shadow-[0_32px_90px_rgba(0,0,0,0.75)]">
+                <p className="obsidian-pill-badge">Start Free Locally</p>
+                <h2 className="mt-4 text-3xl sm:text-4xl lg:text-[46px] font-bold tracking-[-0.035em] leading-[1.06] text-white">
+                  Clip faster. Post more. Own every file.
+                </h2>
+                <p className="mt-3.5 text-sm sm:text-[15px] text-white/65 max-w-xl mx-auto leading-relaxed">
+                  Paste any YouTube, Twitch, or local media file — Whisper, NVENC, and FFmpeg run directly on your PC.
+                </p>
+                <div className="mt-8 max-w-xl mx-auto">
+                  <HeroImport compact />
+                </div>
+              </div>
+            </MotionReveal>
+          </div>
         </section>
       </main>
 

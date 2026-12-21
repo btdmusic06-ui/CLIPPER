@@ -196,7 +196,7 @@ function WeekOfClipsStage({ reduced }: { reduced: boolean }) {
                             className="h-full w-full object-cover"
                           />
                           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-                          <span className="absolute bottom-1.5 inset-x-1 text-center text-[7px] sm:text-[8px] font-extrabold uppercase tracking-tight text-lime-300 drop-shadow">
+                          <span className="absolute bottom-1.5 inset-x-1 text-center text-[7px] sm:text-[8px] font-extrabold uppercase tracking-tight text-cyan-300 drop-shadow">
                             {clip.caption}
                           </span>
                         </>
@@ -245,7 +245,7 @@ function WeekOfClipsStage({ reduced }: { reduced: boolean }) {
                       className="h-full w-full object-cover"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/10" />
-                    <span className="absolute bottom-2 inset-x-1.5 text-center text-[10px] font-extrabold uppercase tracking-tight text-amber-300 drop-shadow">
+                    <span className="absolute bottom-2 inset-x-1.5 text-center text-[10px] font-extrabold uppercase tracking-tight text-violet-300 drop-shadow">
                       {clip.caption}
                     </span>
                   </div>
@@ -357,7 +357,7 @@ function RawPolishedStage({ reduced }: { reduced: boolean }) {
             setSplitPct((v) => Math.min(92, v + 6));
           }
         }}
-        className="relative w-[215px] sm:w-[235px] h-[335px] sm:h-[365px] mx-auto rounded-[20px] overflow-hidden border border-white/[0.14] bg-black cursor-ew-resize touch-none select-none shadow-[0_18px_45px_rgba(0,0,0,0.6)] focus:outline-none focus-visible:ring-2 focus-visible:ring-lime-400"
+        className="relative w-[215px] sm:w-[235px] h-[335px] sm:h-[365px] mx-auto rounded-[20px] overflow-hidden border border-white/[0.14] bg-black cursor-ew-resize touch-none select-none shadow-[0_18px_45px_rgba(0,0,0,0.6)] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       >
         {/* Polished Base Layer (Right side) */}
         <div className="absolute inset-0">
@@ -606,7 +606,7 @@ function AutopilotQueueStage({ reduced }: { reduced: boolean }) {
                 transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
                 className={`flex items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-3.5 transition-colors duration-300 ${
                   isPosted
-                    ? 'bg-gradient-to-r from-white/[0.08] via-white/[0.06] to-lime-400/[0.14] border-lime-400/25 shadow-[0_8px_28px_rgba(163,230,53,0.08)]'
+                    ? 'bg-gradient-to-r from-white/[0.08] via-white/[0.06] to-lime-400/[0.14] border-cyan-400/25 shadow-[0_8px_28px_rgba(163,230,53,0.08)]'
                     : 'bg-white/[0.04] border-white/[0.07]'
                 }`}
               >
@@ -622,7 +622,7 @@ function AutopilotQueueStage({ reduced }: { reduced: boolean }) {
                 <span
                   className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] transition-all duration-300 ${
                     isPosted
-                      ? 'bg-lime-400/20 text-lime-300 shadow-[0_0_12px_rgba(163,230,53,0.28)]'
+                      ? 'bg-cyan-400/20 text-cyan-300 shadow-[0_0_12px_rgba(163,230,53,0.28)]'
                       : 'bg-white/[0.05] text-zinc-400'
                   }`}
                 >
@@ -735,7 +735,7 @@ function BrandKitStage({ reduced }: { reduced: boolean }) {
                 className={`flex flex-col items-center gap-2 rounded-xl border py-3 px-1.5 text-center transition-all cursor-pointer ${
                   isActive
                     ? 'bg-white/[0.10] border-white/30 text-white'
-                    : 'bg-black/40 border-white/[0.08] text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'
+                    : 'bg-black/40 border-white/[0.13] text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'
                 }`}
                 style={
                   isActive
@@ -820,13 +820,13 @@ function SpeechCleanupStage({ reduced }: { reduced: boolean }) {
         aria-pressed={enhanced}
         className={`inline-flex items-center gap-2.5 rounded-xl border px-3.5 py-2 text-xs font-medium transition-all cursor-pointer ${
           enhanced
-            ? 'border-lime-400/35 bg-white/[0.08] text-white shadow-[0_0_24px_rgba(163,230,53,0.16)]'
+            ? 'border-cyan-400/35 bg-white/[0.08] text-white shadow-[0_0_24px_rgba(163,230,53,0.16)]'
             : 'border-white/[0.12] bg-white/[0.04] text-zinc-300 hover:bg-white/[0.07]'
         }`}
       >
         <span
           className={`grid h-6 w-6 place-items-center rounded-lg transition-colors ${
-            enhanced ? 'bg-lime-400/20 text-lime-300' : 'bg-white/[0.08] text-zinc-400'
+            enhanced ? 'bg-cyan-400/20 text-cyan-300' : 'bg-white/[0.08] text-zinc-400'
           }`}
         >
           <Sparkles className="h-3.5 w-3.5" />
@@ -955,7 +955,7 @@ export function ActionFeatureStrip() {
   }
 
   const cardBase =
-    'shrink-0 snap-start rounded-[24px] border border-white/[0.08] bg-[#18181b] p-6 sm:p-7 flex flex-col justify-between h-[470px] sm:h-[510px] overflow-hidden';
+    'shrink-0 snap-start rounded-[24px] border border-white/[0.13] bg-[#18181b] p-6 sm:p-7 flex flex-col justify-between h-[470px] sm:h-[510px] overflow-hidden';
 
   return (
     <section className="py-16 sm:py-24 border-t border-white/[0.06] overflow-x-clip">
@@ -1034,7 +1034,7 @@ export function ActionFeatureStrip() {
           onClick={() => scrollByCard(-1)}
           disabled={!canPrev}
           aria-label="Scroll features left"
-          className={`grid h-9 w-9 place-items-center rounded-full border border-white/12 bg-[#141418] text-zinc-200 transition-all ${
+          className={`grid h-9 w-9 place-items-center rounded-full border border-white/12 bg-[#0B0B0F] text-zinc-200 transition-all ${
             canPrev ? 'hover:bg-white/[0.1] cursor-pointer opacity-100' : 'opacity-35 cursor-not-allowed'
           }`}
         >
@@ -1045,7 +1045,7 @@ export function ActionFeatureStrip() {
           onClick={() => scrollByCard(1)}
           disabled={!canNext}
           aria-label="Scroll features right"
-          className={`grid h-9 w-9 place-items-center rounded-full border border-white/12 bg-[#141418] text-zinc-200 transition-all ${
+          className={`grid h-9 w-9 place-items-center rounded-full border border-white/12 bg-[#0B0B0F] text-zinc-200 transition-all ${
             canNext ? 'hover:bg-white/[0.1] cursor-pointer opacity-100' : 'opacity-35 cursor-not-allowed'
           }`}
         >

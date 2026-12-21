@@ -258,7 +258,7 @@ export default function AdminPage() {
     return (
       <PageShell>
         <section className="py-20 px-4 flex items-center justify-center gap-2 text-zinc-400 text-sm">
-          <Loader2 className="w-4 h-4 animate-spin text-lime-300" />
+          <Loader2 className="w-4 h-4 animate-spin text-cyan-300" />
           Loading admin console...
         </section>
       </PageShell>
@@ -269,7 +269,7 @@ export default function AdminPage() {
     return (
       <PageShell>
         <section className="py-16 px-4 max-w-2xl mx-auto">
-          <div className="rounded-[24px] border border-amber-400/30 bg-[#0e0e10] p-8 text-center">
+          <div className="rounded-[24px] border border-amber-400/30 bg-[#0B0B0F] p-8 text-center">
             <Kicker>Admin Console</Kicker>
             <h1 className="mt-2 text-2xl font-semibold text-white">Backend offline</h1>
             <p className="mt-2 text-sm text-zinc-400">
@@ -285,7 +285,7 @@ export default function AdminPage() {
     return (
       <PageShell>
         <section className="py-20 px-4 max-w-xl mx-auto">
-          <div className="rounded-[24px] border border-rose-500/30 bg-[#0e0e10] p-8 text-center">
+          <div className="rounded-[24px] border border-rose-500/30 bg-[#0B0B0F] p-8 text-center">
             <ShieldAlert className="w-8 h-8 mx-auto text-rose-400" />
             <h1 className="mt-3 text-2xl font-semibold text-white">Administrator Access Required</h1>
             <p className="mt-2 text-sm text-zinc-400">
@@ -319,7 +319,7 @@ export default function AdminPage() {
           <div>
             <Kicker>Administration</Kicker>
             <h1 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-white flex items-center gap-2.5">
-              <ShieldCheck className="w-7 h-7 text-lime-300" />
+              <ShieldCheck className="w-7 h-7 text-cyan-300" />
               CLIPPER Control Plane
             </h1>
           </div>
@@ -336,7 +336,7 @@ export default function AdminPage() {
         {error ? <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p> : null}
         {notice ? <p className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-200">{notice}</p> : null}
 
-        <div className="flex flex-wrap gap-2 border-b border-white/[0.08] pb-3">
+        <div className="flex flex-wrap gap-2 border-b border-white/[0.13] pb-3">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -360,10 +360,10 @@ export default function AdminPage() {
                 { label: 'Processing Queue', value: `${overview.queue.running} run / ${overview.queue.queued} queued`, sub: `${overview.queue.failed} failed`, icon: Activity },
                 { label: 'Storage Used', value: `${(overview.storage_used_bytes / (1024 ** 2)).toFixed(1)} MB`, sub: overview.system.storage.backend, icon: HardDrive },
               ].map((card) => (
-                <div key={card.label} className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5">
+                <div key={card.label} className="rounded-2xl border border-white/[0.13] bg-[#111113] p-5">
                   <div className="flex items-center justify-between text-zinc-400 text-xs">
                     <span>{card.label}</span>
-                    <card.icon className="w-4 h-4 text-lime-300" />
+                    <card.icon className="w-4 h-4 text-cyan-300" />
                   </div>
                   <p className="mt-2 text-2xl font-semibold text-white">{card.value}</p>
                   <p className="mt-1 text-xs text-zinc-500">{card.sub}</p>
@@ -372,9 +372,9 @@ export default function AdminPage() {
             </div>
 
             <div className="grid md:grid-cols-2 gap-4">
-              <div className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5 space-y-3">
+              <div className="rounded-2xl border border-white/[0.13] bg-[#111113] p-5 space-y-3">
                 <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-                  <Cpu className="w-4 h-4 text-lime-300" /> Host &amp; GPU Telemetry
+                  <Cpu className="w-4 h-4 text-cyan-300" /> Host &amp; GPU Telemetry
                 </h2>
                 <div className="text-xs text-zinc-300 space-y-1.5">
                   <p>CPU: <strong className="text-white">{overview.system.host.cpu_percent}%</strong></p>
@@ -383,14 +383,14 @@ export default function AdminPage() {
                   {overview.system.gpu.available ? (
                     <p>GPU: <strong className="text-white">{overview.system.gpu.name}</strong> — {overview.system.gpu.utilization_pct}% util, {overview.system.gpu.memory_used_mb}/{overview.system.gpu.memory_total_mb} MB VRAM, {overview.system.gpu.temperature_c}°C</p>
                   ) : (
-                    <p className="text-amber-300">GPU: unavailable ({overview.system.gpu.reason})</p>
+                    <p className="text-violet-300">GPU: unavailable ({overview.system.gpu.reason})</p>
                   )}
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5 space-y-3">
+              <div className="rounded-2xl border border-white/[0.13] bg-[#111113] p-5 space-y-3">
                 <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-                  <Database className="w-4 h-4 text-lime-300" /> Infrastructure &amp; AI Models
+                  <Database className="w-4 h-4 text-cyan-300" /> Infrastructure &amp; AI Models
                 </h2>
                 <div className="text-xs text-zinc-300 space-y-1.5">
                   <p>Database: <strong className="text-white">{overview.system.database.backend}</strong></p>
@@ -415,9 +415,9 @@ export default function AdminPage() {
         ) : null}
 
         {tab === 'users' ? (
-          <div className="overflow-x-auto rounded-2xl border border-white/[0.08] bg-[#111113]">
+          <div className="overflow-x-auto rounded-2xl border border-white/[0.13] bg-[#111113]">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-white/[0.08] text-zinc-400">
+              <thead className="border-b border-white/[0.13] text-zinc-400">
                 <tr>
                   <th className="p-3">Email</th>
                   <th className="p-3">Role</th>
@@ -447,22 +447,22 @@ export default function AdminPage() {
         {tab === 'revenue' && revenue ? (
           <div className="space-y-4">
             <div className="grid sm:grid-cols-3 gap-4">
-              <div className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5">
+              <div className="rounded-2xl border border-white/[0.13] bg-[#111113] p-5">
                 <p className="text-xs text-zinc-400">Paid Revenue</p>
                 <p className="mt-1 text-2xl font-semibold text-white">€{revenue.paid_revenue_usd}</p>
               </div>
-              <div className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5">
+              <div className="rounded-2xl border border-white/[0.13] bg-[#111113] p-5">
                 <p className="text-xs text-zinc-400">Active Subscriptions</p>
                 <p className="mt-1 text-2xl font-semibold text-white">{revenue.active_subscriptions}</p>
               </div>
-              <div className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5">
+              <div className="rounded-2xl border border-white/[0.13] bg-[#111113] p-5">
                 <p className="text-xs text-zinc-400">Failed Invoices</p>
                 <p className="mt-1 text-2xl font-semibold text-white">{revenue.failed_invoice_count}</p>
               </div>
             </div>
-            <div className="overflow-x-auto rounded-2xl border border-white/[0.08] bg-[#111113]">
+            <div className="overflow-x-auto rounded-2xl border border-white/[0.13] bg-[#111113]">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-white/[0.08] text-zinc-400">
+                <thead className="border-b border-white/[0.13] text-zinc-400">
                   <tr><th className="p-3">Customer</th><th className="p-3">Amount</th><th className="p-3">Status</th><th className="p-3">Date</th></tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.06] text-zinc-200">
@@ -482,9 +482,9 @@ export default function AdminPage() {
         ) : null}
 
         {tab === 'queue' ? (
-          <div className="overflow-x-auto rounded-2xl border border-white/[0.08] bg-[#111113]">
+          <div className="overflow-x-auto rounded-2xl border border-white/[0.13] bg-[#111113]">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-white/[0.08] text-zinc-400">
+              <thead className="border-b border-white/[0.13] text-zinc-400">
                 <tr><th className="p-3">Job</th><th className="p-3">Status</th><th className="p-3">Progress</th><th className="p-3">Priority</th><th className="p-3">Actions</th></tr>
               </thead>
               <tbody className="divide-y divide-white/[0.06] text-zinc-200">
@@ -514,7 +514,7 @@ export default function AdminPage() {
           <div className="space-y-6">
             <div className="grid md:grid-cols-2 gap-4">
               {plans.map((p, idx) => (
-                <div key={p.plan_id} className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5 space-y-3 text-xs">
+                <div key={p.plan_id} className="rounded-2xl border border-white/[0.13] bg-[#111113] p-5 space-y-3 text-xs">
                   <h3 className="text-sm font-semibold text-white">{p.name} ({p.plan_id})</h3>
                   <div className="grid grid-cols-2 gap-3">
                     <label className="space-y-1">
@@ -581,7 +581,7 @@ export default function AdminPage() {
               ))}
             </div>
 
-            <div className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5 space-y-3">
+            <div className="rounded-2xl border border-white/[0.13] bg-[#111113] p-5 space-y-3">
               <h2 className="text-sm font-semibold text-white">Feature Flags</h2>
               <div className="divide-y divide-white/[0.06]">
                 {flags.map((f) => (
@@ -594,7 +594,7 @@ export default function AdminPage() {
                       type="button"
                       onClick={() => void toggleFlag(f)}
                       className={`rounded-full px-3.5 py-1 font-medium cursor-pointer ${
-                        f.enabled ? 'bg-lime-300 text-black' : 'border border-white/15 text-zinc-300'
+                        f.enabled ? 'bg-cyan-300 text-black' : 'border border-white/15 text-zinc-300'
                       }`}
                     >
                       {f.enabled ? 'Enabled' : 'Disabled'}
@@ -608,7 +608,7 @@ export default function AdminPage() {
 
         {tab === 'audit' ? (
           <div className="grid lg:grid-cols-2 gap-4">
-            <div className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5 space-y-3">
+            <div className="rounded-2xl border border-white/[0.13] bg-[#111113] p-5 space-y-3">
               <h2 className="text-sm font-semibold text-white">Security &amp; Audit Logs</h2>
               <div className="divide-y divide-white/[0.06] text-xs max-h-96 overflow-y-auto">
                 {auditLogs.map((l) => (
@@ -620,7 +620,7 @@ export default function AdminPage() {
                 {auditLogs.length === 0 ? <p className="text-zinc-500 py-2">No audit events recorded yet.</p> : null}
               </div>
             </div>
-            <div className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5 space-y-3">
+            <div className="rounded-2xl border border-white/[0.13] bg-[#111113] p-5 space-y-3">
               <h2 className="text-sm font-semibold text-white">Support Tickets</h2>
               <div className="divide-y divide-white/[0.06] text-xs max-h-96 overflow-y-auto">
                 {tickets.map((t) => (
@@ -631,7 +631,7 @@ export default function AdminPage() {
                     </div>
                     <p className="text-zinc-400">{t.email}: {t.message}</p>
                     {t.status !== 'resolved' ? (
-                      <button type="button" onClick={() => void resolveTicket(t.id)} className="text-lime-300 underline cursor-pointer">
+                      <button type="button" onClick={() => void resolveTicket(t.id)} className="text-cyan-300 underline cursor-pointer">
                         Reply &amp; resolve
                       </button>
                     ) : null}

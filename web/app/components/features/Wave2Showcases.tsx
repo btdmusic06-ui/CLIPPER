@@ -33,10 +33,10 @@ export function SocialSchedulerShowcase() {
   const visible = filter === 'All' ? SCHEDULE_ITEMS : SCHEDULE_ITEMS.filter((i) => i.platform === filter);
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <Calendar className="w-3.5 h-3.5 text-lime-400" />
+          <Calendar className="w-3.5 h-3.5 text-cyan-300" />
           <span>Local SQLite Publishing Planner</span>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -58,14 +58,14 @@ export function SocialSchedulerShowcase() {
 
       <div className="mt-5 grid md:grid-cols-2 gap-3">
         {visible.map((item) => (
-          <div key={item.id} className="rounded-xl border border-white/[0.08] bg-black/70 p-4 space-y-2">
+          <div key={item.id} className="rounded-xl border border-white/[0.13] bg-black/70 p-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-mono text-zinc-400">{item.day} · {item.platform}</span>
               <span
                 className={[
                   'rounded-full px-2 py-0.5 text-[10px] font-mono',
                   item.status === 'ready_manual'
-                    ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
+                    ? 'bg-cyan-400/15 text-cyan-300 border border-cyan-400/30'
                     : 'bg-white/[0.06] text-zinc-400 border border-white/[0.1]',
                 ].join(' ')}
               >
@@ -119,10 +119,10 @@ export function ExportXmlShowcase() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <FileCode2 className="w-3.5 h-3.5 text-lime-400" />
+          <FileCode2 className="w-3.5 h-3.5 text-cyan-300" />
           <span>Live FCPXML Output Preview · fcpxml.py</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -147,7 +147,7 @@ export function ExportXmlShowcase() {
               onClick={() => setFps(f)}
               className={[
                 'rounded-full px-2.5 py-1 text-[12px] font-mono cursor-pointer',
-                fps === f ? 'bg-lime-400 text-black font-semibold' : 'bg-white/[0.05] text-zinc-400 hover:text-white',
+                fps === f ? 'bg-cyan-400 text-black font-semibold' : 'bg-white/[0.05] text-zinc-400 hover:text-white',
               ].join(' ')}
             >
               {f}fps
@@ -164,13 +164,13 @@ export function ExportXmlShowcase() {
             caption="FCPXML READY"
             specBadge="FCPXML 1.9 · Local"
             label={ratio + ' · ' + fps + 'fps'}
-            className="rounded-2xl border border-white/[0.09]"
+            className="rounded-2xl border border-white/[0.14]"
           />
-          <div className="rounded-xl border border-white/[0.08] bg-black/70 p-3.5 text-[12px] text-zinc-400">
+          <div className="rounded-xl border border-white/[0.13] bg-black/70 p-3.5 text-[12px] text-zinc-400">
             <span className="text-white font-medium">Compatible today:</span> Final Cut Pro &amp; DaVinci Resolve via <code className="text-zinc-200">GET/POST .../export-xml</code>. Premiere XMEML/EDL variant is planned.
           </div>
         </div>
-        <div className="lg:col-span-7 relative rounded-2xl border border-white/[0.08] bg-black p-4 flex flex-col">
+        <div className="lg:col-span-7 relative rounded-2xl border border-white/[0.13] bg-black p-4 flex flex-col">
           <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500 pb-2 border-b border-white/[0.06]">
             <span>clip_01_{ratio.replace(':', 'x')}.fcpxml</span>
             <button
@@ -178,7 +178,7 @@ export function ExportXmlShowcase() {
               onClick={handleCopy}
               className="inline-flex items-center gap-1 rounded-md border border-white/10 px-2 py-0.5 text-zinc-300 hover:text-white cursor-pointer"
             >
-              {copied ? <Check className="w-3 h-3 text-lime-400" /> : <Copy className="w-3 h-3" />}
+              {copied ? <Check className="w-3 h-3 text-cyan-300" /> : <Copy className="w-3 h-3" />}
               <span>{copied ? 'Copied' : 'Copy XML'}</span>
             </button>
           </div>
@@ -205,10 +205,10 @@ export function ThumbnailShowcase() {
   const frame = THUMB_FRAMES[frameIdx];
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <ImageIcon className="w-3.5 h-3.5 text-lime-400" />
+          <ImageIcon className="w-3.5 h-3.5 text-cyan-300" />
           <span>Frame &amp; Aspect Previewer</span>
         </div>
         <div className="flex gap-1.5">
@@ -252,7 +252,7 @@ export function ThumbnailShowcase() {
                 'w-full flex items-center gap-3 rounded-xl border p-2.5 text-left transition-colors cursor-pointer',
                 frameIdx === i
                   ? 'border-white bg-white/[0.08] text-white'
-                  : 'border-white/[0.08] bg-black/60 text-zinc-400 hover:text-white',
+                  : 'border-white/[0.13] bg-black/60 text-zinc-400 hover:text-white',
               ].join(' ')}
             >
               <img src={t.src} alt="" className="w-16 h-10 rounded-lg object-cover shrink-0 border border-white/10" />
@@ -281,10 +281,10 @@ export function AiReframeShowcase() {
         : 'smooth_crop_keyframes damps camera pan velocity for gentle lateral motion.';
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <Crop className="w-3.5 h-3.5 text-lime-400" />
+          <Crop className="w-3.5 h-3.5 text-cyan-300" />
           <span>Live 16:9 → {outRatio} Active-Speaker Reframe</span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -308,7 +308,7 @@ export function AiReframeShowcase() {
           <button
             type="button"
             onClick={() => setOutRatio(outRatio === '9:16' ? '1:1' : '9:16')}
-            className="rounded-full border border-lime-400/40 bg-lime-400/10 px-3 py-1 text-[12px] font-mono text-lime-300 cursor-pointer"
+            className="rounded-full border border-cyan-400/40 bg-cyan-400/10 px-3 py-1 text-[12px] font-mono text-cyan-300 cursor-pointer"
           >
             Out: {outRatio}
           </button>
@@ -322,12 +322,12 @@ export function AiReframeShowcase() {
             aspect="video"
             label="Source 16:9 · vision.py tracking"
             specBadge="OpenCV · Mouth-Motion"
-            className="rounded-2xl border border-white/[0.09]"
+            className="rounded-2xl border border-white/[0.14]"
           />
           {/* Active crop frame overlay */}
           <div
             className={[
-              'pointer-events-none absolute top-3 bottom-3 border-2 border-lime-400 rounded-xl shadow-[0_0_0_9999px_rgba(0,0,0,0.35)] transition-all duration-300',
+              'pointer-events-none absolute top-3 bottom-3 border-2 border-cyan-400 rounded-xl shadow-[0_0_0_9999px_rgba(0,0,0,0.35)] transition-all duration-300',
               mode === 'active-speaker'
                 ? 'left-[22%] w-[34%]'
                 : mode === 'center-lock'
@@ -335,7 +335,7 @@ export function AiReframeShowcase() {
                   : 'left-[44%] w-[34%]',
             ].join(' ')}
           >
-            <span className="absolute -top-2.5 left-2 rounded bg-lime-400 px-1.5 py-0.5 text-[9px] font-mono font-bold uppercase text-black">
+            <span className="absolute -top-2.5 left-2 rounded bg-cyan-400 px-1.5 py-0.5 text-[9px] font-mono font-bold uppercase text-black">
               {outRatio} Crop
             </span>
           </div>
@@ -348,7 +348,7 @@ export function AiReframeShowcase() {
             captionStyle="karaoke"
             label={'Output ' + outRatio}
             className={
-              'rounded-2xl border border-lime-400/35 ' + (outRatio === '9:16' ? 'w-[210px]' : 'w-[260px]')
+              'rounded-2xl border border-cyan-400/35 ' + (outRatio === '9:16' ? 'w-[210px]' : 'w-[260px]')
             }
           />
           <p className="text-[12px] text-zinc-400 text-center max-w-xs">{modeDesc}</p>
@@ -366,10 +366,10 @@ export function BrandTemplateShowcase() {
   const [musicDuck, setMusicDuck] = useState(true);
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <Palette className="w-3.5 h-3.5 text-lime-400" />
+          <Palette className="w-3.5 h-3.5 text-cyan-300" />
           <span>Interactive Brand Kit Customizer · /api/brand-kit</span>
         </div>
         <span className="text-[11px] font-mono text-zinc-500">Assets: logo · music · broll · intro</span>
@@ -400,7 +400,7 @@ export function BrandTemplateShowcase() {
           </div>
         </div>
         <div className="lg:col-span-7 space-y-4">
-          <div className="rounded-xl border border-white/[0.08] bg-black/70 p-4 space-y-4">
+          <div className="rounded-xl border border-white/[0.13] bg-black/70 p-4 space-y-4">
             <div className="grid sm:grid-cols-2 gap-4">
               <div>
                 <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-500 mb-2">Watermark Logo</p>
@@ -464,7 +464,7 @@ export function BrandTemplateShowcase() {
                 className={[
                   'rounded-full px-3 py-1 text-[11px] font-mono border cursor-pointer',
                   musicDuck
-                    ? 'border-lime-400/40 bg-lime-400/15 text-lime-300'
+                    ? 'border-cyan-400/40 bg-cyan-400/15 text-cyan-300'
                     : 'border-white/10 bg-white/[0.04] text-zinc-400',
                 ].join(' ')}
               >
@@ -488,7 +488,7 @@ const ROLE_MATRIX = [
 
 export function TeamWorkspaceShowcase() {
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Users className="w-3.5 h-3.5 text-sky-400" />
@@ -502,7 +502,7 @@ export function TeamWorkspaceShowcase() {
       <div className="mt-5 overflow-x-auto">
         <table className="w-full text-left border-collapse text-[13px]">
           <thead>
-            <tr className="border-b border-white/[0.08] text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-500">
+            <tr className="border-b border-white/[0.13] text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-500">
               <th className="py-2.5 pr-4">Workspace Capability (owner/admin/editor/viewer)</th>
               <th className="py-2.5 px-3 text-center">Owner</th>
               <th className="py-2.5 px-3 text-center">Editor</th>
@@ -513,9 +513,9 @@ export function TeamWorkspaceShowcase() {
             {ROLE_MATRIX.map((row) => (
               <tr key={row.cap} className="text-zinc-300">
                 <td className="py-3 pr-4">{row.cap}</td>
-                <td className="py-3 px-3 text-center">{row.owner ? <Check className="w-4 h-4 text-lime-400 mx-auto" /> : <span className="text-zinc-600">—</span>}</td>
-                <td className="py-3 px-3 text-center">{row.editor ? <Check className="w-4 h-4 text-lime-400 mx-auto" /> : <span className="text-zinc-600">—</span>}</td>
-                <td className="py-3 px-3 text-center">{row.reviewer ? <Check className="w-4 h-4 text-lime-400 mx-auto" /> : <span className="text-zinc-600">—</span>}</td>
+                <td className="py-3 px-3 text-center">{row.owner ? <Check className="w-4 h-4 text-cyan-300 mx-auto" /> : <span className="text-zinc-600">—</span>}</td>
+                <td className="py-3 px-3 text-center">{row.editor ? <Check className="w-4 h-4 text-cyan-300 mx-auto" /> : <span className="text-zinc-600">—</span>}</td>
+                <td className="py-3 px-3 text-center">{row.reviewer ? <Check className="w-4 h-4 text-cyan-300 mx-auto" /> : <span className="text-zinc-600">—</span>}</td>
               </tr>
             ))}
           </tbody>
@@ -530,10 +530,10 @@ export function EnhanceSpeechShowcase() {
   const [enhanced, setEnhanced] = useState(true);
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <AudioLines className="w-3.5 h-3.5 text-lime-400" />
+          <AudioLines className="w-3.5 h-3.5 text-cyan-300" />
           <span>FFmpeg Audio Pipeline Inspector · audio_ops.py</span>
         </div>
         <div className="flex gap-1.5">
@@ -552,7 +552,7 @@ export function EnhanceSpeechShowcase() {
             onClick={() => setEnhanced(true)}
             className={[
               'rounded-full px-3 py-1 text-[12px] cursor-pointer',
-              enhanced ? 'bg-lime-400 text-black font-semibold' : 'bg-white/[0.05] text-zinc-400 hover:text-white',
+              enhanced ? 'bg-cyan-400 text-black font-semibold' : 'bg-white/[0.05] text-zinc-400 hover:text-white',
             ].join(' ')}
           >
             FFmpeg Enhanced (−14 LUFS)
@@ -568,7 +568,7 @@ export function EnhanceSpeechShowcase() {
             caption={enhanced ? 'AFFTDN + -14 LUFS ACTIVE' : 'UNPROCESSED SOURCE AUDIO'}
             specBadge={enhanced ? 'FFmpeg · -14 LUFS' : 'Bypass'}
             label={enhanced ? 'Enhanced Chain' : 'Bypass'}
-            className="rounded-2xl border border-white/[0.09]"
+            className="rounded-2xl border border-white/[0.14]"
           />
         </div>
         <div className="lg:col-span-6 space-y-3">
@@ -582,13 +582,13 @@ export function EnhanceSpeechShowcase() {
               className={[
                 'rounded-xl border p-3.5 transition-colors',
                 stage.active
-                  ? 'border-lime-400/35 bg-lime-400/[0.05]'
+                  ? 'border-cyan-400/35 bg-cyan-400/[0.05]'
                   : 'border-white/[0.07] bg-black/60 opacity-60',
               ].join(' ')}
             >
               <div className="flex items-center justify-between text-[13px] font-medium text-white">
                 <span>{stage.name}</span>
-                <span className="text-[10px] font-mono uppercase text-lime-300">{stage.active ? 'Active' : 'Bypassed'}</span>
+                <span className="text-[10px] font-mono uppercase text-cyan-300">{stage.active ? 'Active' : 'Bypassed'}</span>
               </div>
               <p className="mt-1 text-[12px] text-zinc-400">{stage.spec}</p>
             </div>
@@ -690,10 +690,10 @@ export function ApiShowcase() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          <Code2 className="w-3.5 h-3.5 text-lime-400" />
+          <Code2 className="w-3.5 h-3.5 text-cyan-300" />
           <span>Local FastAPI Endpoint Explorer · 127.0.0.1:8000</span>
         </div>
         <div className="flex gap-1.5">
@@ -726,8 +726,8 @@ export function ApiShowcase() {
             className={[
               'rounded-lg border px-3 py-1.5 text-[12px] font-mono cursor-pointer transition-colors',
               ep === key
-                ? 'border-lime-400/60 bg-lime-400/10 text-lime-200'
-                : 'border-white/[0.08] bg-black/60 text-zinc-400 hover:text-white',
+                ? 'border-cyan-400/60 bg-cyan-400/10 text-lime-200'
+                : 'border-white/[0.13] bg-black/60 text-zinc-400 hover:text-white',
             ].join(' ')}
           >
             {API_SNIPPETS[key].label}
@@ -735,7 +735,7 @@ export function ApiShowcase() {
         ))}
       </div>
 
-      <div className="mt-4 rounded-2xl border border-white/[0.08] bg-black p-4">
+      <div className="mt-4 rounded-2xl border border-white/[0.13] bg-black p-4">
         <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500 pb-2 border-b border-white/[0.06]">
           <span>Cookie-session auth today · Bearer API keys planned</span>
           <button
@@ -743,7 +743,7 @@ export function ApiShowcase() {
             onClick={copyCode}
             className="inline-flex items-center gap-1 rounded-md border border-white/10 px-2 py-0.5 text-zinc-300 hover:text-white cursor-pointer"
           >
-            {copied ? <Check className="w-3 h-3 text-lime-400" /> : <Copy className="w-3 h-3" />}
+            {copied ? <Check className="w-3 h-3 text-cyan-300" /> : <Copy className="w-3 h-3" />}
             <span>{copied ? 'Copied' : 'Copy'}</span>
           </button>
         </div>
@@ -772,7 +772,7 @@ export function McpShowcase() {
   ].join('\n');
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.09] bg-[#0e0e10] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Terminal className="w-3.5 h-3.5 text-sky-400" />
@@ -803,7 +803,7 @@ export function McpShowcase() {
             ['render_edit', 'Render 9:16 / 1:1 / 16:9 clip with Brand Kit & audio filters'],
             ['export_xml', 'Generate an FCPXML timeline for Final Cut or DaVinci Resolve'],
           ].map(([tool, desc]) => (
-            <div key={tool} className="rounded-xl border border-white/[0.08] bg-black/70 p-3.5">
+            <div key={tool} className="rounded-xl border border-white/[0.13] bg-black/70 p-3.5">
               <div className="flex items-center justify-between">
                 <code className="text-[12px] font-semibold text-white">{tool}()</code>
                 <span className="rounded-full bg-emerald-400/10 border border-emerald-400/30 px-2 py-0.5 text-[10px] font-mono text-emerald-300">Live</span>
@@ -812,7 +812,7 @@ export function McpShowcase() {
             </div>
           ))}
         </div>
-        <div className="lg:col-span-6 rounded-2xl border border-white/[0.08] bg-black p-4 flex flex-col justify-between">
+        <div className="lg:col-span-6 rounded-2xl border border-white/[0.13] bg-black p-4 flex flex-col justify-between">
           <div>
             <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-500 pb-2 border-b border-white/[0.06]">
               Live {client} clipper-mcp Config (Bearer API Key)
@@ -860,7 +860,7 @@ export function InspirationGalleryShowcase() {
               onClick={() => setCat(c)}
               className={[
                 'rounded-full px-3.5 py-1.5 text-[12px] font-medium cursor-pointer transition-colors',
-                cat === c ? 'bg-white text-black' : 'bg-[#0e0e10] border border-white/[0.08] text-zinc-300 hover:text-white',
+                cat === c ? 'bg-white text-black' : 'bg-[#0B0B0F] border border-white/[0.13] text-zinc-300 hover:text-white',
               ].join(' ')}
             >
               {c}
@@ -876,7 +876,7 @@ export function InspirationGalleryShowcase() {
         {items.map((item) => (
           <div
             key={item.id}
-            className="rounded-[20px] border border-white/[0.08] bg-[#0e0e10] overflow-hidden flex flex-col justify-between hover:border-white/[0.18] transition-colors"
+            className="rounded-[20px] border border-white/[0.13] bg-[#0B0B0F] overflow-hidden flex flex-col justify-between hover:border-white/[0.18] transition-colors"
           >
             <FeatureVideo
               media={item.media}

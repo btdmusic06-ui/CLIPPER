@@ -91,9 +91,9 @@ export function EditorPreview() {
       : displayedTool.title;
 
   return (
-    <div className="mt-7 rounded-[20px] border border-white/[0.09] clipper-editor-frame overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.6)]">
+    <div className="mt-9 rounded-[32px] border border-white/[0.15] clipper-editor-frame overflow-hidden shadow-[0_32px_90px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.08)]">
       <div className="grid lg:grid-cols-12 min-h-[390px]">
-        <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-white/[0.07] p-4 flex flex-col justify-between bg-black/25">
+        <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-white/[0.11] p-4 flex flex-col justify-between bg-black/25">
           <div>
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-400">Transcript</span>
@@ -102,7 +102,7 @@ export function EditorPreview() {
             <div className="mt-3.5 space-y-3 text-[13px] leading-relaxed text-zinc-300">
               <p>
                 What actually makes a{' '}
-                <span className="text-lime-300 font-medium">short-form clip hold attention</span>{' '}
+                <span className="text-cyan-300 font-medium">short-form clip hold attention</span>{' '}
                 in the first three seconds?
               </p>
               <div className="relative">
@@ -112,7 +112,7 @@ export function EditorPreview() {
                   with active tracking, and render crisp word-level captions locally.
                 </p>
                 <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#1b1b20] px-2.5 py-1.5 text-[11px] text-zinc-200 shadow-lg">
-                  <Sparkles className="w-3 h-3 text-lime-300" />
+                  <Sparkles className="w-3 h-3 text-cyan-300" />
                   <span>Correct word</span>
                   <span className="text-zinc-600">·</span>
                   <span className="text-zinc-400">Save revision</span>
@@ -175,15 +175,15 @@ export function EditorPreview() {
               className="w-full h-full object-cover"
             />
             {track && (
-              <div className="absolute inset-4 border border-lime-300/45 rounded-xl pointer-events-none">
-                <span className="absolute -top-2.5 left-2 px-1.5 py-0.5 rounded bg-lime-300 text-black text-[9px] font-mono font-bold">
+              <div className="absolute inset-4 border border-cyan-300/45 rounded-xl pointer-events-none">
+                <span className="absolute -top-2.5 left-2 px-1.5 py-0.5 rounded bg-cyan-300 text-black text-[9px] font-mono font-bold">
                   ACTIVE SPEAKER
                 </span>
               </div>
             )}
             <div className="absolute bottom-3 inset-x-2 text-center pointer-events-none">
               <div className="inline-block px-2 py-1 rounded-md bg-black/55 backdrop-blur-xs text-[12px] font-extrabold uppercase tracking-tight leading-tight">
-                <span className="text-lime-300">KEEP THE</span>{' '}
+                <span className="text-cyan-300">KEEP THE</span>{' '}
                 <span className="text-white">SPEAKER CENTERED</span>
               </div>
             </div>
@@ -194,7 +194,7 @@ export function EditorPreview() {
           </div>
         </div>
 
-        <div className="lg:col-span-3 border-t lg:border-t-0 lg:border-l border-white/[0.07] p-4 flex flex-col justify-between bg-black/25">
+        <div className="lg:col-span-3 border-t lg:border-t-0 lg:border-l border-white/[0.11] p-4 flex flex-col justify-between bg-black/25">
           <div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-400">Studio Tools</span>
@@ -219,7 +219,7 @@ export function EditorPreview() {
                     className={[
                       'w-full text-left flex items-start gap-2.5 px-2.5 py-2 rounded-xl border transition-colors cursor-pointer',
                       isSelected
-                        ? 'border-lime-300/35 bg-white/10 text-white ring-1 ring-lime-300/15'
+                        ? 'border-cyan-300/35 bg-white/10 text-white ring-1 ring-lime-300/15'
                         : isHovered
                           ? 'border-white/15 bg-white/[0.06] text-zinc-100'
                           : 'border-transparent text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200',
@@ -228,7 +228,7 @@ export function EditorPreview() {
                     <Icon
                       className={[
                         'w-3.5 h-3.5 mt-0.5 shrink-0 transition-colors',
-                        isSelected ? 'text-lime-300' : isHovered ? 'text-zinc-200' : 'text-zinc-400',
+                        isSelected ? 'text-cyan-300' : isHovered ? 'text-zinc-200' : 'text-zinc-400',
                       ].join(' ')}
                     />
                     <div className="min-w-0 flex-1">
@@ -237,7 +237,7 @@ export function EditorPreview() {
                           {tool.label}
                         </span>
                         {isSelected && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-lime-300 shrink-0" aria-hidden="true" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 shrink-0" aria-hidden="true" />
                         )}
                       </div>
                       <p
@@ -257,10 +257,10 @@ export function EditorPreview() {
 
           <div
             aria-live="polite"
-            className="mt-3.5 rounded-xl border border-white/[0.1] bg-[#141418] p-3 transition-colors"
+            className="mt-3.5 rounded-[18px] border border-white/[0.14] bg-[#0B0B0F]/90 backdrop-blur-md p-3 transition-colors"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-lime-300/90">
+              <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-cyan-300">
                 {displayedTool.eyebrow}
               </span>
               <span className="text-[9px] font-mono uppercase tracking-wider text-zinc-500">
@@ -274,7 +274,7 @@ export function EditorPreview() {
         </div>
       </div>
 
-      <div className="border-t border-white/[0.07] bg-[#0a0a0c] px-4 py-3">
+      <div className="border-t border-white/[0.11] bg-[#070709] px-4 py-3">
         <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500 mb-2">
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-white text-black grid place-items-center">
@@ -284,7 +284,7 @@ export function EditorPreview() {
           </div>
           <span>00:00 · 00:10 · 00:20 · 00:30 · 00:38</span>
         </div>
-        <div className="relative h-10 rounded-lg border border-white/[0.08] bg-[#121215] overflow-hidden flex items-center">
+        <div className="relative h-10 rounded-lg border border-white/[0.13] bg-[#121215] overflow-hidden flex items-center">
           <div className="grid grid-cols-10 w-full h-full opacity-75">
             {Array.from({ length: 10 }).map((_, i) => (
               <img
@@ -295,7 +295,7 @@ export function EditorPreview() {
               />
             ))}
           </div>
-          <div className="absolute left-[22%] top-0 bottom-0 w-0.5 bg-lime-300 shadow-[0_0_10px_#a3e635]" />
+          <div className="absolute left-[22%] top-0 bottom-0 w-0.5 bg-cyan-300 shadow-[0_0_10px_#a3e635]" />
         </div>
       </div>
     </div>

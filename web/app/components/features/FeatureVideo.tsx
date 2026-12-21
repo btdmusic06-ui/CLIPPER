@@ -58,7 +58,7 @@ export function FeatureVideo({
             </span>
           ) : null}
           {specBadge ? (
-            <span className="inline-flex max-w-full rounded-full border border-lime-400/30 bg-black/80 backdrop-blur-md px-2 py-0.5 text-[10px] font-mono text-lime-300 whitespace-normal break-words leading-snug">
+            <span className="inline-flex max-w-full rounded-full border border-cyan-400/30 bg-black/80 backdrop-blur-md px-2 py-0.5 text-[10px] font-mono text-cyan-300 whitespace-normal break-words leading-snug">
               {specBadge}
             </span>
           ) : null}

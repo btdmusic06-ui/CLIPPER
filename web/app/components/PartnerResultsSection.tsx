@@ -82,7 +82,7 @@ export function PartnerResultsSection() {
           </p>
         </Reveal>
 
-        <div className="mt-8 inline-flex items-center gap-6 border-b border-white/[0.08]">
+        <div className="mt-8 inline-flex items-center gap-6 border-b border-white/[0.13]">
           <button
             type="button"
             onClick={() => setTab('workflows')}
@@ -122,7 +122,7 @@ export function PartnerResultsSection() {
                 {WORKFLOW_CARDS.map((card) => (
                   <article
                     key={card.title}
-                    className="w-[290px] sm:w-[330px] shrink-0 rounded-2xl border border-white/[0.08] bg-[#121214] p-6 flex flex-col justify-between min-h-[210px]"
+                    className="w-[290px] sm:w-[330px] shrink-0 rounded-2xl border border-white/[0.13] bg-[#0B0B0F] p-6 flex flex-col justify-between min-h-[210px]"
                   >
                     <p className="text-[13px] leading-relaxed text-zinc-200">&ldquo;{card.quote}&rdquo;</p>
                     <div className="mt-5">
@@ -143,7 +143,7 @@ export function PartnerResultsSection() {
                   {WORKFLOW_CARDS.map((card) => (
                     <article
                       key={`${dup}-${card.title}`}
-                      className="w-[290px] sm:w-[330px] shrink-0 rounded-2xl border border-white/[0.08] bg-[#121214] p-6 flex flex-col justify-between min-h-[210px]"
+                      className="w-[290px] sm:w-[330px] shrink-0 rounded-2xl border border-white/[0.13] bg-[#0B0B0F] p-6 flex flex-col justify-between min-h-[210px]"
                     >
                       <p className="text-[13px] leading-relaxed text-zinc-200">&ldquo;{card.quote}&rdquo;</p>
                       <div className="mt-5">
@@ -162,9 +162,9 @@ export function PartnerResultsSection() {
           {BENCHMARKS.map(({ icon: Icon, value, label, note }) => (
             <div
               key={label}
-              className="rounded-2xl border border-white/[0.08] bg-[#121214] p-5 space-y-2"
+              className="rounded-2xl border border-white/[0.13] bg-[#0B0B0F] p-5 space-y-2"
             >
-              <Icon className="h-5 w-5 text-lime-300" />
+              <Icon className="h-5 w-5 text-cyan-300" />
               <p className="text-2xl font-bold tracking-tight text-white">{value}</p>
               <p className="text-xs font-semibold text-zinc-200">{label}</p>
               <p className="text-[12px] text-zinc-400 leading-relaxed">{note}</p>

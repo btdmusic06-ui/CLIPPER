@@ -49,7 +49,7 @@ export function TeamsBentoSection() {
         <div className="mt-12 grid md:grid-cols-3 gap-5">
           {/* Card 1: Brand Kits */}
           <Reveal delay={0.04}>
-            <article className="h-full rounded-[24px] border border-white/[0.08] bg-[#121214] p-6 flex flex-col justify-between">
+            <article className="h-full rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6 flex flex-col justify-between">
               <div className="relative h-56 rounded-2xl border border-white/[0.07] bg-black/60 overflow-hidden p-3 flex items-center gap-3">
                 <div className="relative h-full w-28 shrink-0 rounded-xl overflow-hidden border border-white/15 bg-black">
                   <LazyVideo
@@ -68,14 +68,14 @@ export function TeamsBentoSection() {
                 </div>
                 <div className="flex-1 min-w-0 space-y-1.5 text-[11px] text-zinc-300">
                   <p className="text-[10px] font-mono uppercase tracking-[0.12em] text-zinc-500">Graphic overlay</p>
-                  <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#18181d] px-2.5 py-1.5">
-                    <ImageIcon className="h-3 w-3 text-lime-300" /> Logo.png
+                  <div className="flex items-center gap-2 rounded-lg border border-white/[0.13] bg-[#111115] px-2.5 py-1.5">
+                    <ImageIcon className="h-3 w-3 text-cyan-300" /> Logo.png
                   </div>
-                  <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#18181d] px-2.5 py-1.5">
-                    <Type className="h-3 w-3 text-lime-300" /> Text overlay
+                  <div className="flex items-center gap-2 rounded-lg border border-white/[0.13] bg-[#111115] px-2.5 py-1.5">
+                    <Type className="h-3 w-3 text-cyan-300" /> Text overlay
                   </div>
-                  <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#18181d] px-2.5 py-1.5">
-                    <Music className="h-3 w-3 text-lime-300" /> Music bed
+                  <div className="flex items-center gap-2 rounded-lg border border-white/[0.13] bg-[#111115] px-2.5 py-1.5">
+                    <Music className="h-3 w-3 text-cyan-300" /> Music bed
                   </div>
                 </div>
               </div>
@@ -90,12 +90,12 @@ export function TeamsBentoSection() {
 
           {/* Card 2: Team Workspace */}
           <Reveal delay={0.09}>
-            <article className="h-full rounded-[24px] border border-white/[0.08] bg-[#121214] p-6 flex flex-col justify-between">
+            <article className="h-full rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6 flex flex-col justify-between">
               <div className="relative h-56 rounded-2xl border border-white/[0.07] bg-black/60 p-4 flex flex-col justify-center overflow-hidden">
-                <div className="rounded-xl border border-white/[0.09] bg-[#17171c] p-3 space-y-2">
+                <div className="rounded-xl border border-white/[0.14] bg-[#17171c] p-3 space-y-2">
                   <p className="text-[10px] font-mono uppercase tracking-[0.12em] text-zinc-500">Folders</p>
                   <div className="flex items-center gap-2 rounded-lg bg-white/[0.08] px-3 py-2 text-xs text-white">
-                    <Heart className="h-3.5 w-3.5 text-lime-300" /> Favorites
+                    <Heart className="h-3.5 w-3.5 text-cyan-300" /> Favorites
                   </div>
                   <div className="flex items-center gap-2 rounded-lg bg-white/[0.03] px-3 py-2 text-xs text-zinc-300">
                     <Folder className="h-3.5 w-3.5 text-zinc-400" /> My projects
@@ -137,13 +137,13 @@ export function TeamsBentoSection() {
 
           {/* Card 3: Workflow Integration */}
           <Reveal delay={0.14}>
-            <article className="h-full rounded-[24px] border border-white/[0.08] bg-[#121214] p-6 flex flex-col justify-between">
+            <article className="h-full rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6 flex flex-col justify-between">
               <div className="relative h-56 rounded-2xl border border-white/[0.07] bg-black/60 p-4 grid place-items-center overflow-hidden">
                 <div className="relative h-44 w-44 grid place-items-center">
                   <div className="absolute inset-2 rounded-full border border-dashed border-white/[0.12]" />
                   <div className="relative z-10 grid h-16 w-16 place-items-center rounded-2xl border border-white/20 bg-[#1a1a22] shadow-[0_0_32px_rgba(163,230,53,0.18)]">
                     <span className="flex flex-col items-center gap-0.5">
-                      <Code2 className="h-4 w-4 text-lime-300" />
+                      <Code2 className="h-4 w-4 text-cyan-300" />
                       <span className="font-mono text-[10px] font-bold text-white">API</span>
                     </span>
                   </div>
@@ -158,7 +158,7 @@ export function TeamsBentoSection() {
                         style={{ transform: `translate(${x}px, ${y}px)` }}
                         className="absolute grid h-10 w-10 place-items-center rounded-xl border border-white/[0.12] bg-[#16161b] font-mono text-[9px] font-semibold text-zinc-200 shadow"
                       >
-                        {node === 'Hooks' ? <Webhook className="h-3.5 w-3.5 text-lime-300" /> : node}
+                        {node === 'Hooks' ? <Webhook className="h-3.5 w-3.5 text-cyan-300" /> : node}
                       </div>
                     );
                   })}
