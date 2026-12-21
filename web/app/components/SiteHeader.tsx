@@ -298,13 +298,13 @@ export function SiteHeader() {
                   aria-haspopup="menu"
                   className="inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.08] pl-2 pr-2.5 py-1 text-[12px] text-white transition-colors cursor-pointer"
                 >
-                  <span className="w-6 h-6 rounded-full bg-cyan-400/15 border border-cyan-400/40 text-cyan-300 text-[11px] font-semibold flex items-center justify-center uppercase shrink-0">
+                  <span className="w-6 h-6 rounded-full bg-gradient-to-br from-blue-500/25 to-violet-500/25 border border-blue-400/40 text-blue-100 text-[11px] font-semibold flex items-center justify-center uppercase shrink-0">
                     {(account.display_name || account.email || 'U').slice(0, 1)}
                   </span>
                   <span className="hidden sm:inline max-w-[130px] truncate text-zinc-200">
                     {account.display_name || account.email}
                   </span>
-                  <span className="rounded-full bg-cyan-400/15 border border-cyan-400/30 px-2 py-0.5 text-[10px] font-mono uppercase text-cyan-300">
+                  <span className="rounded-full bg-violet-500/15 border border-violet-400/35 px-2 py-0.5 text-[10px] font-mono uppercase text-violet-200">
                     {planLabel(account.plan)}
                   </span>
                   <ChevronDown
@@ -347,7 +347,7 @@ export function SiteHeader() {
                           href="/pricing"
                           role="menuitem"
                           onClick={() => setAccountMenuOpen(false)}
-                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] text-cyan-300 hover:bg-cyan-400/10"
+                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] text-violet-300 hover:bg-violet-500/15"
                         >
                           <Sparkles className="w-4 h-4" />
                           Upgrade Plan

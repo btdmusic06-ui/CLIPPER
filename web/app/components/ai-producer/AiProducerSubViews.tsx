@@ -13,7 +13,6 @@ import {
   Play,
   Sliders,
   Sparkles,
-  Terminal,
   Workflow,
 } from 'lucide-react';
 import { VIDEOS } from '../../lib/catalog';
@@ -58,7 +57,7 @@ export function HowItWorksView() {
             How CLIPPER AI Producer edits raw video locally
           </h1>
           <p className="text-base text-zinc-400 leading-relaxed">
-            Click any stage below to inspect the exact Python module, FastAPI endpoint, and Ready/Partial status running on 127.0.0.1:8000.
+            Click any stage below to see how CLIPPER transforms raw recordings into finished, captioned clips.
           </p>
         </div>
         <div className="lg:col-span-5">
@@ -437,92 +436,98 @@ export function ReferenceStyleView() {
 }
 
 /* 5. /ai-producer/api */
-// Live POST /projects/{id}/produce + Bearer API key + 8-tool clipper-mcp
-const PRODUCER_CODE = {
-  cURL:
-    'curl -X POST http://127.0.0.1:8000/projects/proj_01/produce \\\n  -H "Authorization: Bearer $CLIPPER_API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d "{\\"max_clips\\":3,\\"ratio\\":\\"9:16\\",\\"caption_style\\":\\"pop\\"}"',
-  TypeScript:
-    'const fd = new FormData();\nfd.append("file", videoFile);\nfd.append("query", "key insight");\nfd.append("auto_edit", "true");\nconst res = await fetch("http://127.0.0.1:8000/projects", {\n  method: "POST",\n  credentials: "include",\n  body: fd,\n});\nconsole.log(await res.json());',
-  Python:
-    'import requests\nresp = requests.post(\n    "http://127.0.0.1:8000/projects",\n    files={"file": open("talking-head.mp4", "rb")},\n    data={"query": "key insight", "auto_edit": "true"},\n    cookies={"clipper_session": COOKIE},\n)\nprint(resp.json())',
-  JSON:
-    '{\n  "status": "ready",\n  "produce_endpoint": "POST /projects/{id}/produce",\n  "reference_style": "POST /projects/{id}/reference-style",\n  "comments_apply": "POST /projects/{id}/clips/{index}/comments/apply",\n  "mcp_server": "clipper-mcp (8 stdio JSON-RPC 2.0 tools)"\n}',
-} as const;
+const AUTOMATION_CAPABILITIES = [
+  {
+    badge: 'Batch Production',
+    title: 'Multi-Clip Auto-Production',
+    desc: 'Turn long interviews, podcasts, and livestreams into ranked, captioned short-form batches automatically with your brand preset.',
+  },
+  {
+    badge: 'Style Matching',
+    title: 'Reference Style Extraction',
+    desc: 'Analyze cut cadence, aspect ratio, and loudness from a reference clip and apply that signature rhythm across new edits.',
+  },
+  {
+    badge: 'Revision Engine',
+    title: 'Frame-Accurate Comment Apply',
+    desc: 'Convert pinned frame and timeline review notes into clean, versioned clip revisions ready for MP4 or FCPXML 1.9 export.',
+  },
+  {
+    badge: 'Agent Workflows',
+    title: 'AI Agent & MCP Automation',
+    desc: 'Connect workspace tools and autonomous editing workflows to trigger clipping, search transcripts, and export finished cuts.',
+  },
+] as const;
 
 export function ProducerApiView() {
-  const [tab, setTab] = useState<keyof typeof PRODUCER_CODE>('cURL');
-
   return (
     <div className="space-y-12">
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-7 space-y-4">
           <div className="flex flex-wrap gap-2">
-            <span className="inline-flex items-center gap-2 rounded-full border border-violet-400/30 bg-violet-400/10 px-3 py-1 text-[11px] font-mono uppercase text-violet-300">
-              <Code2 className="w-3.5 h-3.5" /> Live (Localhost): auto_edit
+            <span className="inline-flex items-center gap-2 rounded-full border border-violet-400/30 bg-violet-500/15 px-3 py-1 text-[11px] font-mono uppercase text-violet-200">
+              <Code2 className="w-3.5 h-3.5 text-blue-400" /> Producer Automation
             </span>
-            <span className="rounded-full border border-violet-400/30 bg-violet-400/10 px-2.5 py-1 text-[11px] font-mono text-violet-300">
-              POST .../produce &amp; clipper-mcp: Ready
+            <span className="rounded-full border border-blue-400/30 bg-blue-500/15 px-2.5 py-1 text-[11px] font-mono text-blue-200">
+              Batch &amp; Agent Workflows
             </span>
           </div>
           <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white">
-            Producer API &amp; 8-Tool clipper-mcp
+            Producer Automation &amp; Workflows
           </h1>
           <p className="text-base text-zinc-400 leading-relaxed">
-            Run multi-clip batch production via <code className="text-zinc-200">POST /projects/{'{id}'}/produce</code>, extract reference styles via <code className="text-zinc-200">POST .../reference-style</code>, apply pinned comments via <code className="text-zinc-200">POST .../comments/apply</code>, or connect agents to the 8-tool stdio <code className="text-zinc-200">clipper-mcp</code> server with Bearer API keys.
+            Automate multi-clip batch production, match reference editing styles, apply pinned frame feedback into versioned cuts, and connect workspace agents to your CLIPPER pipeline.
           </p>
+          <div className="pt-2 flex flex-wrap gap-3">
+            <Link
+              href="/studio"
+              className="inline-flex items-center gap-2 rounded-full bg-white text-black px-5 py-2.5 text-sm font-semibold hover:bg-zinc-200 transition-colors"
+            >
+              Open in Studio <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link
+              href="/ai-producer#auto-edit-builder"
+              className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-5 py-2.5 text-sm font-medium text-white hover:bg-white/10 transition-colors"
+            >
+              Configure Auto-Edit
+            </Link>
+          </div>
         </div>
         <div className="lg:col-span-5">
-          <FeatureVideo media={VIDEOS.solBroadcast} aspect="video" label="Localhost API" specBadge="POST /projects · auto_edit" />
+          <FeatureVideo media={VIDEOS.solBroadcast} aspect="video" label="Automated Pipeline" specBadge="Batch · Style · Revisions" />
         </div>
       </section>
 
-      <section className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-8 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-white flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-cyan-300" />
-            auto_edit request examples
+      <section className="rounded-3xl border border-violet-400/20 bg-gradient-to-br from-[#0e0d18]/95 via-[#090910]/95 to-[#091224]/95 p-6 sm:p-8 space-y-6 shadow-[0_0_50px_rgba(124,58,237,0.12)]">
+        <div className="space-y-1.5">
+          <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-violet-300">
+            Built for High-Volume Teams
+          </p>
+          <h2 className="text-2xl font-bold text-white">
+            End-to-end automated clipping without manual busywork
           </h2>
-          <div className="flex flex-wrap gap-1.5">
-            {(Object.keys(PRODUCER_CODE) as Array<keyof typeof PRODUCER_CODE>).map((k) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setTab(k)}
-                className={
-                  'px-3 py-1 rounded-full text-xs font-mono border ' +
-                  (tab === k ? 'bg-white text-black border-white' : 'bg-black text-zinc-300 border-white/15')
-                }
-              >
-                {k}
-              </button>
-            ))}
-          </div>
         </div>
-        <pre className="rounded-2xl border border-white/[0.13] bg-black p-5 text-xs font-mono text-cyan-300 overflow-x-auto leading-relaxed">
-          {PRODUCER_CODE[tab]}
-        </pre>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 text-xs">
-          {[
-            ['POST /projects (auto_edit=true)', 'Live (Localhost)', 'Ingests, scores, reframes, captions, and renders clip #1 locally.'],
-            ['POST /projects/{id}/produce', 'Live (Ready)', 'Multi-clip producer plan & batch render with Ollama + deterministic local fallback.'],
-            ['clipper-mcp (8 stdio tools)', 'Live (Ready)', 'JSON-RPC 2.0 server exposing list_projects, get_clips, search_catalog, produce_clips, render_edit, export_xml, generate_thumbnail, dub_clip.'],
-          ].map(([name, st, desc]) => (
-            <div key={name} className="rounded-2xl border border-white/[0.13] bg-black p-4 space-y-1.5">
-              <span className={st.startsWith('Live') ? 'text-violet-300 font-mono text-[10px]' : 'text-violet-300 font-mono text-[10px]'}>
-                {st}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          {AUTOMATION_CAPABILITIES.map((item) => (
+            <div
+              key={item.title}
+              className="rounded-2xl border border-white/[0.1] bg-white/[0.03] backdrop-blur-md p-5 space-y-2 hover:border-violet-400/35 transition-colors"
+            >
+              <span className="inline-block rounded-full border border-blue-400/30 bg-blue-500/15 px-2.5 py-0.5 font-mono text-[10px] uppercase text-blue-200">
+                {item.badge}
               </span>
-              <p className="font-mono text-white">{name}</p>
-              <p className="text-zinc-400 leading-relaxed">{desc}</p>
+              <p className="text-sm font-semibold text-white">{item.title}</p>
+              <p className="text-zinc-400 leading-relaxed">{item.desc}</p>
             </div>
           ))}
         </div>
       </section>
 
       <PipelineBand
-        i="Multipart local file or public URL + auto_edit=true sent to http://127.0.0.1:8000/projects."
-        e="FastAPI runs Faster-Whisper, OpenCV active-speaker crop, libass captions, and FFmpeg."
-        o="JSON project payload with ranked clips, rendered MP4 revision, and FCPXML 1.9 route."
+        i="Upload raw footage or paste a public video link with your target prompt and niche preset."
+        e="CLIPPER transcribes speech, tracks the active speaker, applies your Brand Kit, and burns word-timed captions."
+        o="Ranked short-form clips with versioned revisions ready for MP4, ZIP, or FCPXML 1.9 export."
       />
     </div>
   );

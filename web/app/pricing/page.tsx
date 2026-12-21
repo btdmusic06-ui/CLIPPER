@@ -13,7 +13,7 @@ const COMPARE_ROWS: Array<{
   business: string;
 }> = [
   { feature: 'Max export resolution', free: '720p HD', starter: '1080p Full HD', pro: '1440p & 4K UHD', business: '1440p & 4K UHD' },
-  { feature: 'Processing credits / minutes', free: '30 / mo', starter: '150 / mo', pro: '500 / mo', business: '1,500 / mo (custom)' },
+  { feature: 'Processing credits / minutes', free: '120 min/day', starter: '150 / mo', pro: '500 / mo', business: '1,500 / mo (custom)' },
   { feature: 'Watermark-free exports', free: '—', starter: '✓', pro: '✓', business: '✓' },
   { feature: 'Brand kits', free: 'Basic', starter: '1', pro: '2 (up to 4)', business: 'Tailored' },
   { feature: 'Team seats & RBAC', free: '1', starter: '1', pro: '2 (up to 4)', business: 'Up to 10+ & Audit Logs' },

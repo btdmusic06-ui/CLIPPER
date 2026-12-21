@@ -154,7 +154,7 @@ export const NICHE_PRESETS: NichePreset[] = [
     aspect: '9:16',
     pacing: 'Tight silence trim · 30–45s hooks',
     format: 'Talking head',
-    traits: ['Bold 4-word libass emphasis', 'Silence & filler cut (audio_ops.py)', 'Bottom safe-zone placement'],
+    traits: ['Bold 4-word animated captions', 'Automatic silence & filler cut', 'Bottom safe-zone placement'],
     media: VIDEOS.v1,
     portrait: true,
     specBadge: 'Bold ASS · Talking Head',
@@ -177,7 +177,7 @@ export const NICHE_PRESETS: NichePreset[] = [
     aspect: '9:16',
     pacing: 'Product B-roll cutaways · 30s',
     format: 'Product demo',
-    traits: ['Local B-roll overlay (compose.py)', 'Brand Kit logo watermark', 'Music bed with auto speech ducking'],
+    traits: ['Smart B-roll cutaway overlays', 'Brand Kit logo watermark', 'Music bed with auto speech ducking'],
     media: VIDEOS.solEcommerce,
     portrait: true,
     specBadge: 'compose.py · Brand Kit',
@@ -189,7 +189,7 @@ export const NICHE_PRESETS: NichePreset[] = [
     aspect: '16:9',
     pacing: 'Structured walkthrough · 45–60s',
     format: 'Demo & keynote',
-    traits: ['Clean readable libass typography', '20-segment timeline assembly', 'FCPXML 1.9 handoff to Resolve'],
+    traits: ['Clean editorial typography', '20-segment timeline assembly', 'FCPXML 1.9 handoff to Resolve'],
     media: VIDEOS.solMarketer,
     specBadge: 'Clean ASS · FCPXML 1.9',
   },
@@ -200,7 +200,7 @@ export const NICHE_PRESETS: NichePreset[] = [
     aspect: '9:16',
     pacing: 'Room-to-room cuts · 30–45s',
     format: 'Property tour',
-    traits: ['FFmpeg afftdn room echo cleanup', 'Brokerage PNG watermark', 'Smoothed active-speaker crop'],
+    traits: ['Studio room-echo cleanup', 'Brokerage PNG watermark', 'Smoothed active-speaker crop'],
     media: VIDEOS.solRealEstate,
     specBadge: 'afftdn · -14 LUFS',
   },
@@ -211,7 +211,7 @@ export const NICHE_PRESETS: NichePreset[] = [
     aspect: '9:16',
     pacing: 'High-tempo cuts · 30s',
     format: 'Vertical coach',
-    traits: ['High-contrast karaoke captions', 'Zoom/Cut timeline transitions', '1080×1920 NVENC or libx264'],
+    traits: ['High-contrast karaoke captions', 'Zoom & cut timeline transitions', 'Crisp 1080×1920 HD export'],
     media: VIDEOS.featCooking,
     portrait: true,
     specBadge: 'Karaoke · 1080×1920',
@@ -223,7 +223,7 @@ export const NICHE_PRESETS: NichePreset[] = [
     aspect: '1:1',
     pacing: 'Clear Q&A highlights · 45s',
     format: 'Square & vertical',
-    traits: ['1:1 square & 9:16 dual revisions', 'Consistent Brand Kit styling', 'Local SQLite release planner'],
+    traits: ['1:1 square & 9:16 dual revisions', 'Consistent Brand Kit styling', 'Built-in release planner'],
     media: VIDEOS.solChurch,
     specBadge: '1:1 Square · Brand Kit',
   },
@@ -262,8 +262,8 @@ export const REVISION_STEPS = [
 
 export const AI_PRODUCER_FAQS = [
   {
-    q: 'What does CLIPPER AI Producer run locally?',
-    a: 'AI Producer is live locally on port 8000: POST /projects/{id}/produce runs multi-clip batch planning & rendering (Ollama + deterministic local fallback), POST /projects/{id}/reference-style extracts cut cadence/aspect/loudness, POST .../comments/apply executes pinned frame/timeline comments into real FFmpeg revisions, and clipper-mcp exposes 8 tools over stdio JSON-RPC 2.0.',
+    q: 'What does CLIPPER AI Producer do automatically?',
+    a: 'AI Producer transcribes your footage, detects the active speaker, scores the highest-impact moments, reframes to your chosen aspect ratio, burns word-timed captions, and renders publish-ready clips with full revision history.',
   },
   {
     q: 'Does AI Producer generate synthetic video with AI?',
@@ -271,19 +271,19 @@ export const AI_PRODUCER_FAQS = [
   },
   {
     q: 'What file formats and aspect ratios are supported?',
-    a: 'Local ingest accepts MP4, MOV, MKV, and WebM up to 4 GiB by default (configurable via CLIPPER_MAX_UPLOAD_MB), plus public URLs via SSRF-guarded yt-dlp. Export supports 9:16 vertical, 1:1 square, and 16:9 widescreen up to 4K.',
+    a: 'Upload MP4, MOV, MKV, or WebM files up to 4 GB, or paste a public video URL. Export in 9:16 vertical, 1:1 square, or 16:9 widescreen up to 4K.',
   },
   {
-    q: 'How fast is local processing?',
-    a: 'Speed depends on your workstation hardware. NVIDIA CUDA/NVENC hardware encoding is detected automatically when available; systems without a dedicated GPU fall back cleanly to CPU libx264 and OpenCV Haar tracking.',
+    q: 'How fast is processing?',
+    a: 'CLIPPER automatically uses GPU acceleration when available for fast transcription and rendering, and falls back smoothly to CPU encoding so every export completes reliably.',
   },
   {
     q: 'Can I hand off AI Producer cuts to DaVinci Resolve or Final Cut Pro?',
-    a: 'Yes. FCPXML 1.9 export (GET/POST /projects/{id}/clips/{i}/export-xml) is Ready today and links directly to your local source master without generational re-encoding.',
+    a: 'Yes. Export FCPXML 1.9 timelines directly from any clip to open your cuts in Final Cut Pro or DaVinci Resolve linked to your original source footage without generational quality loss.',
   },
   {
-    q: 'Does my footage leave my computer?',
-    a: 'No. Everything runs locally through python -m clipper.serve on 127.0.0.1:8000 with SQLite persistence. Zero cloud uploads and zero third-party model training.',
+    q: 'Is my footage kept private?',
+    a: 'Yes. Your raw footage and finished edits stay private to your workspace and are never used to train third-party AI models.',
   },
 ];
 

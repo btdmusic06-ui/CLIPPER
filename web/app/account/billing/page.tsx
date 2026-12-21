@@ -262,10 +262,10 @@ function BillingDashboard() {
             </span>
             <div className="min-w-0 flex-1">
               <Kicker>Account &amp; Billing</Kicker>
-              <h1 className="mt-1.5 text-2xl font-semibold text-white">Local CLIPPER backend is offline</h1>
+              <h1 className="mt-1.5 text-2xl font-semibold text-white">Billing service is temporarily unreachable</h1>
               <p className="mt-2 text-[14px] text-zinc-400 leading-relaxed">
-                Account sessions, processing minute quotas, and Stripe billing run against the local FastAPI engine.
-                Start it with <code className="font-mono text-amber-200">python -m clipper.serve</code>, then refresh this page.
+                Account sessions, processing minute quotas, and Stripe billing could not be loaded right now.
+                Please retry in a moment or refresh this page.
               </p>
               <div className="mt-5 flex flex-wrap gap-3">
                 <button

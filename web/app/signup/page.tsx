@@ -95,7 +95,7 @@ function SignupForm() {
   const planNotice =
     requestedPlan && billingStatus.configured
       ? `Start free, then continue to ${planLabel(requestedPlan)} (${requestedInterval === 'year' ? 'Annual' : 'Monthly'})`
-      : 'Free plan · 30 min/month · No card required';
+      : 'Free plan · 120 min/day · No card required';
 
   return (
     <SoftAuthCard

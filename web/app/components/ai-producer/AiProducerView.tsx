@@ -5,16 +5,15 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
-  Check,
   CheckCircle2,
   ChevronDown,
-  Copy,
+  Film,
   GitBranch,
+  Layers,
   MessageSquare,
   Play,
   Sliders,
   Sparkles,
-  Terminal,
   Wand2,
 } from 'lucide-react';
 import { VIDEOS } from '../../lib/catalog';
@@ -40,29 +39,29 @@ const REVISION_FOUR_STEPS = [
     step: '01',
     status: 'Ready' as const,
     title: 'Comment on the frame',
-    body: 'Pin frame or caption notes via GET/POST/PATCH .../comments directly on the clip in local SQLite.',
-    endpoint: 'POST /projects/{id}/clips/{i}/comments',
+    body: 'Pin frame-accurate notes or caption tweaks directly on the clip right inside CLIPPER Studio.',
+    endpoint: 'Frame-accurate pinned notes',
   },
   {
     step: '02',
     status: 'Ready' as const,
     title: 'Comment on the timeline',
     body: 'Mark exact start/end ranges or pauses to cut across up to 20 timeline segments directly in CLIPPER Studio.',
-    endpoint: 'POST /projects/{id}/clips/{i}/timeline',
+    endpoint: '20-segment timeline editor',
   },
   {
     step: '03',
     status: 'Ready' as const,
     title: 'Apply comments to a revision',
-    body: 'POST .../comments/apply parses pinned frame and timeline notes and executes them into a new FFmpeg revision.',
-    endpoint: 'POST /projects/{id}/clips/{i}/comments/apply',
+    body: 'Turn pinned frame and timeline notes into a freshly rendered clip revision in a single click.',
+    endpoint: 'One-click revision apply',
   },
   {
     step: '04',
     status: 'Ready' as const,
     title: 'Review the final version',
-    body: 'Every Studio render saves as an immutable SQLite revision (v1, v2…) ready for MP4, ZIP, or FCPXML 1.9 export.',
-    endpoint: 'GET /projects/{id}/revisions',
+    body: 'Every Studio render saves as a versioned revision (v1, v2…) ready for MP4, ZIP, or FCPXML 1.9 export.',
+    endpoint: 'Versioned v1 / v2 history',
   },
 ];
 
@@ -81,51 +80,23 @@ export function AiProducerView() {
   const [revStepIdx, setRevStepIdx] = useState(1);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
-  // Interactive Local Auto-Edit Prompt & Config Builder state
+  // Interactive Auto-Edit Builder state
   const [builderMode, setBuilderMode] = useState<'url' | 'file'>('url');
   const [builderUrl, setBuilderUrl] = useState('');
   const [builderQuery, setBuilderQuery] = useState('strongest takeaway');
   const [builderPreset, setBuilderPreset] = useState(NICHE_PRESETS[0].id);
   const [builderRatio, setBuilderRatio] = useState<'9:16' | '1:1' | '16:9'>('9:16');
   const [builderLength, setBuilderLength] = useState<'30s' | '45s' | '60s'>('45s');
-  const [copiedCurl, setCopiedCurl] = useState(false);
 
   const activeChip = HOW_IT_WORKS_CHIPS.find((c) => c.id === activeChipId) ?? HOW_IT_WORKS_CHIPS[0];
   const activeSource = SOURCE_TABS.find((t) => t.id === sourceTabId) ?? SOURCE_TABS[0];
   const activeNiche = NICHE_PRESETS.find((n) => n.id === nicheId) ?? NICHE_PRESETS[1];
   const activeRev = REVISION_FOUR_STEPS[revStepIdx] ?? REVISION_FOUR_STEPS[1];
+  const selectedBuilderPreset = NICHE_PRESETS.find((n) => n.id === builderPreset) ?? NICHE_PRESETS[0];
 
   const targetSeconds = builderLength === '30s' ? 30 : builderLength === '60s' ? 60 : 45;
-  const curlCmd =
-    builderMode === 'url'
-      ? [
-          'curl -X POST http://127.0.0.1:8000/projects \\',
-          '  -H "Authorization: Bearer $CLIPPER_API_KEY" \\',
-          '  -F "url=' + (builderUrl.trim() || 'https://example.com/interview.mp4') + '" \\',
-          '  -F "query=' + (builderQuery.trim() || 'key moment') + '" \\',
-          '  -F "target_length=' + targetSeconds + '" \\',
-          '  -F "ratio=' + builderRatio + '" \\',
-          '  -F "auto_edit=true"',
-        ].join('\n')
-      : [
-          'curl -X POST http://127.0.0.1:8000/projects \\',
-          '  -H "Authorization: Bearer $CLIPPER_API_KEY" \\',
-          '  -F "file=@./raw-footage.mp4" \\',
-          '  -F "query=' + (builderQuery.trim() || 'key moment') + '" \\',
-          '  -F "target_length=' + targetSeconds + '" \\',
-          '  -F "ratio=' + builderRatio + '" \\',
-          '  -F "auto_edit=true"',
-        ].join('\n');
-
-  async function copyCurl() {
-    try {
-      await navigator.clipboard.writeText(curlCmd);
-      setCopiedCurl(true);
-      setTimeout(() => setCopiedCurl(false), 2000);
-    } catch {
-      setCopiedCurl(false);
-    }
-  }
+  const ratioLabel =
+    builderRatio === '9:16' ? '9:16 Vertical' : builderRatio === '1:1' ? '1:1 Square' : '16:9 Landscape';
 
   function launchInStudio() {
     try {
@@ -154,7 +125,7 @@ export function AiProducerView() {
           <div className="max-w-3xl mx-auto text-center">
             <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3.5 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">
               <Wand2 className="w-3.5 h-3.5" />
-              CLIPPER AI Producer · Local Auto-Edit
+              CLIPPER AI Producer · Auto-Edit
             </span>
             <h1 className="mt-5 text-4xl sm:text-6xl font-bold tracking-tight text-white">
               Raw footage in. Publish-ready clips out.
@@ -596,8 +567,8 @@ export function AiProducerView() {
                 <p className="text-xs text-white font-medium">“Trim the 1.8s pause at 00:12 and save as v2.”</p>
               </div>
               <div className="rounded-2xl border border-white/[0.13] bg-black p-4 space-y-1">
-                <p className="text-[10px] font-mono uppercase text-zinc-500">Active Step Route</p>
-                <code className="block text-xs font-mono text-cyan-300 break-all">{activeRev.endpoint}</code>
+                <p className="text-[10px] font-mono uppercase text-zinc-500">Studio Capability</p>
+                <p className="text-xs font-medium text-violet-200">{activeRev.endpoint}</p>
               </div>
             </div>
           </div>
@@ -654,16 +625,16 @@ export function AiProducerView() {
         </div>
       </section>
 
-      {/* 6. INTERACTIVE LOCAL AUTO-EDIT PROMPT & CONFIG BUILDER */}
-      <section className="max-w-7xl mx-auto px-6">
-        <div className="rounded-3xl border border-white/[0.1] bg-[#09090b] p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      {/* 6. INTERACTIVE AUTO-EDIT BUILDER */}
+      <section id="auto-edit-builder" className="max-w-7xl mx-auto px-6">
+        <div className="rounded-3xl border border-white/[0.12] bg-[#09090f]/95 backdrop-blur-xl p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
           <div className="lg:col-span-6 space-y-5">
             <div>
-              <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300 inline-flex items-center gap-1.5">
-                <Sliders className="w-3.5 h-3.5" /> Local Auto-Edit Config Builder
+              <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-violet-300 inline-flex items-center gap-1.5">
+                <Sliders className="w-3.5 h-3.5 text-blue-400" /> Auto-Edit Builder
               </p>
               <h2 className="mt-2 text-2xl sm:text-3xl font-bold text-white">
-                Generate your local POST /projects request or launch Studio
+                Configure your auto-edit and launch in Studio
               </h2>
             </div>
 
@@ -758,34 +729,76 @@ export function AiProducerView() {
           </div>
 
           <div className="lg:col-span-6 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-mono text-zinc-400 inline-flex items-center gap-1.5">
-                <Terminal className="w-3.5 h-3.5 text-cyan-300" /> Live localhost cURL command
-              </span>
-              <button
-                type="button"
-                onClick={copyCurl}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-xs text-white hover:bg-white/10"
-              >
-                {copiedCurl ? <Check className="w-3.5 h-3.5 text-cyan-300" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedCurl ? 'Copied' : 'Copy cURL'}
-              </button>
+            <div className="relative overflow-hidden rounded-2xl border border-violet-400/25 bg-gradient-to-br from-[#100e1c]/95 via-[#090910]/95 to-[#091224]/95 backdrop-blur-xl p-6 space-y-5 shadow-[0_0_50px_rgba(124,58,237,0.14),0_0_40px_rgba(59,130,246,0.1),inset_0_1px_0_rgba(255,255,255,0.1)]">
+              <div className="pointer-events-none absolute -top-20 -right-16 h-48 w-48 rounded-full bg-violet-500/20 blur-3xl" aria-hidden="true" />
+              <div className="pointer-events-none absolute -bottom-20 -left-16 h-48 w-48 rounded-full bg-blue-500/15 blur-3xl" aria-hidden="true" />
+
+              <div className="relative flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-violet-200">
+                  <Layers className="w-4 h-4 text-blue-400" /> Live Edit Blueprint
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-400/35 bg-blue-500/15 px-2.5 py-0.5 text-[10.5px] font-medium text-blue-200">
+                  <Sparkles className="w-3 h-3 text-violet-300" /> Ready for Studio
+                </span>
+              </div>
+
+              <div className="relative grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-white/[0.09] bg-white/[0.03] p-3.5">
+                  <p className="text-[10px] font-mono uppercase tracking-[0.12em] text-zinc-400">Source Input</p>
+                  <p className="mt-1 text-sm font-semibold text-white truncate">
+                    {builderMode === 'url' ? 'Public Video URL' : 'Local File Upload'}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-zinc-400 truncate">
+                    {builderMode === 'url'
+                      ? builderUrl.trim() || 'Paste any public link or pick in Studio'
+                      : 'MP4, MOV, MKV, or WebM up to 4 GB'}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-white/[0.09] bg-white/[0.03] p-3.5">
+                  <p className="text-[10px] font-mono uppercase tracking-[0.12em] text-zinc-400">Output Format</p>
+                  <p className="mt-1 text-sm font-semibold text-white">{ratioLabel}</p>
+                  <p className="mt-0.5 text-[11px] text-blue-200/85">Target {builderLength} · {selectedBuilderPreset.captionStyle} captions</p>
+                </div>
+              </div>
+
+              <div className="relative rounded-xl border border-white/[0.09] bg-white/[0.03] p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.12em] text-violet-200">
+                    <Film className="w-3.5 h-3.5 text-violet-300" /> {selectedBuilderPreset.name}
+                  </span>
+                  <span className="text-[11px] text-zinc-400">{selectedBuilderPreset.format}</span>
+                </div>
+                <p className="text-xs text-zinc-300">
+                  Moment focus: <span className="text-white font-medium">“{builderQuery.trim() || 'strongest takeaway'}”</span>
+                </p>
+                <p className="text-[11px] text-zinc-400">{selectedBuilderPreset.pacing}</p>
+              </div>
+
+              <div className="relative space-y-2">
+                <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-zinc-400">Included Auto-Edit Steps</p>
+                <ul className="space-y-1.5">
+                  {selectedBuilderPreset.traits.map((trait) => (
+                    <li key={trait} className="flex items-center gap-2 text-xs text-zinc-200">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                      <span>{trait}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
-            <pre className="rounded-2xl border border-white/[0.13] bg-black p-5 text-xs font-mono text-cyan-300 overflow-x-auto leading-relaxed">
-              {curlCmd}
-            </pre>
             <p className="text-[11px] text-zinc-500">
-              Runs against your local FastAPI server (127.0.0.1:8000). Clicking “Launch in Studio” saves this config to sessionStorage and opens /studio — no fake server call is simulated.
+              Your preset, framing, and prompt carry straight into CLIPPER Studio so you can start clipping immediately.
             </p>
           </div>
         </div>
       </section>
 
-      {/* 7. HONEST FAQ ACCORDION (Single open at a time) */}
+      {/* 7. FAQ ACCORDION (Single open at a time) */}
       <section id="faq" className="max-w-4xl mx-auto px-6 space-y-6">
         <div className="text-center">
           <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-500">Frequently asked questions</p>
-          <h2 className="mt-2 text-3xl font-bold text-white">AI Producer honesty &amp; specs</h2>
+          <h2 className="mt-2 text-3xl font-bold text-white">AI Producer FAQ</h2>
         </div>
         <div className="divide-y divide-white/[0.08] rounded-3xl border border-white/[0.14] bg-[#09090b] px-6">
           {AI_PRODUCER_FAQS.map((item, i) => {
@@ -845,14 +858,14 @@ export function AiProducerView() {
 
           {/* Centered Headline & CTAs */}
           <div className="relative z-10 max-w-xl mx-auto space-y-5">
-            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300 inline-flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5" /> Local Auto-Edit Studio
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-violet-300 inline-flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-blue-400" /> AI Producer Studio
             </p>
             <h2 className="text-3xl sm:text-5xl font-bold text-white tracking-tight">
-              Your next captioned cut is one local run away
+              Your next captioned cut is one click away
             </h2>
             <p className="text-sm text-zinc-400">
-              Open CLIPPER Studio on your own hardware or inspect the local FastAPI auto_edit endpoints.
+              Launch CLIPPER Studio to turn raw footage into finished, captioned shorts in minutes.
             </p>
             <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
               <Link

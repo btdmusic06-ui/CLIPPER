@@ -74,7 +74,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
     faqs: [
       {
         q: 'Does CLIPPER upload my raw creator footage to external servers?',
-        a: 'No. Transcription, clip scoring, reframing, and FFmpeg rendering run on your local FastAPI engine (port 8000) with SQLite storage.',
+        a: 'No. Your footage is processed privately for your workspace with full revision history and is never shared or used to train third-party models.',
       },
       {
         q: 'Can I keep my channel style consistent across every short?',
@@ -124,7 +124,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
         badge: 'Live',
         eyebrow: 'Local-first privacy',
         title: 'Embargoed & unreleased footage stays on disk',
-        body: 'Everything runs on 127.0.0.1:8000 with local SQLite metadata and immutable revisions — zero cloud ingest required.',
+        body: 'Keep full ownership of your media with private processing, structured metadata, and immutable edit revisions.',
         featureHref: '/features/editor',
         featureLabel: 'Explore Editor',
       },
