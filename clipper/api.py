@@ -797,12 +797,16 @@ def _sanitize_capabilities_for_public(caps: dict) -> dict:
             name: _bool_flags(val) if isinstance(val, dict) else val
             for name, val in caps['engines'].items()
         }
+    if isinstance(caps.get('pillow'), dict):
+        out['pillow'] = {'available': bool(caps['pillow'].get('available'))}
     if isinstance(caps.get('video_gen'), dict):
         vg = caps['video_gen']
-        out['video_gen'] = {
-            k: v for k, v in vg.items()
-            if k not in ('gpu_name', 'device', 'model_path', 'checkpoint_path', 'error', 'reason', 'fallback', 'hf_token')
-        }
+        safe_vg_keys = (
+            'available', 'ready', 'supported_modes', 'aspect_ratios', 'durations',
+            'qualities', 'styles', 'supports_reference_image', 'max_image_mb',
+            'max_video_mb', 'max_video_duration_s',
+        )
+        out['video_gen'] = {k: vg[k] for k in safe_vg_keys if k in vg}
     return out
 
 
