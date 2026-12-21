@@ -19,7 +19,7 @@ export function HeroImport({
           align === 'left' ? 'justify-start' : 'justify-center'
         }`}
       >
-        <DownloadButton />
+        <DownloadButton label="Download for Windows" />
         <Link
           href={studioHref({ autoEdit: false })}
           className="inline-flex items-center gap-2 rounded-xl border border-white/[0.16] bg-white/[0.05] backdrop-blur-xl text-white text-[13.5px] font-medium px-6 py-2.5 hover:bg-white/[0.1] transition-colors"

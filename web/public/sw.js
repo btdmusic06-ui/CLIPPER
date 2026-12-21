@@ -21,5 +21,6 @@ self.addEventListener('fetch', (event) => {
   ) {
     return;
   }
-  event.respondWith(fetch(req));
+  // Revalidate page navigations so returning visitors see the current site.
+  event.respondWith(req.mode === 'navigate' ? fetch(req, { cache: 'no-cache' }) : fetch(req));
 });

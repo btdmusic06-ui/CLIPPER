@@ -23,6 +23,7 @@ import {
   NICHE_PRESETS,
   SOURCE_TABS,
 } from '../../lib/aiProducerData';
+import { DownloadButton } from '../DownloadButton';
 import { FeatureVideo } from '../features/FeatureVideo';
 import { ConnectAiApps } from './ConnectAiApps';
 
@@ -135,11 +136,12 @@ export function AiProducerView() {
               Local-first transcription, speaker-tracked reframe, and burned-in captions matched to your preset — running on your own workstation with zero cloud uploads.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              <DownloadButton label="Download for Windows" />
               <Link
                 href="/studio"
-                className="inline-flex items-center gap-2 rounded-full bg-white text-black px-6 py-3 text-sm font-semibold hover:bg-zinc-200 transition-colors"
+                className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-white/10"
               >
-                Open in Studio <ArrowRight className="w-4 h-4" />
+                Open in web Studio <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Link>
               <a
                 href="#ai-apps"
@@ -160,6 +162,7 @@ export function AiProducerView() {
                 7-stage pipeline <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
+            <p className="mt-3 text-sm text-zinc-400">Install on your PC, then sign in inside the app.</p>
           </div>
 
           {/* Curved 3D Perspective Horizontal Carousel of 6 Distinct Portrait Clips */}

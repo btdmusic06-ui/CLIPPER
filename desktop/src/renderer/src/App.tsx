@@ -159,9 +159,6 @@ export default function App() {
 
   // Auth form
   const [signupMode, setSignupMode] = useState(false);
-  // Back on the sign-in card: the installed app has no website behind it, so
-  // the card closes and the Studio can be looked around signed out.
-  const [authDismissed, setAuthDismissed] = useState(false);
 
   // URL / AI Producer handoffs
   const [launchUrl, setLaunchUrl] = useState('');
@@ -170,6 +167,7 @@ export default function App() {
   const [handoff, setHandoff] = useState<Record<string, unknown> | null>(null);
 
   const desktopBridge = typeof window !== 'undefined' ? window.clipper : undefined;
+  const desktopApp = Boolean(desktopBridge) || window.location.protocol === 'app:';
 
   const notify = useCallback((message: string, tone: ToastTone = 'info') => {
     setToast({ id: Date.now(), message, tone });
@@ -388,7 +386,6 @@ export default function App() {
       /* cookie may already be gone */
     }
     setAccount(null);
-    setAuthDismissed(false);
     setProjects([]);
     setPlans([]);
     setActiveProjectId(null);
@@ -438,6 +435,29 @@ export default function App() {
   }
 
   const offline = health === 'Local engine offline';
+  const signInCard = (
+    <SoftAuthCard
+      overlay
+      onBack={desktopApp ? undefined : () => window.location.assign('/')}
+      forgotHref={desktopApp ? null : undefined}
+      initialMode={signupMode ? 'join' : 'signin'}
+      allowJoin={!hostedGpu}
+      showProviders={hostedGpu}
+      footerStatus={health}
+      onModeChange={(nextMode) => setSignupMode(nextMode === 'join')}
+      onSignIn={onStudioSignIn}
+      onJoin={onStudioJoin}
+    />
+  );
+
+  if (desktopApp && !account) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-[#0e0e10] px-4 py-8">
+        {signInCard}
+      </main>
+    );
+  }
+
   const isAdmin = account?.role === 'admin';
   const isEditor = view === 'editor';
   const labsSubnav = isAdmin ? LABS_SUBNAV : LABS_SUBNAV.filter((item) => item.id !== 'engines');
@@ -473,7 +493,7 @@ export default function App() {
 
       <div
         className={`flex min-w-0 flex-1 flex-col ${
-          account || offline || authDismissed ? '' : 'pointer-events-none select-none blur-sm'
+          account || offline ? '' : 'pointer-events-none select-none blur-sm'
         }`}
       >
         {/* Minimal obsidian top bar matching reference video */}
@@ -566,16 +586,6 @@ export default function App() {
               >
                 Add credits
               </button>
-
-              {!account && !offline ? (
-                <button
-                  type="button"
-                  onClick={() => setAuthDismissed(false)}
-                  className="rounded-lg bg-white px-3.5 py-1.5 text-xs font-semibold text-black transition-colors hover:bg-zinc-200"
-                >
-                  Sign in
-                </button>
-              ) : null}
 
               {/* Notifications & Engine Status Popover */}
               {notificationsOpen ? (
@@ -927,22 +937,9 @@ export default function App() {
       ) : null}
 
       {/* Sign In / Create Account Overlay */}
-      {!account && !offline && !authDismissed ? (
+      {!account && !offline ? (
         <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/70 px-4 py-8 backdrop-blur-md">
-          <SoftAuthCard
-            overlay
-            onBack={() => {
-              if (window.location.protocol === 'app:') setAuthDismissed(true);
-              else window.location.assign('/');
-            }}
-            initialMode={signupMode ? 'join' : 'signin'}
-            allowJoin={!hostedGpu}
-            showProviders={hostedGpu}
-            footerStatus={health}
-            onModeChange={(nextMode) => setSignupMode(nextMode === 'join')}
-            onSignIn={onStudioSignIn}
-            onJoin={onStudioJoin}
-          />
+          {signInCard}
         </div>
       ) : null}
 
