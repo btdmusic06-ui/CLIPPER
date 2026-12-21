@@ -2,9 +2,9 @@ import { protocol, net, session } from 'electron';
 import { join, normalize } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { existsSync, statSync } from 'node:fs';
+import { enginePort } from './paths';
 
 const API_PREFIXES = ['/auth', '/projects', '/api', '/health', '/publishing'];
-const ENGINE = 'http://127.0.0.1:8000';
 
 export function registerAppScheme(): void {
   protocol.registerSchemesAsPrivileged([
@@ -25,12 +25,16 @@ function isApiPath(pathname: string): boolean {
   return API_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
+const engineUrl = () => `http://127.0.0.1:${enginePort()}`;
+
 async function engineCookieHeader(): Promise<string> {
+  const ENGINE = engineUrl();
   const cookies = await session.defaultSession.cookies.get({ url: ENGINE });
   return cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join('; ');
 }
 
 async function persistEngineCookies(response: Response): Promise<void> {
+  const ENGINE = engineUrl();
   const lines = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [];
   for (const line of lines) {
     const parts = line.split(';').map((part) => part.trim()).filter(Boolean);
@@ -70,7 +74,7 @@ export function installAppProtocol(rendererRoot: string): void {
     const pathname = decodeURIComponent(url.pathname || '/');
 
     if (isApiPath(pathname)) {
-      const target = `${ENGINE}${pathname}${url.search}`;
+      const target = `${engineUrl()}${pathname}${url.search}`;
       const headers = new Headers(request.headers);
       headers.delete('host');
       headers.set('origin', 'app://clipper');

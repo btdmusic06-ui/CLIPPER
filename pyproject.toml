@@ -19,6 +19,7 @@ dependencies = [
   "Pillow>=10",
   "numpy",
   "stripe>=11.0",
+  "psutil",
 ]
 
 [project.optional-dependencies]

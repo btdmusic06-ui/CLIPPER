@@ -3,10 +3,11 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { app } from 'electron';
 import type { EngineStatus } from '@shared/ipc';
-import { dataRoot, repoRoot } from './paths';
+import { dataRoot, enginePort, repoRoot } from './paths';
+import { enginePaths } from './setup';
 import { logger } from './log';
 
-const BASE_URL = 'http://127.0.0.1:8000';
+const baseUrl = () => `http://127.0.0.1:${enginePort()}`;
 
 function pythonCandidates(): string[] {
   const fromEnv = process.env.CLIPPER_PYTHON?.trim();
@@ -20,6 +21,7 @@ function pythonCandidates(): string[] {
 }
 
 function resolvePython(): { command: string; argsPrefix: string[] } {
+  if (app.isPackaged) return { command: enginePaths().python, argsPrefix: [] };
   const venvWin = join(repoRoot(), '.venv', 'Scripts', 'python.exe');
   const venvUnix = join(repoRoot(), '.venv', 'bin', 'python');
   if (existsSync(venvWin)) return { command: venvWin, argsPrefix: [] };
@@ -31,7 +33,7 @@ function resolvePython(): { command: string; argsPrefix: string[] } {
 
 async function probeHealth(): Promise<Record<string, unknown> | null> {
   try {
-    const response = await fetch(`${BASE_URL}/health`, { signal: AbortSignal.timeout(1500) });
+    const response = await fetch(`${baseUrl()}/health`, { signal: AbortSignal.timeout(1500) });
     if (!response.ok) return null;
     return (await response.json()) as Record<string, unknown>;
   } catch {
@@ -43,7 +45,7 @@ export class EngineSupervisor {
   private child: ChildProcess | null = null;
   private status: EngineStatus = {
     state: 'stopped',
-    baseUrl: BASE_URL,
+    baseUrl: baseUrl(),
     pid: null,
     error: null,
     health: null,
@@ -74,19 +76,38 @@ export class EngineSupervisor {
     }
 
     const python = resolvePython();
-    const env = {
+    const env: NodeJS.ProcessEnv = {
       ...process.env,
       CLIPPER_DATA: process.env.CLIPPER_DATA || dataRoot(),
       CLIPPER_ORIGIN: 'app://clipper',
       CLIPPER_CORS_ORIGINS: 'app://clipper,http://127.0.0.1:5273,http://localhost:5273',
     };
+    if (app.isPackaged) {
+      // Use only what setup installed, not whatever Python or FFmpeg the PC has.
+      const engine = enginePaths();
+      delete env.PYTHONPATH;
+      delete env.PYTHONHOME;
+      const pathKey = Object.keys(env).find((key) => key.toLowerCase() === 'path') ?? 'Path';
+      env[pathKey] = [...engine.pathEntries, env[pathKey] ?? ''].join(';');
+      Object.assign(env, {
+        CLIPPER_DATA: dataRoot(),
+        CLIPPER_HOME: engine.home,
+        CLIPPER_BIN: engine.ffmpegBin,
+        CLIPPER_MODELS: engine.models,
+        HF_HOME: join(engine.models, 'huggingface'),
+        CLIPPER_OLLAMA: '1', // used when Ollama is installed, ignored otherwise
+        CLIPPER_COOKIE_SECURE: '0', // the engine is plain http on this PC only
+        PYTHONNOUSERSITE: '1',
+        PYTHONUTF8: '1',
+      });
+    }
 
     try {
       this.child = spawn(
         python.command,
-        [...python.argsPrefix, '-m', 'uvicorn', 'clipper.api:app', '--host', '127.0.0.1', '--port', '8000', '--workers', '1'],
+        [...python.argsPrefix, '-m', 'uvicorn', 'clipper.api:app', '--host', '127.0.0.1', '--port', String(enginePort()), '--workers', '1'],
         {
-          cwd: app.isPackaged ? process.resourcesPath : repoRoot(),
+          cwd: app.isPackaged ? enginePaths().source : repoRoot(),
           env,
           stdio: ['ignore', 'pipe', 'pipe'],
           windowsHide: true,
@@ -115,7 +136,8 @@ export class EngineSupervisor {
       return;
     }
 
-    const deadline = Date.now() + 40_000;
+    // The first start loads the AI libraries while antivirus scans them.
+    const deadline = Date.now() + (app.isPackaged ? 180_000 : 40_000);
     while (Date.now() < deadline) {
       const health = await probeHealth();
       if (health) {
@@ -126,7 +148,9 @@ export class EngineSupervisor {
     }
     this.setStatus({
       state: 'error',
-      error: 'Local CLIPPER engine did not become ready on 127.0.0.1:8000. Install Python 3.11+, FFmpeg, and `pip install -e .`.',
+      error: app.isPackaged
+        ? 'The local engine did not start. Restart CLIPPER; if it happens again, see the logs folder.'
+        : 'Local CLIPPER engine did not become ready on 127.0.0.1:8000. Install Python 3.11+, FFmpeg, and `pip install -e .`.',
     });
   }
 

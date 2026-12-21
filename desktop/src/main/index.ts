@@ -6,6 +6,7 @@ const { autoUpdater } = electronUpdater;
 import type { AppInfo, DesktopPrefs } from '@shared/ipc';
 import { registerAppScheme, installAppProtocol } from './protocol';
 import { EngineSupervisor } from './engine';
+import { ensureEngine } from './setupWindow';
 import { initLogging, logger } from './log';
 import { dataRoot, logsDir } from './paths';
 
@@ -26,7 +27,7 @@ function createWindow(): BrowserWindow {
     minWidth: 1100,
     minHeight: 720,
     backgroundColor: '#000000',
-    title: 'CLIPPER Studio',
+    title: 'Clippa Studio',
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
@@ -52,6 +53,11 @@ async function main(): Promise<void> {
   app.setAppUserModelId('app.clipper.desktop');
 
   installAppProtocol(join(__dirname, '..', 'renderer'));
+
+  if (app.isPackaged && !(await ensureEngine())) {
+    app.quit();
+    return;
+  }
 
   const engine = new EngineSupervisor();
   const info = (): AppInfo => ({

@@ -13,8 +13,16 @@ files:
   - '!**/*.ts'
   - '!**/*.tsx'
 
+extraResources:
+  - from: ../clipper
+    to: engine/clipper
+    filter: ['**/*', '!**/__pycache__/**', '!**/*.pyc', '!**/.env*']
+  - from: engine/requirements.txt
+    to: engine/requirements.txt
+  - from: build/bin/uv.exe
+    to: bin/uv.exe
+
 asar: true
-asarIntegrity: true
 
 win:
   target:
@@ -22,7 +30,7 @@ win:
       arch: [x64]
     - target: portable
       arch: [x64]
-  icon: build/icon.ico
+  icon: build/icon.png
 
 nsis:
   oneClick: false
