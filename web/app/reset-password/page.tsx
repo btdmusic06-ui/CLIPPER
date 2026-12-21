@@ -46,8 +46,8 @@ function ResetForm() {
         </div>
 
         {done ? (
-          <div className="mt-6 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-4 text-[13px] text-emerald-200 flex items-start gap-2.5">
-            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-300" />
+          <div className="mt-6 rounded-xl border border-violet-400/30 bg-violet-400/10 p-4 text-[13px] text-violet-200 flex items-start gap-2.5">
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-violet-300" />
             <div>
               <p>Your password has been updated and old sessions were signed out.</p>
               <Link href="/login" className="mt-2 inline-block text-white underline underline-offset-4">

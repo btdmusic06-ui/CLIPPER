@@ -360,8 +360,8 @@ export function VideoGenView({
                 <Loader2 className="h-3 w-3 animate-spin" /> Checking GPU…
               </span>
             ) : status?.ready ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-lime-400/35 bg-lime-400/12 px-3 py-1 font-mono text-[11px] text-lime-200">
-                <span className="h-1.5 w-1.5 rounded-full bg-lime-400 shadow-[0_0_6px_#a3e635]" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-400/35 bg-orange-400/12 px-3 py-1 font-mono text-[11px] text-orange-200">
+                <span className="h-1.5 w-1.5 rounded-full bg-orange-400 shadow-[0_0_6px_#ff5e1a]" />
                 Model Ready
               </span>
             ) : (
@@ -636,7 +636,7 @@ export function VideoGenView({
                   onClick={() => setStyle(s.id)}
                   className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
                     style === s.id
-                      ? 'border-lime-400/50 bg-lime-400/12 text-lime-200'
+                      ? 'border-orange-400/50 bg-orange-400/12 text-orange-200'
                       : 'border-white/[0.08] bg-black/35 text-zinc-400 hover:border-white/20 hover:text-zinc-200'
                   }`}
                 >
@@ -817,12 +817,12 @@ export function VideoGenView({
                       <p className="text-xs text-zinc-400">{selectedJob.message || 'Working on GPU…'}</p>
                     </div>
                   </div>
-                  <span className="font-mono text-lg font-bold text-lime-300">{selectedJob.progress}%</span>
+                  <span className="font-mono text-lg font-bold text-orange-300">{selectedJob.progress}%</span>
                 </div>
 
                 <div className="h-2.5 overflow-hidden rounded-full bg-white/[0.08]">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-lime-400 transition-all duration-300"
+                    className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-orange-400 transition-all duration-300"
                     style={{ width: `${Math.max(3, selectedJob.progress)}%` }}
                   />
                 </div>
@@ -867,7 +867,7 @@ export function VideoGenView({
                 </div>
 
                 <div className="flex flex-wrap gap-1.5 text-[10px] font-mono text-zinc-300">
-                  <span className="inline-flex items-center gap-1 rounded-full border border-lime-400/35 bg-lime-400/12 px-2.5 py-0.5 text-lime-200">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-orange-400/35 bg-orange-400/12 px-2.5 py-0.5 text-orange-200">
                     <CheckCircle2 className="h-3 w-3" /> Complete
                   </span>
                   <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5">
@@ -981,7 +981,7 @@ export function VideoGenView({
                           <span
                             className={
                               item.status === 'complete'
-                                ? 'text-lime-300'
+                                ? 'text-orange-300'
                                 : item.status === 'failed'
                                   ? 'text-rose-300'
                                   : item.status === 'cancelled'

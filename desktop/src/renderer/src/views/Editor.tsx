@@ -92,7 +92,7 @@ const TOOLS: Array<{ id: Tool; label: string; short: string; icon: typeof Sparkl
   { id: 'aitools', label: 'Thumbnails & Dub', short: 'AI Tools', icon: Sparkles },
 ];
 
-const COLOR_SWATCHES = ['#A3E635', '#A855F7', '#F59E0B', '#38BDF8', '#F43F5E', '#FFFFFF'];
+const COLOR_SWATCHES = ['#ff5e1a', '#A855F7', '#F59E0B', '#38BDF8', '#F43F5E', '#FFFFFF'];
 const STOP = new Set(['the', 'and', 'for', 'that', 'with', 'this', 'from', 'your', 'have', 'are', 'was']);
 const RATIOS = ['9:16', '1:1', '4:5', '16:9'] as const;
 
@@ -768,7 +768,7 @@ export function Editor({
             onClick={() => setTrackOn((v) => !v)}
             className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-medium ${
               trackOn
-                ? 'border-lime-400/45 bg-lime-400/15 text-lime-200'
+                ? 'border-orange-400/45 bg-orange-400/15 text-orange-200'
                 : 'border-white/10 text-zinc-400'
             }`}
           >
@@ -843,11 +843,11 @@ export function Editor({
                 >
                   <span>Download 1440p (2K)</span>
                   {isResolutionLocked('1440p', account ?? null).locked ? (
-                    <span className="inline-flex items-center gap-0.5 rounded-full border border-emerald-400/35 bg-emerald-400/10 px-1.5 py-0.5 font-mono text-[9px] text-emerald-300">
+                    <span className="inline-flex items-center gap-0.5 rounded-full border border-orange-400/35 bg-orange-400/10 px-1.5 py-0.5 font-mono text-[9px] text-orange-300">
                       <Lock className="h-2.5 w-2.5" /> Pro
                     </span>
                   ) : (
-                    <span className="font-mono text-[10px] text-lime-300">QHD</span>
+                    <span className="font-mono text-[10px] text-orange-300">QHD</span>
                   )}
                 </button>
                 <button
@@ -857,11 +857,11 @@ export function Editor({
                 >
                   <span>Download 4K Ultra HD</span>
                   {isResolutionLocked('4k', account ?? null).locked ? (
-                    <span className="inline-flex items-center gap-0.5 rounded-full border border-emerald-400/35 bg-emerald-400/10 px-1.5 py-0.5 font-mono text-[9px] text-emerald-300">
+                    <span className="inline-flex items-center gap-0.5 rounded-full border border-orange-400/35 bg-orange-400/10 px-1.5 py-0.5 font-mono text-[9px] text-orange-300">
                       <Lock className="h-2.5 w-2.5" /> Pro
                     </span>
                   ) : (
-                    <span className="font-mono text-[10px] text-lime-300">UHD</span>
+                    <span className="font-mono text-[10px] text-orange-300">UHD</span>
                   )}
                 </button>
                 <div className="my-1 border-t border-white/[0.07]" />
@@ -906,7 +906,7 @@ export function Editor({
                   className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-zinc-100 hover:bg-white/[0.07]"
                 >
                   <span>All Clips Bundle</span>
-                  <span className="font-mono text-[10px] text-lime-300">.zip</span>
+                  <span className="font-mono text-[10px] text-orange-300">.zip</span>
                 </button>
               </div>
             ) : null}
@@ -965,7 +965,7 @@ export function Editor({
                   onClick={() => setAudio((a) => ({ ...a, remove_silence: !a.remove_silence }))}
                   className={`rounded-lg border px-2 py-1 ${
                     audio.remove_silence
-                      ? 'border-lime-400/45 bg-lime-400/15 text-lime-200'
+                      ? 'border-orange-400/45 bg-orange-400/15 text-orange-200'
                       : 'border-white/10 text-zinc-400 hover:text-white'
                   }`}
                 >
@@ -976,7 +976,7 @@ export function Editor({
                   onClick={() => setAudio((a) => ({ ...a, remove_fillers: !a.remove_fillers }))}
                   className={`rounded-lg border px-2 py-1 ${
                     audio.remove_fillers
-                      ? 'border-lime-400/45 bg-lime-400/15 text-lime-200'
+                      ? 'border-orange-400/45 bg-orange-400/15 text-orange-200'
                       : 'border-white/10 text-zinc-400 hover:text-white'
                   }`}
                 >
@@ -1022,11 +1022,11 @@ export function Editor({
                           onDoubleClick={() => setEditWord({ index, text: word.text })}
                           className={`rounded-md px-1.5 py-0.5 text-[13px] transition-colors ${
                             active
-                              ? 'bg-lime-400 text-black font-semibold'
+                              ? 'bg-orange-400 text-black font-semibold'
                               : match
                                 ? 'bg-violet-500/40 text-white'
                                 : keyword
-                                  ? 'text-lime-200 hover:bg-white/10'
+                                  ? 'text-orange-200 hover:bg-white/10'
                                   : 'text-zinc-200 hover:bg-white/10'
                           }`}
                         >
@@ -1123,7 +1123,7 @@ export function Editor({
                     onNotify?.(err instanceof Error ? err.message : 'Apply notes failed', 'error');
                   }
                 }}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-lime-400/35 bg-lime-400/15 py-1.5 text-[11px] font-semibold text-lime-200 hover:bg-lime-400/20 disabled:opacity-40"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-orange-400/35 bg-orange-400/15 py-1.5 text-[11px] font-semibold text-orange-200 hover:bg-orange-400/20 disabled:opacity-40"
               >
                 <Sparkles className="h-3 w-3" /> Apply open notes → revision
               </button>
@@ -1143,7 +1143,7 @@ export function Editor({
                           onClick={() => {
                             if (videoRef.current) videoRef.current.currentTime = Math.max(0, c.timestamp_sec);
                           }}
-                          className="font-mono text-[10px] text-lime-300 hover:underline"
+                          className="font-mono text-[10px] text-orange-300 hover:underline"
                         >
                           @{c.timestamp_sec.toFixed(1)}s
                         </button>
@@ -1179,7 +1179,7 @@ export function Editor({
                   <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-violet-200">AI Engagement Estimate</p>
                   <p className="mt-0.5 text-[11px] text-zinc-300">{clip?.scoring_mode || 'Estimate only — not a guarantee'}</p>
                 </div>
-                <span className="font-mono text-3xl font-extrabold text-lime-300">{breakdown.overall}</span>
+                <span className="font-mono text-3xl font-extrabold text-orange-300">{breakdown.overall}</span>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
@@ -1195,7 +1195,7 @@ export function Editor({
                       <span className="font-mono text-white font-semibold">{val}</span>
                     </div>
                     <div className="mt-1.5 h-1 rounded-full bg-white/[0.08] overflow-hidden">
-                      <div className="h-full rounded-full bg-gradient-to-r from-violet-400 to-lime-400" style={{ width: `${val}%` }} />
+                      <div className="h-full rounded-full bg-gradient-to-r from-violet-400 to-orange-400" style={{ width: `${val}%` }} />
                     </div>
                   </div>
                 ))}
@@ -1237,7 +1237,7 @@ export function Editor({
                 </div>
                 <p className="text-[11px] text-zinc-200 leading-relaxed">{social?.caption || 'No generated copy yet.'}</p>
                 {social?.hashtags?.length ? (
-                  <p className="font-mono text-[10px] text-lime-300">{social.hashtags.join(' ')}</p>
+                  <p className="font-mono text-[10px] text-orange-300">{social.hashtags.join(' ')}</p>
                 ) : null}
                 <button
                   type="button"
@@ -1312,8 +1312,8 @@ export function Editor({
 
               {/* Active speaker tracking indicator */}
               {trackOn ? (
-                <div className="pointer-events-none absolute inset-3 rounded-xl border border-lime-400/35">
-                  <span className="absolute -top-2 left-2 rounded bg-lime-400 px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase text-black">
+                <div className="pointer-events-none absolute inset-3 rounded-xl border border-orange-400/35">
+                  <span className="absolute -top-2 left-2 rounded bg-orange-400 px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase text-black">
                     Active Speaker
                   </span>
                 </div>
@@ -1575,10 +1575,10 @@ export function Editor({
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-semibold text-white">Animated Captions</p>
                   <span className="flex gap-2 font-mono text-[10px]">
-                    <a href={api.captionsSrtUrl(projectId, clipIndex)} download className="text-lime-300 hover:underline">
+                    <a href={api.captionsSrtUrl(projectId, clipIndex)} download className="text-orange-300 hover:underline">
                       SRT
                     </a>
-                    <a href={api.captionsVttUrl(projectId, clipIndex)} download className="text-lime-300 hover:underline">
+                    <a href={api.captionsVttUrl(projectId, clipIndex)} download className="text-orange-300 hover:underline">
                       VTT
                     </a>
                   </span>
@@ -1763,7 +1763,7 @@ export function Editor({
                   />
                 </label>
                 {tracking ? (
-                  <div className="rounded-xl border border-lime-400/25 bg-lime-400/[0.06] px-3 py-2 font-mono text-[10px] text-lime-200">
+                  <div className="rounded-xl border border-orange-400/25 bg-orange-400/[0.06] px-3 py-2 font-mono text-[10px] text-orange-200">
                     Detector: {tracking.detector || 'auto'} · Confidence {tracking.tracking_confidence ?? '—'}
                   </div>
                 ) : null}
@@ -1869,7 +1869,7 @@ export function Editor({
                         }}
                         className="w-full rounded-xl border border-white/[0.08] bg-black/45 p-2 text-left hover:border-violet-400/50"
                       >
-                        <p className="font-mono text-[10px] text-lime-300">
+                        <p className="font-mono text-[10px] text-orange-300">
                           {s.start.toFixed(1)}s – {s.end.toFixed(1)}s
                         </p>
                         {s.reason ? <p className="mt-0.5 text-[11px] text-zinc-300">{s.reason}</p> : null}
@@ -1893,15 +1893,15 @@ export function Editor({
                   {enhancing ? 'Enhancing speech…' : 'One-Click Enhance Speech'}
                 </button>
                 {speechRes ? (
-                  <div className="rounded-xl border border-lime-400/25 bg-lime-400/[0.06] p-2.5 space-y-1.5 text-[11px]">
+                  <div className="rounded-xl border border-orange-400/25 bg-orange-400/[0.06] p-2.5 space-y-1.5 text-[11px]">
                     <div className="flex justify-between font-mono text-zinc-300">
                       <span>Before: {speechRes.before?.integrated_lufs ?? speechRes.before?.lufs ?? '—'} LUFS</span>
-                      <span className="text-lime-300">After: {speechRes.after?.integrated_lufs ?? speechRes.after?.lufs ?? '—'} LUFS</span>
+                      <span className="text-orange-300">After: {speechRes.after?.integrated_lufs ?? speechRes.after?.lufs ?? '—'} LUFS</span>
                     </div>
                     <a
                       href={api.enhancedSpeechDownloadUrl(projectId, clipIndex)}
                       download
-                      className="inline-flex items-center gap-1 text-lime-300 hover:underline"
+                      className="inline-flex items-center gap-1 text-orange-300 hover:underline"
                     >
                       <Download className="h-3 w-3" /> Download enhanced file
                     </a>
@@ -2179,7 +2179,7 @@ export function Editor({
                             key={th.id}
                             href={url}
                             download={`thumb-${th.id}.png`}
-                            className="overflow-hidden rounded-lg border border-white/10 bg-black hover:border-lime-400/50"
+                            className="overflow-hidden rounded-lg border border-white/10 bg-black hover:border-orange-400/50"
                           >
                             <img src={url} alt="" className="aspect-video w-full object-cover" />
                           </a>
@@ -2237,7 +2237,7 @@ export function Editor({
                   {dubs.map((d) => (
                     <div key={d.id} className="flex items-center justify-between rounded-lg border border-white/[0.08] bg-black/45 px-2.5 py-1.5 font-mono text-[10px]">
                       <span className="text-sky-300 uppercase">{d.target_language}</span>
-                      <a href={api.dubDownloadUrl(projectId, d.id)} download className="text-lime-300 hover:underline">
+                      <a href={api.dubDownloadUrl(projectId, d.id)} download className="text-orange-300 hover:underline">
                         Download MP4
                       </a>
                     </div>
@@ -2350,8 +2350,8 @@ export function Editor({
 
                 {/* T1 Caption / B-Roll Overlay Track */}
                 <div className="relative h-6 overflow-hidden rounded-md border border-white/[0.06] bg-white/[0.02]">
-                  <div className="absolute inset-y-1 left-1 right-1 rounded bg-lime-400/15 border border-lime-400/25 px-1.5 flex items-center">
-                    <span className="font-mono text-[8px] uppercase text-lime-200 truncate">
+                  <div className="absolute inset-y-1 left-1 right-1 rounded bg-orange-400/15 border border-orange-400/25 px-1.5 flex items-center">
+                    <span className="font-mono text-[8px] uppercase text-orange-200 truncate">
                       Captions · {brand.style}
                     </span>
                   </div>
@@ -2373,7 +2373,7 @@ export function Editor({
                   {(peaks.length ? peaks : Array.from({ length: 80 }, () => 0.08)).map((peak, index) => (
                     <div
                       key={index}
-                      className={`flex-1 rounded-t-xs ${audio.mute ? 'bg-zinc-700' : 'bg-lime-400/65'}`}
+                      className={`flex-1 rounded-t-xs ${audio.mute ? 'bg-zinc-700' : 'bg-orange-400/65'}`}
                       style={{ height: `${Math.max(10, peak * 100)}%` }}
                     />
                   ))}

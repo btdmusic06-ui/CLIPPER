@@ -61,7 +61,7 @@ export const CAPTION_PRESET_META: CaptionPresetMeta[] = [
     name: 'Karaoke',
     tagline: 'Word-by-word highlight flow',
     sampleWords: ['STOP', 'SCROLLING', 'RIGHT', 'NOW'],
-    defaultAccent: '#A3E635',
+    defaultAccent: '#ff5e1a',
   },
   {
     id: 'pop',
@@ -82,7 +82,7 @@ export const CAPTION_PRESET_META: CaptionPresetMeta[] = [
     name: 'Box Highlight',
     tagline: 'Solid pill behind active word',
     sampleWords: ['KEY', 'IDEA', 'STANDS', 'OUT'],
-    defaultAccent: '#A3E635',
+    defaultAccent: '#ff5e1a',
   },
   {
     id: 'bold',

@@ -109,7 +109,7 @@ export function QuickScheduleModal({
               Social Queue · Clip #{clipIndex}
             </p>
             <h3 className="mt-1 flex items-center gap-2 text-lg font-semibold text-white">
-              <CalendarDays className="h-4 w-4 text-lime-300" /> Schedule Post
+              <CalendarDays className="h-4 w-4 text-orange-300" /> Schedule Post
             </h3>
           </div>
           <button
@@ -162,7 +162,7 @@ export function QuickScheduleModal({
                 <Sparkles className="h-3 w-3" /> Generating copy…
               </span>
             ) : hashtags.length ? (
-              <span className="font-mono text-[10px] text-lime-300">{hashtags.length} tags loaded</span>
+              <span className="font-mono text-[10px] text-orange-300">{hashtags.length} tags loaded</span>
             ) : null}
           </span>
           <textarea

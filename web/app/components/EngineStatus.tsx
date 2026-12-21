@@ -52,7 +52,7 @@ export function EngineStatus() {
   return (
     <div className="flex flex-wrap items-center justify-center gap-2">
       {pills.map(([label, on]) => (
-        <span key={label} className={`px-2.5 py-1 rounded-full border text-[11px] font-mono ${on ? 'border-emerald-500/30 text-emerald-400 bg-emerald-500/10' : 'border-white/10 text-zinc-500 bg-white/[0.03]'}`}>
+        <span key={label} className={`px-2.5 py-1 rounded-full border text-[11px] font-mono ${on ? 'border-violet-500/30 text-violet-400 bg-violet-500/10' : 'border-white/10 text-zinc-500 bg-white/[0.03]'}`}>
           {label}: {on ? 'active' : 'unavailable'}
         </span>
       ))}

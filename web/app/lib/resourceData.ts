@@ -162,7 +162,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       {
         heading: 'Three live presets configured via Brand Kit',
         body: 'Switch between karaoke (active-word highlight), clean, and bold presets via PUT /api/brand-kit. Font family, size, accent color, and vertical placement persist in SQLite across every project.',
-        code: 'PUT /api/brand-kit\n{\n  "caption_style": "karaoke",\n  "font_size": 56,\n  "accent_color": "#a3e635",\n  "position": "bottom"\n}',
+        code: 'PUT /api/brand-kit\n{\n  "caption_style": "karaoke",\n  "font_size": 56,\n  "accent_color": "#a855f7",\n  "position": "bottom"\n}',
       },
       {
         heading: 'Automatic timestamp remap across cuts',

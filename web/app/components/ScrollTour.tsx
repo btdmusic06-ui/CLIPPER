@@ -55,7 +55,7 @@ const APPS: AppScene[] = [
     thumb: '/media/scene-2-thumb.jpg',
     bg: '/media/scene-2-bg.jpg',
     fg: '/media/scene-2-fg.jpg',
-    colors: ['#0a0a0b', '#a3e635', '#f4f4f5', '#1b1b20'],
+    colors: ['#0a0a0b', '#a855f7', '#f4f4f5', '#1b1b20'],
     specs: [
       { k: 'Faces', v: 'InsightFace + ONNX when installed' },
       { k: 'Fallback', v: 'OpenCV Haar tracking' },

@@ -73,10 +73,10 @@ export function BusinessApiView() {
               <Code2 className="w-3.5 h-3.5 text-cyan-300" />
               Developer API
             </span>
-            <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-mono text-emerald-300">
+            <span className="rounded-full border border-violet-400/30 bg-violet-400/10 px-2.5 py-1 text-[11px] font-mono text-violet-300">
               Ready · Bearer Auth & Webhooks
             </span>
-            <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-mono text-emerald-300">
+            <span className="rounded-full border border-violet-400/30 bg-violet-400/10 px-2.5 py-1 text-[11px] font-mono text-violet-300">
               API Keys &amp; Webhooks: Planned
             </span>
           </div>
@@ -132,7 +132,7 @@ export function BusinessApiView() {
                 <code className="text-xs font-mono text-cyan-300">
                   {ep.method} {ep.path}
                 </code>
-                <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-mono text-emerald-300">
+                <span className="rounded-full border border-violet-400/30 bg-violet-400/10 px-2 py-0.5 text-[10px] font-mono text-violet-300">
                   {ep.status}
                 </span>
               </div>
@@ -166,7 +166,7 @@ export function BusinessCatalogSearchView() {
     <div className="space-y-12">
       <section className="max-w-3xl space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-emerald-300">
+          <span className="inline-flex items-center gap-2 rounded-full border border-violet-400/30 bg-violet-400/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-violet-300">
             <Search className="w-3.5 h-3.5" />
             Ready · SQLite FTS5 Catalog Search
           </span>
@@ -239,10 +239,10 @@ export function BusinessTeamsView() {
               <Users className="w-3.5 h-3.5 text-cyan-300" />
               Teams &amp; Agencies
             </span>
-            <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-mono text-emerald-300">
+            <span className="rounded-full border border-violet-400/30 bg-violet-400/10 px-2.5 py-1 text-[11px] font-mono text-violet-300">
               Brand Kit &amp; FCPXML: Ready
             </span>
-            <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-mono text-emerald-300">
+            <span className="rounded-full border border-violet-400/30 bg-violet-400/10 px-2.5 py-1 text-[11px] font-mono text-violet-300">
               Teams, RBAC & Audit Logs: Ready
             </span>
           </div>
@@ -269,7 +269,7 @@ export function BusinessTeamsView() {
               className={
                 'px-4 py-1.5 rounded-full text-xs font-medium border ' +
                 (viewMode === 'ready'
-                  ? 'bg-emerald-400/15 border-emerald-400/40 text-emerald-200'
+                  ? 'bg-violet-400/15 border-violet-400/40 text-violet-200'
                   : 'bg-white/[0.03] border-white/10 text-zinc-400 hover:text-white')
               }
             >
@@ -298,9 +298,9 @@ export function BusinessTeamsView() {
               ['Batch ZIP & 4K MP4 export', 'Export entire batches of vertical/square/landscape clips at once via POST /projects/{id}/export-zip.'],
               ['FCPXML 1.9 NLE handoff', 'Deliver structured single-clip or 20-segment timelines directly to Final Cut Pro and DaVinci Resolve.'],
             ].map(([title, desc]) => (
-              <div key={title} className="rounded-2xl border border-emerald-400/20 bg-black p-5">
+              <div key={title} className="rounded-2xl border border-violet-400/20 bg-black p-5">
                 <p className="font-semibold text-white flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" /> {title}
+                  <CheckCircle2 className="w-4 h-4 text-violet-400" /> {title}
                 </p>
                 <p className="mt-2 text-xs text-zinc-400 leading-relaxed">{desc}</p>
               </div>
@@ -338,7 +338,7 @@ export function BusinessSecurityView() {
     <div className="space-y-12">
       <section className="max-w-3xl space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-emerald-300">
+          <span className="inline-flex items-center gap-2 rounded-full border border-violet-400/30 bg-violet-400/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-violet-300">
             <ShieldCheck className="w-3.5 h-3.5" />
             Security &amp; Local Control · Live Architecture
           </span>
@@ -371,7 +371,7 @@ export function BusinessSecurityView() {
                 className={
                   'rounded-full px-2 py-0.5 text-[10px] font-mono uppercase border ' +
                   (item.tag === 'Live'
-                    ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
+                    ? 'border-violet-400/30 bg-violet-400/10 text-violet-300'
                     : 'border-amber-400/30 bg-amber-400/10 text-violet-300')
                 }
               >

@@ -514,7 +514,7 @@ export default function App() {
                     <span className="inline-flex items-center gap-2 text-zinc-200">
                       <span
                         className={`h-2 w-2 rounded-full ${
-                          offline ? 'bg-amber-400' : 'bg-emerald-400'
+                          offline ? 'bg-amber-400' : 'bg-orange-400'
                         }`}
                       />
                       {activeEngine} · {engineLabel}
@@ -599,7 +599,7 @@ export default function App() {
           {showLabsStrip ? (
             <div className="mx-auto mb-5 flex max-w-[1160px] items-center gap-1.5 overflow-x-auto scrollbar-none rounded-xl border border-white/[0.06] bg-[#141416] p-1">
               <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 text-[11px] font-medium text-zinc-500 shrink-0">
-                <FlaskConical className="h-3.5 w-3.5 text-emerald-400" />
+                <FlaskConical className="h-3.5 w-3.5 text-orange-400" />
                 Labs
               </span>
               {LABS_SUBNAV.map((item) => {
@@ -810,7 +810,7 @@ export default function App() {
                 onClick={() => navigate('labs')}
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-white/[0.06]"
               >
-                <Sparkles className="h-3.5 w-3.5 text-emerald-400" /> Explore CLIPPER Labs
+                <Sparkles className="h-3.5 w-3.5 text-orange-400" /> Explore CLIPPER Labs
               </button>
             </div>
           ) : null}

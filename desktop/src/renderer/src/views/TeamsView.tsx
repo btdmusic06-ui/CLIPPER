@@ -100,7 +100,7 @@ export function TeamsView({ offline }: { offline: boolean }) {
         <p className="mt-1 text-sm text-zinc-400">
           Organize shared workspaces with owner, admin, editor, and viewer permissions plus full activity audit logs.
         </p>
-        {status ? <p className="mt-2 font-mono text-[11px] text-lime-300">{status}</p> : null}
+        {status ? <p className="mt-2 font-mono text-[11px] text-orange-300">{status}</p> : null}
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -146,7 +146,7 @@ export function TeamsView({ offline }: { offline: boolean }) {
         <div className="grid gap-5 lg:grid-cols-2">
           <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
-              <Users className="h-4 w-4 text-lime-400" /> Members &amp; Roles
+              <Users className="h-4 w-4 text-orange-400" /> Members &amp; Roles
             </h3>
             <div className="flex flex-wrap gap-2">
               <input
@@ -205,7 +205,7 @@ export function TeamsView({ offline }: { offline: boolean }) {
 
           <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-3">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
-              <Shield className="h-4 w-4 text-lime-400" /> Activity Audit Log
+              <Shield className="h-4 w-4 text-orange-400" /> Activity Audit Log
             </h3>
             <div className="max-h-72 divide-y divide-white/[0.06] overflow-y-auto text-xs">
               {logs.length === 0 ? (
@@ -213,7 +213,7 @@ export function TeamsView({ offline }: { offline: boolean }) {
               ) : (
                 logs.map((l, idx) => (
                   <div key={l.id || String(idx)} className="space-y-0.5 py-2.5">
-                    <p className="font-mono text-lime-300">{l.action}</p>
+                    <p className="font-mono text-orange-300">{l.action}</p>
                     <p className="text-zinc-400">
                       {l.actor || 'system'} {l.detail ? `· ${l.detail}` : ''}
                     </p>

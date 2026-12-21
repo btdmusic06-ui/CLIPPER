@@ -396,7 +396,7 @@ function RawPolishedStage({ reduced }: { reduced: boolean }) {
           </AnimatePresence>
           <div className="pointer-events-none absolute inset-x-3 bottom-[42%] text-right">
             <span
-              className="inline-block text-[17px] font-black italic tracking-tight text-[#facc15] leading-none"
+              className="inline-block text-[17px] font-black italic tracking-tight text-[#a855f7] leading-none"
               style={{ textShadow: '0 2px 10px rgba(0,0,0,0.92), 0 0 2px rgba(0,0,0,0.95)' }}
             >
               {POLISHED_CAPTIONS[captionIdx]}
@@ -606,7 +606,7 @@ function AutopilotQueueStage({ reduced }: { reduced: boolean }) {
                 transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
                 className={`flex items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-3.5 transition-colors duration-300 ${
                   isPosted
-                    ? 'bg-gradient-to-r from-white/[0.08] via-white/[0.06] to-lime-400/[0.14] border-cyan-400/25 shadow-[0_8px_28px_rgba(163,230,53,0.08)]'
+                    ? 'bg-gradient-to-r from-white/[0.08] via-white/[0.06] to-violet-400/[0.14] border-cyan-400/25 shadow-[0_8px_28px_rgba(163,230,53,0.08)]'
                     : 'bg-white/[0.04] border-white/[0.07]'
                 }`}
               >
@@ -647,8 +647,8 @@ type BrandTile = {
 
 const BRAND_TILES: BrandTile[] = [
   { id: 'colors', label: 'Brand colors', accent: '#2dd4bf', tintBg: 'rgba(45,212,191,0.16)' },
-  { id: 'logo', label: 'Logo', accent: '#a3e635', tintBg: 'rgba(163,230,53,0.16)' },
-  { id: 'intro', label: 'Intro & outro', accent: '#fbbf24', tintBg: 'rgba(251,191,36,0.16)' },
+  { id: 'logo', label: 'Logo', accent: '#a855f7', tintBg: 'rgba(163,230,53,0.16)' },
+  { id: 'intro', label: 'Intro & outro', accent: '#c084fc', tintBg: 'rgba(251,191,36,0.16)' },
   { id: 'music', label: 'Music', accent: '#c084fc', tintBg: 'rgba(192,132,252,0.16)' },
 ];
 

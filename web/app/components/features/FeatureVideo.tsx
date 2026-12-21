@@ -10,7 +10,7 @@ export function FeatureVideo({
   caption,
   captionStyle = 'default',
   captionPosition = 'bottom',
-  captionAccent = '#a3e635',
+  captionAccent = '#a855f7',
   objectClass = 'object-cover',
   label,
   specBadge,

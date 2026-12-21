@@ -326,7 +326,7 @@ export function AiBRollShowcase() {
                       className={[
                         'rounded-md px-2.5 py-1.5 text-left text-[11px] font-mono border transition-colors cursor-pointer',
                         brollOn && rangeIdx === i
-                          ? 'border-cyan-400/60 bg-cyan-400/15 text-lime-200'
+                          ? 'border-cyan-400/60 bg-cyan-400/15 text-violet-200'
                           : 'border-white/[0.13] bg-black/50 text-zinc-400 hover:text-white',
                       ].join(' ')}
                     >
@@ -579,8 +579,8 @@ export function AiDubbingShowcase() {
 
 /* 6. ANIMATED CAPTIONS SHOWCASE */
 const CAPTION_COLORS = [
-  { name: 'Lime', hex: '#a3e635' },
-  { name: 'Amber', hex: '#fbbf24' },
+  { name: 'Violet', hex: '#a855f7' },
+  { name: 'Amber', hex: '#c084fc' },
   { name: 'Sky', hex: '#38bdf8' },
   { name: 'White', hex: '#ffffff' },
 ];

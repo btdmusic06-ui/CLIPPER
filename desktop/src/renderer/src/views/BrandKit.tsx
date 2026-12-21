@@ -16,7 +16,7 @@ import { pickLocalFile } from '../lib/files';
 import { CAPTION_PRESET_META } from '../lib/format';
 import type { BrandKit, BrollAsset } from '../lib/types';
 
-const SWATCHES = ['#A3E635', '#A855F7', '#F59E0B', '#38BDF8', '#F43F5E', '#FFFFFF'];
+const SWATCHES = ['#ff5e1a', '#A855F7', '#F59E0B', '#38BDF8', '#F43F5E', '#FFFFFF'];
 
 export function BrandKitView({
   initialSection = 'templates',
@@ -143,7 +143,7 @@ export function BrandKitView({
             <div className="lg:sticky lg:top-20 rounded-3xl border border-white/[0.08] bg-[#111115] p-4 space-y-3">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="font-mono uppercase tracking-[0.14em] text-zinc-500">Live 9:16 Preview</span>
-                <span className="font-mono text-lime-300">{kit.caption_style}</span>
+                <span className="font-mono text-orange-300">{kit.caption_style}</span>
               </div>
               <div className="studio-stage-bg relative mx-auto aspect-[9/16] max-h-[460px] overflow-hidden rounded-2xl border border-white/12 shadow-2xl">
                 <div className="absolute inset-0 bg-gradient-to-b from-violet-950/35 via-transparent to-black/85" />
@@ -361,7 +361,7 @@ export function BrandKitView({
                       </span>
                       <span
                         className={`rounded-full px-2 py-0.5 font-mono text-[10px] ${
-                          value ? 'bg-lime-400/15 text-lime-200' : 'bg-white/[0.05] text-zinc-500'
+                          value ? 'bg-orange-400/15 text-orange-200' : 'bg-white/[0.05] text-zinc-500'
                         }`}
                       >
                         {value ? 'Ready' : 'Empty'}

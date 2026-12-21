@@ -352,7 +352,7 @@ export function CalendarView({
                     onNotify?.(e instanceof Error ? e.message : 'Dispatch failed', 'error');
                   }
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-lime-400/40 bg-lime-400/12 px-3.5 py-2 text-xs font-semibold text-lime-200"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-orange-400/40 bg-orange-400/12 px-3.5 py-2 text-xs font-semibold text-orange-200"
               >
                 <Send className="h-3.5 w-3.5" /> Dispatch Now
               </button>

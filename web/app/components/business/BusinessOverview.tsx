@@ -179,7 +179,7 @@ export function BusinessOverview() {
                   className={
                     'rounded-full px-2 py-0.5 text-[10px] font-mono uppercase border ' +
                     (row.status === 'Ready'
-                      ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
+                      ? 'border-violet-400/30 bg-violet-400/10 text-violet-300'
                       : 'border-sky-400/30 bg-sky-400/10 text-sky-300')
                   }
                 >
@@ -239,7 +239,7 @@ export function BusinessOverview() {
                       className={
                         'rounded-full px-2 py-0.5 text-[10px] font-mono uppercase border ' +
                         (card.status === 'Live'
-                          ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
+                          ? 'border-violet-400/30 bg-violet-400/10 text-violet-300'
                           : card.status === 'Partial'
                             ? 'border-sky-400/30 bg-sky-400/10 text-sky-300'
                             : 'border-amber-400/30 bg-amber-400/10 text-violet-300')
@@ -266,7 +266,7 @@ export function BusinessOverview() {
       <section className="max-w-7xl mx-auto px-6 space-y-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.14em] text-emerald-300">
+            <span className="inline-flex items-center gap-2 rounded-full border border-violet-400/30 bg-violet-400/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.14em] text-violet-300">
               Live · SQLite FTS5 Catalog Search
             </span>
             <h2 className="mt-3 text-3xl sm:text-4xl font-bold text-white tracking-tight">

@@ -287,9 +287,9 @@ export function PodcastersShowcase() {
 
 /* 5. AGENCIES: Brand-kit switching & deliverables preview */
 const AGENCY_PROFILES = [
-  { id: 'c1', name: 'Tech Founder', accent: '#a3e635', style: 'karaoke' as const, badge: 'FOUNDER KIT', exports: ['MP4 9:16', 'Batch ZIP', 'FCPXML'] },
+  { id: 'c1', name: 'Tech Founder', accent: '#a855f7', style: 'karaoke' as const, badge: 'FOUNDER KIT', exports: ['MP4 9:16', 'Batch ZIP', 'FCPXML'] },
   { id: 'c2', name: 'Podcast Network', accent: '#38bdf8', style: 'bold' as const, badge: 'SHOW KIT', exports: ['MP4 9:16', 'MP4 1:1', 'FCPXML'] },
-  { id: 'c3', name: 'B2B Executive', accent: '#fbbf24', style: 'clean' as const, badge: 'EXEC KIT', exports: ['MP4 1:1', 'MP4 16:9', 'Batch ZIP'] },
+  { id: 'c3', name: 'B2B Executive', accent: '#c084fc', style: 'clean' as const, badge: 'EXEC KIT', exports: ['MP4 1:1', 'MP4 16:9', 'Batch ZIP'] },
 ];
 
 export function AgenciesShowcase() {

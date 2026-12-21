@@ -266,7 +266,7 @@ export function AiProducerView() {
         <div className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-6 space-y-4">
             <div className="flex items-center gap-2">
-              <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-0.5 text-[10px] font-mono uppercase text-emerald-300">
+              <span className="rounded-full border border-violet-400/30 bg-violet-400/10 px-2.5 py-0.5 text-[10px] font-mono uppercase text-violet-300">
                 {activeChip.status}
               </span>
               <code className="text-xs font-mono text-zinc-400">{activeChip.endpoint}</code>
@@ -329,13 +329,13 @@ export function AiProducerView() {
                 className={
                   'rounded-full px-2.5 py-0.5 text-[10px] font-mono uppercase border ' +
                   (activeSource.status === 'Ready'
-                    ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
+                    ? 'border-violet-400/30 bg-violet-400/10 text-violet-300'
                     : 'border-amber-400/30 bg-amber-400/10 text-violet-300')
                 }
               >
                 {activeSource.status}
               </span>
-              <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-0.5 text-[10px] font-mono text-emerald-300">
+              <span className="rounded-full border border-violet-400/30 bg-violet-400/10 px-2.5 py-0.5 text-[10px] font-mono text-violet-300">
                 POST .../reference-style: Ready
               </span>
             </div>
@@ -354,7 +354,7 @@ export function AiProducerView() {
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs font-mono">
                 <span className="text-zinc-200 font-semibold">Style reference</span>
-                <span className="text-[10px] text-emerald-300">Ready</span>
+                <span className="text-[10px] text-violet-300">Ready</span>
               </div>
               <div className="relative aspect-[9/15] rounded-2xl overflow-hidden border border-white/[0.12] bg-black">
                 <video
@@ -381,7 +381,7 @@ export function AiProducerView() {
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs font-mono">
                 <span className="text-cyan-300 font-semibold">Your style</span>
-                <span className="text-[10px] text-emerald-300">{activeSource.status}</span>
+                <span className="text-[10px] text-violet-300">{activeSource.status}</span>
               </div>
               <div className="relative aspect-[9/15] rounded-2xl overflow-hidden border border-cyan-400/35 bg-black">
                 <video
@@ -489,7 +489,7 @@ export function AiProducerView() {
                 <span className="rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-[11px] font-mono text-zinc-200">
                   Ratio: {activeNiche.aspect}
                 </span>
-                <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[11px] font-mono text-emerald-300">
+                <span className="rounded-full border border-violet-400/30 bg-violet-400/10 px-3 py-1 text-[11px] font-mono text-violet-300">
                   Brand Kit Ready
                 </span>
               </div>
@@ -524,7 +524,7 @@ export function AiProducerView() {
               Point at the frame. Say what to change.
             </h2>
             <p className="mt-2 text-sm text-zinc-400">
-              Studio timeline edits, immutable SQLite revisions, and pinned frame/timeline comment execution (<code className="text-zinc-200">POST .../comments/apply</code>) are all <span className="text-emerald-300">Ready</span>.
+              Studio timeline edits, immutable SQLite revisions, and pinned frame/timeline comment execution (<code className="text-zinc-200">POST .../comments/apply</code>) are all <span className="text-violet-300">Ready</span>.
             </p>
           </div>
           <Link
@@ -545,16 +545,16 @@ export function AiProducerView() {
                   <span className="inline-flex items-center gap-1 text-violet-300">
                     <MessageSquare className="w-3 h-3" /> Frame Pin #1
                   </span>
-                  <span className="text-emerald-300">Ready</span>
+                  <span className="text-violet-300">Ready</span>
                 </div>
                 <p className="text-xs text-white font-medium">“Make the opening hook caption larger and bold.”</p>
               </div>
-              <div className="rounded-2xl border border-emerald-400/30 bg-black p-4 space-y-1.5">
+              <div className="rounded-2xl border border-violet-400/30 bg-black p-4 space-y-1.5">
                 <div className="flex items-center justify-between text-[10px] font-mono">
-                  <span className="inline-flex items-center gap-1 text-emerald-300">
+                  <span className="inline-flex items-center gap-1 text-violet-300">
                     <GitBranch className="w-3 h-3" /> Studio Audio
                   </span>
-                  <span className="text-emerald-300">Ready</span>
+                  <span className="text-violet-300">Ready</span>
                 </div>
                 <p className="text-xs text-white font-medium">“Apply afftdn denoise + normalize voice to -14 LUFS.”</p>
               </div>
@@ -586,12 +586,12 @@ export function AiProducerView() {
 
             {/* Right Callout Bubble + Active Endpoint */}
             <div className="lg:col-span-4 space-y-4">
-              <div className="rounded-2xl border border-emerald-400/30 bg-black p-4 space-y-1.5">
+              <div className="rounded-2xl border border-violet-400/30 bg-black p-4 space-y-1.5">
                 <div className="flex items-center justify-between text-[10px] font-mono">
-                  <span className="inline-flex items-center gap-1 text-emerald-300">
+                  <span className="inline-flex items-center gap-1 text-violet-300">
                     <MessageSquare className="w-3 h-3" /> Timeline Cut
                   </span>
-                  <span className="text-emerald-300">Ready</span>
+                  <span className="text-violet-300">Ready</span>
                 </div>
                 <p className="text-xs text-white font-medium">“Trim the 1.8s pause at 00:12 and save as v2.”</p>
               </div>
@@ -611,7 +611,7 @@ export function AiProducerView() {
               <span>00:45</span>
             </div>
             <div className="relative h-7 rounded-lg bg-zinc-900 overflow-hidden flex items-center gap-1 px-1">
-              <div className="h-5 w-[26%] rounded bg-emerald-500/25 border border-emerald-400/40" />
+              <div className="h-5 w-[26%] rounded bg-violet-500/25 border border-violet-400/40" />
               <div className="h-5 w-[10%] rounded bg-rose-500/25 border border-rose-400/40" />
               <div className="h-5 w-[34%] rounded bg-cyan-400/25 border border-cyan-400/45" />
               <div className="h-5 w-[28%] rounded bg-amber-400/20 border border-violet-400/35" />
@@ -639,7 +639,7 @@ export function AiProducerView() {
                     className={
                       'rounded-full px-2 py-0.5 text-[10px] font-mono uppercase border ' +
                       (st.status === 'Ready'
-                        ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
+                        ? 'border-violet-400/30 bg-violet-400/10 text-violet-300'
                         : 'border-amber-400/30 bg-amber-400/10 text-violet-300')
                     }
                   >
@@ -821,7 +821,7 @@ export function AiProducerView() {
             fill="none"
           >
             <ellipse cx="500" cy="210" rx="410" ry="165" stroke="white" strokeOpacity="0.28" strokeDasharray="4 8" />
-            <ellipse cx="500" cy="210" rx="300" ry="120" stroke="#a3e635" strokeOpacity="0.22" />
+            <ellipse cx="500" cy="210" rx="300" ry="120" stroke="#a855f7" strokeOpacity="0.22" />
           </svg>
 
           {/* 4 Orbiting Small Vertical Video Thumbnails (desktop/tablet) */}

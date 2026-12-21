@@ -2,7 +2,7 @@
   --ink: #f7f7f8;
   --glass: rgba(36, 36, 38, 0.42);
   --glass-2: rgba(28, 28, 30, 0.48);
-  --accent: #a3e635;
+  --accent: #a855f7;
   --vh: 100vh;
   --pad: clamp(14px, 4vw, 36px);
   --nav-top: max(14px, env(safe-area-inset-top, 0px));

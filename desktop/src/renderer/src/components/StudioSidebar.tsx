@@ -276,7 +276,7 @@ export function StudioSidebar({
                   }`}
                 >
                   <span>Personal Studio</span>
-                  {workspaceId === 'personal' ? <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> : null}
+                  {workspaceId === 'personal' ? <span className="h-1.5 w-1.5 rounded-full bg-orange-400" /> : null}
                 </button>
 
                 {teams.map((team) => (
@@ -292,7 +292,7 @@ export function StudioSidebar({
                     }`}
                   >
                     <span className="truncate">{team.name}</span>
-                    {workspaceId === team.id ? <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> : null}
+                    {workspaceId === team.id ? <span className="h-1.5 w-1.5 rounded-full bg-orange-400" /> : null}
                   </button>
                 ))}
 

@@ -54,7 +54,7 @@ export function EnginesView({ caps, onRefresh }: { caps: Capabilities | null; on
         </div>
         <div>
           <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">Hardware Encoder</p>
-          <p className="mt-1 font-mono text-lime-300">
+          <p className="mt-1 font-mono text-orange-300">
             {caps?.nvenc.available ? 'h264_nvenc (Active)' : 'libx264 (CPU fallback)'}
           </p>
         </div>
@@ -79,11 +79,11 @@ export function EnginesView({ caps, onRefresh }: { caps: Capabilities | null; on
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase ${
                     isReady
-                      ? 'border-lime-400/35 bg-lime-400/12 text-lime-200'
+                      ? 'border-orange-400/35 bg-orange-400/12 text-orange-200'
                       : 'border-white/10 bg-white/[0.04] text-zinc-400'
                   }`}
                 >
-                  <span className={`h-1.5 w-1.5 rounded-full ${isReady ? 'bg-lime-400' : 'bg-zinc-500'}`} />
+                  <span className={`h-1.5 w-1.5 rounded-full ${isReady ? 'bg-orange-400' : 'bg-zinc-500'}`} />
                   {engineLabel(flag)}
                 </span>
               </div>

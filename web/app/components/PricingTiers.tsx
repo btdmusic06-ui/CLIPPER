@@ -95,7 +95,7 @@ export function PricingTiers() {
       return (
         <Link
           href="/account/billing"
-          className="mt-5 block w-full rounded-lg border border-emerald-400/35 bg-emerald-400/10 py-2.5 text-center text-sm font-semibold text-emerald-300 transition-colors hover:bg-emerald-400/15"
+          className="mt-5 block w-full rounded-lg border border-violet-400/35 bg-violet-400/10 py-2.5 text-center text-sm font-semibold text-violet-300 transition-colors hover:bg-violet-400/15"
         >
           Current plan
         </Link>
@@ -168,7 +168,7 @@ export function PricingTiers() {
               (interval === 'year' ? 'bg-white/[0.12] text-white border border-white/[0.14]' : 'text-zinc-400 hover:text-zinc-200')
             }
           >
-            Yearly <span className="font-semibold text-emerald-400">(save 20%)</span>
+            Yearly <span className="font-semibold text-violet-400">(save 20%)</span>
           </button>
         </div>
       </div>
@@ -183,7 +183,7 @@ export function PricingTiers() {
             {interval === 'year' ? (
               <>
                 <p className="text-[15px] font-semibold text-zinc-400 line-through">€ 19 EUR</p>
-                <p className="text-[32px] font-extrabold leading-tight tracking-tight text-emerald-400">
+                <p className="text-[32px] font-extrabold leading-tight tracking-tight text-violet-400">
                   € 15 <span className="text-[17px] font-bold">EUR</span>
                   <span className="text-[13px] font-normal text-zinc-400">/mo</span>
                 </p>
@@ -242,7 +242,7 @@ export function PricingTiers() {
             {interval === 'year' ? (
               <>
                 <p className="text-[15px] font-semibold text-zinc-400 line-through">€ 49 EUR</p>
-                <p className="text-[32px] font-extrabold leading-tight tracking-tight text-emerald-400">
+                <p className="text-[32px] font-extrabold leading-tight tracking-tight text-violet-400">
                   € 39 <span className="text-[17px] font-bold">EUR</span>
                   <span className="text-[13px] font-normal text-zinc-400">/mo</span>
                 </p>
@@ -326,7 +326,7 @@ export function PricingTiers() {
             {interval === 'year' ? (
               <>
                 <p className="text-[15px] font-semibold text-zinc-400 line-through">€ 149 EUR</p>
-                <p className="text-[32px] font-extrabold leading-tight tracking-tight text-emerald-400">
+                <p className="text-[32px] font-extrabold leading-tight tracking-tight text-violet-400">
                   € 119 <span className="text-[17px] font-bold">EUR</span>
                   <span className="text-[13px] font-normal text-zinc-400">/mo</span>
                 </p>

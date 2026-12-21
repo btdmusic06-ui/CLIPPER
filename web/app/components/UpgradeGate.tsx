@@ -49,7 +49,7 @@ export function UpgradeGate({
           <div className="mt-3 flex flex-wrap items-center gap-2.5">
             <Link
               href="/pricing"
-              className="inline-flex items-center gap-1.5 rounded-full bg-cyan-300 text-black text-[12px] font-semibold px-3.5 py-1.5 hover:bg-lime-200 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full bg-cyan-300 text-black text-[12px] font-semibold px-3.5 py-1.5 hover:bg-violet-200 transition-colors"
             >
               <Sparkles className="w-3.5 h-3.5" />
               View plans
@@ -166,7 +166,7 @@ export function UpgradeModal({
           <Link
             href={targetHref}
             onClick={onClose}
-            className="rounded-full bg-cyan-300 text-black text-[13px] font-semibold px-4 py-2 hover:bg-lime-200 transition-colors"
+            className="rounded-full bg-cyan-300 text-black text-[13px] font-semibold px-4 py-2 hover:bg-violet-200 transition-colors"
           >
             {ctaLabel}
           </Link>

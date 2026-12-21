@@ -132,7 +132,7 @@ export const DEMO_PROJECTS: DemoProjectItem[] = [
     video: '/media/creator-business.mp4',
     captionPreset: 'box-highlight',
     summary: 'Multi-beat keynote highlights with studio speech cleanup and box-highlight typography styled from your Brand Kit.',
-    gradient: 'from-emerald-500/30 via-zinc-900/30 to-black/95',
+    gradient: 'from-orange-500/30 via-zinc-900/30 to-black/95',
   },
 ];
 

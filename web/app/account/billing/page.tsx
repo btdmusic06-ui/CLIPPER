@@ -82,7 +82,7 @@ function formatIso(iso?: string | null): string {
 
 function statusBadgeStyle(status: string): string {
   if (status === 'active' || status === 'trialing') {
-    return 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300';
+    return 'border-violet-400/30 bg-violet-400/10 text-violet-300';
   }
   if (status === 'past_due' || status === 'unpaid' || status === 'incomplete') {
     return 'border-violet-400/35 bg-violet-500/15 text-amber-200';
@@ -340,11 +340,11 @@ function BillingDashboard() {
       </div>
 
       {checkoutResult === 'success' ? (
-        <div className="rounded-2xl border border-cyan-400/30 bg-cyan-400/10 p-4 flex items-start gap-3 text-[13px] text-lime-100">
+        <div className="rounded-2xl border border-cyan-400/30 bg-cyan-400/10 p-4 flex items-start gap-3 text-[13px] text-violet-100">
           <CheckCircle2 className="w-5 h-5 shrink-0 text-cyan-300 mt-0.5" />
           <div>
             <p className="font-semibold text-white">Checkout completed</p>
-            <p className="mt-0.5 text-lime-200/90">
+            <p className="mt-0.5 text-violet-200/90">
               {polling
                 ? 'Syncing your updated subscription from Stripe webhooks...'
                 : `Your account is currently on the ${planLabel(data.account.plan)} plan.`}
@@ -432,7 +432,7 @@ function BillingDashboard() {
                 'inline-flex items-center gap-1.5 rounded-full text-[13px] font-semibold px-4 py-2 ' +
                 (normalizePlan(data.account.plan) === 'business'
                   ? 'border border-white/15 text-white hover:bg-white/[0.06]'
-                  : 'bg-cyan-300 text-black hover:bg-lime-200')
+                  : 'bg-cyan-300 text-black hover:bg-violet-200')
               }
             >
               {normalizePlan(data.account.plan) === 'business' ? 'View plans' : 'Upgrade Plan'}
@@ -621,7 +621,7 @@ function BillingDashboard() {
               {data.account.role === 'admin' ? (
                 <Link
                   href="/admin"
-                  className="inline-flex items-center gap-2 rounded-full bg-cyan-300 text-black text-[13px] font-semibold px-4 py-2 hover:bg-lime-200"
+                  className="inline-flex items-center gap-2 rounded-full bg-cyan-300 text-black text-[13px] font-semibold px-4 py-2 hover:bg-violet-200"
                 >
                   Open Admin Panel
                   <ArrowUpRight className="w-3.5 h-3.5" />

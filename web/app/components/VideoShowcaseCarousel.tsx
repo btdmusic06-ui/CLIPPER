@@ -134,7 +134,7 @@ function ShowcaseCard({
         'group relative w-[172px] sm:w-[216px] lg:w-[244px] shrink-0 snap-start',
         'aspect-[9/16] rounded-[22px] overflow-hidden border bg-[#0B0B0F] text-left',
         'shadow-[0_18px_48px_rgba(0,0,0,0.65)] transition-all duration-300',
-        'hover:-translate-y-1 hover:border-cyan-300/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-300/70',
+        'hover:-translate-y-1 hover:border-cyan-300/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300/70',
         isSelected ? 'border-cyan-300/65 -translate-y-1' : 'border-white/[0.11]',
       ].join(' ')}
     >

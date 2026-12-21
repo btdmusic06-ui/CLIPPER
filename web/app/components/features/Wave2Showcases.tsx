@@ -362,7 +362,7 @@ export function AiReframeShowcase() {
 export function BrandTemplateShowcase() {
   const [watermark, setWatermark] = useState<'top-left' | 'top-right' | 'off'>('top-right');
   const [capStyle, setCapStyle] = useState<'karaoke' | 'clean' | 'bold'>('karaoke');
-  const [accent, setAccent] = useState('#a3e635');
+  const [accent, setAccent] = useState('#a855f7');
   const [musicDuck, setMusicDuck] = useState(true);
 
   return (
@@ -447,7 +447,7 @@ export function BrandTemplateShowcase() {
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/[0.06]">
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-mono uppercase text-zinc-500">Accent:</span>
-                {['#a3e635', '#fbbf24', '#38bdf8', '#f472b6'].map((hex) => (
+                {['#a855f7', '#c084fc', '#38bdf8', '#f472b6'].map((hex) => (
                   <button
                     key={hex}
                     type="button"
@@ -726,7 +726,7 @@ export function ApiShowcase() {
             className={[
               'rounded-lg border px-3 py-1.5 text-[12px] font-mono cursor-pointer transition-colors',
               ep === key
-                ? 'border-cyan-400/60 bg-cyan-400/10 text-lime-200'
+                ? 'border-cyan-400/60 bg-cyan-400/10 text-violet-200'
                 : 'border-white/[0.13] bg-black/60 text-zinc-400 hover:text-white',
             ].join(' ')}
           >
@@ -806,7 +806,7 @@ export function McpShowcase() {
             <div key={tool} className="rounded-xl border border-white/[0.13] bg-black/70 p-3.5">
               <div className="flex items-center justify-between">
                 <code className="text-[12px] font-semibold text-white">{tool}()</code>
-                <span className="rounded-full bg-emerald-400/10 border border-emerald-400/30 px-2 py-0.5 text-[10px] font-mono text-emerald-300">Live</span>
+                <span className="rounded-full bg-violet-400/10 border border-violet-400/30 px-2 py-0.5 text-[10px] font-mono text-violet-300">Live</span>
               </div>
               <p className="mt-1 text-[12px] text-zinc-400">{desc}</p>
             </div>

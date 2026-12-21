@@ -321,7 +321,7 @@ export function Dashboard({
             </button>
 
             {autoEdit ? (
-              <span className="rounded-md bg-emerald-400/15 px-2 py-0.5 text-[11px] font-medium text-emerald-400">
+              <span className="rounded-md bg-orange-400/15 px-2 py-0.5 text-[11px] font-medium text-orange-400">
                 Auto-edit on
               </span>
             ) : null}
@@ -506,7 +506,7 @@ export function Dashboard({
                     {recipe.label}
                   </span>
                   {recipe.isNew ? (
-                    <span className="absolute right-2.5 top-2 text-[10px] font-semibold text-emerald-400">
+                    <span className="absolute right-2.5 top-2 text-[10px] font-semibold text-orange-400">
                       New
                     </span>
                   ) : null}

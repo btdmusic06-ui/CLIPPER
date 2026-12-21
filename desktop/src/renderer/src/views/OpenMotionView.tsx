@@ -63,7 +63,7 @@ const FALLBACK_STYLES: OpenMotionStyle[] = [
     color_grade: 'vibrant',
     transition: 'wipeleft',
     default_primary: '#0F172A',
-    default_accent: '#A3E635',
+    default_accent: '#ff5e1a',
     intro_default: true,
     outro_default: false,
     waveform: false,
@@ -173,7 +173,7 @@ export function OpenMotionView({
   const [resolution, setResolution] = useState<'720p' | '1080p'>('1080p');
   const [brandName, setBrandName] = useState('');
   const [primaryColor, setPrimaryColor] = useState('#0F172A');
-  const [accentColor, setAccentColor] = useState('#A3E635');
+  const [accentColor, setAccentColor] = useState('#ff5e1a');
   const [headline, setHeadline] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [outroCta, setOutroCta] = useState('');
@@ -461,12 +461,12 @@ export function OpenMotionView({
       <section className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#151518] p-5">
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#1c1c21] px-2.5 py-0.5 text-[11px] text-zinc-300">
-            <Wand2 className="h-3 w-3 text-emerald-400" />
+            <Wand2 className="h-3 w-3 text-orange-400" />
             <span>OpenMotion Auto-Edit</span>
             <span className="text-zinc-500">·</span>
             <span className="text-zinc-400">Motion Package v{status?.spec_version || '0.2'}</span>
             <span className="text-zinc-500">·</span>
-            <span className="text-emerald-400">$0 / render</span>
+            <span className="text-orange-400">$0 / render</span>
           </div>
           <h2 className="text-2xl font-bold tracking-tight text-white">Branded Motion Graphics for Short-Form Video</h2>
           <p className="max-w-2xl text-xs leading-relaxed text-zinc-400">
@@ -478,11 +478,11 @@ export function OpenMotionView({
           <span
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono ${
               status?.capabilities.nvenc
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                ? 'border-orange-500/30 bg-orange-500/10 text-orange-300'
                 : 'border-white/10 bg-[#1d1d22] text-zinc-300'
             }`}
           >
-            <span className={`h-1.5 w-1.5 rounded-full ${offline ? 'bg-amber-400' : 'bg-emerald-400'}`} />
+            <span className={`h-1.5 w-1.5 rounded-full ${offline ? 'bg-amber-400' : 'bg-orange-400'}`} />
             {offline ? 'Offline' : status?.capabilities.nvenc ? 'RTX NVENC' : 'FFmpeg CPU'}
           </span>
           <span className="rounded-lg border border-white/[0.08] bg-[#1d1d22] px-2.5 py-1.5 font-mono text-zinc-300">
@@ -580,7 +580,7 @@ export function OpenMotionView({
                 <input
                   type="file"
                   accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.mp4,.mov,.mkv,.webm,.m4v"
-                  className="sr-only focus:not-sr-only focus:outline focus:outline-2 focus:outline-lime-400"
+                  className="sr-only focus:not-sr-only focus:outline focus:outline-2 focus:outline-orange-400"
                   onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
                 />
               </label>
@@ -657,7 +657,7 @@ export function OpenMotionView({
                     <input
                       type="file"
                       accept="image/png,image/webp,image/jpeg,.png,.webp,.jpg,.jpeg"
-                      className="sr-only focus:not-sr-only focus:outline focus:outline-2 focus:outline-lime-400"
+                      className="sr-only focus:not-sr-only focus:outline focus:outline-2 focus:outline-orange-400"
                       onChange={(e) => setLogoFile(e.target.files?.[0] || null)}
                     />
                   </label>
@@ -837,7 +837,7 @@ export function OpenMotionView({
                     <input
                       type="file"
                       accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.mkv"
-                      className="sr-only focus:not-sr-only focus:outline focus:outline-2 focus:outline-lime-400"
+                      className="sr-only focus:not-sr-only focus:outline focus:outline-2 focus:outline-orange-400"
                       onChange={(e) => {
                         referenceGeneration.current += 1;
                         setRefFile(e.target.files?.[0] || null);
@@ -859,9 +859,9 @@ export function OpenMotionView({
                 </div>
                 {refError ? <p className="text-xs text-rose-300">{refError}</p> : null}
                 {refProfile ? (
-                  <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3.5 space-y-2.5">
+                  <div className="rounded-xl border border-orange-500/25 bg-orange-500/10 p-3.5 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-emerald-200">
+                      <span className="text-xs font-semibold text-orange-200">
                         Recommended: {refProfile.recommended_style.replace(/_/g, ' ')} · {refProfile.pacing} pacing (
                         {refProfile.cuts_per_minute ?? 0} cuts/min) · {refProfile.aspect_ratio}
                       </span>
@@ -874,7 +874,7 @@ export function OpenMotionView({
                       </button>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-[11px] text-emerald-100/80">Extracted palette:</span>
+                      <span className="text-[11px] text-orange-100/80">Extracted palette:</span>
                       {(refProfile.palette || []).map((hex) => (
                         <span
                           key={hex}
@@ -929,7 +929,7 @@ export function OpenMotionView({
               <div className="rounded-xl border border-white/10 bg-[#0e0e10] p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="inline-flex items-center gap-2 font-medium text-white">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-400" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-400" />
                     {activeJob.current_step.replace(/_/g, ' ')}
                   </span>
                   <span className="font-mono text-[11px] text-zinc-400">
@@ -939,7 +939,7 @@ export function OpenMotionView({
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
                   <div
-                    className="h-full rounded-full bg-emerald-400 transition-all duration-300"
+                    className="h-full rounded-full bg-orange-400 transition-all duration-300"
                     style={{ width: `${Math.max(4, activeJob.progress_pct)}%` }}
                   />
                 </div>
@@ -994,7 +994,7 @@ export function OpenMotionView({
                     />
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-300">
-                    <span className="inline-flex items-center gap-1.5 text-emerald-300 font-medium">
+                    <span className="inline-flex items-center gap-1.5 text-orange-300 font-medium">
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       {result.mode === 'preview' ? 'Preview ready' : 'Final export ready'}
                     </span>

@@ -524,7 +524,7 @@ export function ChangelogView() {
           Live releases &amp; transparent roadmap
         </h1>
         <p className="mt-3 text-base text-zinc-400">
-          Every shipped capability in CLIPPER v7 alongside planned backend work — clearly tagged as <span className="text-emerald-300">Live</span> or <span className="text-violet-300">Planned</span>.
+          Every shipped capability in CLIPPER v7 alongside planned backend work — clearly tagged as <span className="text-violet-300">Live</span> or <span className="text-violet-300">Planned</span>.
         </p>
       </section>
 
@@ -548,7 +548,7 @@ export function ChangelogView() {
                   className={
                     'rounded-full px-2.5 py-0.5 border text-[11px] ' +
                     (entry.status === 'Live'
-                      ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
+                      ? 'border-violet-400/30 bg-violet-400/10 text-violet-300'
                       : 'border-amber-400/30 bg-amber-400/10 text-violet-300')
                   }
                 >

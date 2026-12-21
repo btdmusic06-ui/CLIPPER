@@ -292,7 +292,7 @@ export function ProjectsView({
                 onClick={toggleAutoSave}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#1a1a1e] px-3 py-1.5 font-medium text-zinc-200 hover:bg-[#242429]"
               >
-                <span className={`h-1.5 w-1.5 rounded-full ${autoSave ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
+                <span className={`h-1.5 w-1.5 rounded-full ${autoSave ? 'bg-orange-400' : 'bg-zinc-500'}`} />
                 Auto-save
               </button>
 

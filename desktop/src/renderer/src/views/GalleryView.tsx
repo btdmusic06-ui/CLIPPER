@@ -12,7 +12,7 @@ function resolveStyleFromItem(item: GalleryItem): { style: CaptionStyleId; accen
   const presetStyle = typeof item.preset?.caption_style === 'string' ? item.preset.caption_style : '';
   const presetAccent = typeof item.preset?.accent === 'string' ? item.preset.accent : '';
   if (presetStyle === 'pop' || title.includes('pop')) {
-    return { style: 'pop', accent: presetAccent || '#A3E635', words: ['MAKE', 'IT', 'POP'] };
+    return { style: 'pop', accent: presetAccent || '#ff5e1a', words: ['MAKE', 'IT', 'POP'] };
   }
   if (presetStyle === 'box-highlight' || title.includes('box')) {
     return { style: 'box-highlight', accent: presetAccent || '#A855F7', words: ['KEY', 'IDEA', 'HERE'] };
@@ -26,7 +26,7 @@ function resolveStyleFromItem(item: GalleryItem): { style: CaptionStyleId; accen
   if (presetStyle === 'clean' || title.includes('clean')) {
     return { style: 'clean', accent: presetAccent || '#E4E4E7', words: ['Clean', 'minimal', 'line'] };
   }
-  return { style: 'karaoke', accent: presetAccent || '#A3E635', words: ['VIRAL', 'CLIP', 'READY'] };
+  return { style: 'karaoke', accent: presetAccent || '#ff5e1a', words: ['VIRAL', 'CLIP', 'READY'] };
 }
 
 function backdropGradient(category?: string): string {
@@ -130,7 +130,7 @@ export function GalleryView({
           <p className="mt-1 text-sm text-zinc-400">
             Preview curated creator presets and clone any look into your Brand Kit in one click.
           </p>
-          {status ? <p className="mt-1.5 font-mono text-[11px] text-lime-300">{status}</p> : null}
+          {status ? <p className="mt-1.5 font-mono text-[11px] text-orange-300">{status}</p> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
@@ -242,7 +242,7 @@ export function GalleryView({
                 className={`relative flex h-52 items-center justify-center bg-gradient-to-br ${backdropGradient(item.category)} p-4`}
               >
                 <div className="absolute inset-x-3 top-3 flex items-center justify-between font-mono text-[10px]">
-                  <span className="rounded-full border border-white/15 bg-black/55 px-2 py-0.5 capitalize text-lime-200 backdrop-blur-sm">
+                  <span className="rounded-full border border-white/15 bg-black/55 px-2 py-0.5 capitalize text-orange-200 backdrop-blur-sm">
                     {item.category || 'preset'}
                   </span>
                   <span className="rounded-full bg-black/55 px-2 py-0.5 text-zinc-300 backdrop-blur-sm">
@@ -270,7 +270,7 @@ export function GalleryView({
                 <button
                   type="button"
                   onClick={() => void onApply(item)}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-lime-400/35 bg-lime-400/12 px-3 py-2 text-xs font-semibold text-lime-200 transition-colors hover:bg-lime-400/20"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-orange-400/35 bg-orange-400/12 px-3 py-2 text-xs font-semibold text-orange-200 transition-colors hover:bg-orange-400/20"
                 >
                   <Sparkles className="h-3.5 w-3.5" /> Clone to Brand Kit
                 </button>

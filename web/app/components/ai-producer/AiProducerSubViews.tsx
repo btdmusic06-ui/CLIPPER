@@ -51,7 +51,7 @@ export function HowItWorksView() {
     <div className="space-y-12">
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-7 space-y-4">
-          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.14em] text-emerald-300">
+          <span className="inline-flex items-center gap-2 rounded-full border border-violet-400/30 bg-violet-400/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.14em] text-violet-300">
             <Workflow className="w-3.5 h-3.5" /> Ready · 7-Stage Local Pipeline
           </span>
           <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white">
@@ -92,7 +92,7 @@ export function HowItWorksView() {
               className={
                 'rounded-full px-2.5 py-0.5 border text-[10px] uppercase ' +
                 (active.status === 'Ready'
-                  ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
+                  ? 'border-violet-400/30 bg-violet-400/10 text-violet-300'
                   : 'border-sky-400/30 bg-sky-400/10 text-sky-300')
               }
             >
@@ -177,7 +177,7 @@ export function PresetsView() {
   return (
     <div className="space-y-12">
       <section className="max-w-3xl space-y-4">
-        <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.14em] text-emerald-300">
+        <span className="inline-flex items-center gap-2 rounded-full border border-violet-400/30 bg-violet-400/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.14em] text-violet-300">
           <Sliders className="w-3.5 h-3.5" /> Ready · Style Presets Configurator
         </span>
         <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white">
@@ -300,10 +300,10 @@ export function RevisionsView() {
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-7 space-y-4">
           <div className="flex flex-wrap gap-2">
-            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[11px] font-mono uppercase text-emerald-300">
+            <span className="inline-flex items-center gap-2 rounded-full border border-violet-400/30 bg-violet-400/10 px-3 py-1 text-[11px] font-mono uppercase text-violet-300">
               <GitBranch className="w-3.5 h-3.5" /> Ready · Immutable SQLite Revisions
             </span>
-            <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-mono text-emerald-300">
+            <span className="rounded-full border border-violet-400/30 bg-violet-400/10 px-2.5 py-1 text-[11px] font-mono text-violet-300">
               POST .../comments/apply: Ready
             </span>
           </div>
@@ -352,7 +352,7 @@ export function RevisionsView() {
             {REVISION_STEPS.map((st) => (
               <p key={st.step} className="text-zinc-300 flex items-center justify-between gap-2">
                 <span>{st.endpoint}</span>
-                <span className={st.status === 'Ready' ? 'text-emerald-300' : 'text-violet-300'}>{st.status}</span>
+                <span className={st.status === 'Ready' ? 'text-violet-300' : 'text-violet-300'}>{st.status}</span>
               </p>
             ))}
           </div>
@@ -375,14 +375,14 @@ export function ReferenceStyleView() {
   return (
     <div className="space-y-12">
       <section className="max-w-3xl space-y-4">
-        <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.14em] text-emerald-300">
+        <span className="inline-flex items-center gap-2 rounded-full border border-violet-400/30 bg-violet-400/10 px-3 py-1 text-[11px] font-mono uppercase tracking-[0.14em] text-violet-300">
           <Sparkles className="w-3.5 h-3.5" /> Ready · Reference Style Extraction
         </span>
         <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white">
           Match a reference video’s pacing, cuts &amp; caption layout
         </h1>
         <p className="text-base text-zinc-400 leading-relaxed">
-          <code className="text-zinc-200">POST /projects/{'{id}'}/reference-style</code> is <span className="text-emerald-300">Ready</span>: it analyzes a reference clip with FFmpeg and OpenCV to extract cut cadence, aspect ratio, and loudness into a reusable style spec.
+          <code className="text-zinc-200">POST /projects/{'{id}'}/reference-style</code> is <span className="text-violet-300">Ready</span>: it analyzes a reference clip with FFmpeg and OpenCV to extract cut cadence, aspect ratio, and loudness into a reusable style spec.
         </p>
       </section>
 
@@ -457,10 +457,10 @@ export function ProducerApiView() {
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-7 space-y-4">
           <div className="flex flex-wrap gap-2">
-            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[11px] font-mono uppercase text-emerald-300">
+            <span className="inline-flex items-center gap-2 rounded-full border border-violet-400/30 bg-violet-400/10 px-3 py-1 text-[11px] font-mono uppercase text-violet-300">
               <Code2 className="w-3.5 h-3.5" /> Live (Localhost): auto_edit
             </span>
-            <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-mono text-emerald-300">
+            <span className="rounded-full border border-violet-400/30 bg-violet-400/10 px-2.5 py-1 text-[11px] font-mono text-violet-300">
               POST .../produce &amp; clipper-mcp: Ready
             </span>
           </div>
@@ -509,7 +509,7 @@ export function ProducerApiView() {
             ['clipper-mcp (8 stdio tools)', 'Live (Ready)', 'JSON-RPC 2.0 server exposing list_projects, get_clips, search_catalog, produce_clips, render_edit, export_xml, generate_thumbnail, dub_clip.'],
           ].map(([name, st, desc]) => (
             <div key={name} className="rounded-2xl border border-white/[0.13] bg-black p-4 space-y-1.5">
-              <span className={st.startsWith('Live') ? 'text-emerald-300 font-mono text-[10px]' : 'text-violet-300 font-mono text-[10px]'}>
+              <span className={st.startsWith('Live') ? 'text-violet-300 font-mono text-[10px]' : 'text-violet-300 font-mono text-[10px]'}>
                 {st}
               </span>
               <p className="font-mono text-white">{name}</p>

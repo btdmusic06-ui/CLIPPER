@@ -334,7 +334,7 @@ export default function AdminPage() {
         </div>
 
         {error ? <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p> : null}
-        {notice ? <p className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-200">{notice}</p> : null}
+        {notice ? <p className="rounded-xl border border-violet-400/30 bg-violet-400/10 p-3 text-sm text-violet-200">{notice}</p> : null}
 
         <div className="flex flex-wrap gap-2 border-b border-white/[0.13] pb-3">
           {tabs.map((t) => (
@@ -401,7 +401,7 @@ export default function AdminPage() {
                       <span
                         key={name}
                         className={`rounded-full border px-2.5 py-0.5 text-[11px] ${
-                          info?.available ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300' : 'border-white/10 bg-white/[0.04] text-zinc-400'
+                          info?.available ? 'border-violet-400/30 bg-violet-400/10 text-violet-300' : 'border-white/10 bg-white/[0.04] text-zinc-400'
                         }`}
                       >
                         {name}: {info?.available ? 'ready' : 'off'}

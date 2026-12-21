@@ -17,7 +17,7 @@ const DEFAULT_WORDS = ['STOP', 'SCROLLING', 'RIGHT', 'NOW'];
 
 export function CaptionStylePreview({
   style,
-  accent = '#A3E635',
+  accent = '#ff5e1a',
   highlight,
   weight = 'bold',
   fontSize,
@@ -26,7 +26,7 @@ export function CaptionStylePreview({
   compact = false,
   className = '',
 }: CaptionStylePreviewProps) {
-  const hi = highlight || accent || '#A3E635';
+  const hi = highlight || accent || '#ff5e1a';
   const safeWords = words.length ? words : DEFAULT_WORDS;
   const clampedActive = Math.max(0, Math.min(safeWords.length - 1, activeIndex));
   const isBold = weight === 'bold' || style === 'bold' || style === 'pop' || style === 'bounce';

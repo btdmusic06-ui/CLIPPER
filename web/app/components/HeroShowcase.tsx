@@ -63,7 +63,7 @@ export function HeroShowcase() {
               <span className="px-2 py-0.5 rounded-md bg-black/75 backdrop-blur text-[10px] font-mono text-zinc-200 border border-white/10">
                 Source · Local FFmpeg
               </span>
-              <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 backdrop-blur text-[10px] font-mono text-emerald-300 border border-emerald-400/30">
+              <span className="px-2 py-0.5 rounded-md bg-violet-500/20 backdrop-blur text-[10px] font-mono text-violet-300 border border-violet-400/30">
                 3 clips scored
               </span>
             </div>
@@ -84,7 +84,7 @@ export function HeroShowcase() {
                   className={[
                     'rounded-lg px-2 py-1.5 border text-[11px]',
                     idx === 0
-                      ? 'border-cyan-400/40 bg-cyan-400/10 text-lime-200'
+                      ? 'border-cyan-400/40 bg-cyan-400/10 text-violet-200'
                       : 'border-white/[0.07] bg-white/[0.03] text-zinc-400',
                   ].join(' ')}
                 >

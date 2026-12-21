@@ -63,7 +63,7 @@ export function DemoPreviewModal({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
               {item.score ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/15 px-2.5 py-0.5 font-semibold text-emerald-400">
+                <span className="inline-flex items-center gap-1 rounded-full bg-orange-400/15 px-2.5 py-0.5 font-semibold text-orange-400">
                   <Sparkles className="h-3 w-3" /> Score {item.score}
                 </span>
               ) : null}

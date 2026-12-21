@@ -78,7 +78,7 @@ function RawJsonDisclosure({ label = 'View raw JSON', data }: { label?: string; 
         {open ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
       </button>
       {open ? (
-        <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all border-t border-white/[0.06] p-3 font-mono text-[11px] text-lime-300">
+        <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all border-t border-white/[0.06] p-3 font-mono text-[11px] text-orange-300">
           {data}
         </pre>
       ) : null}
@@ -204,8 +204,8 @@ export function ProducerWorkbench({
   }, [tab, projectId, clipIndex, offline]);
 
   const handoffCard = handoff ? (
-    <div className="rounded-2xl border border-lime-400/30 bg-lime-400/[0.06] p-4 text-xs space-y-1">
-      <p className="font-semibold text-lime-200">AI Producer preset handoff loaded</p>
+    <div className="rounded-2xl border border-orange-400/30 bg-orange-400/[0.06] p-4 text-xs space-y-1">
+      <p className="font-semibold text-orange-200">AI Producer preset handoff loaded</p>
       <p className="text-zinc-300 break-words">
         {typeof handoff.url === 'string' && handoff.url ? `URL: ${handoff.url} · ` : ''}
         {typeof handoff.query === 'string' && handoff.query ? `Query: ${handoff.query} · ` : ''}
@@ -250,7 +250,7 @@ export function ProducerWorkbench({
           <p className="mt-1 text-sm text-zinc-400">
             Automate multi-clip batches, reference style matching, pinned revisions, covers, dubs, and visual search.
           </p>
-          {status ? <p className="mt-1.5 font-mono text-[11px] text-lime-300">{status}</p> : null}
+          {status ? <p className="mt-1.5 font-mono text-[11px] text-orange-300">{status}</p> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <select
@@ -414,7 +414,7 @@ export function ProducerWorkbench({
                   </div>
                   <div className="rounded-xl border border-white/[0.06] bg-black/45 p-2.5">
                     <p className="text-[10px] text-zinc-500">Style</p>
-                    <p className="font-mono text-lime-300">{String(produceData.caption_style ?? captionStyle)}</p>
+                    <p className="font-mono text-orange-300">{String(produceData.caption_style ?? captionStyle)}</p>
                   </div>
                   <div className="rounded-xl border border-white/[0.06] bg-black/45 p-2.5">
                     <p className="text-[10px] text-zinc-500">Planned</p>
@@ -428,8 +428,8 @@ export function ProducerWorkbench({
                   </div>
                 </div>
                 {Array.isArray(produceData.rendered_revisions) && produceData.rendered_revisions.length > 0 ? (
-                  <div className="space-y-1.5 rounded-xl border border-lime-400/25 bg-lime-400/[0.06] p-3 text-xs">
-                    <p className="font-mono text-[10px] uppercase text-lime-200">
+                  <div className="space-y-1.5 rounded-xl border border-orange-400/25 bg-orange-400/[0.06] p-3 text-xs">
+                    <p className="font-mono text-[10px] uppercase text-orange-200">
                       Rendered MP4s ({produceData.rendered_revisions.length})
                     </p>
                     <div className="flex flex-wrap gap-2">
@@ -439,7 +439,7 @@ export function ProducerWorkbench({
                             key={rev.revision || String(i)}
                             href={rev.download}
                             download
-                            className="inline-flex items-center gap-1 rounded-lg border border-lime-400/35 bg-black/60 px-2.5 py-1 font-mono text-[11px] text-lime-200 hover:bg-black"
+                            className="inline-flex items-center gap-1 rounded-lg border border-orange-400/35 bg-black/60 px-2.5 py-1 font-mono text-[11px] text-orange-200 hover:bg-black"
                           >
                             <Download className="h-3 w-3" /> Clip #{rev.clip_index ?? i + 1} MP4{rev.resolution ? ` · ${rev.resolution === '4k' ? '4K' : rev.resolution}` : ''}
                           </a>
@@ -456,7 +456,7 @@ export function ProducerWorkbench({
           <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-white">Reference Style Matcher</h3>
-              <span className="rounded-full bg-lime-400/15 px-2.5 py-0.5 font-mono text-[10px] text-lime-200">
+              <span className="rounded-full bg-orange-400/15 px-2.5 py-0.5 font-mono text-[10px] text-orange-200">
                 Cadence
               </span>
             </div>
@@ -528,7 +528,7 @@ export function ProducerWorkbench({
                   setStatus(e instanceof Error ? e.message : 'Apply notes failed');
                 }
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-lime-400 px-4 py-2 text-xs font-semibold text-black hover:bg-lime-300"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-orange-400 px-4 py-2 text-xs font-semibold text-black hover:bg-orange-300"
             >
               <Sparkles className="h-3.5 w-3.5" /> Apply Open Notes → Revision
             </button>
@@ -579,7 +579,7 @@ export function ProducerWorkbench({
               comments.map((c) => (
                 <div key={c.id} className="flex items-center justify-between gap-2 py-2.5">
                   <div>
-                    <span className="font-mono text-lime-300">@{c.timestamp_sec}s</span> ·{' '}
+                    <span className="font-mono text-orange-300">@{c.timestamp_sec}s</span> ·{' '}
                     <span className="text-white">{c.instruction}</span>
                   </div>
                   <button
@@ -662,7 +662,7 @@ export function ProducerWorkbench({
                     <a
                       href={url}
                       download={`thumb-${th.id}.png`}
-                      className="inline-flex items-center gap-1 text-lime-300 hover:underline"
+                      className="inline-flex items-center gap-1 text-orange-300 hover:underline"
                     >
                       <Download className="h-3 w-3" /> PNG
                     </a>
@@ -760,7 +760,7 @@ export function ProducerWorkbench({
 
           <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
-              <AudioLines className="h-4 w-4 text-lime-400" /> Enhance Speech &amp; B-Roll Cues
+              <AudioLines className="h-4 w-4 text-orange-400" /> Enhance Speech &amp; B-Roll Cues
             </h3>
             <div className="flex flex-wrap gap-2">
               <button
@@ -796,15 +796,15 @@ export function ProducerWorkbench({
               </button>
             </div>
             {speechRes ? (
-              <div className="rounded-xl border border-lime-400/25 bg-lime-400/[0.06] p-3 text-xs space-y-2">
+              <div className="rounded-xl border border-orange-400/25 bg-orange-400/[0.06] p-3 text-xs space-y-2">
                 <div className="flex justify-between font-mono">
                   <span className="text-zinc-300">Before: {speechRes.before?.integrated_lufs ?? speechRes.before?.lufs ?? '—'} LUFS</span>
-                  <span className="text-lime-300">After: {speechRes.after?.integrated_lufs ?? speechRes.after?.lufs ?? '—'} LUFS</span>
+                  <span className="text-orange-300">After: {speechRes.after?.integrated_lufs ?? speechRes.after?.lufs ?? '—'} LUFS</span>
                 </div>
                 <a
                   href={api.enhancedSpeechDownloadUrl(projectId, clipIndex)}
                   download
-                  className="inline-flex items-center gap-1 text-lime-300 hover:underline"
+                  className="inline-flex items-center gap-1 text-orange-300 hover:underline"
                 >
                   <Download className="h-3.5 w-3.5" /> Download enhanced output
                 </a>
@@ -816,7 +816,7 @@ export function ProducerWorkbench({
                 <p className="font-mono text-[10px] uppercase text-zinc-500">Suggested cutaways</p>
                 {brollSugs.map((s, idx) => (
                   <div key={idx} className="rounded-xl border border-white/[0.07] bg-black/45 px-3 py-2 font-mono text-[11px] text-zinc-200">
-                    <span className="text-lime-300">
+                    <span className="text-orange-300">
                       {s.start}s–{s.end}s
                     </span>
                     {s.reason ? ` · ${s.reason}` : ''}
@@ -887,7 +887,7 @@ export function ProducerWorkbench({
               return (
                 <div key={d.id} className="space-y-2 rounded-xl border border-white/10 bg-black p-3 text-xs">
                   <div className="flex items-center justify-between font-mono">
-                    <span className="uppercase text-lime-300">{d.target_language}</span>
+                    <span className="uppercase text-orange-300">{d.target_language}</span>
                     <a href={dl} download className="inline-flex items-center gap-1 text-white hover:underline">
                       <Download className="h-3 w-3" /> MP4
                     </a>
@@ -977,7 +977,7 @@ export function ProducerWorkbench({
                     onClick={() => onOpenProject(h.project_id)}
                     className="w-full rounded px-2 py-2 text-left hover:bg-white/[0.04]"
                   >
-                    <p className="font-mono text-lime-300">
+                    <p className="font-mono text-orange-300">
                       {shortId(h.project_id)}{h.clip_index ? ` · Clip #${h.clip_index}` : ''}
                     </p>
                     <p className="line-clamp-2 text-zinc-300">{h.text}</p>

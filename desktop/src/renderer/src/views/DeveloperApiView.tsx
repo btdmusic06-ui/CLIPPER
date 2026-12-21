@@ -126,14 +126,14 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
         <p className="mt-1 text-sm text-zinc-400">
           Authenticate automation scripts or the CLIPPER MCP server and receive signed event webhooks.
         </p>
-        {status ? <p className="mt-2 font-mono text-[11px] text-lime-300">{status}</p> : null}
+        {status ? <p className="mt-2 font-mono text-[11px] text-orange-300">{status}</p> : null}
       </div>
 
       {/* API Keys */}
       <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
-            <KeyRound className="h-4 w-4 text-lime-400" /> Bearer API Keys
+            <KeyRound className="h-4 w-4 text-orange-400" /> Bearer API Keys
           </h3>
           <span className="rounded-full bg-white/[0.05] px-2.5 py-0.5 font-mono text-[10px] text-zinc-400">
             {keys.filter((k) => !k.revoked).length} active
@@ -156,14 +156,14 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
         </div>
 
         {createdKey ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-lime-400/40 bg-lime-400/10 p-3">
-            <code className="break-all font-mono text-xs text-lime-200">{createdKey}</code>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-orange-400/40 bg-orange-400/10 p-3">
+            <code className="break-all font-mono text-xs text-orange-200">{createdKey}</code>
             <button
               type="button"
               onClick={() => void copyNewKey()}
               className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-black/70 px-3 py-1 text-xs text-white"
             >
-              {copied ? <Check className="h-3.5 w-3.5 text-lime-400" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? <Check className="h-3.5 w-3.5 text-orange-400" /> : <Copy className="h-3.5 w-3.5" />}
               {copied ? 'Copied' : 'Copy once'}
             </button>
           </div>
@@ -209,7 +209,7 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
       <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
-            <Webhook className="h-4 w-4 text-lime-400" /> Event Webhooks
+            <Webhook className="h-4 w-4 text-orange-400" /> Event Webhooks
           </h3>
           <span className="rounded-full bg-white/[0.05] px-2.5 py-0.5 font-mono text-[10px] text-zinc-400">
             HMAC signed

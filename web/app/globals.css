@@ -30,26 +30,26 @@
   --color-surface: #0b0b0f;
   --color-elevated: #111115;
   --color-crisp: #ffffff;
-  --color-silver: #8e8e98;
-  --color-accent: #22d3ee;
-  --color-halo-cyan: #22d3ee;
-  --color-halo-violet: #7c3aed;
-  --color-halo-magenta: #ec4899;
+  --color-silver: #9a9aa6;
+  --color-accent: #38bdf8;
+  --color-electric-blue: #2563eb;
+  --color-fiery-orange: #ff5e1a;
+  --color-iridescent-violet: #a855f7;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 :root {
   --obsidian-canvas: #050505;
-  --obsidian-canvas-alt: #070709;
-  --obsidian-card: #0b0b0f;
-  --obsidian-card-elevated: #111115;
+  --obsidian-canvas-alt: #08080c;
+  --obsidian-card: #0c0c10;
+  --obsidian-card-elevated: #121218;
   --obsidian-glass: rgba(255, 255, 255, 0.06);
-  --obsidian-glass-strong: rgba(255, 255, 255, 0.09);
+  --obsidian-glass-strong: rgba(255, 255, 255, 0.1);
   --obsidian-border: rgba(255, 255, 255, 0.14);
   --obsidian-border-hover: rgba(255, 255, 255, 0.28);
   --obsidian-text: #ffffff;
-  --obsidian-muted: #8e8e98;
+  --obsidian-muted: #9a9aa6;
   --ease-obsidian: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -74,24 +74,28 @@ body {
 }
 
 /* ============================================================
-   Obsidian Glassmorphic Bento & Ambient Backlight System
+   Tri-Palette Rounded Pitch-Black Stage & Motion System
+   A: ZYNO Electric Blue (#1D4ED8 / #2563EB / #38BDF8)
+   B: Fiery Orange (#FF5E1A / #FF9A3C / #EA580C)
+   C: Iridescent Violet (#7C3AED / #A855F7 / #22D3EE / #EC4899)
    ============================================================ */
 
 .obsidian-glass {
   background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
 }
 
 .obsidian-bento {
-  background: linear-gradient(180deg, rgba(17, 17, 21, 0.94) 0%, rgba(11, 11, 15, 0.98) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  background: linear-gradient(180deg, rgba(18, 18, 24, 0.94) 0%, rgba(10, 10, 14, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   transition:
     border-color 420ms var(--ease-obsidian),
     transform 480ms var(--ease-obsidian),
-    background-color 420ms var(--ease-obsidian);
+    background-color 420ms var(--ease-obsidian),
+    box-shadow 420ms var(--ease-obsidian);
 }
 
 .obsidian-bento:hover {
@@ -100,8 +104,8 @@ body {
 
 .obsidian-showcase {
   background:
-    radial-gradient(80% 70% at 50% 0%, rgba(34, 211, 238, 0.08), transparent 60%),
-    linear-gradient(180deg, rgba(17, 17, 21, 0.92) 0%, rgba(11, 11, 15, 0.98) 100%);
+    radial-gradient(80% 70% at 50% 0%, rgba(56, 189, 248, 0.1), transparent 60%),
+    linear-gradient(180deg, rgba(18, 18, 24, 0.94) 0%, rgba(10, 10, 14, 0.98) 100%);
   border: 1px solid rgba(255, 255, 255, 0.15);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
@@ -113,223 +117,280 @@ body {
   align-items: center;
   gap: 0.45rem;
   border-radius: 9999px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  padding: 0.35rem 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  padding: 0.35rem 0.9rem;
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.14em;
-  color: rgba(255, 255, 255, 0.84);
+  color: rgba(255, 255, 255, 0.9);
 }
 
-/* Dramatic soft atmospheric radial backlights (Cyan + Violet + subtle Magenta) */
+/* ---------- SECTION A: Electric Blue Rounded Stage + Neon Crescent Arch ---------- */
+.stage-frame-blue {
+  position: relative;
+  border-radius: 40px;
+  padding: 10px;
+  background:
+    radial-gradient(90% 80% at 50% 0%, rgba(56, 189, 248, 0.55) 0%, rgba(37, 99, 235, 0.42) 38%, rgba(29, 78, 216, 0.18) 68%, rgba(5, 5, 10, 0.92) 100%);
+  box-shadow:
+    0 0 110px -16px rgba(37, 99, 235, 0.65),
+    0 0 220px -40px rgba(56, 189, 248, 0.35),
+    0 40px 100px rgba(0, 0, 0, 0.85);
+}
+
+.stage-inner-blue {
+  position: relative;
+  border-radius: 32px;
+  background: #000000;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.neon-arch-blue {
+  position: absolute;
+  left: 50%;
+  top: -120px;
+  width: 135%;
+  height: 520px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 68% 48% at 50% 62%, rgba(255, 255, 255, 0.28) 0%, rgba(56, 189, 248, 0.34) 26%, rgba(37, 99, 235, 0.32) 52%, transparent 74%);
+  animation: archBreathe 7s var(--ease-obsidian) infinite;
+}
+
+.neon-arch-horizon {
+  position: absolute;
+  left: 50%;
+  top: 230px;
+  width: 118%;
+  height: 460px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  pointer-events: none;
+  border-top: 2.5px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 -14px 48px rgba(56, 189, 248, 0.88),
+    0 -36px 110px rgba(37, 99, 235, 0.78),
+    inset 0 16px 46px rgba(56, 189, 248, 0.34);
+  background: radial-gradient(ellipse 75% 55% at 50% 0%, rgba(37, 99, 235, 0.24) 0%, rgba(0, 0, 0, 0) 68%);
+  animation: archBreathe 7s var(--ease-obsidian) infinite;
+}
+
+/* ---------- SECTION B: Fiery Orange Rounded Stage + Light-Burst ---------- */
+.stage-frame-orange {
+  position: relative;
+  border-radius: 38px;
+  padding: 9px;
+  background:
+    radial-gradient(90% 80% at 50% 10%, rgba(255, 154, 60, 0.6) 0%, rgba(255, 94, 26, 0.48) 38%, rgba(234, 88, 12, 0.22) 68%, rgba(5, 5, 8, 0.94) 100%);
+  box-shadow:
+    0 0 110px -18px rgba(255, 94, 26, 0.6),
+    0 0 200px -40px rgba(255, 154, 60, 0.32),
+    0 40px 100px rgba(0, 0, 0, 0.85);
+}
+
+.stage-inner-orange {
+  position: relative;
+  border-radius: 30px;
+  background: #000000;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+
+.lightburst-orange {
+  position: absolute;
+  left: 50%;
+  top: -80px;
+  width: 110%;
+  height: 440px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 32% 36% at 50% 34%, rgba(255, 255, 255, 0.45) 0%, rgba(255, 190, 120, 0.4) 24%, rgba(255, 94, 26, 0.36) 52%, transparent 75%),
+    conic-gradient(from 180deg at 50% 34%, transparent 0deg, rgba(255, 154, 60, 0.22) 22deg, transparent 48deg, rgba(255, 255, 255, 0.14) 72deg, transparent 105deg, rgba(255, 94, 26, 0.24) 140deg, transparent 180deg, rgba(255, 154, 60, 0.22) 220deg, transparent 260deg, rgba(255, 255, 255, 0.14) 305deg, transparent 360deg);
+  filter: blur(18px);
+  animation: burstPulse 8s var(--ease-obsidian) infinite;
+}
+
+/* ---------- SECTION C: Iridescent Violet Rounded Stage + Swirling Orb ---------- */
+.stage-frame-violet {
+  position: relative;
+  border-radius: 38px;
+  padding: 9px;
+  background:
+    radial-gradient(90% 80% at 50% 0%, rgba(168, 85, 247, 0.56) 0%, rgba(124, 58, 237, 0.44) 36%, rgba(34, 211, 238, 0.22) 64%, rgba(236, 72, 153, 0.18) 82%, rgba(5, 5, 10, 0.94) 100%);
+  box-shadow:
+    0 0 110px -18px rgba(124, 58, 237, 0.58),
+    0 0 210px -45px rgba(236, 72, 153, 0.32),
+    0 40px 100px rgba(0, 0, 0, 0.85);
+}
+
+.stage-inner-violet {
+  position: relative;
+  border-radius: 30px;
+  background: linear-gradient(180deg, #07050f 0%, #030307 100%);
+  border: 1px solid rgba(255, 255, 255, 0.17);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.iridescent-orb {
+  position: relative;
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.92) 0%, rgba(34, 211, 238, 0.65) 22%, rgba(168, 85, 247, 0.72) 52%, rgba(236, 72, 153, 0.58) 76%, rgba(15, 10, 35, 0.9) 100%);
+  box-shadow:
+    0 0 60px rgba(168, 85, 247, 0.65),
+    0 0 130px rgba(34, 211, 238, 0.38),
+    inset -10px -14px 30px rgba(10, 5, 25, 0.65),
+    inset 8px 8px 24px rgba(255, 255, 255, 0.55);
+  overflow: hidden;
+  animation: orbBreathe 8s var(--ease-obsidian) infinite;
+}
+
+.iridescent-orb::before {
+  content: "";
+  position: absolute;
+  inset: -35%;
+  border-radius: 9999px;
+  background: conic-gradient(
+    from 0deg,
+    rgba(34, 211, 238, 0.72),
+    rgba(168, 85, 247, 0.8),
+    rgba(236, 72, 153, 0.74),
+    rgba(255, 255, 255, 0.65),
+    rgba(124, 58, 237, 0.78),
+    rgba(34, 211, 238, 0.72)
+  );
+  filter: blur(18px);
+  mix-blend-mode: screen;
+  animation: orbSpin 14s linear infinite;
+}
+
+.iridescent-orb::after {
+  content: "";
+  position: absolute;
+  inset: 14%;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.85), transparent 60%);
+  filter: blur(6px);
+}
+
+/* Legacy class mappings updated to tri-palette (zero green/lime) */
 .clipper-hero-frame {
   background:
-    radial-gradient(65% 80% at 18% 18%, rgba(34, 211, 238, 0.22), transparent 62%),
-    radial-gradient(60% 75% at 84% 22%, rgba(124, 58, 237, 0.26), transparent 64%),
-    radial-gradient(50% 60% at 52% 92%, rgba(236, 72, 153, 0.12), transparent 65%),
-    linear-gradient(180deg, rgba(17, 17, 21, 0.92) 0%, rgba(7, 7, 9, 0.98) 100%);
+    radial-gradient(65% 80% at 50% 15%, rgba(56, 189, 248, 0.24), transparent 62%),
+    radial-gradient(60% 75% at 84% 22%, rgba(37, 99, 235, 0.26), transparent 64%),
+    linear-gradient(180deg, rgba(12, 14, 22, 0.96) 0%, rgba(5, 5, 8, 0.99) 100%);
 }
 
 .clipper-editor-frame {
   background:
-    radial-gradient(72% 58% at 22% 0%, rgba(34, 211, 238, 0.14), transparent 58%),
-    radial-gradient(68% 58% at 80% 0%, rgba(124, 58, 237, 0.18), transparent 60%),
-    linear-gradient(180deg, #111115 0%, #0b0b0f 100%);
-}
-
-.clipper-hero-ambient {
-  background:
-    radial-gradient(58% 68% at 20% 24%, rgba(34, 211, 238, 0.22), transparent 64%),
-    radial-gradient(58% 70% at 82% 28%, rgba(124, 58, 237, 0.26), transparent 64%),
-    radial-gradient(46% 52% at 56% 84%, rgba(236, 72, 153, 0.13), transparent 66%),
-    linear-gradient(180deg, rgba(17, 17, 21, 0.9) 0%, rgba(11, 11, 15, 0.98) 100%);
+    radial-gradient(65% 65% at 50% 0%, rgba(255, 94, 26, 0.22), transparent 64%),
+    radial-gradient(50% 60% at 85% 95%, rgba(255, 154, 60, 0.14), transparent 62%),
+    linear-gradient(180deg, rgba(14, 12, 14, 0.96) 0%, rgba(5, 5, 7, 0.99) 100%);
 }
 
 .clipper-cta-glow {
   background:
-    radial-gradient(62% 95% at 16% 18%, rgba(34, 211, 238, 0.22), transparent 66%),
-    radial-gradient(58% 95% at 84% 24%, rgba(124, 58, 237, 0.26), transparent 64%),
-    radial-gradient(48% 80% at 50% 95%, rgba(236, 72, 153, 0.14), transparent 66%),
-    linear-gradient(180deg, rgba(17, 17, 21, 0.92) 0%, rgba(11, 11, 15, 0.98) 100%);
+    radial-gradient(60% 80% at 24% 18%, rgba(168, 85, 247, 0.28), transparent 62%),
+    radial-gradient(60% 80% at 78% 82%, rgba(34, 211, 238, 0.22), transparent 64%),
+    radial-gradient(50% 60% at 50% 50%, rgba(236, 72, 153, 0.14), transparent 70%),
+    linear-gradient(180deg, #0b0915 0%, #050508 100%);
+}
+
+.clipper-hero-ambient {
+  background:
+    radial-gradient(68% 78% at 50% 10%, rgba(56, 189, 248, 0.24), transparent 62%),
+    radial-gradient(64% 72% at 85% 80%, rgba(37, 99, 235, 0.26), transparent 64%),
+    linear-gradient(180deg, #0b0d14 0%, #040407 100%);
 }
 
 /* ============================================================
-   Fluid Motion & Continuous Ambient Loops
+   Fluid Keyframes (GPU-composited, reduced-motion aware)
    ============================================================ */
 
-@keyframes obsidian-float {
+@keyframes archBreathe {
   0%, 100% {
-    transform: translate3d(0, 0px, 0);
+    opacity: 0.92;
+    transform: translateX(-50%) scale(1);
   }
   50% {
-    transform: translate3d(0, -8px, 0);
+    opacity: 1;
+    transform: translateX(-50%) scale(1.03);
   }
 }
 
-.obsidian-float {
-  will-change: transform;
-  animation: obsidian-float 7.5s ease-in-out infinite;
-}
-
-@keyframes obsidian-halo-pulse {
+@keyframes burstPulse {
   0%, 100% {
-    opacity: 0.62;
-    transform: scale(1) translate3d(0, 0, 0);
+    opacity: 0.86;
+    transform: translateX(-50%) scale(1);
   }
   50% {
-    opacity: 0.95;
-    transform: scale(1.06) translate3d(0, -6px, 0);
-  }
-}
-
-.obsidian-halo-pulse {
-  will-change: transform, opacity;
-  animation: obsidian-halo-pulse 9.5s ease-in-out infinite;
-}
-
-.obsidian-halo-pulse-slow {
-  will-change: transform, opacity;
-  animation: obsidian-halo-pulse 13s ease-in-out infinite reverse;
-}
-
-@keyframes obsidian-hero-settle {
-  0% {
-    opacity: 0;
-    transform: scale(1.04) translate3d(0, 18px, 0);
-  }
-  100% {
     opacity: 1;
-    transform: scale(1) translate3d(0, 0, 0);
+    transform: translateX(-50%) scale(1.05);
   }
 }
 
-.obsidian-hero-settle {
-  animation: obsidian-hero-settle 900ms var(--ease-obsidian) both;
+@keyframes orbSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-@keyframes obsidian-enter-up {
+@keyframes orbBreathe {
+  0%, 100% {
+    transform: scale(1) translateY(0);
+  }
+  50% {
+    transform: scale(1.045) translateY(-4px);
+  }
+}
+
+@keyframes clipper-marquee-scroll {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 22px, 0);
-  }
-  100% {
-    opacity: 1;
     transform: translate3d(0, 0, 0);
   }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
 }
 
-.obsidian-enter-up {
-  animation: obsidian-enter-up 820ms var(--ease-obsidian) both;
-}
-
-/* Existing marquee & studio micro-animations */
-@keyframes clipper-3d-pan {
-  0% { transform: translateX(0%); }
-  50% { transform: translateX(-4%); }
-  100% { transform: translateX(0%); }
-}
-.clipper-3d-pan {
-  animation: clipper-3d-pan 18s ease-in-out infinite;
-}
-
-@keyframes clipper-marquee-left {
-  0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(-50%, 0, 0); }
-}
 .clipper-marquee-track {
   display: flex;
   width: max-content;
   will-change: transform;
-  animation: clipper-marquee-left 42s linear infinite;
+  animation: clipper-marquee-scroll 42s linear infinite;
 }
-.clipper-marquee-track[data-paused="true"] {
-  animation-play-state: paused;
-}
-.clipper-marquee-slow {
-  animation-duration: 56s;
-}
-@keyframes clipper-marquee-right {
-  0% { transform: translate3d(-50%, 0, 0); }
-  100% { transform: translate3d(0, 0, 0); }
-}
-.clipper-marquee-reverse {
-  display: flex;
-  width: max-content;
-  will-change: transform;
-  animation: clipper-marquee-right 52s linear infinite;
-}
-.clipper-marquee-reverse[data-paused="true"] {
+
+.clipper-marquee-track[data-paused="true"],
+.clipper-marquee-track:hover {
   animation-play-state: paused;
 }
 
-@keyframes clipper-playhead-sweep {
-  0% { left: 4%; }
-  100% { left: 94%; }
-}
-.clipper-playhead-sweep {
-  animation: clipper-playhead-sweep 3.2s linear infinite;
-}
-@keyframes clipper-week-scroll {
-  0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(-50%, 0, 0); }
-}
-.clipper-week-scroll {
-  display: flex;
-  width: max-content;
-  will-change: transform;
-  animation: clipper-week-scroll 12s linear infinite;
-}
-@keyframes clipper-wave-pulse {
-  0%, 100% { transform: scaleY(0.86); }
-  50% { transform: scaleY(1.06); }
-}
-.clipper-wave-pulse {
-  transform-origin: bottom;
-  animation: clipper-wave-pulse 1.8s ease-in-out infinite;
-}
-@keyframes clipper-cursor-a {
-  0%, 100% { transform: translate(0px, 0px); }
-  50% { transform: translate(18px, -10px); }
-}
-@keyframes clipper-cursor-b {
-  0%, 100% { transform: translate(0px, 0px); }
-  50% { transform: translate(-14px, 12px); }
-}
-.clipper-cursor-a {
-  animation: clipper-cursor-a 4.8s ease-in-out infinite;
-}
-.clipper-cursor-b {
-  animation: clipper-cursor-b 5.6s ease-in-out infinite;
-}
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+.clipper-marquee-slow {
+  animation-duration: 54s;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .obsidian-float,
-  .obsidian-halo-pulse,
-  .obsidian-halo-pulse-slow,
-  .obsidian-hero-settle,
-  .obsidian-enter-up,
-  .clipper-3d-pan,
-  .clipper-marquee-track,
-  .clipper-marquee-reverse,
-  .clipper-playhead-sweep,
-  .clipper-week-scroll,
-  .clipper-wave-pulse,
-  .clipper-cursor-a,
-  .clipper-cursor-b {
+  .neon-arch-blue,
+  .neon-arch-horizon,
+  .lightburst-orange,
+  .iridescent-orb,
+  .iridescent-orb::before,
+  .clipper-marquee-track {
     animation: none !important;
-    transform: none !important;
-    opacity: 1 !important;
   }
 }

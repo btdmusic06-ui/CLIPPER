@@ -121,7 +121,7 @@ export function LabsHubView({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#1a1a1e] px-2.5 py-0.5 text-[11px] text-zinc-300">
-            <FlaskConical className="h-3 w-3 text-emerald-400" /> Experimental &amp; local AI suite
+            <FlaskConical className="h-3 w-3 text-orange-400" /> Experimental &amp; local AI suite
           </div>
           <h2 className="mt-2 text-2xl font-bold tracking-tight text-white">CLIPPER Labs</h2>
           <p className="mt-1 text-sm text-zinc-400">
@@ -153,7 +153,7 @@ export function LabsHubView({
                     <Icon className="h-4.5 w-4.5" />
                   </span>
                   {tool.badge ? (
-                    <span className="text-[11px] font-semibold text-emerald-400">{tool.badge}</span>
+                    <span className="text-[11px] font-semibold text-orange-400">{tool.badge}</span>
                   ) : null}
                 </div>
                 <h3 className="mt-4 text-[15px] font-semibold text-white">{tool.title}</h3>
@@ -250,7 +250,7 @@ export function AnalyticsView({
         </div>
         <div className="rounded-2xl border border-white/[0.08] bg-[#151518] p-5">
           <p className="text-xs text-zinc-500">Credits remaining</p>
-          <p className="mt-2 text-2xl font-bold text-emerald-400">{account ? account.remaining : '—'}</p>
+          <p className="mt-2 text-2xl font-bold text-orange-400">{account ? account.remaining : '—'}</p>
           <p className="mt-1 text-[11px] text-zinc-500 capitalize">
             {account ? `${account.plan} plan` : 'Sign in to track'}
           </p>

@@ -132,7 +132,7 @@ export function UpgradeResolutionModal({
         {/* Centered Header */}
         <div className="text-center space-y-3">
           {resolution ? (
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 font-mono text-[11px] text-emerald-300">
+            <div className="inline-flex items-center gap-2 rounded-full border border-orange-400/30 bg-orange-400/10 px-3 py-1 font-mono text-[11px] text-orange-300">
               <span>Unlock {resHeadline} downloads</span>
               <span className="text-white/30">·</span>
               <span className="capitalize text-zinc-200">Current plan: {plan}</span>
@@ -161,7 +161,7 @@ export function UpgradeResolutionModal({
                   interval === 'year' ? 'bg-[#27272c] text-white' : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                Yearly <span className="font-semibold text-emerald-400">(up to 50% off)</span>
+                Yearly <span className="font-semibold text-orange-400">(up to 50% off)</span>
               </button>
             </div>
           </div>
@@ -196,7 +196,7 @@ export function UpgradeResolutionModal({
             </div>
 
             {plan === 'starter' ? (
-              <div className="mt-4 w-full rounded-lg border border-emerald-400/35 bg-emerald-400/10 py-2.5 text-center text-sm font-semibold text-emerald-300">
+              <div className="mt-4 w-full rounded-lg border border-orange-400/35 bg-orange-400/10 py-2.5 text-center text-sm font-semibold text-orange-300">
                 Current plan
               </div>
             ) : (
@@ -212,7 +212,7 @@ export function UpgradeResolutionModal({
             )}
 
             <div className="my-5 flex items-center gap-2 border-y border-white/[0.08] py-3.5 text-xs font-semibold text-white">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-orange-400" />
               <span>Up to 1 brand kit</span>
             </div>
 
@@ -246,7 +246,7 @@ export function UpgradeResolutionModal({
               {interval === 'year' ? (
                 <>
                   <p className="text-sm font-semibold text-zinc-400 line-through">€ 29 EUR</p>
-                  <p className="text-3xl font-extrabold tracking-tight text-emerald-400">
+                  <p className="text-3xl font-extrabold tracking-tight text-orange-400">
                     € 14.5 <span className="text-base font-bold">EUR</span>
                     <span className="text-xs font-normal text-zinc-400">/mo</span>
                   </p>
@@ -274,7 +274,7 @@ export function UpgradeResolutionModal({
             </div>
 
             {plan === 'pro' ? (
-              <div className="mt-4 w-full rounded-lg border border-emerald-400/35 bg-emerald-400/10 py-2.5 text-center text-sm font-semibold text-emerald-300">
+              <div className="mt-4 w-full rounded-lg border border-orange-400/35 bg-orange-400/10 py-2.5 text-center text-sm font-semibold text-orange-300">
                 Current plan
               </div>
             ) : (
@@ -290,7 +290,7 @@ export function UpgradeResolutionModal({
             )}
 
             <div className="my-5 flex items-center gap-2 border-y border-white/[0.08] py-3.5 text-xs font-semibold text-white">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-orange-400" />
               <span>Up to 4 brand kits</span>
             </div>
 
@@ -337,7 +337,7 @@ export function UpgradeResolutionModal({
             </div>
 
             {plan === 'business' ? (
-              <div className="mt-4 w-full rounded-lg border border-emerald-400/35 bg-emerald-400/10 py-2.5 text-center text-sm font-semibold text-emerald-300">
+              <div className="mt-4 w-full rounded-lg border border-orange-400/35 bg-orange-400/10 py-2.5 text-center text-sm font-semibold text-orange-300">
                 Current plan
               </div>
             ) : (
@@ -350,7 +350,7 @@ export function UpgradeResolutionModal({
             )}
 
             <div className="my-5 flex items-center gap-2 border-y border-white/[0.08] py-3.5 text-xs font-semibold text-white">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-orange-400" />
               <span>Custom solutions for brand kits</span>
             </div>
 

@@ -201,7 +201,7 @@ export interface BrandKit {
 
 export const DEFAULT_BRAND: Brand = {
   style: 'karaoke',
-  accent: '#A3E635',
+  accent: '#ff5e1a',
   watermark: '',
   watermark_logo: false,
   font_size: 68,
@@ -213,7 +213,7 @@ export const DEFAULT_BRAND: Brand = {
   logo_scale: 0.17,
   hook_text: '',
   hook_position: 'top',
-  highlight: '#A3E635',
+  highlight: '#ff5e1a',
 };
 
 export const DEFAULT_REFRAME: Reframe = {

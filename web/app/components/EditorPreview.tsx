@@ -23,7 +23,7 @@ const TOOLS: StudioTool[] = [
     label: 'Captions',
     shortHint: 'Whisper karaoke sync',
     eyebrow: 'Caption Preset',
-    title: 'Karaoke Bold · Lime',
+    title: 'Karaoke Bold · Ember',
     description:
       'Word-level karaoke captions synced with Whisper transcription and customizable presets.',
     detail: 'Saved in local SQLite brand kit.',
@@ -82,7 +82,7 @@ export function EditorPreview() {
   const [hoveredTool, setHoveredTool] = useState<ToolId | null>(null);
 
   const displayedId = hoveredTool ?? activeTool;
-  const displayedTool = TOOLS.find((t) => t.id === displayedId) ?? TOOLS[0];
+  const displayedTool = TOOLS.find((t) => t.id === displayedId) ?? TOOLS[0]!;
   const isPreviewingHover = hoveredTool !== null && hoveredTool !== activeTool;
 
   const displayedTitle =
@@ -91,211 +91,197 @@ export function EditorPreview() {
       : displayedTool.title;
 
   return (
-    <div className="mt-9 rounded-[32px] border border-white/[0.15] clipper-editor-frame overflow-hidden shadow-[0_32px_90px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.08)]">
-      <div className="grid lg:grid-cols-12 min-h-[390px]">
-        <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-white/[0.11] p-4 flex flex-col justify-between bg-black/25">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-400">Transcript</span>
-              <span className="text-[11px] font-mono text-zinc-500">00:00 – 00:38</span>
-            </div>
-            <div className="mt-3.5 space-y-3 text-[13px] leading-relaxed text-zinc-300">
-              <p>
-                What actually makes a{' '}
-                <span className="text-cyan-300 font-medium">short-form clip hold attention</span>{' '}
-                in the first three seconds?
-              </p>
-              <div className="relative">
-                <p className="text-zinc-400">
-                  Start right on the payoff line, keep the{' '}
-                  <span className="px-1 py-0.5 rounded bg-white/15 text-white">speaker centered</span>{' '}
-                  with active tracking, and render crisp word-level captions locally.
+    <div className="mt-10 stage-frame-orange">
+      <div className="stage-inner-orange">
+        {/* Fiery Orange & White Radial Light-Burst */}
+        <div aria-hidden="true" className="lightburst-orange" />
+
+        <div className="relative z-10 grid lg:grid-cols-12 min-h-[410px]">
+          {/* Left Transcript Panel */}
+          <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-white/[0.12] p-5 flex flex-col justify-between bg-black/55 backdrop-blur-md">
+            <div>
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-orange-300">
+                  Transcript
+                </span>
+                <span className="text-[11px] font-mono text-zinc-400">00:00 – 00:38</span>
+              </div>
+              <div className="mt-4 space-y-3 text-[13px] leading-relaxed text-zinc-300">
+                <p>
+                  What actually makes a{' '}
+                  <span className="text-orange-300 font-semibold">short-form clip hold attention</span>{' '}
+                  in the first three seconds?
                 </p>
-                <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#1b1b20] px-2.5 py-1.5 text-[11px] text-zinc-200 shadow-lg">
-                  <Sparkles className="w-3 h-3 text-cyan-300" />
-                  <span>Correct word</span>
-                  <span className="text-zinc-600">·</span>
-                  <span className="text-zinc-400">Save revision</span>
+                <div className="relative">
+                  <p className="text-zinc-400">
+                    You strip out the wind-up, lock the camera onto the speaker, and time every caption word to the beat.
+                  </p>
+                </div>
+                <p className="rounded-xl border border-orange-400/35 bg-orange-500/12 px-3 py-2 text-orange-100 text-[12.5px]">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-orange-300 block mb-0.5">
+                    Hook Score · 96/100
+                  </span>
+                  &ldquo;Cut the pause, keep the punchline.&rdquo;
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 pt-4 border-t border-white/[0.1] flex items-center justify-between text-[11px] font-mono text-zinc-400">
+              <span>Whisper large-v3</span>
+              <span className="text-orange-300">Synced · 0ms drift</span>
+            </div>
+          </div>
+
+          {/* Center Preview Stage */}
+          <div className="lg:col-span-4 p-5 flex flex-col items-center justify-between border-b lg:border-b-0 lg:border-r border-white/[0.12] bg-black/40">
+            <div className="w-full flex items-center justify-between gap-2">
+              <div className="inline-flex rounded-full border border-white/[0.14] bg-black/70 p-0.5 text-[11px] font-mono">
+                {(['9:16', '1:1', '16:9'] as const).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setAspect(r)}
+                    className={
+                      'cursor-pointer rounded-full px-2.5 py-1 transition-colors ' +
+                      (aspect === r ? 'bg-white text-black font-semibold' : 'text-zinc-400 hover:text-white')
+                    }
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setTrack((v) => !v)}
+                className={
+                  'cursor-pointer inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-mono transition-colors ' +
+                  (track
+                    ? 'border-orange-400/50 bg-orange-500/20 text-orange-200'
+                    : 'border-white/[0.14] bg-black/60 text-zinc-400 hover:text-white')
+                }
+              >
+                <Sparkles className="h-3 w-3" />
+                Track {track ? 'ON' : 'OFF'}
+              </button>
+            </div>
+
+            <div className="my-5 relative flex items-center justify-center w-full">
+              <div
+                className={
+                  'relative overflow-hidden rounded-[22px] border border-white/[0.18] bg-black shadow-[0_24px_60px_rgba(0,0,0,0.9),0_0_50px_rgba(255,94,26,0.22)] transition-all duration-300 ' +
+                  (aspect === '9:16'
+                    ? 'w-[178px] aspect-[9/16]'
+                    : aspect === '1:1'
+                      ? 'w-[240px] aspect-square'
+                      : 'w-full aspect-video')
+                }
+              >
+                <LazyVideo
+                  src="/media/feat-captions.mp4"
+                  poster="/media/feat-captions-poster.jpg"
+                  className="h-full w-full object-cover"
+                />
+                <div className="pointer-events-none absolute inset-x-3 bottom-4 text-center">
+                  <span className="inline-block rounded-lg bg-black/80 px-2.5 py-1 text-[12px] font-extrabold tracking-tight text-white shadow-lg">
+                    HOLD{' '}
+                    <span className="text-[#FF9A3C]">ATTENTION</span>
+                  </span>
+                </div>
+                <div className="pointer-events-none absolute top-2.5 right-2.5 h-7 w-7 rounded-full bg-black/65 border border-white/20 flex items-center justify-center text-white">
+                  <Play className="h-3 w-3 fill-white" />
                 </div>
               </div>
             </div>
-          </div>
-          <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-[11px] font-mono text-zinc-500">
-            <span>Faster-Whisper JSON</span>
-            <span className="text-emerald-400">Immutable rev #2</span>
-          </div>
-        </div>
 
-        <div className="lg:col-span-5 p-4 flex flex-col items-center justify-between bg-black/35">
-          <div className="w-full flex flex-wrap items-center justify-center gap-2 text-[11px] font-mono">
-            {(['9:16', '1:1', '16:9'] as const).map((ratio) => (
-              <button
-                key={ratio}
-                type="button"
-                onClick={() => setAspect(ratio)}
-                className={[
-                  'px-2.5 py-1 rounded-full border transition-colors cursor-pointer',
-                  aspect === ratio
-                    ? 'border-white/30 bg-white/15 text-white'
-                    : 'border-white/10 text-zinc-400 hover:text-white',
-                ].join(' ')}
-              >
-                {ratio}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => setTrack((v) => !v)}
-              className={[
-                'px-2.5 py-1 rounded-full border transition-colors cursor-pointer',
-                track
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                  : 'border-white/10 text-zinc-400',
-              ].join(' ')}
-            >
-              Track: {track ? 'ON' : 'OFF'}
-            </button>
+            <div className="w-full h-1.5 rounded-full bg-white/[0.1] overflow-hidden">
+              <div className="h-full w-2/3 rounded-full bg-gradient-to-r from-[#FF5E1A] via-[#FF9A3C] to-white" />
+            </div>
           </div>
 
-          <div
-            className="my-3.5 relative rounded-2xl overflow-hidden border border-white/15 bg-black shadow-2xl transition-all duration-200"
-            style={{
-              width: aspect === '9:16' ? 186 : aspect === '1:1' ? 248 : 300,
-              height: aspect === '9:16' ? 306 : aspect === '1:1' ? 248 : 180,
-            }}
-          >
-            <LazyVideo
-              src="/media/sol-agency.mp4"
-              poster="/media/sol-agency-poster.jpg"
-              autoPlay
-              muted
-              loop
-              playsInline
-              preload="none"
-              className="w-full h-full object-cover"
-            />
-            {track && (
-              <div className="absolute inset-4 border border-cyan-300/45 rounded-xl pointer-events-none">
-                <span className="absolute -top-2.5 left-2 px-1.5 py-0.5 rounded bg-cyan-300 text-black text-[9px] font-mono font-bold">
-                  ACTIVE SPEAKER
+          {/* Right Interactive Studio Tools */}
+          <div className="lg:col-span-4 p-5 flex flex-col justify-between bg-black/60 backdrop-blur-md">
+            <div>
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-orange-300">
+                  Studio Tools
                 </span>
+                <span className="text-[10.5px] font-mono text-zinc-400">Hover or click</span>
               </div>
-            )}
-            <div className="absolute bottom-3 inset-x-2 text-center pointer-events-none">
-              <div className="inline-block px-2 py-1 rounded-md bg-black/55 backdrop-blur-xs text-[12px] font-extrabold uppercase tracking-tight leading-tight">
-                <span className="text-cyan-300">KEEP THE</span>{' '}
-                <span className="text-white">SPEAKER CENTERED</span>
-              </div>
-            </div>
-          </div>
 
-          <div className="text-[11px] font-mono text-zinc-500">
-            00:02.4 / 00:38.0 · libass karaoke preview
-          </div>
-        </div>
-
-        <div className="lg:col-span-3 border-t lg:border-t-0 lg:border-l border-white/[0.11] p-4 flex flex-col justify-between bg-black/25">
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-400">Studio Tools</span>
-              <span className="text-[10px] font-mono text-zinc-500">Click to inspect</span>
-            </div>
-            <div className="mt-2.5 space-y-1">
-              {TOOLS.map((tool) => {
-                const Icon = tool.icon;
-                const isSelected = activeTool === tool.id;
-                const isHovered = hoveredTool === tool.id;
-                return (
-                  <button
-                    key={tool.id}
-                    type="button"
-                    aria-pressed={isSelected}
-                    title={tool.description}
-                    onClick={() => setActiveTool(tool.id)}
-                    onMouseEnter={() => setHoveredTool(tool.id)}
-                    onMouseLeave={() => setHoveredTool((curr) => (curr === tool.id ? null : curr))}
-                    onFocus={() => setHoveredTool(tool.id)}
-                    onBlur={() => setHoveredTool((curr) => (curr === tool.id ? null : curr))}
-                    className={[
-                      'w-full text-left flex items-start gap-2.5 px-2.5 py-2 rounded-xl border transition-colors cursor-pointer',
-                      isSelected
-                        ? 'border-cyan-300/35 bg-white/10 text-white ring-1 ring-lime-300/15'
-                        : isHovered
-                          ? 'border-white/15 bg-white/[0.06] text-zinc-100'
-                          : 'border-transparent text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200',
-                    ].join(' ')}
-                  >
-                    <Icon
-                      className={[
-                        'w-3.5 h-3.5 mt-0.5 shrink-0 transition-colors',
-                        isSelected ? 'text-cyan-300' : isHovered ? 'text-zinc-200' : 'text-zinc-400',
-                      ].join(' ')}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className={['text-[13px] leading-tight', isSelected ? 'font-medium text-white' : ''].join(' ')}>
+              <div
+                className="mt-3 space-y-2"
+                onMouseLeave={() => setHoveredTool(null)}
+              >
+                {TOOLS.map((tool) => {
+                  const Icon = tool.icon;
+                  const isActive = activeTool === tool.id;
+                  const isHovered = hoveredTool === tool.id;
+                  return (
+                    <button
+                      key={tool.id}
+                      type="button"
+                      onClick={() => setActiveTool(tool.id)}
+                      onMouseEnter={() => setHoveredTool(tool.id)}
+                      onFocus={() => setHoveredTool(tool.id)}
+                      onBlur={() => setHoveredTool(null)}
+                      aria-pressed={isActive}
+                      className={
+                        'w-full cursor-pointer text-left rounded-[16px] border px-3.5 py-2.5 flex items-center gap-3 transition-all duration-200 ' +
+                        (isActive
+                          ? 'border-orange-400/65 bg-orange-500/18 text-white shadow-[0_0_24px_rgba(255,94,26,0.25)]'
+                          : isHovered
+                            ? 'border-white/30 bg-white/[0.08] text-white'
+                            : 'border-white/[0.1] bg-white/[0.03] text-zinc-300 hover:border-white/25 hover:bg-white/[0.06]')
+                      }
+                    >
+                      <span
+                        className={
+                          'h-8 w-8 rounded-xl flex items-center justify-center shrink-0 border ' +
+                          (isActive
+                            ? 'border-orange-400/60 bg-[#FF5E1A] text-white'
+                            : 'border-white/[0.12] bg-white/[0.05] text-orange-300')
+                        }
+                      >
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13px] font-semibold leading-tight text-white">
                           {tool.label}
                         </span>
-                        {isSelected && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 shrink-0" aria-hidden="true" />
-                        )}
-                      </div>
-                      <p
-                        className={[
-                          'mt-0.5 text-[11px] leading-snug truncate transition-colors',
-                          isSelected || isHovered ? 'text-zinc-300' : 'text-zinc-500',
-                        ].join(' ')}
-                      >
-                        {tool.shortHint}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
+                        <span className="block text-[11px] text-zinc-400 truncate mt-0.5">
+                          {tool.shortHint}
+                        </span>
+                      </span>
+                      {isActive ? (
+                        <span className="rounded-full bg-white text-black px-2 py-0.5 text-[9.5px] font-mono font-bold uppercase">
+                          Active
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Dynamic Plain-English Explanation Card */}
+            <div className="mt-4 rounded-[18px] border border-orange-400/35 bg-gradient-to-b from-orange-500/14 to-black/80 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-orange-300">
+                  {displayedTool.eyebrow}
+                </span>
+                <span className="text-[10px] font-mono text-zinc-400">
+                  {isPreviewingHover ? 'Previewing' : 'Selected'}
+                </span>
+              </div>
+              <p className="mt-1 text-[13px] font-bold text-white">{displayedTitle}</p>
+              <p className="mt-1 text-[12px] text-zinc-300 leading-relaxed">
+                {displayedTool.description}
+              </p>
+              <p className="mt-1.5 text-[11px] font-mono text-orange-200/80">
+                {displayedTool.detail}
+              </p>
             </div>
           </div>
-
-          <div
-            aria-live="polite"
-            className="mt-3.5 rounded-[18px] border border-white/[0.14] bg-[#0B0B0F]/90 backdrop-blur-md p-3 transition-colors"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-cyan-300">
-                {displayedTool.eyebrow}
-              </span>
-              <span className="text-[9px] font-mono uppercase tracking-wider text-zinc-500">
-                {isPreviewingHover ? 'Preview' : 'Selected'}
-              </span>
-            </div>
-            <div className="mt-1 text-[12px] font-semibold text-white">{displayedTitle}</div>
-            <p className="mt-1 text-[11.5px] leading-relaxed text-zinc-300">{displayedTool.description}</p>
-            <div className="mt-1.5 text-[10.5px] font-mono text-zinc-500">{displayedTool.detail}</div>
-          </div>
-        </div>
-      </div>
-
-      <div className="border-t border-white/[0.11] bg-[#070709] px-4 py-3">
-        <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500 mb-2">
-          <div className="flex items-center gap-2">
-            <span className="w-6 h-6 rounded-full bg-white text-black grid place-items-center">
-              <Play className="w-3 h-3 fill-current ml-0.5" />
-            </span>
-            <span className="text-zinc-300">Timeline</span>
-          </div>
-          <span>00:00 · 00:10 · 00:20 · 00:30 · 00:38</span>
-        </div>
-        <div className="relative h-10 rounded-lg border border-white/[0.13] bg-[#121215] overflow-hidden flex items-center">
-          <div className="grid grid-cols-10 w-full h-full opacity-75">
-            {Array.from({ length: 10 }).map((_, i) => (
-              <img
-                key={i}
-                src={i % 2 === 0 ? '/media/scene-1-thumb.jpg' : '/media/scene-3-thumb.jpg'}
-                alt=""
-                className="w-full h-full object-cover border-r border-black/50"
-              />
-            ))}
-          </div>
-          <div className="absolute left-[22%] top-0 bottom-0 w-0.5 bg-cyan-300 shadow-[0_0_10px_#a3e635]" />
         </div>
       </div>
     </div>

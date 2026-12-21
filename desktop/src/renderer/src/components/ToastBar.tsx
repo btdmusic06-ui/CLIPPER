@@ -26,7 +26,7 @@ export function ToastBar({
 
   const toneClass =
     toast.tone === 'success'
-      ? 'border-lime-400/35 bg-[#121710] text-lime-200'
+      ? 'border-orange-400/35 bg-[#121710] text-orange-200'
       : toast.tone === 'error'
         ? 'border-rose-500/35 bg-[#1a1114] text-rose-200'
         : 'border-violet-500/35 bg-[#15121d] text-violet-100';

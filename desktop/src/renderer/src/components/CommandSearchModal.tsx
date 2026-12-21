@@ -202,7 +202,7 @@ export function CommandSearchModal({
                     }}
                     className="flex w-full flex-col gap-0.5 rounded-xl px-3 py-2 text-left transition-colors hover:bg-white/[0.06]"
                   >
-                    <span className="font-mono text-[11px] text-emerald-400">
+                    <span className="font-mono text-[11px] text-orange-400">
                       {shortId(hit.project_id)}{hit.clip_index ? ` · Clip #${hit.clip_index}` : ''}
                     </span>
                     <span className="line-clamp-1 text-xs text-zinc-300">{hit.text}</span>

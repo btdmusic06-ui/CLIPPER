@@ -129,7 +129,7 @@ function Badge({ kind }: { kind?: 'New' | 'Updated' }) {
     <span
       className={
         'ml-1.5 rounded px-1 py-px text-[9px] font-semibold ' +
-        (kind === 'New' ? 'bg-yellow-300 text-black' : 'bg-white/15 text-zinc-200')
+        (kind === 'New' ? 'border border-violet-400/45 bg-gradient-to-r from-violet-500/25 to-sky-400/25 text-violet-100 rounded-full px-1.5 py-0.5' : 'bg-white/15 text-zinc-200 rounded-full px-1.5 py-0.5')
       }
     >
       {kind}
@@ -215,7 +215,7 @@ export function SiteHeader() {
         <span className="underline underline-offset-4">See what&apos;s new →</span>
       </Link>
       <div className="relative px-3 sm:px-6 pt-3 pb-1 pointer-events-none">
-        <div className="pointer-events-auto max-w-6xl mx-auto h-14 px-3.5 sm:px-5 rounded-full bg-[#0B0B0F]/75 backdrop-blur-xl border border-white/[0.15] shadow-[0_14px_42px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.09)] flex items-center justify-between gap-3 sm:gap-6 transition-all duration-300 hover:border-white/[0.24]">
+        <div className="pointer-events-auto max-w-6xl mx-auto h-14 px-3.5 sm:px-5 rounded-full bg-black/75 backdrop-blur-2xl border border-white/[0.16] shadow-[0_18px_54px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.12)] flex items-center justify-between gap-3 sm:gap-6 transition-all duration-300 hover:border-white/[0.24]">
           <Link href="/" className="shrink-0" onClick={() => setOpen(null)}>
             <ClipperLogo />
           </Link>
@@ -586,7 +586,7 @@ export function SiteHeader() {
                                     className={
                                       'shrink-0 text-[9px] font-mono uppercase px-1.5 py-0.5 rounded border ' +
                                       (b.badge === 'Live'
-                                        ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
+                                        ? 'border-violet-400/30 bg-violet-400/10 text-violet-300'
                                         : b.badge === 'Partial'
                                           ? 'border-sky-400/30 bg-sky-400/10 text-sky-300'
                                           : 'border-amber-400/30 bg-amber-400/10 text-violet-300')
@@ -676,7 +676,7 @@ export function SiteHeader() {
                                     className={
                                       'shrink-0 text-[9px] font-mono uppercase px-1.5 py-0.5 rounded border ' +
                                       (item.badge === 'Ready'
-                                        ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
+                                        ? 'border-violet-400/30 bg-violet-400/10 text-violet-300'
                                         : item.badge === 'Partial'
                                           ? 'border-sky-400/30 bg-sky-400/10 text-sky-300'
                                           : 'border-amber-400/30 bg-amber-400/10 text-violet-300')

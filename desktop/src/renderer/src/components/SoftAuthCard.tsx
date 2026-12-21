@@ -490,7 +490,7 @@ export function SoftAuthCard({
                   width: 6,
                   height: 6,
                   borderRadius: 999,
-                  backgroundColor: '#34d399',
+                  backgroundColor: '#ff9a3c',
                   display: 'inline-block',
                 }}
               />
