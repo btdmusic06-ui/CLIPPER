@@ -6,6 +6,9 @@ import { FeatureVideo } from '../components/features/FeatureVideo';
 import { VIDEOS } from '../lib/catalog';
 import '../movento.css';
 
+const INSTALLER_URL =
+  'https://github.com/btdmusic06-ui/CLIPPER-download/releases/latest/download/CLIPPER-Setup-1.0.0.exe';
+
 export default function DownloadPage() {
   return (
     <div className="movento-page min-h-screen">
@@ -34,6 +37,20 @@ export default function DownloadPage() {
             <Download className="w-5 h-5 text-cyan-300" />
             <h2 className="text-xl font-semibold">Local Windows installer</h2>
           </div>
+          <a
+            href={INSTALLER_URL}
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-black transition-colors hover:bg-zinc-200"
+          >
+            <Download className="w-4 h-4" /> Download for Windows (115 MB)
+          </a>
+          <ul className="mt-5 space-y-2 text-sm text-zinc-400 list-disc pl-5">
+            <li>Windows 10 or 11, 64-bit, with about 6 GB of free disk space.</li>
+            <li>The first start downloads Python, the AI libraries and FFmpeg (about 2 GB).</li>
+            <li>The installer is not code-signed, so Windows may say the publisher is unknown. Choose More info, then Run anyway.</li>
+            <li>For AI moment picking, install <a className="text-white underline" href="https://ollama.com">Ollama</a> with a model. Without it a simpler picker is used.</li>
+          </ul>
+          <details className="mt-5">
+            <summary className="cursor-pointer text-sm text-zinc-400">Build it from source instead</summary>
           <ol className="mt-5 space-y-3 text-sm text-zinc-400 list-decimal pl-5">
             <li>Install Python 3.11+, Node.js 22+, and FFmpeg with libass on PATH.</li>
             <li>From the repository root: <code className="font-mono text-white">pip install -e .</code></li>
@@ -41,6 +58,7 @@ export default function DownloadPage() {
             <li>In <code className="font-mono text-white">desktop/</code>: <code className="font-mono text-white">npm install</code> then <code className="font-mono text-white">npm run package</code></li>
             <li>The NSIS and portable artifacts are written to <code className="font-mono text-white">desktop/release/</code>.</li>
           </ol>
+          </details>
         </section>
 
         <section className="mt-6 rounded-3xl border border-white/[0.13] bg-[#141417] p-6 sm:p-8">
