@@ -3,11 +3,9 @@ import { CheckCircle2, Download, Terminal } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
 import { PwaInstallCard } from '../components/PwaInstallCard';
 import { FeatureVideo } from '../components/features/FeatureVideo';
+import { DownloadButton } from '../components/DownloadButton';
 import { VIDEOS } from '../lib/catalog';
 import '../movento.css';
-
-const INSTALLER_URL =
-  'https://github.com/btdmusic06-ui/CLIPPER-download/releases/latest/download/CLIPPER-Setup-1.0.0.exe';
 
 export default function DownloadPage() {
   return (
@@ -37,12 +35,9 @@ export default function DownloadPage() {
             <Download className="w-5 h-5 text-cyan-300" />
             <h2 className="text-xl font-semibold">Local Windows installer</h2>
           </div>
-          <a
-            href={INSTALLER_URL}
-            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-black transition-colors hover:bg-zinc-200"
-          >
-            <Download className="w-4 h-4" /> Download for Windows (115 MB)
-          </a>
+          <div className="mt-5">
+            <DownloadButton label="Download for Windows" />
+          </div>
           <ul className="mt-5 space-y-2 text-sm text-zinc-400 list-disc pl-5">
             <li>Windows 10 or 11, 64-bit, with about 6 GB of free disk space.</li>
             <li>The first start downloads Python, the AI libraries and FFmpeg (about 2 GB).</li>
