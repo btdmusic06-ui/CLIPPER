@@ -194,8 +194,8 @@ export function HomeHero() {
                   >
                     <div className="sm:col-span-7 relative aspect-video rounded-[18px] overflow-hidden border border-white/[0.15] bg-black">
                       <LazyVideo
-                        src="/media/feat-editor.mp4"
-                        poster="/media/feat-editor-poster.jpg"
+                        src="/media/clipper-hero.mp4"
+                        poster="/media/clipper-hero-poster.jpg"
                         className="h-full w-full object-cover"
                       />
                       <span className="absolute top-3 left-3 rounded-full bg-black/75 border border-sky-400/40 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-sky-200">
