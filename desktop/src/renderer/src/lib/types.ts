@@ -12,6 +12,7 @@ export interface AccountEntitlements {
 
 export interface Account {
   email: string;
+  role?: string;
   plan: string;
   used: number;
   allowance: number;

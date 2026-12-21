@@ -15,47 +15,42 @@ import { TeamsBentoSection } from './components/TeamsBentoSection';
 import { VideoShowcaseCarousel } from './components/VideoShowcaseCarousel';
 
 const ENGINE_TRUST_PILLS = [
-  'Faster-Whisper',
-  'FFmpeg + libass',
-  'NVENC 4K GPU',
-  'OpenCV Reframe',
-  'InsightFace',
-  'FCPXML 1.9',
-  '8-Tool MCP',
-  'SQLite Local',
+  { name: 'Faster-Whisper', dot: 'bg-sky-400' },
+  { name: 'FFmpeg + libass', dot: 'bg-[#FF5E1A]' },
+  { name: '4K UHD Export', dot: 'bg-violet-400' },
+  { name: 'Smart Reframe', dot: 'bg-sky-400' },
+  { name: 'Face Tracking', dot: 'bg-[#FF5E1A]' },
+  { name: 'FCPXML 1.9', dot: 'bg-violet-400' },
+  { name: '8-Tool MCP', dot: 'bg-sky-400' },
+  { name: 'Local Privacy', dot: 'bg-[#FF5E1A]' },
 ];
 
 export default function HomePage() {
   return (
     <div className="relative min-h-screen bg-[#050505] text-white overflow-x-clip">
       <SiteHeader />
-
       <main className="relative z-0">
         <HomeHero />
-
-        {/* Subtle local engine trust strip */}
         <section className="relative border-t border-white/[0.1] py-10 px-4 sm:px-6 text-center">
           <MotionReveal>
             <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#9A9AA6]">
               Powered by production local media engines
             </p>
             <div className="mt-4 max-w-4xl mx-auto flex flex-wrap items-center justify-center gap-2.5">
-              {ENGINE_TRUST_PILLS.map((name) => (
+              {ENGINE_TRUST_PILLS.map(({ name, dot }) => (
                 <span
                   key={name}
-                  className="whitespace-nowrap rounded-full border border-white/[0.12] bg-white/[0.04] px-3.5 py-1.5 text-[11.5px] font-mono text-zinc-300 backdrop-blur-md transition-colors duration-300 hover:border-sky-400/40 hover:text-white"
+                  className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-white/[0.12] bg-white/[0.04] px-3.5 py-1.5 text-[11.5px] font-mono text-zinc-200 backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 hover:border-sky-400/40 hover:bg-white/[0.07] hover:text-white"
                 >
+                  <span className={'h-1.5 w-1.5 rounded-full ' + dot} aria-hidden="true" />
                   {name}
                 </span>
               ))}
             </div>
           </MotionReveal>
         </section>
-
         <VideoShowcaseCarousel />
-
         <ActionFeatureStrip />
-
         <ScrollFocusQuote
           avatarSrc="/media/creator-business-poster.jpg"
           eyebrow="Marcus Vance"
@@ -68,9 +63,7 @@ export default function HomePage() {
           ctaLabel="Start for free"
           ctaHref="/studio"
         />
-
         <StickyWorkflowSection />
-
         <ScrollFocusQuote
           avatarSrc="/media/creator-female-poster.jpg"
           eyebrow="Elena Rostova"
@@ -83,8 +76,6 @@ export default function HomePage() {
           ctaLabel="Explore Plans"
           ctaHref="/pricing"
         />
-
-        {/* Section B: Fiery Orange AI Studio Showcase */}
         <section id="editor" className="relative scroll-mt-24 py-20 sm:py-28 border-t border-white/[0.1]">
           <AmbientHalo variant="studio" />
           <div className="max-w-5xl mx-auto px-4 sm:px-6">
@@ -107,16 +98,17 @@ export default function HomePage() {
             </MotionReveal>
           </div>
         </section>
-
         <TeamsBentoSection />
-
         <PartnerResultsSection />
-
-        <section id="faq" className="scroll-mt-24 py-20 sm:py-28 border-t border-white/[0.1]">
+        <section id="faq" className="relative scroll-mt-24 py-20 sm:py-28 border-t border-white/[0.1] overflow-x-clip">
+          <AmbientHalo variant="hero" />
           <div className="max-w-3xl mx-auto px-4 sm:px-6">
             <MotionReveal>
               <div className="text-center mb-10">
-                <p className="obsidian-pill-badge">FAQ</p>
+                <p className="obsidian-pill-badge border-sky-400/35 bg-sky-500/12 text-sky-100">
+                  <Sparkles className="h-3.5 w-3.5 text-sky-300" />
+                  FAQ
+                </p>
                 <h2 className="mt-4 text-3xl sm:text-4xl font-bold tracking-[-0.035em] text-white">
                   Got questions? We&apos;ve got answers.
                 </h2>
@@ -127,8 +119,6 @@ export default function HomePage() {
             </MotionReveal>
           </div>
         </section>
-
-        {/* Section C: Iridescent Violet Final Stage CTA */}
         <section className="relative py-20 sm:py-28 px-4 sm:px-6 border-t border-white/[0.1]">
           <AmbientHalo variant="violet" />
           <div className="max-w-4xl mx-auto">
@@ -154,7 +144,6 @@ export default function HomePage() {
           </div>
         </section>
       </main>
-
       <StickyImportBar />
       <SiteFooter />
     </div>

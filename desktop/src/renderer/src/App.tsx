@@ -341,7 +341,8 @@ export default function App() {
   }
 
   function navigate(nextView: StudioView, nextProducerTab?: ProducerTabId) {
-    setView(nextView);
+    const safeView: StudioView = nextView === 'engines' && account?.role !== 'admin' ? 'labs' : nextView;
+    setView(safeView);
     setNotificationsOpen(false);
     setSupportOpen(false);
     if (nextProducerTab) setProducerTab(nextProducerTab);
@@ -379,9 +380,11 @@ export default function App() {
   }
 
   const offline = health === 'Local engine offline';
+  const isAdmin = account?.role === 'admin';
   const isEditor = view === 'editor';
+  const labsSubnav = isAdmin ? LABS_SUBNAV : LABS_SUBNAV.filter((item) => item.id !== 'engines');
   const showLabsStrip =
-    view === 'videogen' || view === 'openmotion' || view === 'producer' || view === 'gallery' || view === 'engines';
+    view === 'videogen' || view === 'openmotion' || view === 'producer' || view === 'gallery' || (isAdmin && view === 'engines');
   const showUpgradePill = !account || account.plan === 'free' || account.plan === 'starter';
   const activeEngine = caps?.faster_whisper.available
     ? caps.nvenc.available
@@ -510,6 +513,7 @@ export default function App() {
                     </button>
                   </div>
 
+                  {isAdmin ? (
                   <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#1e1e23] px-3 py-2 text-[11px]">
                     <span className="inline-flex items-center gap-2 text-zinc-200">
                       <span
@@ -527,6 +531,7 @@ export default function App() {
                       Inspect
                     </button>
                   </div>
+                  ) : null}
 
                   <button
                     type="button"
@@ -602,7 +607,7 @@ export default function App() {
                 <FlaskConical className="h-3.5 w-3.5 text-orange-400" />
                 Labs
               </span>
-              {LABS_SUBNAV.map((item) => {
+              {labsSubnav.map((item) => {
                 const active =
                   item.view === 'producer'
                     ? view === 'producer' && producerTab === item.producerTab
@@ -715,8 +720,8 @@ export default function App() {
             <SocialAccountsView plans={plans} onNavigate={navigate} />
           ) : null}
 
-          {view === 'labs' ? (
-            <LabsHubView caps={caps} onNavigate={navigate} />
+          {view === 'labs' || (view === 'engines' && !isAdmin) ? (
+            <LabsHubView caps={caps} isAdmin={isAdmin} onNavigate={navigate} />
           ) : null}
 
           {view === 'producer' ? (
@@ -757,7 +762,7 @@ export default function App() {
           {view === 'teams' ? <TeamsView offline={offline} /> : null}
           {view === 'gallery' ? <GalleryView projects={projects} offline={offline} onNotify={notify} /> : null}
           {view === 'api' ? <DeveloperApiView offline={offline} /> : null}
-          {view === 'engines' ? (
+          {view === 'engines' && isAdmin ? (
             <EnginesView
               caps={caps}
               onRefresh={async () => {
@@ -798,6 +803,7 @@ export default function App() {
               >
                 <BookOpen className="h-3.5 w-3.5 text-zinc-400" /> Learning center
               </a>
+              {isAdmin ? (
               <button
                 type="button"
                 onClick={() => navigate('engines')}
@@ -805,6 +811,7 @@ export default function App() {
               >
                 <Activity className="h-3.5 w-3.5 text-zinc-400" /> Check local engines
               </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => navigate('labs')}
@@ -857,6 +864,7 @@ export default function App() {
         open={searchOpen}
         projects={projects}
         offline={offline}
+        isAdmin={isAdmin}
         onClose={() => setSearchOpen(false)}
         onOpenProject={openProjectResults}
         onNavigate={(targetView, nextTab) => navigate(targetView as StudioView, nextTab)}

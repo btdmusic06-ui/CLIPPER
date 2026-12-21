@@ -26,6 +26,7 @@ export interface CommandSearchModalProps {
   open: boolean;
   projects: ProjectSummary[];
   offline: boolean;
+  isAdmin?: boolean;
   onClose: () => void;
   onOpenProject: (projectId: string) => void;
   onNavigate: (view: string, producerTab?: 'produce' | 'comments' | 'thumbnails' | 'captions' | 'dubbing' | 'search') => void;
@@ -61,6 +62,7 @@ export function CommandSearchModal({
   open,
   projects,
   offline,
+  isAdmin = false,
   onClose,
   onOpenProject,
   onNavigate,
@@ -119,7 +121,7 @@ export function CommandSearchModal({
     return p.id.toLowerCase().includes(q) || (p.title || '').toLowerCase().includes(q) || p.status.toLowerCase().includes(q);
   }).slice(0, 6);
 
-  const matchedCommands = QUICK_COMMANDS.filter((cmd) => {
+  const matchedCommands = QUICK_COMMANDS.filter((item) => isAdmin || item.id !== 'engines').filter((cmd) => {
     if (!q) return true;
     return cmd.label.toLowerCase().includes(q) || cmd.hint.toLowerCase().includes(q);
   });

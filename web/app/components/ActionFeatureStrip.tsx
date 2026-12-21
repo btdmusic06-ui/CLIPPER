@@ -606,7 +606,7 @@ function AutopilotQueueStage({ reduced }: { reduced: boolean }) {
                 transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
                 className={`flex items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-3.5 transition-colors duration-300 ${
                   isPosted
-                    ? 'bg-gradient-to-r from-white/[0.08] via-white/[0.06] to-violet-400/[0.14] border-cyan-400/25 shadow-[0_8px_28px_rgba(163,230,53,0.08)]'
+                    ? 'bg-gradient-to-r from-white/[0.08] via-white/[0.06] to-violet-400/[0.14] border-cyan-400/25 shadow-[0_8px_28px_rgba(56,189,248,0.14)]'
                     : 'bg-white/[0.04] border-white/[0.07]'
                 }`}
               >
@@ -622,7 +622,7 @@ function AutopilotQueueStage({ reduced }: { reduced: boolean }) {
                 <span
                   className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] transition-all duration-300 ${
                     isPosted
-                      ? 'bg-cyan-400/20 text-cyan-300 shadow-[0_0_12px_rgba(163,230,53,0.28)]'
+                      ? 'bg-cyan-400/20 text-cyan-300 shadow-[0_0_12px_rgba(56,189,248,0.34)]'
                       : 'bg-white/[0.05] text-zinc-400'
                   }`}
                 >
@@ -647,7 +647,7 @@ type BrandTile = {
 
 const BRAND_TILES: BrandTile[] = [
   { id: 'colors', label: 'Brand colors', accent: '#2dd4bf', tintBg: 'rgba(45,212,191,0.16)' },
-  { id: 'logo', label: 'Logo', accent: '#a855f7', tintBg: 'rgba(163,230,53,0.16)' },
+  { id: 'logo', label: 'Logo', accent: '#a855f7', tintBg: 'rgba(168,85,247,0.2)' },
   { id: 'intro', label: 'Intro & outro', accent: '#c084fc', tintBg: 'rgba(251,191,36,0.16)' },
   { id: 'music', label: 'Music', accent: '#c084fc', tintBg: 'rgba(192,132,252,0.16)' },
 ];
@@ -820,7 +820,7 @@ function SpeechCleanupStage({ reduced }: { reduced: boolean }) {
         aria-pressed={enhanced}
         className={`inline-flex items-center gap-2.5 rounded-xl border px-3.5 py-2 text-xs font-medium transition-all cursor-pointer ${
           enhanced
-            ? 'border-cyan-400/35 bg-white/[0.08] text-white shadow-[0_0_24px_rgba(163,230,53,0.16)]'
+            ? 'border-cyan-400/35 bg-white/[0.08] text-white shadow-[0_0_24px_rgba(168,85,247,0.2)]'
             : 'border-white/[0.12] bg-white/[0.04] text-zinc-300 hover:bg-white/[0.07]'
         }`}
       >

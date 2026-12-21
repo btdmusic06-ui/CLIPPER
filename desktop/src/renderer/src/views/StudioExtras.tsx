@@ -24,9 +24,11 @@ import type { Account, Capabilities, ProjectSummary, PublishingPlan } from '../l
 
 export function LabsHubView({
   caps,
+  isAdmin = false,
   onNavigate,
 }: {
   caps: Capabilities | null;
+  isAdmin?: boolean;
   onNavigate: (view: StudioView, producerTab?: ProducerTabId) => void;
 }) {
   const videoGenReady = Boolean(caps?.video_gen?.ready || caps?.features?.ai_video_gen);
@@ -59,7 +61,7 @@ export function LabsHubView({
       badge: 'New',
       icon: Sparkles,
       view: 'videogen',
-      meta: videoGenReady ? 'RTX GPU ready' : 'Local GPU required',
+      meta: videoGenReady ? 'Ready' : 'On-demand',
     },
     {
       id: 'producer',
@@ -125,7 +127,7 @@ export function LabsHubView({
           </div>
           <h2 className="mt-2 text-2xl font-bold tracking-tight text-white">CLIPPER Labs</h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Launch specialized AI video tools, manage templates, and inspect local GPU engines.
+            {isAdmin ? 'Launch specialized AI video tools, manage templates, and inspect local GPU engines.' : 'Launch specialized AI video tools and manage workspace templates.'}
           </p>
         </div>
         <button
@@ -138,7 +140,7 @@ export function LabsHubView({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {tools.map((tool) => {
+        {tools.filter((tool) => isAdmin || tool.id !== 'engines').map((tool) => {
           const Icon = tool.icon;
           return (
             <button

@@ -114,7 +114,7 @@ export function StickyWorkflowSection() {
               <span className="inline-flex flex-wrap items-center justify-center gap-2">
                 CLIPPER takes it to
                 <span className="inline-flex items-center gap-2">
-                  <span className="inline-grid h-7 w-7 sm:h-9 sm:w-9 place-items-center rounded-full bg-[#a855f7] text-black shadow-[0_0_20px_rgba(163,230,53,0.45)]">
+                  <span className="inline-grid h-7 w-7 sm:h-9 sm:w-9 place-items-center rounded-full bg-[#a855f7] text-black shadow-[0_0_20px_rgba(168,85,247,0.5)]">
                     <Check className="h-4 w-4 sm:h-5 sm:w-5 stroke-[3]" />
                   </span>
                   posted

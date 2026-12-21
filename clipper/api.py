@@ -757,9 +757,62 @@ def health():
     }
 
 
+def _optional_account(request: Request):
+    auth_header = request.headers.get('authorization') or ''
+    if auth_header.lower().startswith('bearer '):
+        raw_key = auth_header[7:].strip()
+        info = api_keys.authenticate_bearer(db_path(), raw_key)
+        if info:
+            return info
+    token = request.cookies.get(COOKIE)
+    if token:
+        return accounts.session_account(db_path(), token)
+    return None
+
+
+def _sanitize_capabilities_for_public(caps: dict) -> dict:
+    def _bool_flags(obj, keep=('available', 'installed', 'active')):
+        if not isinstance(obj, dict):
+            return obj
+        return {k: bool(obj[k]) for k in keep if k in obj}
+
+    out = dict(caps)
+    if isinstance(caps.get('ffmpeg'), dict):
+        ff = caps['ffmpeg']
+        out['ffmpeg'] = {
+            'available': bool(ff.get('available')),
+            'libass': bool(ff.get('libass')),
+            'afftdn': bool(ff.get('afftdn')),
+            'loudnorm': bool(ff.get('loudnorm')),
+        }
+    if isinstance(caps.get('cuda'), dict):
+        out['cuda'] = {'available': bool(caps['cuda'].get('available'))}
+    if isinstance(caps.get('nvenc'), dict):
+        out['nvenc'] = {'available': bool(caps['nvenc'].get('available'))}
+    for key in ('ffprobe', 'faster_whisper', 'yt_dlp', 'opencv', 'ollama', 'pyannote', 'insightface', 'onnxruntime', 'av'):
+        if isinstance(caps.get(key), dict):
+            out[key] = _bool_flags(caps[key])
+    if isinstance(caps.get('engines'), dict):
+        out['engines'] = {
+            name: _bool_flags(val) if isinstance(val, dict) else val
+            for name, val in caps['engines'].items()
+        }
+    if isinstance(caps.get('video_gen'), dict):
+        vg = caps['video_gen']
+        out['video_gen'] = {
+            k: v for k, v in vg.items()
+            if k not in ('gpu_name', 'device', 'model_path', 'checkpoint_path', 'error', 'reason', 'fallback', 'hf_token')
+        }
+    return out
+
+
 @app.get('/api/capabilities')
-def api_capabilities(refresh: int = 0):
-    return media_env.capabilities(refresh=bool(refresh))
+def api_capabilities(request: Request, refresh: int = 0):
+    caps = media_env.capabilities(refresh=bool(refresh))
+    acct = _optional_account(request)
+    if acct and acct.get('role') == 'admin':
+        return caps
+    return _sanitize_capabilities_for_public(caps)
 
 
 @app.post('/projects', status_code=202)
