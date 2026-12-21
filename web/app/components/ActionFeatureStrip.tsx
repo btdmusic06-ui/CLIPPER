@@ -922,6 +922,29 @@ export function ActionFeatureStrip() {
     return () => window.removeEventListener('resize', updateBounds);
   }, [updateBounds]);
 
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || reduced) return;
+    let visible = false;
+    let lastInteraction = 0;
+    const pause = () => { lastInteraction = Date.now(); };
+    const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }, { threshold: 0.25 });
+    observer.observe(el);
+    el.addEventListener('pointerdown', pause);
+    el.addEventListener('touchstart', pause, { passive: true });
+    el.addEventListener('wheel', pause, { passive: true });
+    const timer = window.setInterval(() => {
+      if (!visible || document.hidden || dragStateRef.current.active || el.matches(':hover') && window.matchMedia('(hover: hover)').matches || el.contains(document.activeElement) || Date.now() - lastInteraction < 5000) return;
+      const max = el.scrollWidth - el.clientWidth;
+      if (max <= 4) return;
+      const cards = Array.from(el.querySelectorAll('article'));
+      const first = cards[0];
+      const next = cards.find(card => card.offsetLeft - first.offsetLeft > el.scrollLeft + 8);
+      el.scrollTo({ left: el.scrollLeft >= max - 8 ? 0 : next ? Math.min(max, next.offsetLeft - first.offsetLeft) : max, behavior: 'smooth' });
+    }, 3500);
+    return () => { window.clearInterval(timer); observer.disconnect(); el.removeEventListener('pointerdown', pause); el.removeEventListener('touchstart', pause); el.removeEventListener('wheel', pause); };
+  }, [reduced]);
+
   function scrollByCard(dir: -1 | 1) {
     const el = scrollRef.current;
     if (!el) return;
