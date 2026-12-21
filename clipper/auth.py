@@ -37,7 +37,8 @@ BUSINESS_FEATURES = PRO_FEATURES | frozenset({
 
 PLAN_ENTITLEMENTS: dict[str, dict[str, Any]] = {
     'free': {
-        'minutes': 30,
+        'minutes': 120,
+        'allowance_period': 'day',
         'max_resolution': '720p',
         'watermark_free': False,
         'max_team_seats': 1,
@@ -73,12 +74,32 @@ PLAN_ENTITLEMENTS: dict[str, dict[str, Any]] = {
 RESOLUTION_ORDER = {'720p': 1, '1080p': 2, '1440p': 3, '4k': 4}
 
 
-def entitlements_for_plan(plan: str | None) -> dict[str, Any]:
+def is_admin(account: dict[str, Any] | None) -> bool:
+    return accounts.is_admin_account(account)
+
+
+def entitlements_for_plan(plan: str | None, *, is_admin: bool = False) -> dict[str, Any]:
     canonical = accounts.normalize_plan(plan)
     spec = PLAN_ENTITLEMENTS[canonical]
+    if is_admin:
+        biz = PLAN_ENTITLEMENTS['business']
+        return {
+            'plan': canonical,
+            'minutes': spec['minutes'],
+            'allowance_period': spec.get('allowance_period', 'month'),
+            'unlimited': True,
+            'max_resolution': '4k',
+            'watermark_free': True,
+            'max_team_seats': max(spec['max_team_seats'], biz['max_team_seats']),
+            'api_rate_limit': max(spec['api_rate_limit'], biz['api_rate_limit']),
+            'features': sorted(BUSINESS_FEATURES),
+            'enforced': entitlements_enforced(),
+        }
     return {
         'plan': canonical,
         'minutes': spec['minutes'],
+        'allowance_period': spec.get('allowance_period', 'month'),
+        'unlimited': False,
         'max_resolution': spec['max_resolution'],
         'watermark_free': spec['watermark_free'],
         'max_team_seats': spec['max_team_seats'],
@@ -89,6 +110,8 @@ def entitlements_for_plan(plan: str | None) -> dict[str, Any]:
 
 
 def has_feature(account: dict[str, Any], feature: str) -> bool:
+    if is_admin(account):
+        return True
     canonical = accounts.normalize_plan(account.get('plan'))
     return feature in PLAN_ENTITLEMENTS[canonical]['features']
 
@@ -125,7 +148,7 @@ def enforce_feature(account: dict[str, Any], feature: str) -> None:
 
 
 def enforce_resolution(account: dict[str, Any], resolution: str | None) -> None:
-    if not entitlements_enforced() or not resolution:
+    if not entitlements_enforced() or not resolution or is_admin(account):
         return
     current = accounts.normalize_plan(account.get('plan'))
     max_res = PLAN_ENTITLEMENTS[current]['max_resolution']

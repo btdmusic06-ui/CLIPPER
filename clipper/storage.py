@@ -213,7 +213,7 @@ def user_storage_usage(db_path: Path | str, owner_id: str, plan: str | None = 'f
 
 
 def check_quota(db_path: Path | str, owner_id: str, plan: str | None, additional_bytes: int) -> None:
-    if additional_bytes <= 0:
+    if additional_bytes <= 0 or accounts.is_admin_id(db_path, owner_id):
         return
     usage = user_storage_usage(db_path, owner_id, plan)
     if usage['used_bytes'] + additional_bytes > usage['quota_bytes']:

@@ -12,5 +12,5 @@ class Accounts(unittest.TestCase):
  def test_quota(self):
   with tempfile.TemporaryDirectory() as d:
    p=Path(d)/'a.db'; i=register(p,'a@example.com','long-password-123')
-   self.assertTrue(charge(p,i,30)); self.assertFalse(charge(p,i,1)); self.assertEqual(overview(p)[0]['used'],30)
+   self.assertTrue(charge(p,i,120)); self.assertFalse(charge(p,i,1)); self.assertEqual(overview(p)[0]['used'],120)
    with self.assertRaises(ValueError): charge(p,i,-1)

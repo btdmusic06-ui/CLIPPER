@@ -243,8 +243,10 @@ def public_account(info):
     out['role'] = info.get('role', 'user')
     out['extra_credits'] = info.get('extra_credits', 0)
     out['base_allowance'] = info.get('base_allowance', info.get('allowance', 0))
+    out['allowance_period'] = info.get('allowance_period', accounts.allowance_period(info.get('plan')))
+    out['unlimited'] = bool(info.get('unlimited') or accounts.is_admin_account(info))
     out['retention_days'] = info.get('retention_days', 90)
-    out['entitlements'] = auth.entitlements_for_plan(info.get('plan'))
+    out['entitlements'] = auth.entitlements_for_plan(info.get('plan'), is_admin=accounts.is_admin_account(info))
     sub = billing.get_subscription(db_path(), info['id']) if info.get('id') else None
     out['subscription'] = (
         {
@@ -430,12 +432,10 @@ def _enqueue_project(media_file: Path, *, account: dict, words, query: str, lang
             402,
             detail={
                 'code': 'quota_exceeded',
-                'message': (
-                    f"Monthly allowance exceeded: plan '{info['plan']}' allows {info['allowance']} minutes, "
-                    f"{info['remaining']} remaining, {minutes} required"
-                ),
+                'message': accounts.quota_exceeded_message(info, minutes),
                 'current_plan': info['plan'],
                 'allowance': info['allowance'],
+                'allowance_period': info.get('allowance_period', accounts.allowance_period(info.get('plan'))),
                 'used': info['used'],
                 'remaining': info['remaining'],
                 'required_minutes': minutes,
@@ -2250,7 +2250,7 @@ def api_team_members_add(team_id: str, body: TeamMemberAddRequest, account: dict
     role = teams.get_member_role(db_path(), team_id, account['id'])
     if role not in teams.ADMIN_ROLES:
         raise HTTPException(403, 'Owner or admin role required to manage members')
-    if auth.entitlements_enforced():
+    if auth.entitlements_enforced() and not accounts.is_admin_account(account):
         max_seats = auth.entitlements_for_plan(account.get('plan'))['max_team_seats']
         current_m = teams.list_members(db_path(), team_id)
         if len(current_m['members']) + len(current_m['invites']) >= max_seats:

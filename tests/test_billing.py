@@ -244,7 +244,7 @@ def test_webhook_signature_idempotency_and_subscription_lifecycle(billing_env, m
     assert me_billing['subscription']['status'] == 'past_due'
     assert me_billing['account']['plan'] == 'pro'
 
-    # 5. customer.subscription.deleted -> canceled + downgraded to free (30 min)
+    # 5. customer.subscription.deleted -> canceled + downgraded to free (120 min/day)
     ev4 = {
         'id': 'evt_sub_del_004',
         'type': 'customer.subscription.deleted',
@@ -253,7 +253,8 @@ def test_webhook_signature_idempotency_and_subscription_lifecycle(billing_env, m
     assert _send_event(ev4).status_code == 200
     acct_after = accounts.account(api.db_path(), acct_id)
     assert acct_after['plan'] == 'free'
-    assert acct_after['allowance'] == 30
+    assert acct_after['allowance'] == 120
+    assert acct_after['allowance_period'] == 'day'
     assert billing.get_subscription(api.db_path(), acct_id)['status'] == 'canceled'
 
 
@@ -288,9 +289,9 @@ def test_entitlement_gates_legacy_aliases_and_402_quota_exceeded(billing_env):
     assert accounts.account(api.db_path(), acct_id)['plan'] == 'business'
     assert client.post('/api/teams', json={'name': 'Business Studio'}).status_code == 201
 
-    # Minute exhaustion -> structured 402 quota_exceeded
+    # Minute exhaustion -> structured 402 quota_exceeded (free = 120 min/day)
     accounts.set_plan(api.db_path(), acct_id, 'free', reset_usage=True)
-    assert accounts.charge(api.db_path(), acct_id, 30) is True
+    assert accounts.charge(api.db_path(), acct_id, 120) is True
     vid = billing_env['tmp'] / 'tiny.mp4'
     _make_tiny_video(vid, duration=2.0)
     with vid.open('rb') as fh:
@@ -303,7 +304,10 @@ def test_entitlement_gates_legacy_aliases_and_402_quota_exceeded(billing_env):
     d_402 = r_402.json()['detail']
     assert d_402['code'] == 'quota_exceeded'
     assert d_402['current_plan'] == 'free'
-    assert d_402['allowance'] == 30
+    assert d_402['allowance'] == 120
+    assert d_402['allowance_period'] == 'day'
+    assert 'Daily allowance exceeded' in d_402['message']
+    assert '120 minutes/day' in d_402['message']
     assert d_402['remaining'] == 0
     assert d_402['upgrade_url'] == '/pricing'
 
@@ -395,3 +399,78 @@ def test_clip_download_1440p_and_4k_gating_and_real_dimensions(billing_env):
     prod_rev = prod_data['rendered_revisions'][0]['revision']
     prod_json = json.loads((api.ROOT / pid / f'edit-{prod_rev}.json').read_text())
     assert prod_json['resolution'] == '4k'
+
+
+def test_free_daily_quota_120_min_and_rollover_and_paid_plans_unchanged(billing_env):
+    path = api.db_path()
+    # 1. Free user can process a 46-minute video (and up to 120 min/day), blocked above 120
+    free_id = accounts.register(path, 'daily-free@example.com', 'StrongPassword123!')
+    assert accounts.charge(path, free_id, 46) is True
+    acct = accounts.account(path, free_id)
+    assert acct['allowance'] == 120
+    assert acct['allowance_period'] == 'day'
+    assert acct['used'] == 46
+    assert acct['remaining'] == 74
+    assert accounts.charge(path, free_id, 74) is True
+    assert accounts.charge(path, free_id, 1) is False
+
+    # 2. Daily rollover on a new UTC day resets free usage to 0
+    with accounts.closing(accounts.connect(path)) as c, c:
+        c.execute("UPDATE accounts SET usage_date='2000-01-01' WHERE id=?", (free_id,))
+    rolled = accounts.account(path, free_id)
+    assert rolled['used'] == 0
+    assert rolled['remaining'] == 120
+    assert accounts.charge(path, free_id, 46) is True
+    assert accounts.account(path, free_id)['used'] == 46
+
+    # 3. Paid plans (starter=150/mo, pro=500/mo, business=1500/mo) remain untouched
+    for plan_id, expected_min in (('starter', 150), ('pro', 500), ('business', 1500)):
+        uid = accounts.register(path, f'{plan_id}-check@example.com', 'StrongPassword123!')
+        accounts.set_plan(path, uid, plan_id, reset_usage=True)
+        info = accounts.account(path, uid)
+        assert info['allowance'] == expected_min
+        assert info['allowance_period'] == 'month'
+        assert accounts.charge(path, uid, expected_min) is True
+        assert accounts.charge(path, uid, 1) is False
+
+
+def test_admin_unlimited_allowance_and_entitlement_bypass(billing_env, monkeypatch: pytest.MonkeyPatch):
+    path = api.db_path()
+    # Admin via role == 'admin' even while on 'free' plan
+    admin_client = TestClient(api.app)
+    _register_and_login(admin_client, 'boss-admin@example.com')
+    admin_id = [a for a in accounts.overview(path) if a['email'] == 'boss-admin@example.com'][0]['id']
+    accounts.set_role(path, admin_id, 'admin')
+
+    # Exceeds 120-minute free cap repeatedly without error
+    assert accounts.charge(path, admin_id, 200) is True
+    assert accounts.charge(path, admin_id, 500) is True
+    assert accounts.account(path, admin_id)['unlimited'] is True
+
+    # Admin bypasses feature, resolution, and storage quota caps even on 'free' plan
+    admin_acct = accounts.account(path, admin_id)
+    auth.enforce_feature(admin_acct, 'teams')
+    auth.enforce_feature(admin_acct, 'ai_producer')
+    auth.enforce_resolution(admin_acct, '4k')
+    from clipper import storage
+    storage.check_quota(path, admin_id, 'free', 100 * 1024 * 1024 * 1024)
+
+    me = admin_client.get('/auth/me').json()
+    assert me['role'] == 'admin'
+    assert me['unlimited'] is True
+    assert me['entitlements']['unlimited'] is True
+    assert me['entitlements']['max_resolution'] == '4k'
+    assert me['entitlements']['watermark_free'] is True
+    assert 'teams' in me['entitlements']['features']
+
+    # Admin via CLIPPER_ADMIN_EMAILS env var (even if DB role was 'user')
+    monkeypatch.setenv('CLIPPER_ADMIN_EMAILS', 'env-admin@example.com')
+    env_admin_id = accounts.register(path, 'env-admin@example.com', 'StrongPassword123!')
+    with accounts.closing(accounts.connect(path)) as c, c:
+        c.execute("UPDATE accounts SET role='user' WHERE id=?", (env_admin_id,))
+    assert accounts.charge(path, env_admin_id, 300) is True
+    env_acct = accounts.account(path, env_admin_id)
+    assert env_acct['role'] == 'admin'
+    assert env_acct['unlimited'] is True
+    auth.enforce_resolution(env_acct, '4k')
+    auth.enforce_feature(env_acct, 'teams')

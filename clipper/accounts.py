@@ -13,7 +13,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 
 PLANS = {
-    'free': 30,
+    'free': 120,
     'starter': 150,
     'pro': 500,
     'business': 1500,
@@ -31,15 +31,55 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _utc_day() -> str:
+    return datetime.now(timezone.utc).date().isoformat()
+
+
 def normalize_plan(plan: str | None) -> str:
     key = (plan or 'free').strip().lower()
     key = PLAN_ALIASES.get(key, key)
     return key if key in ('free', 'starter', 'pro', 'business') else 'free'
 
 
+def allowance_period(plan: str | None) -> str:
+    return 'day' if normalize_plan(plan) == 'free' else 'month'
+
+
 def _admin_emails() -> set[str]:
     raw = os.environ.get('CLIPPER_ADMIN_EMAILS', '')
     return {item.strip().lower() for item in raw.split(',') if item.strip()}
+
+
+def is_admin_account(acct: dict | sqlite3.Row | None) -> bool:
+    if not acct:
+        return False
+    keys = set(acct.keys())
+    role = (acct['role'] or 'user') if 'role' in keys else 'user'
+    if str(role).strip().lower() == 'admin':
+        return True
+    email = (acct['email'] or '') if 'email' in keys else ''
+    return str(email).strip().lower() in _admin_emails()
+
+
+def is_admin_id(path, account_id: str | None) -> bool:
+    if not account_id:
+        return False
+    with closing(connect(path)) as c:
+        r = c.execute('SELECT email, role FROM accounts WHERE id=?', (account_id,)).fetchone()
+        return is_admin_account(r)
+
+
+def quota_exceeded_message(info: dict, required_minutes: int) -> str:
+    plan = normalize_plan(info.get('plan'))
+    if allowance_period(plan) == 'day':
+        return (
+            f"Daily allowance exceeded: plan '{plan}' allows {info['allowance']} minutes/day, "
+            f"{info['remaining']} remaining, {required_minutes} required"
+        )
+    return (
+        f"Monthly allowance exceeded: plan '{plan}' allows {info['allowance']} minutes, "
+        f"{info['remaining']} remaining, {required_minutes} required"
+    )
 
 
 def _plan_allowance(c: sqlite3.Connection, canonical: str) -> int:
@@ -84,6 +124,7 @@ def connect(path):
         ('extra_credits', 'INTEGER DEFAULT 0'),
         ('retention_days', 'INTEGER DEFAULT 90'),
         ('last_active_at', 'TEXT'),
+        ('usage_date', 'TEXT'),
     ]
     for col, col_def in migrations:
         if col not in cols:
@@ -109,10 +150,15 @@ def _format_account(r, c: sqlite3.Connection | None = None) -> dict:
     base_allowance = _plan_allowance(c, canonical) if c is not None else PLANS.get(canonical, PLANS['free'])
     extra_credits = int(r['extra_credits'] or 0) if 'extra_credits' in keys else 0
     total_allowance = base_allowance + extra_credits
-    used = int(r['used'] or 0)
-    role_val = (r['role'] or 'user') if 'role' in keys else 'user'
+    is_admin = is_admin_account(r)
+    role_val = 'admin' if is_admin else ((r['role'] or 'user') if 'role' in keys else 'user')
     if role_val not in VALID_ROLES:
         role_val = 'user'
+    period = allowance_period(canonical)
+    used = int(r['used'] or 0)
+    usage_date = r['usage_date'] if 'usage_date' in keys else None
+    if period == 'day' and not is_admin and usage_date and usage_date != _utc_day():
+        used = 0
     return {
         'id': r['id'],
         'email': r['email'],
@@ -123,6 +169,8 @@ def _format_account(r, c: sqlite3.Connection | None = None) -> dict:
         'base_allowance': base_allowance,
         'extra_credits': extra_credits,
         'remaining': max(0, total_allowance - used),
+        'allowance_period': period,
+        'unlimited': is_admin,
         'role': role_val,
         'retention_days': int(r['retention_days'] or 90) if 'retention_days' in keys else 90,
         'last_active_at': r['last_active_at'] if 'last_active_at' in keys else None,
@@ -196,14 +244,31 @@ def charge(path, id, minutes):
         raise ValueError('Positive integer minutes required')
     with closing(connect(path)) as c, c:
         c.execute('BEGIN IMMEDIATE')
-        r = c.execute('SELECT plan,used,extra_credits FROM accounts WHERE id=?', (id,)).fetchone()
+        r = c.execute('SELECT email,role,plan,used,extra_credits,usage_date FROM accounts WHERE id=?', (id,)).fetchone()
         if not r:
             return False
+        if is_admin_account(r):
+            c.execute('UPDATE accounts SET used=used+?, last_active_at=? WHERE id=?', (minutes, _utc_now(), id))
+            return True
         canonical = normalize_plan(r['plan'])
+        today = _utc_day()
+        current_used = int(r['used'] or 0)
+        daily_rolled = False
+        if allowance_period(canonical) == 'day' and r['usage_date'] and r['usage_date'] != today:
+            current_used = 0
+            daily_rolled = True
         allowance = _plan_allowance(c, canonical) + int(r['extra_credits'] or 0)
-        if int(r['used'] or 0) + minutes > allowance:
+        if current_used + minutes > allowance:
+            if daily_rolled:
+                c.execute('UPDATE accounts SET used=0, usage_date=? WHERE id=?', (today, id))
             return False
-        c.execute('UPDATE accounts SET used=used+?, last_active_at=? WHERE id=?', (minutes, _utc_now(), id))
+        if allowance_period(canonical) == 'day':
+            c.execute(
+                'UPDATE accounts SET used=?, usage_date=?, last_active_at=? WHERE id=?',
+                (current_used + minutes, today, _utc_now(), id),
+            )
+        else:
+            c.execute('UPDATE accounts SET used=used+?, last_active_at=? WHERE id=?', (minutes, _utc_now(), id))
         return True
 
 
@@ -224,7 +289,7 @@ def overview(path):
 def account(path, id):
     with closing(connect(path)) as c:
         r = c.execute(
-            'SELECT id,email,display_name,plan,used,extra_credits,role,retention_days,last_active_at,stripe_customer_id,period_start,period_end '
+            'SELECT id,email,display_name,plan,used,extra_credits,role,retention_days,last_active_at,stripe_customer_id,period_start,period_end,usage_date '
             'FROM accounts WHERE id=?',
             (id,),
         ).fetchone()
@@ -348,7 +413,7 @@ def find_by_stripe_customer(path, customer_id: str) -> dict | None:
         return None
     with closing(connect(path)) as c:
         r = c.execute(
-            'SELECT id,email,display_name,plan,used,extra_credits,role,retention_days,last_active_at,stripe_customer_id,period_start,period_end '
+            'SELECT id,email,display_name,plan,used,extra_credits,role,retention_days,last_active_at,stripe_customer_id,period_start,period_end,usage_date '
             'FROM accounts WHERE stripe_customer_id=?',
             (customer_id,),
         ).fetchone()
@@ -373,9 +438,10 @@ def set_plan(
         new_ps = period_start if period_start is not None else r['period_start']
         new_pe = period_end if period_end is not None else r['period_end']
         if reset_usage:
+            new_usage_date = _utc_day() if allowance_period(canonical) == 'day' else None
             c.execute(
-                'UPDATE accounts SET plan=?, used=0, period_start=?, period_end=?, updated_at=? WHERE id=?',
-                (canonical, new_ps, new_pe, now, account_id),
+                'UPDATE accounts SET plan=?, used=0, usage_date=?, period_start=?, period_end=?, updated_at=? WHERE id=?',
+                (canonical, new_usage_date, new_ps, new_pe, now, account_id),
             )
         else:
             c.execute(
@@ -405,7 +471,7 @@ def session_account(path, token):
     with closing(connect(path)) as c:
         r = c.execute(
             'SELECT a.id,a.email,a.display_name,a.plan,a.used,a.extra_credits,a.role,a.retention_days,a.last_active_at,'
-            'a.stripe_customer_id,a.period_start,a.period_end,s.expires '
+            'a.stripe_customer_id,a.period_start,a.period_end,a.usage_date,s.expires '
             'FROM sessions s JOIN accounts a ON a.id=s.account WHERE s.token_hash=?',
             (_token_hash(token),),
         ).fetchone()
