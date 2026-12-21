@@ -481,3 +481,6 @@ body {
     animation: none !important;
   }
 }
+.platform-strip-track {
+  animation-duration: 30s;
+}

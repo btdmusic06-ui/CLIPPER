@@ -6,7 +6,7 @@ import { HeroImport } from './components/HeroImport';
 import { HomeHero } from './components/HomeHero';
 import { AmbientHalo, MotionReveal } from './components/MotionReveal';
 import { PartnerResultsSection } from './components/PartnerResultsSection';
-import { PlatformMarquee } from './components/PlatformMarquee';
+import { PlatformMarqueeStrip } from './components/PlatformMarqueeStrip';
 import { ScrollFocusQuote } from './components/ScrollFocusQuote';
 import { SiteFooter } from './components/SiteFooter';
 import { SiteHeader } from './components/SiteHeader';
@@ -31,7 +31,7 @@ export default function HomePage() {
       <SiteHeader />
       <main className="relative z-0">
         <HomeHero />
-        <PlatformMarquee />
+        <PlatformMarqueeStrip />
         <section className="relative border-t border-white/[0.1] py-10 px-4 sm:px-6 text-center">
           <MotionReveal>
             <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#9A9AA6]">
