@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import { HeroImport } from './HeroImport';
+import { ClipperMark } from './ClipperLogo';
 
 type Spec = { k: string; v?: string; tag?: string };
 type AppScene = {
@@ -441,8 +442,8 @@ export function ScrollTour() {
       <div className="nav-wrap">
         <nav className="nav" aria-label="CLIPPER">
           <Link className="logo" href="/" aria-label="CLIPPER" style={{ gap: 2 }}>
-            <img src="/brand/clipper-mark.png" alt="" aria-hidden="true" width={22} height={22} />
-            <span aria-hidden="true">LIPPER</span>
+            <ClipperMark size={22} />
+            <span aria-hidden="true">CLIPPER</span>
           </Link>
           <div className="seg">
             <button type="button" id="btnFull" className="is-on">Full mode</button>
