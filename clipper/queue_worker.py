@@ -381,13 +381,17 @@ def cancel_job(path: Path | str, job_id: str, *, owner: str | None = None, is_ad
 def retry_job(path: Path | str, job_id: str, *, owner: str | None = None, is_admin: bool = False) -> dict[str, Any] | None:
     now_iso = _utc_now()
     with closing(connect(path)) as c, c:
+        # Lock the state check and transition together, so only one caller dispatches.
+        c.execute('BEGIN IMMEDIATE')
         row = c.execute('SELECT * FROM processing_jobs WHERE id=?', (job_id,)).fetchone()
         if not row:
             return None
         if owner and not is_admin and row['owner'] != owner:
             raise PermissionError('Access denied to job')
         if row['status'] not in ('failed', 'canceled'):
-            return _format_job(row)
+            result = _format_job(row)
+            result['_retry_queued'] = False
+            return result
         logs = _append_log(row['logs_json'], 'Job manually queued for retry', 'queued')
         c.execute(
             '''UPDATE processing_jobs
@@ -396,7 +400,9 @@ def retry_job(path: Path | str, job_id: str, *, owner: str | None = None, is_adm
                WHERE id=?''',
             (logs, now_iso, job_id),
         )
-    return get_job(path, job_id)
+        result = _format_job(c.execute('SELECT * FROM processing_jobs WHERE id=?', (job_id,)).fetchone())
+        result['_retry_queued'] = True
+        return result
 
 
 def gpu_slot():

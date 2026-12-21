@@ -162,6 +162,8 @@ export function OpenMotionView({
   );
   const [projectClips, setProjectClips] = useState<Clip[]>([]);
   const [clipsProjectId, setClipsProjectId] = useState('');
+  const [clipsLoadError, setClipsLoadError] = useState(false);
+  const [clipsRetry, setClipsRetry] = useState(0);
   const [selectedClipIndex, setSelectedClipIndex] = useState<number>(initialClipIndex);
   const [videoFile, setVideoFile] = useState<File | null>(null);
 
@@ -270,6 +272,7 @@ export function OpenMotionView({
   useEffect(() => {
     setProjectClips([]);
     setClipsProjectId('');
+    setClipsLoadError(false);
     if (offline || !selectedProjectId || sourceMode !== 'project') return;
     let cancelled = false;
     void api
@@ -278,12 +281,12 @@ export function OpenMotionView({
         if (!cancelled) { setProjectClips(list); setClipsProjectId(selectedProjectId); }
       })
       .catch(() => {
-        if (!cancelled) { setProjectClips([]); setSelectedClipIndex(0); setClipsProjectId(selectedProjectId); }
+        if (!cancelled) setClipsLoadError(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [offline, selectedProjectId, sourceMode]);
+  }, [offline, selectedProjectId, sourceMode, clipsRetry]);
 
   // Poll active running job
   useEffect(() => {
@@ -385,7 +388,7 @@ export function OpenMotionView({
       return;
     }
     if (sourceMode === 'project' && clipsProjectId !== selectedProjectId) {
-      setFormError('Wait for this project’s clips to load.');
+      setFormError(clipsLoadError ? 'Could not load clips. Select Retry and try again.' : 'Wait for this project’s clips to load.');
       return;
     }
 
@@ -558,6 +561,11 @@ export function OpenMotionView({
                       </option>
                     ))}
                   </select>
+                  {clipsLoadError && (
+                    <span role="alert" className="block text-xs text-rose-300">
+                      Could not load clips. <button type="button" className="underline" onClick={() => setClipsRetry((value) => value + 1)}>Retry</button>
+                    </span>
+                  )}
                 </label>
               </div>
             ) : (

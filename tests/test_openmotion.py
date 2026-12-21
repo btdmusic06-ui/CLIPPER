@@ -436,3 +436,16 @@ def test_retry_submits_openmotion_only_after_failure(tmp_path, monkeypatch):
     queue_worker.mark_complete(path, jid)
     api.api_retry_job(jid, account)
     assert len(submitted) == 1  # A completed job must not be started again.
+
+
+def test_concurrent_retries_only_queue_once(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from clipper import queue_worker
+    monkeypatch.setattr(queue_worker, '_redis_client', lambda: None)
+    path = tmp_path / 'queue.sqlite'
+    job = queue_worker.enqueue_job(path, owner='owner', job_type='openmotion_preview')
+    queue_worker.mark_failed(path, job['id'], 'render failed')
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: queue_worker.retry_job(path, job['id'], owner='owner'), range(2)))
+    assert sum(bool(result['_retry_queued']) for result in results) == 1
+    assert all(result['status'] == 'queued' for result in results)

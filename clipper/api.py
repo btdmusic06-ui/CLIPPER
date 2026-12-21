@@ -2741,14 +2741,13 @@ def api_cancel_job(job_id: str, account: dict = Depends(current_account)):
 
 @app.post('/api/jobs/{job_id}/retry')
 def api_retry_job(job_id: str, account: dict = Depends(current_account)):
-    previous = queue_worker.get_job(db_path(), job_id)
     try:
         item = queue_worker.retry_job(db_path(), job_id, owner=account['id'], is_admin=(account.get('role') == 'admin'))
     except PermissionError:
         raise HTTPException(403, 'Access denied')
     if not item:
         raise HTTPException(404, 'Job not found')
-    if previous and previous.get('status') not in ('failed', 'canceled'):
+    if not item.pop('_retry_queued', False):
         return item
     pid = item.get('project_id')
     if str(item.get('job_type') or '').startswith('openmotion_'):
@@ -3085,11 +3084,10 @@ def api_admin_queue(status: str | None = None, limit: int = 100, account: dict =
 
 @app.post('/api/admin/jobs/{job_id}/retry')
 def api_admin_retry_job(job_id: str, request: Request, account: dict = Depends(require_admin)):
-    previous = queue_worker.get_job(db_path(), job_id)
     item = queue_worker.retry_job(db_path(), job_id, is_admin=True)
     if not item:
         raise HTTPException(404, 'Job not found')
-    if previous and previous.get('status') not in ('failed', 'canceled'):
+    if not item.pop('_retry_queued', False):
         return item
     pid = item.get('project_id')
     if str(item.get('job_type') or '').startswith('openmotion_'):
