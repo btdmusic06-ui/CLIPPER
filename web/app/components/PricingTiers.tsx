@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { AlertCircle, Check, ExternalLink, Info, Loader2 } from 'lucide-react';
+import { AlertCircle, Check, ExternalLink, Info, Loader2, X } from 'lucide-react';
 import { useAuth } from './AuthProvider';
 import {
   ApiError,
@@ -12,6 +12,17 @@ import {
   type BillingInterval,
   type PlanId,
 } from '../lib/authClient';
+
+const FREE_FEATURES: Array<{ text: string; included: boolean }> = [
+  { text: '120 min/day processing (resets daily)', included: true },
+  { text: '720p HD exports', included: true },
+  { text: '2 GB storage', included: true },
+  { text: '1 seat', included: true },
+  { text: 'Watermarked exports', included: true },
+  { text: 'No 1080p / 4K UHD exports', included: false },
+  { text: 'No watermark-free exports', included: false },
+  { text: 'No AI Producer, API or team workspace', included: false },
+];
 
 const STARTER_FEATURES: Array<{ text: string; info?: string; bold?: boolean }> = [
   { text: '150 credits', info: '1 credit = 1 processing minute per month', bold: true },
@@ -130,7 +141,7 @@ export function PricingTiers() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto">
+    <div className="max-w-7xl mx-auto">
       {checkoutCanceled ? (
         <div className="mb-5 rounded-xl border border-white/[0.1] bg-[#0B0B0F] p-3.5 text-[13px] text-zinc-300 text-center">
           Checkout was canceled — no charge was made. Choose a plan below whenever you&apos;re ready.
@@ -173,8 +184,49 @@ export function PricingTiers() {
         </div>
       </div>
 
-      {/* 3-Column Grid */}
-      <div className="mt-7 grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+      {/* 4-Column Grid */}
+      <div className="mt-7 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 items-stretch">
+        {/* FREE */}
+        <article className="rounded-[26px] border border-white/[0.14] bg-[#0B0B0F]/95 backdrop-blur-xl p-6 sm:p-7 flex flex-col transition-all duration-300 hover:border-violet-400/40">
+          <h2 className="text-[22px] font-bold text-white">Free</h2>
+
+          <div className="mt-4 min-h-[82px]">
+            <p className="text-[32px] font-extrabold leading-tight tracking-tight text-white">
+              € 0 <span className="text-[17px] font-bold">EUR</span>
+            </p>
+            <p className="mt-1 text-[12px] text-zinc-400">Free forever · No credit card required</p>
+          </div>
+
+          {currentPlan === 'free' ? (
+            <Link
+              href="/studio"
+              className="mt-5 block w-full rounded-lg border border-violet-400/35 bg-violet-400/10 py-2.5 text-center text-sm font-semibold text-violet-300 transition-colors hover:bg-violet-400/15"
+            >
+              Current plan
+            </Link>
+          ) : (
+            <Link
+              href={authenticated ? '/studio' : '/signup'}
+              className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#2e2e34] py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#3a3a42]"
+            >
+              Get started free
+            </Link>
+          )}
+
+          <ul className="mt-6 space-y-3 text-[13px] text-zinc-200 flex-1">
+            {FREE_FEATURES.map((item) => (
+              <li key={item.text} className={'flex items-start gap-2.5 leading-snug ' + (item.included ? '' : 'text-zinc-500')}>
+                {item.included ? (
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-white" />
+                ) : (
+                  <X className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
+                )}
+                <span>{item.text}</span>
+              </li>
+            ))}
+          </ul>
+        </article>
+
         {/* STARTER */}
         <article className="rounded-[26px] border border-white/[0.14] bg-[#0B0B0F]/95 backdrop-blur-xl p-6 sm:p-7 flex flex-col transition-all duration-300 hover:border-white/[0.28]">
           <h2 className="text-[22px] font-bold text-white">Starter</h2>
