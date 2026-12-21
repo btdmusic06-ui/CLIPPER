@@ -85,8 +85,8 @@ export function PricingTiers() {
     }
   }
 
-  function renderPlanButton(planId: 'starter' | 'pro', targetInterval: BillingInterval, primary: boolean) {
-    const label = planId === 'pro' ? 'Get Pro' : 'Get Starter';
+  function renderPlanButton(planId: 'starter' | 'pro' | 'business', targetInterval: BillingInterval, primary: boolean) {
+    const label = planId === 'pro' ? 'Get Pro' : planId === 'business' ? 'Get Business' : 'Get Starter';
     const cls = primary
       ? 'mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#f5f3ec] py-2.5 text-sm font-semibold text-[#111115] transition-colors hover:bg-white cursor-pointer disabled:opacity-60'
       : 'mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#2e2e34] py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#3a3a42] cursor-pointer disabled:opacity-60';
@@ -168,7 +168,7 @@ export function PricingTiers() {
               (interval === 'year' ? 'bg-[#27272c] text-white' : 'text-zinc-400 hover:text-zinc-200')
             }
           >
-            Yearly <span className="font-semibold text-emerald-400">(up to 50% off)</span>
+            Yearly <span className="font-semibold text-emerald-400">(save 20%)</span>
           </button>
         </div>
       </div>
@@ -180,19 +180,37 @@ export function PricingTiers() {
           <h2 className="text-[22px] font-bold text-white">Starter</h2>
 
           <div className="mt-4 min-h-[82px]">
-            <p className="text-[32px] font-extrabold leading-tight tracking-tight text-white">
-              € 15 <span className="text-[17px] font-bold">EUR</span>
-              <span className="text-[13px] font-normal text-zinc-400">/mo</span>
-            </p>
-            <p className="mt-1 inline-flex items-center gap-1.5 text-[12px] text-zinc-400">
-              <span>€15 billed monthly</span>
-              <span title="150 monthly credits · cancel anytime" className="inline-flex text-zinc-500">
-                <Info className="h-3.5 w-3.5" />
-              </span>
-            </p>
+            {interval === 'year' ? (
+              <>
+                <p className="text-[15px] font-semibold text-zinc-400 line-through">€ 19 EUR</p>
+                <p className="text-[32px] font-extrabold leading-tight tracking-tight text-emerald-400">
+                  € 15 <span className="text-[17px] font-bold">EUR</span>
+                  <span className="text-[13px] font-normal text-zinc-400">/mo</span>
+                </p>
+                <p className="mt-0.5 inline-flex items-center gap-1.5 text-[12px] text-zinc-400">
+                  <span>€180 billed annually</span>
+                  <span title="Save 21% vs €19/mo billed monthly" className="inline-flex text-zinc-500">
+                    <Info className="h-3.5 w-3.5" />
+                  </span>
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-[32px] font-extrabold leading-tight tracking-tight text-white">
+                  € 19 <span className="text-[17px] font-bold">EUR</span>
+                  <span className="text-[13px] font-normal text-zinc-400">/mo</span>
+                </p>
+                <p className="mt-1 inline-flex items-center gap-1.5 text-[12px] text-zinc-400">
+                  <span>€19 billed monthly</span>
+                  <span title="150 monthly credits · cancel anytime" className="inline-flex text-zinc-500">
+                    <Info className="h-3.5 w-3.5" />
+                  </span>
+                </p>
+              </>
+            )}
           </div>
 
-          {renderPlanButton('starter', 'month', false)}
+          {renderPlanButton('starter', interval, false)}
 
           <ul className="mt-6 space-y-3 text-[13px] text-zinc-200 flex-1">
             {STARTER_FEATURES.map((item) => (
@@ -223,14 +241,14 @@ export function PricingTiers() {
           <div className="mt-3 min-h-[82px]">
             {interval === 'year' ? (
               <>
-                <p className="text-[15px] font-semibold text-zinc-400 line-through">€ 29 EUR</p>
+                <p className="text-[15px] font-semibold text-zinc-400 line-through">€ 49 EUR</p>
                 <p className="text-[32px] font-extrabold leading-tight tracking-tight text-emerald-400">
-                  € 14.5 <span className="text-[17px] font-bold">EUR</span>
+                  € 39 <span className="text-[17px] font-bold">EUR</span>
                   <span className="text-[13px] font-normal text-zinc-400">/mo</span>
                 </p>
                 <p className="mt-0.5 inline-flex items-center gap-1.5 text-[12px] text-zinc-400">
-                  <span>€174 billed annually</span>
-                  <span title="Save 50% vs €29/mo billed monthly" className="inline-flex text-zinc-500">
+                  <span>€468 billed annually</span>
+                  <span title="Save 20% vs €49/mo billed monthly" className="inline-flex text-zinc-500">
                     <Info className="h-3.5 w-3.5" />
                   </span>
                 </p>
@@ -238,12 +256,12 @@ export function PricingTiers() {
             ) : (
               <>
                 <p className="text-[32px] font-extrabold leading-tight tracking-tight text-white">
-                  € 29 <span className="text-[17px] font-bold">EUR</span>
+                  € 49 <span className="text-[17px] font-bold">EUR</span>
                   <span className="text-[13px] font-normal text-zinc-400">/mo</span>
                 </p>
                 <p className="mt-1 inline-flex items-center gap-1.5 text-[12px] text-zinc-400">
-                  <span>€29 billed monthly</span>
-                  <span title="Switch to Yearly to save 50%" className="inline-flex text-zinc-500">
+                  <span>€49 billed monthly</span>
+                  <span title="Switch to Yearly to save 20%" className="inline-flex text-zinc-500">
                     <Info className="h-3.5 w-3.5" />
                   </span>
                 </p>
@@ -305,29 +323,37 @@ export function PricingTiers() {
           <h2 className="text-[22px] font-bold text-white">Business</h2>
 
           <div className="mt-4 min-h-[82px]">
-            <p className="text-[32px] font-bold leading-tight tracking-tight text-white">
-              Let&apos;s talk
-            </p>
-            <p className="mt-1 text-[12px] text-zinc-400">
-              Fit for business, dressed in a tux
-            </p>
+            {interval === 'year' ? (
+              <>
+                <p className="text-[15px] font-semibold text-zinc-400 line-through">€ 149 EUR</p>
+                <p className="text-[32px] font-extrabold leading-tight tracking-tight text-emerald-400">
+                  € 119 <span className="text-[17px] font-bold">EUR</span>
+                  <span className="text-[13px] font-normal text-zinc-400">/mo</span>
+                </p>
+                <p className="mt-0.5 inline-flex items-center gap-1.5 text-[12px] text-zinc-400">
+                  <span>€1,428 billed annually</span>
+                  <span title="Save 20% vs €149/mo billed monthly" className="inline-flex text-zinc-500">
+                    <Info className="h-3.5 w-3.5" />
+                  </span>
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-[32px] font-extrabold leading-tight tracking-tight text-white">
+                  € 149 <span className="text-[17px] font-bold">EUR</span>
+                  <span className="text-[13px] font-normal text-zinc-400">/mo</span>
+                </p>
+                <p className="mt-1 inline-flex items-center gap-1.5 text-[12px] text-zinc-400">
+                  <span>€149 billed monthly</span>
+                  <span title="Switch to Yearly to save 20%" className="inline-flex text-zinc-500">
+                    <Info className="h-3.5 w-3.5" />
+                  </span>
+                </p>
+              </>
+            )}
           </div>
 
-          {currentPlan === 'business' ? (
-            <Link
-              href="/account/billing"
-              className="mt-5 block w-full rounded-lg border border-emerald-400/35 bg-emerald-400/10 py-2.5 text-center text-sm font-semibold text-emerald-300 transition-colors hover:bg-emerald-400/15"
-            >
-              Current plan
-            </Link>
-          ) : (
-            <Link
-              href="/business"
-              className="mt-5 block w-full rounded-lg bg-[#2e2e34] py-2.5 text-center text-sm font-semibold text-white transition-colors hover:bg-[#3a3a42]"
-            >
-              Contact us
-            </Link>
-          )}
+          {renderPlanButton('business', interval, false)}
 
           <p className="mt-6 mb-3 text-[12px] font-semibold text-zinc-300">
             Everything in Pro plan, plus:

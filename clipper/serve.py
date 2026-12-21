@@ -2,6 +2,13 @@
 import asyncio
 import os
 from contextlib import suppress
+from pathlib import Path
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv(Path(__file__).resolve().parent.parent / '.env', override=False)
+except ImportError:
+    pass
 
 from clipper.api import app, db_path
 

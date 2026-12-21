@@ -356,7 +356,7 @@ export default function AdminPage() {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               {[
                 { label: 'Total Users', value: String(overview.total_users), sub: `${overview.active_users_7d} active (7d)`, icon: Users },
-                { label: 'Active Subscriptions', value: String(overview.active_subscriptions), sub: `$${overview.estimated_mrr_usd} est. MRR`, icon: DollarSign },
+                { label: 'Active Subscriptions', value: String(overview.active_subscriptions), sub: `€${overview.estimated_mrr_usd} est. MRR`, icon: DollarSign },
                 { label: 'Processing Queue', value: `${overview.queue.running} run / ${overview.queue.queued} queued`, sub: `${overview.queue.failed} failed`, icon: Activity },
                 { label: 'Storage Used', value: `${(overview.storage_used_bytes / (1024 ** 2)).toFixed(1)} MB`, sub: overview.system.storage.backend, icon: HardDrive },
               ].map((card) => (
@@ -449,7 +449,7 @@ export default function AdminPage() {
             <div className="grid sm:grid-cols-3 gap-4">
               <div className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5">
                 <p className="text-xs text-zinc-400">Paid Revenue</p>
-                <p className="mt-1 text-2xl font-semibold text-white">${revenue.paid_revenue_usd}</p>
+                <p className="mt-1 text-2xl font-semibold text-white">€{revenue.paid_revenue_usd}</p>
               </div>
               <div className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5">
                 <p className="text-xs text-zinc-400">Active Subscriptions</p>
@@ -469,7 +469,7 @@ export default function AdminPage() {
                   {revenue.invoices.map((inv) => (
                     <tr key={inv.id}>
                       <td className="p-3">{inv.email || '—'}</td>
-                      <td className="p-3">${(inv.amount_cents / 100).toFixed(2)}</td>
+                      <td className="p-3">€{(inv.amount_cents / 100).toFixed(2)}</td>
                       <td className="p-3">{inv.status}</td>
                       <td className="p-3">{inv.created_at.slice(0, 16).replace('T', ' ')}</td>
                     </tr>

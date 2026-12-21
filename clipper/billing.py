@@ -88,7 +88,7 @@ def connect(path: Path | str) -> sqlite3.Connection:
             name TEXT NOT NULL,
             monthly_price_cents INTEGER NOT NULL,
             annual_price_cents INTEGER NOT NULL,
-            currency TEXT NOT NULL DEFAULT 'usd',
+            currency TEXT NOT NULL DEFAULT 'eur',
             minutes_allowance INTEGER NOT NULL,
             storage_quota_gb INTEGER NOT NULL,
             max_resolution TEXT NOT NULL,
@@ -107,7 +107,7 @@ def connect(path: Path | str) -> sqlite3.Connection:
             name TEXT NOT NULL,
             minutes INTEGER NOT NULL,
             price_cents INTEGER NOT NULL,
-            currency TEXT NOT NULL DEFAULT 'usd',
+            currency TEXT NOT NULL DEFAULT 'eur',
             stripe_price_id TEXT,
             active INTEGER NOT NULL DEFAULT 1,
             updated_at TEXT NOT NULL
@@ -133,7 +133,7 @@ def connect(path: Path | str) -> sqlite3.Connection:
             account_id TEXT NOT NULL,
             stripe_invoice_id TEXT UNIQUE,
             amount_cents INTEGER NOT NULL,
-            currency TEXT NOT NULL DEFAULT 'usd',
+            currency TEXT NOT NULL DEFAULT 'eur',
             status TEXT NOT NULL,
             hosted_invoice_url TEXT,
             invoice_pdf TEXT,
@@ -224,7 +224,7 @@ def connect(path: Path | str) -> sqlite3.Connection:
                 item['name'],
                 int(item['monthly_price_usd']) * 100,
                 int(item['annual_price_usd']) * 100,
-                'usd',
+                'eur',
                 int(ent['minutes']),
                 default_storage.get(pid, 2),
                 str(ent['max_resolution']),
@@ -242,7 +242,7 @@ def connect(path: Path | str) -> sqlite3.Connection:
     ):
         c.execute(
             '''INSERT OR IGNORE INTO credit_packs(pack_id, name, minutes, price_cents, currency, stripe_price_id, active, updated_at)
-               VALUES(?,?,?,?,'usd',NULL,1,?)''',
+               VALUES(?,?,?,?,'eur',NULL,1,?)''',
             (pack_id, name, minutes, price_cents, now),
         )
     for fkey, enabled, desc in (
@@ -438,7 +438,7 @@ def upsert_invoice(
     *,
     stripe_invoice_id: str | None,
     amount_cents: int,
-    currency: str = 'usd',
+    currency: str = 'eur',
     status: str = 'paid',
     hosted_invoice_url: str | None = None,
     invoice_pdf: str | None = None,
@@ -454,13 +454,13 @@ def upsert_invoice(
                    ON CONFLICT(stripe_invoice_id) DO UPDATE SET status=excluded.status,
                      amount_cents=excluded.amount_cents, hosted_invoice_url=COALESCE(excluded.hosted_invoice_url, invoices.hosted_invoice_url),
                      invoice_pdf=COALESCE(excluded.invoice_pdf, invoices.invoice_pdf)''',
-                (inv_id, account_id, stripe_invoice_id, int(amount_cents or 0), (currency or 'usd').lower(), status, hosted_invoice_url, invoice_pdf, description[:240], now),
+                (inv_id, account_id, stripe_invoice_id, int(amount_cents or 0), (currency or 'eur').lower(), status, hosted_invoice_url, invoice_pdf, description[:240], now),
             )
         else:
             c.execute(
                 '''INSERT INTO invoices(id, account_id, stripe_invoice_id, amount_cents, currency, status, hosted_invoice_url, invoice_pdf, description, created_at)
                    VALUES(?,?,NULL,?,?,?,?,?,?,?)''',
-                (inv_id, account_id, int(amount_cents or 0), (currency or 'usd').lower(), status, hosted_invoice_url, invoice_pdf, description[:240], now),
+                (inv_id, account_id, int(amount_cents or 0), (currency or 'eur').lower(), status, hosted_invoice_url, invoice_pdf, description[:240], now),
             )
 
 
@@ -910,7 +910,7 @@ def _extract_plan_interval(sub_obj: Any, path: Path | str | None = None) -> tupl
     return plan, interval
 
 
-def create_credit_pack_checkout(path: Path | str, account: dict[str, Any], pack_id: str, currency: str = 'usd') -> dict[str, Any]:
+def create_credit_pack_checkout(path: Path | str, account: dict[str, Any], pack_id: str, currency: str = 'eur') -> dict[str, Any]:
     if not is_feature_flag_enabled(path, 'credit_packs', default=True):
         raise HTTPException(403, 'Credit pack purchases are currently disabled.')
     pack = next((p for p in get_credit_packs(path, active_only=True) if p['pack_id'] == pack_id), None)
@@ -936,7 +936,7 @@ def create_credit_pack_checkout(path: Path | str, account: dict[str, Any], pack_
     else:
         line_item = {
             'price_data': {
-                'currency': (currency or pack.get('currency') or 'usd').lower(),
+                'currency': (currency or pack.get('currency') or 'eur').lower(),
                 'unit_amount': int(pack['price_cents']),
                 'product_data': {'name': f"CLIPPER — {pack['name']}"},
             },
@@ -988,7 +988,7 @@ def _handle_event(path: Path | str, event_type: str, data_obj: Any) -> None:
                     account_id,
                     stripe_invoice_id=str(_get_field(data_obj, 'id') or '') or None,
                     amount_cents=int(_get_field(data_obj, 'amount_total') or 0),
-                    currency=str(_get_field(data_obj, 'currency') or 'usd'),
+                    currency=str(_get_field(data_obj, 'currency') or 'eur'),
                     status='paid',
                     description=f"Credit pack: {minutes} extra minutes",
                 )
@@ -1074,7 +1074,7 @@ def _handle_event(path: Path | str, event_type: str, data_obj: Any) -> None:
             account_id,
             stripe_invoice_id=str(_get_field(data_obj, 'id') or '') or None,
             amount_cents=int(_get_field(data_obj, 'amount_due') or 0),
-            currency=str(_get_field(data_obj, 'currency') or 'usd'),
+            currency=str(_get_field(data_obj, 'currency') or 'eur'),
             status='payment_failed',
             hosted_invoice_url=_get_field(data_obj, 'hosted_invoice_url'),
             invoice_pdf=_get_field(data_obj, 'invoice_pdf'),
@@ -1107,7 +1107,7 @@ def _handle_event(path: Path | str, event_type: str, data_obj: Any) -> None:
             account_id,
             stripe_invoice_id=str(_get_field(data_obj, 'id') or '') or None,
             amount_cents=int(_get_field(data_obj, 'amount_paid') or 0),
-            currency=str(_get_field(data_obj, 'currency') or 'usd'),
+            currency=str(_get_field(data_obj, 'currency') or 'eur'),
             status='paid',
             hosted_invoice_url=_get_field(data_obj, 'hosted_invoice_url'),
             invoice_pdf=_get_field(data_obj, 'invoice_pdf'),

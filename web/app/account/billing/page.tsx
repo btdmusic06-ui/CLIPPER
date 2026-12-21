@@ -708,7 +708,7 @@ function BillingDashboard() {
               {invoices.map((inv) => (
                 <div key={inv.id} className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-black/40 px-3 py-2">
                   <span>{inv.description || 'Invoice'}</span>
-                  <span className="text-white font-medium">${(inv.amount_cents / 100).toFixed(2)} · {inv.status}</span>
+                  <span className="text-white font-medium">€{(inv.amount_cents / 100).toFixed(2)} · {inv.status}</span>
                 </div>
               ))}
             </div>
