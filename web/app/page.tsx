@@ -6,6 +6,7 @@ import { HeroImport } from './components/HeroImport';
 import { HomeHero } from './components/HomeHero';
 import { AmbientHalo, MotionReveal } from './components/MotionReveal';
 import { PartnerResultsSection } from './components/PartnerResultsSection';
+import { PlatformFormatsSection } from './components/PlatformFormatsSection';
 import { PlatformMarqueeStrip } from './components/PlatformMarqueeStrip';
 import { ScrollFocusQuote } from './components/ScrollFocusQuote';
 import { SiteFooter } from './components/SiteFooter';
@@ -13,6 +14,7 @@ import { SiteHeader } from './components/SiteHeader';
 import { StickyWorkflowSection } from './components/StickyWorkflowSection';
 import { TeamsBentoSection } from './components/TeamsBentoSection';
 import { VideoShowcaseCarousel } from './components/VideoShowcaseCarousel';
+import styles from './components/homepage-motion.module.css';
 
 export default function HomePage() {
   return (
@@ -70,6 +72,7 @@ export default function HomePage() {
             </MotionReveal>
           </div>
         </section>
+        <PlatformFormatsSection />
         <TeamsBentoSection />
         <PartnerResultsSection />
         <section id="faq" className="relative scroll-mt-24 py-20 sm:py-28 border-t border-white/[0.1] overflow-x-clip">
@@ -97,7 +100,9 @@ export default function HomePage() {
             <MotionReveal>
               <div className="stage-frame-violet">
                 <div className="stage-inner-violet px-6 sm:px-12 py-12 sm:py-16 text-center">
-                  <div className="mx-auto mb-6 h-20 w-20 iridescent-orb" aria-hidden="true" />
+                  <div className={styles.closingOrbit} aria-hidden="true">
+                    <div className="h-20 w-20 iridescent-orb" />
+                  </div>
                   <p className="obsidian-pill-badge border-violet-400/35 bg-violet-500/12 text-violet-100">
                     Start Free
                   </p>
