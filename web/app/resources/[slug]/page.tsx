@@ -50,7 +50,7 @@ export default async function ResourcePage({ params }: { params: Promise<{ slug:
   if (!resource) notFound();
 
   return (
-    <PageShell>
+    <PageShell tone="editorial">
       <div className="max-w-7xl mx-auto px-6 py-16">
         {slug === 'customer-stories' ? <CustomerStoriesView /> : null}
         {slug === 'blog' ? <BlogView /> : null}

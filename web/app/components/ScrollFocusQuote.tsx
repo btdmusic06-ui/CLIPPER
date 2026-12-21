@@ -18,8 +18,8 @@ function FocusLine({
   end: number;
   reduced: boolean;
 }) {
-  const opacity = useTransform(progress, [start, end], [0.22, 1]);
-  const filter = useTransform(progress, [start, end], ['blur(10px)', 'blur(0px)']);
+  const opacity = useTransform(progress, [start, end], [0.55, 1]);
+  const filter = useTransform(progress, [start, end], ['blur(4px)', 'blur(0px)']);
   const y = useTransform(progress, [start, end], [10, 0]);
 
   return (
@@ -79,7 +79,7 @@ export function ScrollFocusQuote({
           ) : null}
           <div>
             <p className="text-sm font-semibold text-white leading-tight">{eyebrow}</p>
-            <p className="text-xs text-zinc-400 leading-tight mt-0.5">{subtitle}</p>
+            <p className="mt-1 text-sm leading-tight text-zinc-300">{subtitle}</p>
           </div>
         </div>
 

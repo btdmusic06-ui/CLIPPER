@@ -7,7 +7,7 @@ export const metadata = {
 
 export default function TermsPage() {
   return (
-    <PageShell>
+    <PageShell tone="editorial">
       <article className="max-w-3xl mx-auto px-4 sm:px-6 py-16 space-y-8 text-zinc-300">
         <header>
           <Kicker>Legal</Kicker>

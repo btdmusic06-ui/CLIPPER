@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import './marketing.css';
 import { AuthProvider } from './components/AuthProvider';
 import { CookieConsent } from './components/CookieConsent';
 import { PwaRegister } from './components/PwaRegister';

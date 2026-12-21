@@ -104,7 +104,7 @@ export function FeaturePageView({ config }: { config: FeatureConfig }) {
     .filter((f): f is NonNullable<typeof f> => Boolean(f));
 
   return (
-    <PageShell>
+    <PageShell tone="product">
       {/* HERO */}
       <section className="relative overflow-hidden pt-14 sm:pt-20 pb-12 px-4 sm:px-6">
         <div

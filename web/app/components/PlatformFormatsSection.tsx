@@ -3,7 +3,7 @@ import { ArrowUpRight, Check, Facebook, Instagram, Linkedin, Youtube } from 'luc
 import { AmbientHalo, MotionReveal } from './MotionReveal';
 
 const platforms = [
-  { name: 'TikTok', ratio: '9:16', subtitle: 'For your For You feed', description: 'Give your best moments a vertical frame, ready for the scroll.', resolution: '1080 × 1920', icon: 'tiktok', color: 'from-cyan-400/30 via-violet-500/25 to-fuchsia-500/30' },
+  { name: 'TikTok', ratio: '9:16', subtitle: 'For the For You feed', description: 'Give your best moments a vertical frame, ready for the scroll.', resolution: '1080 × 1920', icon: 'tiktok', color: 'from-cyan-400/30 via-violet-500/25 to-fuchsia-500/30' },
   { name: 'YouTube Shorts', ratio: '9:16', subtitle: 'Made for the Shorts feed', description: 'Turn longer videos into short, shareable highlights.', resolution: '1080 × 1920', icon: 'youtube', color: 'from-violet-500/30 via-fuchsia-500/20 to-orange-500/20' },
   { name: 'Instagram Reels', ratio: '9:16', subtitle: 'For Reels and Explore', description: 'Bring your story to life with captions and vertical framing.', resolution: '1080 × 1920', icon: 'instagram', color: 'from-fuchsia-500/30 via-violet-500/25 to-sky-400/20' },
   { name: 'Facebook Reels', ratio: '9:16', subtitle: 'For Reels and Watch', description: 'Make your moments easy to follow with clear captions.', resolution: '1080 × 1920', icon: 'facebook', color: 'from-blue-500/30 via-sky-400/20 to-violet-500/25' },
@@ -29,13 +29,13 @@ export function PlatformFormatsSection() {
         <MotionReveal>
           <div className="max-w-3xl">
             <p className="obsidian-pill-badge border-violet-400/30 bg-violet-500/10 text-violet-100">
-              <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" /> Built for every feed
+              <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" /> Export formats
             </p>
             <h2 className="mt-5 text-4xl font-bold leading-[1.05] tracking-[-0.045em] text-white sm:text-5xl lg:text-6xl">
-              One edit. Every platform.<br /><span className="bg-gradient-to-r from-cyan-300 via-sky-300 to-violet-400 bg-clip-text text-transparent">Framed and ready.</span>
+              Frame each clip<span className="bg-gradient-to-r from-cyan-300 via-sky-300 to-violet-400 bg-clip-text text-transparent"> for the feed it belongs on.</span>
             </h2>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-zinc-400 sm:text-lg">
-              Find the right frame for every feed. Choose your aspect ratio in CLIPPER, add your captions, and export an MP4 ready to share.
+              Pick a vertical, square, or widescreen frame and check the example dimensions before exporting your MP4.
             </p>
           </div>
         </MotionReveal>

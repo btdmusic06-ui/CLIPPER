@@ -38,10 +38,10 @@ export function TeamsBentoSection() {
               CLIPPER for Teams
             </p>
             <h2 className="mt-4 text-3xl sm:text-4xl lg:text-[46px] font-bold tracking-[-0.035em] leading-[1.08] text-white">
-              Scale your creative output and workflow without scaling overhead
+              Keep the whole team on the same cut.
             </h2>
             <p className="mt-3.5 text-sm sm:text-[15px] text-zinc-400 leading-relaxed">
-              Every brand is becoming video-first. CLIPPER runs the full clipping, branding, and export pipeline locally on your machine.
+              Give editors a shared place for projects, reusable brand assets, and the tools they need to finish a batch.
             </p>
             <div className="mt-5 flex justify-center">
               <EngineStatus />

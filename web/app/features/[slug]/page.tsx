@@ -24,7 +24,7 @@ export default async function FeaturePage({ params }: { params: Promise<{ slug: 
   const { slug } = await params;
   if (slug === 'ai-producer') {
     return (
-      <PageShell>
+      <PageShell tone="product">
         <AiProducerView />
       </PageShell>
     );

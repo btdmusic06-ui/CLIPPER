@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useInView } from 'motion/react';
 import Link from 'next/link';
-import { ArrowRight, Pause, Play } from 'lucide-react';
+import { ArrowRight, Play } from 'lucide-react';
 import { LazyVideo } from './LazyVideo';
+import styles from './homepage-motion.module.css';
 
 type ShowcaseClip = {
   id: string;
@@ -110,12 +112,14 @@ const SHOWCASE_CLIPS: ShowcaseClip[] = [
 
 function ShowcaseCard({
   clip,
+  index,
   isClone,
   reducedMotion,
   isSelected,
   onToggleSelect,
 }: {
   clip: ShowcaseClip;
+  index: number;
   isClone: boolean;
   reducedMotion: boolean;
   isSelected: boolean;
@@ -130,7 +134,9 @@ function ShowcaseCard({
       tabIndex={isClone ? -1 : 0}
       aria-label={`${isSelected ? 'Resume' : 'Pause'} ${clip.category} preview clip`}
       onClick={() => onToggleSelect(cardKey, videoRef.current)}
+      style={{ '--clip-reveal-delay': String(index * 55) + 'ms' } as CSSProperties}
       className={[
+        styles.galleryCard,
         'group relative w-[172px] sm:w-[216px] lg:w-[244px] shrink-0 snap-start',
         'aspect-[9/16] rounded-[22px] overflow-hidden border bg-[#0B0B0F] text-left',
         'shadow-[0_18px_48px_rgba(0,0,0,0.65)] transition-all duration-300',
@@ -161,17 +167,13 @@ function ShowcaseCard({
         </span>
       </div>
 
-      {/* Center play/pause badge on hover or active inspection */}
-      <div
-        className={[
-          'pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-200',
-          isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
-        ].join(' ')}
-      >
-        <span className="grid h-11 w-11 place-items-center rounded-full border border-white/25 bg-black/65 text-white shadow-xl backdrop-blur-md">
-          {isSelected ? <Play className="ml-0.5 h-4 w-4 fill-current" /> : <Pause className="h-4 w-4" />}
-        </span>
-      </div>
+      {isSelected && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center">
+          <span className="grid h-11 w-11 place-items-center rounded-full border border-white/25 bg-black/65 text-white shadow-xl backdrop-blur-md">
+            <Play className="ml-0.5 h-4 w-4 fill-current" />
+          </span>
+        </div>
+      )}
 
       {/* Bottom caption + specs */}
       <div className="pointer-events-none absolute inset-x-2.5 bottom-3 space-y-1.5">
@@ -198,6 +200,8 @@ function ShowcaseCard({
 }
 
 export function VideoShowcaseCarousel() {
+  const galleryRef = useRef<HTMLDivElement>(null);
+  const galleryVisible = useInView(galleryRef, { once: true, amount: 0.18 });
   const [reducedMotion, setReducedMotion] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
@@ -244,11 +248,12 @@ export function VideoShowcaseCarousel() {
       <div className="max-w-5xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-cyan-300">
-            Made with CLIPPER · 9:16 Vertical Showcase
+            Portrait clip gallery
           </p>
           <h2 className="mt-2 text-2xl sm:text-3xl font-semibold tracking-[-0.03em] text-white">
-            Portrait clips ready for Reels, Shorts &amp; TikTok.
+            Short clips that fill the frame.
           </h2>
+          <p className="mt-4 max-w-xl text-base leading-relaxed text-zinc-300">Explore vertical edits with sample captions, crops, and export sizes.</p>
         </div>
 
         <Link
@@ -261,7 +266,9 @@ export function VideoShowcaseCarousel() {
       </div>
 
       <div
-        className="mt-7 sm:mt-9"
+        ref={galleryRef}
+        data-gallery-visible={galleryVisible}
+        className={'mt-7 sm:mt-9 ' + styles.galleryReveal}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         onFocusCapture={() => setIsFocused(true)}
@@ -277,10 +284,11 @@ export function VideoShowcaseCarousel() {
         {reducedMotion ? (
           <div className="overflow-x-auto snap-x snap-mandatory px-4 sm:px-6 pb-2">
             <div className="flex gap-3.5 sm:gap-5 w-max">
-              {SHOWCASE_CLIPS.map((clip) => (
+              {SHOWCASE_CLIPS.map((clip, index) => (
                 <ShowcaseCard
                   key={clip.id}
                   clip={clip}
+                  index={index}
                   isClone={false}
                   reducedMotion
                   isSelected={activeCardKey === `main-${clip.id}`}
@@ -305,10 +313,11 @@ export function VideoShowcaseCarousel() {
               className="clipper-marquee-track"
             >
               <div className="flex shrink-0 gap-3.5 sm:gap-5 pr-3.5 sm:pr-5">
-                {SHOWCASE_CLIPS.map((clip) => (
+                {SHOWCASE_CLIPS.map((clip, index) => (
                   <ShowcaseCard
                     key={clip.id}
                     clip={clip}
+                    index={index}
                     isClone={false}
                     reducedMotion={false}
                     isSelected={activeCardKey === `main-${clip.id}`}
@@ -317,10 +326,11 @@ export function VideoShowcaseCarousel() {
                 ))}
               </div>
               <div aria-hidden="true" className="flex shrink-0 gap-3.5 sm:gap-5 pr-3.5 sm:pr-5">
-                {SHOWCASE_CLIPS.map((clip) => (
+                {SHOWCASE_CLIPS.map((clip, index) => (
                   <ShowcaseCard
                     key={`clone-${clip.id}`}
                     clip={clip}
+                    index={index}
                     isClone
                     reducedMotion={false}
                     isSelected={activeCardKey === `clone-${clip.id}`}

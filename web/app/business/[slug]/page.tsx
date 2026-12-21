@@ -48,7 +48,7 @@ export default async function BusinessSubPage({ params }: { params: Promise<{ sl
   if (!SLUGS.includes(slug as (typeof SLUGS)[number])) notFound();
 
   return (
-    <PageShell>
+    <PageShell tone="business">
       <div className="max-w-7xl mx-auto px-6 py-16">
         {slug === 'api' ? <BusinessApiView /> : null}
         {slug === 'catalog-search' ? <BusinessCatalogSearchView /> : null}

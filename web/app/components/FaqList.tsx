@@ -54,22 +54,10 @@ export function FaqList({ items = DEFAULT_FAQS }: { items?: FaqItem[] }) {
             <button
               type="button"
               aria-expanded={isOpen}
-              className="w-full py-4 sm:py-5 flex items-center justify-between gap-4 text-left text-[15px] sm:text-[16px] font-semibold text-white cursor-pointer"
+              className="w-full py-4 sm:py-5 flex items-center justify-between gap-4 text-left text-base sm:text-lg font-semibold text-white cursor-pointer"
               onClick={() => setOpen(isOpen ? -1 : index)}
             >
-              <span className="flex items-center gap-3">
-                <span
-                  className={[
-                    'font-mono text-[11px] px-2 py-0.5 rounded-full border transition-colors',
-                    isOpen
-                      ? 'border-sky-400/40 bg-sky-500/15 text-sky-200'
-                      : 'border-white/10 bg-white/[0.04] text-zinc-400',
-                  ].join(' ')}
-                >
-                  {String(index + 1).padStart(2, '0')}
-                </span>
-                <span>{item.q}</span>
-              </span>
+              <span>{item.q}</span>
               <ChevronDown
                 className={[
                   'w-4 h-4 shrink-0 transition-transform duration-300',
@@ -86,7 +74,7 @@ export function FaqList({ items = DEFAULT_FAQS }: { items?: FaqItem[] }) {
                   transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
                   className="overflow-hidden"
                 >
-                  <p className="pb-5 pl-10 text-[13px] sm:text-[14px] text-zinc-300/90 leading-relaxed pr-6">
+                  <p className="pb-5 pr-5 text-base leading-relaxed text-zinc-300 sm:text-lg">
                     {item.a}
                   </p>
                 </motion.div>

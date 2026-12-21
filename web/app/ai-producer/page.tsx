@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function AiProducerPage() {
   return (
-    <PageShell>
+    <PageShell tone="product">
       <AiProducerView />
     </PageShell>
   );

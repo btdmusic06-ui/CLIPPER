@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { CheckCircle2, Download, Terminal } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
+import { SiteFooter } from '../components/SiteFooter';
 import { PwaInstallCard } from '../components/PwaInstallCard';
 import { FeatureVideo } from '../components/features/FeatureVideo';
 import { DownloadButton } from '../components/DownloadButton';
@@ -11,11 +12,11 @@ export default function DownloadPage() {
   return (
     <div className="movento-page min-h-screen">
       <SiteHeader />
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-16">
+      <main className="marketing-main relative mx-auto max-w-5xl px-5 py-16 sm:px-8" data-tone="download">
         <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-zinc-500">Windows x64 · Local Electron + FastAPI</p>
-        <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight mt-3">Download CLIPPER Studio</h1>
+        <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight mt-3">Put Clippa on your Windows PC.</h1>
         <p className="mt-4 text-zinc-400 leading-relaxed">
-          Install CLIPPER right on your phone home screen via Safari or Chrome below, or run the local Electron + FastAPI desktop studio on Windows 10 and 11.
+          Install the Windows studio for local editing. On your phone, add the web app to your home screen for quicker access to Studio.
         </p>
 
         <PwaInstallCard />
@@ -72,6 +73,7 @@ export default function DownloadPage() {
           After the engine is running, open web Studio at <Link className="text-white underline" href="/studio">/studio</Link>, the Vite renderer at <a className="text-white underline" href="http://127.0.0.1:5273">127.0.0.1:5273</a>, or the original browser studio at <a className="text-white underline" href="http://127.0.0.1:8000/studio">127.0.0.1:8000/studio</a>. <Link href="/" className="text-white underline">Back to home</Link>
         </p>
       </main>
+      <SiteFooter />
     </div>
   );
 }

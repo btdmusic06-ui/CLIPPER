@@ -48,7 +48,7 @@ export default async function AiProducerSubPage({ params }: { params: Promise<{ 
   if (!SLUGS.includes(slug as (typeof SLUGS)[number])) notFound();
 
   return (
-    <PageShell>
+    <PageShell tone="product">
       <div className="max-w-7xl mx-auto px-6 py-16">
         {slug === 'how-it-works' ? <HowItWorksView /> : null}
         {slug === 'presets' ? <PresetsView /> : null}

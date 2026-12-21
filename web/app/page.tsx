@@ -1,12 +1,10 @@
-import { Sparkles } from 'lucide-react';
 import { ActionFeatureStrip } from './components/ActionFeatureStrip';
 import { EditorPreview } from './components/EditorPreview';
-import { FaqList } from './components/FaqList';
+import { FaqList, type FaqItem } from './components/FaqList';
 import { HeroImport } from './components/HeroImport';
 import { HomeHero } from './components/HomeHero';
-import { AmbientHalo, MotionReveal } from './components/MotionReveal';
+import { MotionReveal } from './components/MotionReveal';
 import { PartnerResultsSection } from './components/PartnerResultsSection';
-import { PlatformFormatsSection } from './components/PlatformFormatsSection';
 import { PlatformMarqueeStrip } from './components/PlatformMarqueeStrip';
 import { ScrollFocusQuote } from './components/ScrollFocusQuote';
 import { SiteFooter } from './components/SiteFooter';
@@ -16,55 +14,76 @@ import { TeamsBentoSection } from './components/TeamsBentoSection';
 import { VideoShowcaseCarousel } from './components/VideoShowcaseCarousel';
 import styles from './components/homepage-motion.module.css';
 
+const HOME_FAQS: FaqItem[] = [
+  {
+    q: 'Where does Clippa process my footage?',
+    a: 'The desktop studio processes footage on your Windows PC. The web Studio connects to a configured processing engine.',
+  },
+  {
+    q: 'Can I change the clips after AI picks them?',
+    a: 'Yes. Open a clip in the editor to trim it, adjust the framing, edit captions, or apply a brand kit before you export.',
+  },
+  {
+    q: 'What files can I export?',
+    a: 'Export MP4 clips, download a batch as a ZIP, or export an FCPXML timeline for Premiere Pro or DaVinci Resolve.',
+  },
+  {
+    q: 'Does the calendar publish to social platforms?',
+    a: 'The calendar saves your planned platform, caption, and posting time. You publish the exported clip on the platform itself.',
+  },
+  {
+    q: 'How large can my source video be?',
+    a: 'The default import limit is 4 GiB. You can raise it in the local engine settings if your machine has enough storage.',
+  },
+];
+
 export default function HomePage() {
   return (
-    <div className="relative min-h-screen bg-[#050505] text-white overflow-x-clip">
+    <div className="relative min-h-screen overflow-x-clip bg-[#050505] text-white">
       <SiteHeader />
-      <main className="relative z-0">
+      <main className="marketing-main home-marketing relative z-0">
         <HomeHero />
-        <PlatformMarqueeStrip />
-        <VideoShowcaseCarousel />
+        <div data-story="platform-strip"><PlatformMarqueeStrip /></div>
+        <div data-story="gallery"><VideoShowcaseCarousel /></div>
         <ActionFeatureStrip />
-        <ScrollFocusQuote
-          avatarSrc="/media/creator-business-poster.jpg"
-          eyebrow="Marcus Vance"
-          subtitle="Host of Creator Systems Podcast"
-          lines={[
-            'It used to take days to cut every clip.',
-            'Now it takes us minutes',
-            'right on our own machine.',
-          ]}
-          ctaLabel="Start for free"
-          ctaHref="/studio"
-        />
-        <StickyWorkflowSection />
-        <ScrollFocusQuote
-          avatarSrc="/media/creator-female-poster.jpg"
-          eyebrow="Elena Rostova"
-          subtitle="Creative Director, Signal Media"
-          lines={[
-            'Export 1080p, 1440p QHD, and 4K UHD',
-            'with zero cloud upload wait —',
-            'ready to post everywhere.',
-          ]}
-          ctaLabel="Explore Plans"
-          ctaHref="/pricing"
-        />
-        <section id="editor" className="relative scroll-mt-24 py-20 sm:py-28 border-t border-white/[0.1]">
-          <AmbientHalo variant="studio" />
-          <div className="max-w-5xl mx-auto px-4 sm:px-6">
+
+        <div data-story="creator-quote">
+          <ScrollFocusQuote
+            avatarSrc="/media/creator-business-poster.jpg"
+            eyebrow="Marcus Vance"
+            subtitle="Host of Creator Systems Podcast"
+            lines={[
+              'It used to take days to cut every clip.',
+              'Now it takes us minutes',
+              'right on our own machine.',
+            ]}
+            ctaLabel="Start for free"
+            ctaHref="/studio"
+          />
+        </div>
+        <div data-story="workflow"><StickyWorkflowSection /></div>
+        <div data-story="export-quote">
+          <ScrollFocusQuote
+            avatarSrc="/media/creator-female-poster.jpg"
+            eyebrow="Elena Rostova"
+            subtitle="Creative Director, Signal Media"
+            lines={[
+              'Export 1080p, 1440p QHD, and 4K UHD',
+              'with zero cloud upload wait —',
+              'ready to post everywhere.',
+            ]}
+            ctaLabel="Compare plans"
+            ctaHref="/pricing"
+          />
+        </div>
+
+        <section id="editor" data-story="editor" className="scroll-mt-24">
+          <div className="story-inner">
             <MotionReveal>
-              <div className="text-center max-w-2xl mx-auto">
-                <p className="obsidian-pill-badge border-orange-400/35 bg-orange-500/12 text-orange-100">
-                  <Sparkles className="h-3.5 w-3.5 text-[#FF9A3C]" />
-                  AI Editor
-                </p>
-                <h2 className="mt-4 text-3xl sm:text-4xl lg:text-[48px] font-bold tracking-[-0.035em] leading-[1.06] text-white">
-                  AI that edits with you, not just for you
-                </h2>
-                <p className="mt-3.5 text-sm sm:text-[15px] text-[#9A9AA6] leading-relaxed">
-                  Take full editing control with transcript editing, reframing, B-roll, and timeline cuts — or let CLIPPER handle the first pass.
-                </p>
+              <div className="story-heading story-heading-left">
+                <p className="story-kicker">Transcript and timeline editor</p>
+                <h2>Start with a rough cut. Finish it your way.</h2>
+                <p>Trim from the transcript, reframe the speaker, and add captions or B-roll. You decide what makes the final cut.</p>
               </div>
             </MotionReveal>
             <MotionReveal delayMs={100}>
@@ -72,50 +91,37 @@ export default function HomePage() {
             </MotionReveal>
           </div>
         </section>
-        <PlatformFormatsSection />
-        <TeamsBentoSection />
-        <PartnerResultsSection />
-        <section id="faq" className="relative scroll-mt-24 py-20 sm:py-28 border-t border-white/[0.1] overflow-x-clip">
-          <AmbientHalo variant="hero" />
-          <div className="max-w-3xl mx-auto px-4 sm:px-6">
+
+        <div data-story="teams"><TeamsBentoSection /></div>
+        <div data-story="partners"><PartnerResultsSection /></div>
+
+        <section id="faq" data-story="faq" className="scroll-mt-24">
+          <div className="story-inner faq-layout">
             <MotionReveal>
-              <div className="text-center mb-10">
-                <p className="obsidian-pill-badge border-sky-400/35 bg-sky-500/12 text-sky-100">
-                  <Sparkles className="h-3.5 w-3.5 text-sky-300" />
-                  FAQ
-                </p>
-                <h2 className="mt-4 text-3xl sm:text-4xl font-bold tracking-[-0.035em] text-white">
-                  Got questions? We&apos;ve got answers.
-                </h2>
+              <div className="story-heading story-heading-left">
+                <p className="story-kicker">Clippa FAQ</p>
+                <h2>Before your first edit.</h2>
+                <p>What runs on your PC, what you can export, and how to get a finished clip onto your feed.</p>
               </div>
             </MotionReveal>
-            <MotionReveal delayMs={80}>
-              <FaqList />
+            <MotionReveal delayMs={100}>
+              <FaqList items={HOME_FAQS} />
             </MotionReveal>
           </div>
         </section>
-        <section className="relative py-20 sm:py-28 px-4 sm:px-6 border-t border-white/[0.1]">
-          <AmbientHalo variant="violet" />
-          <div className="max-w-4xl mx-auto">
+
+        <section data-story="closing">
+          <div className="story-inner">
             <MotionReveal>
-              <div className="stage-frame-violet">
-                <div className="stage-inner-violet px-6 sm:px-12 py-12 sm:py-16 text-center">
-                  <div className={styles.closingOrbit} aria-hidden="true">
-                    <div className="h-20 w-20 iridescent-orb" />
-                  </div>
-                  <p className="obsidian-pill-badge border-violet-400/35 bg-violet-500/12 text-violet-100">
-                    Start Free
-                  </p>
-                  <h2 className="mt-4 text-3xl sm:text-4xl lg:text-[46px] font-bold tracking-[-0.035em] leading-[1.06] text-white">
-                    Clip faster. Post more. Own every file.
-                  </h2>
-                  <p className="mt-3.5 text-sm sm:text-[15px] text-white/70 max-w-xl mx-auto leading-relaxed">
-                    Paste any YouTube, Twitch, or local media file — Whisper, NVENC, and FFmpeg run directly on your PC.
-                  </p>
-                  <div className="mt-8 max-w-xl mx-auto">
-                    <HeroImport compact />
-                  </div>
+              <div className="story-closing-panel">
+                <div className={styles.closingOrbit} aria-hidden="true">
+                  <div className="h-20 w-20 iridescent-orb" />
                 </div>
+                <div className="story-heading">
+                  <h2>Ready to make your first cut?</h2>
+                  <p>Download Clippa for Windows or open Studio to start with a recording of your own.</p>
+                </div>
+                <div className="mt-8"><HeroImport compact /></div>
               </div>
             </MotionReveal>
           </div>

@@ -286,13 +286,13 @@ export function PartnerResultsSection() {
               <div className="relative z-10 max-w-3xl mx-auto px-5 sm:px-8 text-center">
                 <p className="obsidian-pill-badge border-sky-400/30 bg-white/[0.06] text-sky-100">
                   <Sparkles className="h-3.5 w-3.5 text-sky-300" />
-                  Workflow Partner
+                  Use cases and capabilities
                 </p>
                 <h2 className="mt-4 text-3xl sm:text-4xl lg:text-[48px] font-bold tracking-[-0.035em] leading-[1.06] text-white">
-                  A partner to your workflow
+                  Find the workflow that fits your footage.
                 </h2>
                 <p className="mt-3.5 text-sm sm:text-[15px] text-white/70 max-w-xl mx-auto leading-relaxed">
-                  Built for creators, editors, and teams who want studio-grade output, speed, and full creative control on every cut.
+                  Switch between creator examples and local capabilities to see how Clippa handles the work you do.
                 </p>
 
                 <div

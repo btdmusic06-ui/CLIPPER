@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function BusinessPage() {
   return (
-    <PageShell>
+    <PageShell tone="business">
       <BusinessOverview />
     </PageShell>
   );

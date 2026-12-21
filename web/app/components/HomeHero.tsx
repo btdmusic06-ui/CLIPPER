@@ -64,6 +64,11 @@ const PUBLISHING_PLAN = [
   ['Instagram Reels', 'Tomorrow, 09:00'],
 ];
 
+const SIDE_CLIPS = [
+  '/media/feat-cooking-poster.jpg',
+  '/media/creator-vertical-poster.jpg',
+] as const;
+
 type Mode = (typeof MODES)[number];
 
 function EditorTimeline({ mode }: { mode: Mode }) {
@@ -90,6 +95,7 @@ function EditorTimeline({ mode }: { mode: Mode }) {
 
 function PreviewPanels({ mode }: { mode: Mode }) {
   const imagePosition: CSSProperties = { objectPosition: mode.position };
+  const clipMode = mode.id === 'clips';
 
   return (
     <div className={styles.previewBody}>
@@ -102,7 +108,7 @@ function PreviewPanels({ mode }: { mode: Mode }) {
           <div className={styles.sourceFrame}>
             <img src={mode.poster} alt="" decoding="async" style={imagePosition} />
             <div className={styles.sourceShadow} aria-hidden="true" />
-            {mode.id === 'clips' && <div className={styles.cropGuide} aria-hidden="true" />}
+            {clipMode && <div className={styles.cropGuide} aria-hidden="true" />}
           </div>
         </div>
 
@@ -112,12 +118,19 @@ function PreviewPanels({ mode }: { mode: Mode }) {
             <span>{mode.result}</span>
           </div>
           {mode.caption ? (
-            <div className={styles.resultFrame}>
-              <img src={mode.poster} alt="" decoding="async" style={imagePosition} />
-              <span className={styles.aspectRatio}><Crop size={11} aria-hidden="true" /> 9:16</span>
-              <div className={styles.caption}>
-                <span>{mode.caption[0]}</span>
-                <strong>{mode.caption[1]}</strong>
+            <div className={clipMode ? styles.clipStack : undefined}>
+              {clipMode && SIDE_CLIPS.map((poster) => (
+                <div key={poster} className={styles.clipStackSide} aria-hidden="true">
+                  <img src={poster} alt="" decoding="async" />
+                </div>
+              ))}
+              <div className={styles.resultFrame}>
+                <img src={mode.poster} alt="" decoding="async" style={imagePosition} />
+                <span className={styles.aspectRatio}><Crop size={11} aria-hidden="true" /> 9:16</span>
+                <div className={styles.caption}>
+                  <span>{mode.caption[0]}</span>
+                  <strong>{mode.caption[1]}</strong>
+                </div>
               </div>
             </div>
           ) : (
@@ -153,38 +166,42 @@ export function HomeHero() {
           <p className={styles.intro}>
             Turn a full recording into captioned clips for Reels, Shorts, and TikTok. Find the best moments, reframe the shot, and export on your PC.
           </p>
-          <HeroImport align="left" />
+          <div className={styles.heroActions}>
+            <HeroImport compact align="left" />
+          </div>
         </div>
 
-        <div className={styles.workspace} data-mode={mode.id}>
-          <div className={styles.workspaceTop}>
-            <span className={styles.previewLabel}><Film size={15} aria-hidden="true" /> Studio preview</span>
-            <button
-              type="button"
-              className={styles.replay}
-              aria-label="Replay preview animation"
-              title="Replay preview animation"
-              onClick={() => setReplay((previous) => previous + 1)}
-            >
-              <RotateCcw size={15} aria-hidden="true" />
-            </button>
-          </div>
-          <div className={styles.modeButtons} role="group" aria-label="Choose a studio preview">
-            {MODES.map((item) => (
+        <div className={styles.heroStage}>
+          <div className={styles.workspace} data-mode={mode.id}>
+            <div className={styles.workspaceTop}>
+              <span className={styles.previewLabel}><Film size={15} aria-hidden="true" /> Studio preview</span>
               <button
-                key={item.id}
                 type="button"
-                aria-pressed={mode.id === item.id}
-                aria-controls="home-studio-preview"
-                onClick={() => setMode(item)}
+                className={styles.replay}
+                aria-label="Replay preview animation"
+                title="Replay preview animation"
+                onClick={() => setReplay((previous) => previous + 1)}
               >
-                <item.icon size={13} aria-hidden="true" />
-                {item.label}
+                <RotateCcw size={15} aria-hidden="true" />
               </button>
-            ))}
-          </div>
-          <div id="home-studio-preview">
-            <PreviewPanels key={`${mode.id}-${replay}`} mode={mode} />
+            </div>
+            <div className={styles.modeButtons} role="group" aria-label="Choose a studio preview">
+              {MODES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={mode.id === item.id}
+                  aria-controls="home-studio-preview"
+                  onClick={() => setMode(item)}
+                >
+                  <item.icon size={13} aria-hidden="true" />
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <div id="home-studio-preview">
+              <PreviewPanels key={`${mode.id}-${replay}`} mode={mode} />
+            </div>
           </div>
         </div>
       </div>

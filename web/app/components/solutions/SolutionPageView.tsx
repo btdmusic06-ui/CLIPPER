@@ -61,7 +61,7 @@ export function SolutionPageView({ config }: { config: SolutionConfig }) {
     .filter((x): x is NonNullable<typeof x> => Boolean(x));
 
   return (
-    <PageShell>
+    <PageShell tone="creator">
       {/* HERO */}
       <section className="relative overflow-hidden pt-14 sm:pt-20 pb-12 px-4 sm:px-6">
         <div

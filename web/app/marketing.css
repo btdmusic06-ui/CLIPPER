@@ -1,0 +1,307 @@
+/* Shared typography for the public site. Studio controls keep their own scale. */
+.marketing-main {
+  --marketing-accent: #9dc9ff;
+  --marketing-muted: #bec9de;
+  --marketing-display: clamp(2.1rem, 4.65vw, 4.3rem);
+}
+
+.marketing-main[data-tone='product'] { --marketing-accent: #a4d5ff; }
+.marketing-main[data-tone='creator'] { --marketing-accent: #e3b2fb; }
+.marketing-main[data-tone='business'] { --marketing-accent: #b7c8ff; }
+.marketing-main[data-tone='editorial'] { --marketing-accent: #a7e3de; }
+.marketing-main[data-tone='plans'] { --marketing-accent: #d3b9ff; }
+.marketing-main[data-tone='download'] { --marketing-accent: #9edbfc; }
+
+.marketing-main :where(p, ul, ol, summary):is(
+  [class~='text-xs'], [class~='text-sm'], [class*='text-[13px]'],
+  [class*='text-[14px]'], [class*='text-[15px]']
+):not([class*='font-mono'], [class*='uppercase'], .obsidian-pill-badge) {
+  font-size: clamp(1rem, 0.94rem + 0.28vw, 1.125rem);
+  line-height: 1.6;
+}
+
+.marketing-main :where(p, li, summary):is([class~='text-zinc-400'], [class~='text-zinc-500']):not([class*='font-mono']) {
+  color: var(--marketing-muted);
+}
+
+.marketing-main :where(p, span):is(.obsidian-pill-badge, [class*='font-mono'][class*='uppercase']) {
+  font-size: max(0.75rem, 1em);
+  letter-spacing: 0.11em;
+}
+
+.marketing-main:not(.home-marketing) {
+  isolation: isolate;
+}
+
+.marketing-main:not(.home-marketing)::before {
+  position: absolute;
+  z-index: -1;
+  inset: -2rem 0 auto;
+  height: min(45rem, 80vh);
+  background:
+    radial-gradient(ellipse at 68% 0%, color-mix(in srgb, var(--marketing-accent) 20%, transparent), transparent 68%),
+    repeating-linear-gradient(90deg, #c0d3fa0e 0 1px, transparent 1px 5rem);
+  mask-image: linear-gradient(black, transparent 96%);
+  pointer-events: none;
+  content: '';
+}
+
+.marketing-main:not(.home-marketing) h1 {
+  color: #f8f8ff;
+  font-size: clamp(2.65rem, 5.55vw, 5.5rem);
+  line-height: 1.02;
+  letter-spacing: -0.058em;
+  text-wrap: balance;
+}
+
+.marketing-main:not(.home-marketing) h2 {
+  font-size: clamp(1.7rem, 3.2vw, 2.85rem);
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+.marketing-main:not(.home-marketing) :where(article, section) h3:is([class~='text-sm'], [class~='text-base'], [class~='text-lg']) {
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+
+.marketing-main:not(.home-marketing) table {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.marketing-main:not(.home-marketing) table :where(td, th) { font-size: inherit; }
+
+.marketing-main:not(.home-marketing) > :where(section):nth-of-type(even) {
+  background-image: linear-gradient(120deg, color-mix(in srgb, var(--marketing-accent) 6%, transparent), transparent 57%);
+}
+
+.marketing-main [class*='text-[10px]'][class*='font-mono'] { letter-spacing: 0.025em; }
+
+.home-marketing [data-story] { position: relative; }
+
+.home-marketing [data-story='platform-strip'] > section {
+  background: linear-gradient(90deg, #080d17, #111b30, #080d17);
+  box-shadow: inset 0 1px #acc9ff15;
+}
+
+.home-marketing [data-story='gallery'] > section {
+  background: radial-gradient(ellipse at 48% 100%, #172849 0%, transparent 64%), #080b14;
+}
+
+.home-marketing [data-story='gallery'] h2,
+.home-marketing [data-story='feature-reel'] h2,
+.home-marketing [data-story='partners'] h2,
+.home-marketing [data-story='teams'] h2 {
+  font-size: var(--marketing-display);
+  line-height: 1.05;
+  letter-spacing: -0.049em;
+  text-wrap: balance;
+}
+
+.home-marketing [data-story='gallery'] h2 { max-width: 16ch; }
+
+.home-marketing [data-story='feature-reel'] > section {
+  background:
+    repeating-linear-gradient(90deg, #b592ee10 0 1px, transparent 1px 5.5rem),
+    radial-gradient(ellipse at 6% 12%, #352340 0%, transparent 61%), #100b17;
+}
+
+.home-marketing [data-story='feature-reel'] > section > div:first-child { text-align: left; }
+.home-marketing [data-story='feature-reel'] h2 { max-width: 18ch; margin-inline: 0; }
+.home-marketing [data-story='feature-reel'] article { border-color: #b898ed4d; background-color: #171023; }
+.home-marketing [data-story='feature-reel'] article h3 { line-height: 1.18; }
+
+
+.home-marketing [data-story='feature-reel'] {
+  scroll-margin-block-start: 4.5rem;
+  overflow-anchor: none;
+}
+
+.home-marketing [data-story='feature-reel'][data-pinned]::after {
+  display: block;
+  height: var(--reel-distance, 0px);
+  content: '';
+}
+
+.home-marketing [data-story='feature-reel'][data-pinned] > section {
+  position: sticky;
+  top: var(--reel-top, 4.5rem);
+  padding-block: 0.875rem 1rem;
+}
+
+.home-marketing [data-story='feature-reel'][data-pinned] h2 {
+  max-width: 32ch;
+  font-size: clamp(1.75rem, 3vw, 2.85rem);
+}
+
+.home-marketing [data-story='feature-reel'][data-pinned] [data-reel-track] {
+  margin-top: 1.125rem;
+  overflow-x: hidden;
+  scroll-snap-type: none;
+  cursor: auto;
+}
+
+.home-marketing [data-story='feature-reel'][data-pinned] [data-reel-controls] {
+  margin-top: 0.625rem;
+}
+
+.home-marketing [data-story='creator-quote'] > section {
+  background: linear-gradient(110deg, #201711 0%, #131215 46%, #0c0d14 100%);
+}
+
+.home-marketing [data-story='export-quote'] > section {
+  background: radial-gradient(ellipse at 100% 20%, #153b43 0%, transparent 68%), #0a161c;
+}
+
+.home-marketing :is([data-story='creator-quote'], [data-story='export-quote']) > section > div {
+  max-width: 64rem;
+}
+
+.home-marketing [data-story='export-quote'] > section > div { text-align: left; }
+.home-marketing [data-story='export-quote'] > section > div > :nth-child(2) { border-left: 1px solid #9deee278; }
+
+.story-inner {
+  position: relative;
+  width: min(100% - clamp(2rem, 8vw, 5rem), 75rem);
+  margin-inline: auto;
+  padding-block: clamp(3.75rem, 8vw, 8rem);
+}
+
+.story-heading {
+  max-width: 46rem;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.story-heading-left { margin-inline: 0; text-align: left; }
+
+.story-heading h2 {
+  margin-top: 0.65rem;
+  color: #f7f8ff;
+  font-size: var(--marketing-display);
+  font-weight: 720;
+  line-height: 1.05;
+  letter-spacing: -0.052em;
+  text-wrap: balance;
+}
+
+.story-heading > p:not(.story-kicker) {
+  max-width: 50ch;
+  margin: 1.25rem auto 0;
+  color: var(--marketing-muted);
+  font-size: clamp(1rem, 1.05vw + 0.3rem, 1.275rem);
+  line-height: 1.6;
+}
+
+.story-heading-left > p:not(.story-kicker) { margin-inline: 0; }
+
+.story-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--marketing-accent);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  letter-spacing: 0.13em;
+  line-height: 1.45;
+  text-transform: uppercase;
+}
+
+.story-kicker::before {
+  width: 1.65rem;
+  height: 1px;
+  background: currentColor;
+  box-shadow: 0 0 13px currentColor;
+  content: '';
+}
+
+.home-marketing [data-story='editor'] {
+  --marketing-accent: #ffd3ae;
+  --marketing-muted: #d2c8c0;
+  isolation: isolate;
+  border-block: 1px solid #f7c59626;
+  background: radial-gradient(ellipse at 20% 5%, #34241c, transparent 67%), #141012;
+}
+
+.home-marketing [data-story='editor'] .story-heading { margin-bottom: clamp(2rem, 5vw, 4rem); }
+
+.home-marketing #platform-formats {
+  background:
+    repeating-linear-gradient(0deg, #6ea2e414 0 1px, transparent 1px 2.75rem),
+    repeating-linear-gradient(90deg, #6ea2e414 0 1px, transparent 1px 2.75rem),
+    radial-gradient(ellipse at 50% 12%, #1b3355, transparent 63%), #0b1321;
+}
+
+.home-marketing #platform-formats article { background-color: #101b2c; border-color: #8db4e94a; }
+.home-marketing #platform-formats article h3 { font-size: 1.3rem; }
+
+.home-marketing [data-story='teams'] > section:not(#platform-formats) {
+  background: radial-gradient(ellipse at 80% 6%, #202c53, transparent 68%), #101424;
+}
+
+.home-marketing [data-story='teams'] #features article { border-color: #87a8e536; background-color: #151d33; }
+
+.home-marketing [data-story='partners'] > section {
+  background: linear-gradient(130deg, #121528, #1a1729 50%, #181018);
+}
+
+.home-marketing [data-story='partners'] .stage-frame-tri {
+  padding: 1px;
+  background: linear-gradient(115deg, #759af569, #a18bce30 45%, #e693b65c);
+  box-shadow: 0 25px 100px #0305108c;
+}
+
+.home-marketing [data-story='partners'] .stage-inner-tri { background: #10111b; }
+
+.home-marketing [data-story='faq'] {
+  --marketing-accent: #9de4d9;
+  border-top: 1px solid #aae0d829;
+  background: radial-gradient(ellipse at 15% 50%, #153031, transparent 66%), #0b161b;
+}
+
+.faq-layout { display: grid; align-items: start; gap: clamp(1.75rem, 5vw, 4.75rem); }
+.faq-layout .story-heading h2 { max-width: 12ch; }
+.faq-layout > div:last-child > div { margin-top: 0; }
+.faq-layout button { min-height: 3.3rem; font-size: clamp(1rem, 1.25vw, 1.2rem); }
+
+.home-marketing [data-story='closing'] {
+  border-top: 1px solid #ceb5fe30;
+  background: radial-gradient(ellipse at 50% 58%, #30205d 0%, transparent 67%), #0e0a1a;
+}
+
+.story-closing-panel {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(2rem, 6vw, 5rem) 1.25rem;
+  border: 1px solid #c5b2ff63;
+  border-radius: clamp(1.25rem, 3vw, 2.5rem);
+  background: radial-gradient(ellipse at 50% -5%, #44306a84, transparent 70%), linear-gradient(145deg, #151026, #0d0e1b 65%);
+  box-shadow: 0 20px 70px #08051bc2, inset 0 1px #e0d1ff44;
+  text-align: center;
+}
+
+.site-footer {
+  border-color: #a1a7d035;
+  background: linear-gradient(115deg, #10131d, #0f1019 65%, #151024);
+}
+
+.site-footer-layout {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: #bcc7dd;
+}
+
+.site-footer a:focus-visible { outline: 2px solid #b9ccff; outline-offset: 4px; }
+
+@media (min-width: 55rem) {
+  .faq-layout { grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr); }
+  .home-marketing [data-story='export-quote'] > section > div { padding-left: 7%; }
+}
+
+@media (max-width: 32rem) {
+  .marketing-main:not(.home-marketing) h1 { font-size: clamp(2.3rem, 10.1vw, 3rem); }
+  .marketing-main:not(.home-marketing) h2 { font-size: clamp(1.65rem, 7.3vw, 2.15rem); }
+  .story-inner { width: calc(100% - 2rem); }
+}

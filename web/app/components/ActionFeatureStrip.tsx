@@ -1,6 +1,6 @@
 'use client';
 
-import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { LazyVideo } from './LazyVideo';
 import {
@@ -902,56 +902,120 @@ function SpeechCleanupStage({ reduced }: { reduced: boolean }) {
   );
 }
 
+function clampScroll(value: number, max: number) {
+  return Math.max(0, Math.min(value, max));
+}
+
 export function ActionFeatureStrip() {
+  const sectionRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const reelRef = useRef<{ distance: number; top: number } | null>(null);
   const dragStateRef = useRef({ active: false, startX: 0, startScrollLeft: 0 });
   const reduced = useReducedMotion();
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(true);
 
   const updateBounds = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    setCanPrev(el.scrollLeft > 4);
-    setCanNext(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+    const track = scrollRef.current;
+    if (!track) return;
+    setCanPrev(track.scrollLeft > 2);
+    setCanNext(track.scrollLeft + track.clientWidth < track.scrollWidth - 2);
   }, []);
 
   useEffect(() => {
-    updateBounds();
-    window.addEventListener('resize', updateBounds);
-    return () => window.removeEventListener('resize', updateBounds);
+    const section = sectionRef.current;
+    const panel = panelRef.current;
+    const track = scrollRef.current;
+    if (!section || !panel || !track) return;
+
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let frame = 0;
+
+    const syncScroll = () => {
+      const reel = reelRef.current;
+      if (!reel) return;
+      const offset = reel.top - section.getBoundingClientRect().top;
+      track.scrollLeft = clampScroll(offset, reel.distance);
+    };
+
+    const measure = () => {
+      const distance = track.scrollWidth - track.clientWidth;
+      if (motion.matches || distance <= 2) {
+        reelRef.current = null;
+        delete section.dataset.pinned;
+        section.style.removeProperty('--reel-distance');
+        section.style.removeProperty('--reel-top');
+        updateBounds();
+        return;
+      }
+
+      section.dataset.pinned = '';
+      // Keep the cards and controls visible on shorter screens as the heading scrolls up.
+      const top = Math.min(72, document.documentElement.clientHeight - panel.offsetHeight);
+      reelRef.current = { distance, top };
+      section.style.setProperty('--reel-distance', `${distance}px`);
+      section.style.setProperty('--reel-top', `${top}px`);
+      syncScroll();
+      updateBounds();
+    };
+
+    function onPageScroll() {
+      if (!reelRef.current || frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        syncScroll();
+      });
+    }
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    observer.observe(track);
+    if (track.firstElementChild) observer.observe(track.firstElementChild);
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', onPageScroll, { passive: true });
+    motion.addEventListener('change', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', onPageScroll);
+      motion.removeEventListener('change', measure);
+      window.cancelAnimationFrame(frame);
+    };
   }, [updateBounds]);
 
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el || reduced) return;
-    let visible = false;
-    let lastInteraction = 0;
-    const pause = () => { lastInteraction = Date.now(); };
-    const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }, { threshold: 0.25 });
-    observer.observe(el);
-    el.addEventListener('pointerdown', pause);
-    el.addEventListener('touchstart', pause, { passive: true });
-    el.addEventListener('wheel', pause, { passive: true });
-    const timer = window.setInterval(() => {
-      if (!visible || document.hidden || dragStateRef.current.active || el.matches(':hover') && window.matchMedia('(hover: hover)').matches || el.contains(document.activeElement) || Date.now() - lastInteraction < 5000) return;
-      const max = el.scrollWidth - el.clientWidth;
-      if (max <= 4) return;
-      const cards = Array.from(el.querySelectorAll('article'));
-      const first = cards[0];
-      const next = cards.find(card => card.offsetLeft - first.offsetLeft > el.scrollLeft + 8);
-      el.scrollTo({ left: el.scrollLeft >= max - 8 ? 0 : next ? Math.min(max, next.offsetLeft - first.offsetLeft) : max, behavior: 'smooth' });
-    }, 3500);
-    return () => { window.clearInterval(timer); observer.disconnect(); el.removeEventListener('pointerdown', pause); el.removeEventListener('touchstart', pause); el.removeEventListener('wheel', pause); };
-  }, [reduced]);
-
-  function scrollByCard(dir: -1 | 1) {
-    const el = scrollRef.current;
-    if (!el) return;
-    el.scrollBy({ left: dir * 430, behavior: reduced ? 'auto' : 'smooth' });
+  function scrollReelTo(left: number, behavior: ScrollBehavior) {
+    const section = sectionRef.current;
+    const reel = reelRef.current;
+    if (!section || !reel) return;
+    const start = window.scrollY + section.getBoundingClientRect().top - reel.top;
+    window.scrollTo({ top: start + clampScroll(left, reel.distance), behavior });
   }
 
+  function scrollByCard(dir: -1 | 1) {
+    const track = scrollRef.current;
+    if (!track) return;
+    const left = track.scrollLeft + dir * Math.min(430, track.clientWidth - 32);
+    if (reelRef.current) {
+      scrollReelTo(left, 'smooth');
+    } else {
+      track.scrollTo({ left, behavior: reduced ? 'instant' : 'smooth' });
+    }
+  }
+
+  function onTrackFocus(event: ReactFocusEvent<HTMLDivElement>) {
+    const track = event.currentTarget;
+    const card = event.target.closest('article');
+    if (!reelRef.current || !card) return;
+    const trackBounds = track.getBoundingClientRect();
+    const cardBounds = card.getBoundingClientRect();
+    if (cardBounds.left < trackBounds.left || cardBounds.right > trackBounds.right) {
+      scrollReelTo(track.scrollLeft + cardBounds.left - trackBounds.left - 16, 'instant');
+    }
+  }
   function onTrackPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    if (reelRef.current || e.pointerType !== 'mouse' || e.button !== 0) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest('[data-no-drag="true"], button, a, input, [role="slider"]')) {
       return;
@@ -981,100 +1045,103 @@ export function ActionFeatureStrip() {
     'shrink-0 snap-start rounded-[24px] border border-white/[0.13] bg-[#18181b] p-6 sm:p-7 flex flex-col justify-between h-[470px] sm:h-[510px] overflow-hidden';
 
   return (
-    <section className="py-16 sm:py-24 border-t border-white/[0.06] overflow-x-clip">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 text-center">
-        <Reveal>
-          <p className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.2em] text-zinc-400">
-            <Disc3 className="h-3.5 w-3.5 text-zinc-400" />
-            Video Marketing in Action
-          </p>
-          <h2 className="mt-3 text-3xl sm:text-4xl lg:text-[46px] font-bold tracking-[-0.03em] leading-[1.08] text-white max-w-2xl mx-auto">
-            Your customers are scrolling.
-            <br />
-            Be what they stop for
-          </h2>
-        </Reveal>
-      </div>
-
-      <div
-        ref={scrollRef}
-        onScroll={updateBounds}
-        onPointerDown={onTrackPointerDown}
-        onPointerMove={onTrackPointerMove}
-        onPointerUp={onTrackPointerEnd}
-        onPointerCancel={onTrackPointerEnd}
-        onPointerLeave={onTrackPointerEnd}
-        className="mt-12 overflow-x-auto no-scrollbar snap-x snap-mandatory cursor-grab active:cursor-grabbing select-none px-4 sm:px-8 lg:px-[max(2rem,calc((100vw-1152px)/2))]"
-      >
-        <div className="flex gap-5 w-max pb-2">
-          {/* Card 1: Wider — One long video becomes a week of clips */}
-          <article className={`${cardBase} w-[330px] sm:w-[540px] lg:w-[620px]`}>
-            <h3 className="text-[20px] sm:text-[23px] font-semibold tracking-[-0.02em] leading-[1.2] text-white max-w-[320px]">
-              One long video becomes a week of clips, in one click
-            </h3>
-            <WeekOfClipsStage reduced={reduced} />
-          </article>
-
-          {/* Card 2: Raw -> Polished Synchronized Split */}
-          <article className={`${cardBase} w-[300px] sm:w-[375px] lg:w-[405px]`}>
-            <h3 className="text-[20px] sm:text-[23px] font-semibold tracking-[-0.02em] leading-[1.2] text-white max-w-[320px]">
-              Record it rough.
-              <br />
-              Post it polished
-            </h3>
-            <RawPolishedStage reduced={reduced} />
-          </article>
-
-          {/* Card 3: Autopilot Content Pipeline */}
-          <article className={`${cardBase} w-[300px] sm:w-[375px] lg:w-[405px]`}>
-            <h3 className="text-[20px] sm:text-[23px] font-semibold tracking-[-0.02em] leading-[1.2] text-white max-w-[320px]">
-              Your whole content pipeline, on autopilot, across every platform
-            </h3>
-            <AutopilotQueueStage reduced={reduced} />
-          </article>
-
-          {/* Card 4: Brand Kits */}
-          <article className={`${cardBase} w-[300px] sm:w-[375px] lg:w-[405px]`}>
-            <h3 className="text-[20px] sm:text-[23px] font-semibold tracking-[-0.02em] leading-[1.2] text-white max-w-[320px]">
-              Every video on brand, for every brand you run
-            </h3>
-            <BrandKitStage reduced={reduced} />
-          </article>
-
-          {/* Card 5: Speech Enhancement Waveform */}
-          <article className={`${cardBase} w-[300px] sm:w-[375px] lg:w-[405px]`}>
-            <h3 className="text-[20px] sm:text-[23px] font-semibold tracking-[-0.02em] leading-[1.2] text-white max-w-[320px]">
-              Sound like you nailed it in one take. Remove filler, dead air
-            </h3>
-            <SpeechCleanupStage reduced={reduced} />
-          </article>
+    <div id="editing-tools" data-story="feature-reel" ref={sectionRef}>
+      <section ref={panelRef} aria-labelledby="editing-tools-title" className="py-16 sm:py-24 border-t border-white/[0.06] overflow-x-clip">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 text-center">
+          <Reveal>
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.2em] text-zinc-400">
+              <Disc3 className="h-3.5 w-3.5 text-zinc-400" />
+              Editing tools in action
+            </p>
+            <h2 id="editing-tools-title" className="mt-3 text-3xl sm:text-4xl lg:text-[46px] font-bold tracking-[-0.03em] leading-[1.08] text-white max-w-2xl mx-auto">
+              See what changes between the raw take and the final cut.
+            </h2>
+            <p className="mt-4 max-w-2xl text-base leading-relaxed text-zinc-300">Explore clip selection, caption styling, audio cleanup, and branding.</p>
+          </Reveal>
         </div>
-      </div>
 
-      <div className="mt-6 flex items-center justify-center gap-3">
-        <button
-          type="button"
-          onClick={() => scrollByCard(-1)}
-          disabled={!canPrev}
-          aria-label="Scroll features left"
-          className={`grid h-9 w-9 place-items-center rounded-full border border-white/12 bg-[#0B0B0F] text-zinc-200 transition-all ${
-            canPrev ? 'hover:bg-white/[0.1] cursor-pointer opacity-100' : 'opacity-35 cursor-not-allowed'
-          }`}
+        <div
+          ref={scrollRef}
+          data-reel-track
+          onFocusCapture={onTrackFocus}
+          onScroll={updateBounds}
+          onPointerDown={onTrackPointerDown}
+          onPointerMove={onTrackPointerMove}
+          onPointerUp={onTrackPointerEnd}
+          onPointerCancel={onTrackPointerEnd}
+          onPointerLeave={onTrackPointerEnd}
+          className="mt-12 overflow-x-auto no-scrollbar snap-x snap-mandatory cursor-grab active:cursor-grabbing select-none px-4 sm:px-8 lg:px-[max(2rem,calc((100vw-1152px)/2))]"
         >
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => scrollByCard(1)}
-          disabled={!canNext}
-          aria-label="Scroll features right"
-          className={`grid h-9 w-9 place-items-center rounded-full border border-white/12 bg-[#0B0B0F] text-zinc-200 transition-all ${
-            canNext ? 'hover:bg-white/[0.1] cursor-pointer opacity-100' : 'opacity-35 cursor-not-allowed'
-          }`}
-        >
-          <ChevronRight className="h-4 w-4" />
-        </button>
-      </div>
-    </section>
+          <div className="flex gap-5 w-max pb-2">
+            {/* Card 1: Wider — One long video becomes a week of clips */}
+            <article className={`${cardBase} w-[330px] sm:w-[540px] lg:w-[620px]`}>
+              <h3 className="text-[20px] sm:text-[23px] font-semibold tracking-[-0.02em] leading-[1.2] text-white max-w-[320px]">
+                One long video becomes a week of clips, in one click
+              </h3>
+              <WeekOfClipsStage reduced={reduced} />
+            </article>
+
+            {/* Card 2: Raw -> Polished Synchronized Split */}
+            <article className={`${cardBase} w-[300px] sm:w-[375px] lg:w-[405px]`}>
+              <h3 className="text-[20px] sm:text-[23px] font-semibold tracking-[-0.02em] leading-[1.2] text-white max-w-[320px]">
+                Record it rough.
+                <br />
+                Post it polished
+              </h3>
+              <RawPolishedStage reduced={reduced} />
+            </article>
+
+            {/* Card 3: Autopilot Content Pipeline */}
+            <article className={`${cardBase} w-[300px] sm:w-[375px] lg:w-[405px]`}>
+              <h3 className="text-[20px] sm:text-[23px] font-semibold tracking-[-0.02em] leading-[1.2] text-white max-w-[320px]">
+                Your whole content pipeline, on autopilot, across every platform
+              </h3>
+              <AutopilotQueueStage reduced={reduced} />
+            </article>
+
+            {/* Card 4: Brand Kits */}
+            <article className={`${cardBase} w-[300px] sm:w-[375px] lg:w-[405px]`}>
+              <h3 className="text-[20px] sm:text-[23px] font-semibold tracking-[-0.02em] leading-[1.2] text-white max-w-[320px]">
+                Every video on brand, for every brand you run
+              </h3>
+              <BrandKitStage reduced={reduced} />
+            </article>
+
+            {/* Card 5: Speech Enhancement Waveform */}
+            <article className={`${cardBase} w-[300px] sm:w-[375px] lg:w-[405px]`}>
+              <h3 className="text-[20px] sm:text-[23px] font-semibold tracking-[-0.02em] leading-[1.2] text-white max-w-[320px]">
+                Sound like you nailed it in one take. Remove filler, dead air
+              </h3>
+              <SpeechCleanupStage reduced={reduced} />
+            </article>
+          </div>
+        </div>
+
+        <div data-reel-controls className="mt-6 flex items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => scrollByCard(-1)}
+            disabled={!canPrev}
+            aria-label="Scroll features left"
+            className={`grid h-9 w-9 place-items-center rounded-full border border-white/12 bg-[#0B0B0F] text-zinc-200 transition-all ${
+              canPrev ? 'hover:bg-white/[0.1] cursor-pointer opacity-100' : 'opacity-35 cursor-not-allowed'
+            }`}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => scrollByCard(1)}
+            disabled={!canNext}
+            aria-label="Scroll features right"
+            className={`grid h-9 w-9 place-items-center rounded-full border border-white/12 bg-[#0B0B0F] text-zinc-200 transition-all ${
+              canNext ? 'hover:bg-white/[0.1] cursor-pointer opacity-100' : 'opacity-35 cursor-not-allowed'
+            }`}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      </section>
+    </div>
   );
 }

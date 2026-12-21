@@ -24,7 +24,7 @@ const COMPARE_ROWS: Array<{
 
 export default function PricingPage() {
   return (
-    <PageShell>
+    <PageShell tone="plans">
       <section className="relative pt-8 pb-20 px-4 max-w-6xl mx-auto">
         <AmbientHalo variant="violet" />
 
@@ -35,13 +35,13 @@ export default function PricingPage() {
               <div className="mx-auto mb-6 h-24 w-24 sm:h-28 sm:w-28 iridescent-orb" aria-hidden="true" />
               <p className="obsidian-pill-badge border-violet-400/35 bg-violet-500/12 text-violet-100">
                 <Sparkles className="h-3.5 w-3.5 text-violet-300" />
-                Transparent Local-First Plans
+                Plans and pricing
               </p>
               <h1 className="mt-4 text-4xl sm:text-5xl lg:text-[56px] font-extrabold tracking-[-0.035em] leading-[1.04] text-white">
-                Upgrade your studio
+                Choose the right plan for your edits.
               </h1>
               <p className="mt-3.5 text-sm sm:text-base text-zinc-300/85 max-w-xl mx-auto leading-relaxed">
-                Start free on your own machine. Unlock 4K UHD exports, AI Producer, FCPXML 1.9, and team workspaces whenever you scale.
+                Start with the free plan. Compare export quality, editing features, and team tools as your workload grows.
               </p>
             </div>
           </div>
