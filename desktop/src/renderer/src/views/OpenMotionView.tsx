@@ -240,8 +240,8 @@ export function OpenMotionView({
       .listOpenMotionJobs(15)
       .then((list) => {
         if (cancelled) return;
-        setJobs(list);
-        if (list.length > 0 && !activeJob) setActiveJob(list[0]!);
+        setJobs((current) => [...current, ...list.filter((item) => !current.some((job) => job.id === item.id))]);
+        setActiveJob((current) => current || list[0] || null);
       })
       .catch(() => undefined);
     return () => {
@@ -249,19 +249,22 @@ export function OpenMotionView({
     };
   }, [offline]);
 
-  // Keep project selection valid
+  // Apply handoff selections only when the handoff itself changes.
   useEffect(() => {
     if (initialProjectId) {
       setSelectedProjectId(initialProjectId);
       setSourceMode('project');
       setSelectedClipIndex(initialClipIndex);
-    } else if (!selectedProjectId && completedProjects[0]) {
-      setSelectedProjectId(completedProjects[0].id);
     }
-  }, [initialProjectId, initialClipIndex, completedProjects, selectedProjectId]);
+  }, [initialProjectId, initialClipIndex]);
+
+  useEffect(() => {
+    if (!selectedProjectId && completedProjects[0]) setSelectedProjectId(completedProjects[0].id);
+  }, [completedProjects, selectedProjectId]);
 
   // Load clips for selected project
   useEffect(() => {
+    setProjectClips([]);
     if (offline || !selectedProjectId || sourceMode !== 'project') return;
     let cancelled = false;
     void api
@@ -550,7 +553,7 @@ export function OpenMotionView({
                 <input
                   type="file"
                   accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.mp4,.mov,.mkv,.webm,.m4v"
-                  className="hidden"
+                  className="sr-only focus:not-sr-only focus:outline focus:outline-2 focus:outline-lime-400"
                   onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
                 />
               </label>
@@ -627,7 +630,7 @@ export function OpenMotionView({
                     <input
                       type="file"
                       accept="image/png,image/webp,image/jpeg,.png,.webp,.jpg,.jpeg"
-                      className="hidden"
+                      className="sr-only focus:not-sr-only focus:outline focus:outline-2 focus:outline-lime-400"
                       onChange={(e) => setLogoFile(e.target.files?.[0] || null)}
                     />
                   </label>
@@ -805,7 +808,7 @@ export function OpenMotionView({
                     <input
                       type="file"
                       accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.mkv"
-                      className="hidden"
+                      className="sr-only focus:not-sr-only focus:outline focus:outline-2 focus:outline-lime-400"
                       onChange={(e) => {
                         setRefFile(e.target.files?.[0] || null);
                         setRefError('');

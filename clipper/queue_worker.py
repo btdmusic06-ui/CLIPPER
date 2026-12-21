@@ -222,6 +222,7 @@ def list_jobs(
     *,
     owner: str | None = None,
     status: str | None = None,
+    job_type_prefix: str | None = None,
     limit: int = 50,
 ) -> list[dict[str, Any]]:
     clauses: list[str] = []
@@ -232,6 +233,9 @@ def list_jobs(
     if status:
         clauses.append('status=?')
         params.append(status)
+    if job_type_prefix:
+        clauses.append('substr(job_type, 1, ?) = ?')
+        params.extend([len(job_type_prefix), job_type_prefix])
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ''
     params.append(max(1, min(200, int(limit))))
     with closing(connect(path)) as c:

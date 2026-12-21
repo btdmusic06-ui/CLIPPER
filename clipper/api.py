@@ -3277,8 +3277,11 @@ def _run_openmotion_job(
 
         # Build clip descriptor (clip_index == 0 means full uploaded video)
         clip: dict
-        if clip_index > 0 and (pdir / 'clips.json').is_file():
-            clips = json.loads((pdir / 'clips.json').read_text(encoding='utf-8'))
+        if clip_index > 0:
+            manifest = pdir / 'manifest.json'
+            if not manifest.is_file():
+                raise RuntimeError('Project clip manifest is missing.')
+            clips = json.loads(manifest.read_text(encoding='utf-8'))
             if not 1 <= clip_index <= len(clips):
                 raise RuntimeError(f'Clip #{clip_index} not found in project.')
             clip = clips[clip_index - 1]
@@ -3549,7 +3552,10 @@ def api_openmotion_create_job(
     if not billing.is_feature_flag_enabled(db_path(), 'openmotion', default=True):
         raise HTTPException(403, 'OpenMotion Auto-Edit is temporarily disabled.')
     eff_mode = 'preview' if str(mode).strip().lower() == 'preview' else 'export'
-    if eff_mode == 'export' and resolution in ('720p', '1080p', '1440p', '4k'):
+    resolution = resolution.strip().lower()
+    if resolution not in ('720p', '1080p', '1440p', '4k'):
+        raise HTTPException(422, 'Unsupported export resolution.')
+    if eff_mode == 'export':
         auth.enforce_resolution(account, resolution)
     if style not in openmotion.OPENMOTION_STYLES:
         raise HTTPException(422, f'Unknown OpenMotion style: {style}')
@@ -3576,7 +3582,7 @@ def api_openmotion_create_job(
                 'source': probe,
                 'clip_count': 1,
             }), encoding='utf-8')
-            (pdir / 'clips.json').write_text(json.dumps([
+            (pdir / 'manifest.json').write_text(json.dumps([
                 {'start': 0.0, 'end': dur, 'score': 90, 'rank': 1, 'title': title_stem, 'words': []}
             ]), encoding='utf-8')
             with closing(db()) as c, c:
@@ -3681,9 +3687,8 @@ def api_openmotion_create_job(
 
 @app.get('/api/openmotion/jobs')
 def api_openmotion_list_jobs(limit: int = 30, account: dict = Depends(current_account)):
-    rows = queue_worker.list_jobs(db_path(), owner=account['id'], limit=max(1, min(100, int(limit) * 3)))
-    om_rows = [_om_format_job(r) for r in rows if str(r.get('job_type') or '').startswith('openmotion_')]
-    return {'jobs': om_rows[:max(1, min(100, int(limit)))]}
+    rows = queue_worker.list_jobs(db_path(), owner=account['id'], job_type_prefix='openmotion_', limit=max(1, min(100, int(limit))))
+    return {'jobs': [_om_format_job(r) for r in rows]}
 
 
 @app.get('/api/openmotion/jobs/{job_id}')

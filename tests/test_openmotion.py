@@ -211,6 +211,7 @@ def test_openmotion_upload_preview_export_reference_package_and_isolation(env_cl
     assert create_prev.status_code == 202, create_prev.text
     prev_job_id = create_prev.json()['id']
     project_id = create_prev.json()['project_id']
+    assert owner.get(f'/projects/{project_id}/clips').status_code == 200
 
     prev_done = _wait_job(owner, prev_job_id)
     assert prev_done['status'] == 'complete', prev_done
@@ -232,7 +233,7 @@ def test_openmotion_upload_preview_export_reference_package_and_isolation(env_cl
     assert _frame_variance(preview_file) > 15.0
 
     # 3. Full HD EXPORT (1080x1920 9:16) on existing Clippa project with real transcript words
-    clips_file = env_clients['root'] / project_id / 'clips.json'
+    clips_file = env_clients['root'] / project_id / 'manifest.json'
     clips_file.write_text(
         json.dumps([
             {
@@ -334,3 +335,32 @@ def test_openmotion_social_and_cinematic_styles(env_clients):
         assert done['status'] == 'complete', done
         assert expected_fx in done['result']['effects_applied']
         assert done['result']['width'] == 540 and done['result']['height'] == 960
+
+
+def test_openmotion_export_resolution_is_normalized_and_authorized(env_clients, monkeypatch):
+    owner = env_clients['owner']
+    seen = []
+
+    def reject(account, resolution):
+        seen.append(resolution)
+        raise api.HTTPException(403, 'Resolution not allowed')
+
+    monkeypatch.setattr(api.auth, 'enforce_resolution', reject)
+    response = owner.post('/api/openmotion/jobs', data={'mode': 'export', 'resolution': ' 4K '})
+    assert response.status_code == 403
+    assert seen == ['4k']
+    response = owner.post('/api/openmotion/jobs', data={'mode': 'export', 'resolution': '8k'})
+    assert response.status_code == 422
+    assert seen == ['4k']
+
+
+def test_openmotion_history_filters_before_limit(tmp_path, monkeypatch):
+    from clipper import queue_worker
+    monkeypatch.setattr(queue_worker, '_redis_client', lambda: None)
+    path = tmp_path / 'queue.sqlite'
+    expected = queue_worker.enqueue_job(path, owner='owner', job_type='openmotion_preview')
+    for _ in range(5):
+        queue_worker.enqueue_job(path, owner='owner', job_type='clip_project', plan='business')
+    queue_worker.enqueue_job(path, owner='other', job_type='openmotion_export', plan='business')
+    result = queue_worker.list_jobs(path, owner='owner', job_type_prefix='openmotion_', limit=1)
+    assert [job['id'] for job in result] == [expected['id']]
