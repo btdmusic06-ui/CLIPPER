@@ -567,6 +567,17 @@ def list_styles_payload() -> dict[str, Any]:
     }
 
 
+def _transition_schedule(durations: list[float], fade: float) -> tuple[list[tuple[float, float]], float]:
+    total = durations[0]
+    schedule = []
+    for duration in durations[1:]:
+        overlap = min(fade, max(0.15, min(total, duration) * 0.42))
+        offset = max(0.1, round(total - overlap, 3))
+        schedule.append((offset, overlap))
+        total = offset + duration
+    return schedule, total
+
+
 def compile_motion_plan(
     *,
     style_id: str,
@@ -677,8 +688,9 @@ def compile_motion_plan(
 
     intro_dur = INTRO_DURATION_S if eff_intro else 0.0
     outro_dur = OUTRO_DURATION_S if eff_outro else 0.0
-    overlap_total = (XFADE_DURATION_S if eff_intro else 0.0) + (XFADE_DURATION_S if eff_outro else 0.0)
-    total_dur = round(max(0.6, intro_dur + body_dur + outro_dur - overlap_total), 3)
+    durations = ([intro_dur] if eff_intro else []) + [body_dur] + ([outro_dur] if eff_outro else [])
+    _, scheduled_duration = _transition_schedule(durations, XFADE_DURATION_S)
+    total_dur = round(max(0.6, scheduled_duration), 3)
 
     plan: dict[str, Any] = {
         'spec_version': OPENMOTION_SPEC_VERSION,
@@ -889,31 +901,38 @@ Compatible with OpenMotion Motion Package v{OPENMOTION_SPEC_VERSION} (`nexu-io/o
         'DESIGN.md': design_md,
         'MOTION.md': motion_md,
         'index.html': index_html,
+        'LICENSE.txt': 'All rights are reserved by the respective rights holders. No license to reuse user-provided content is granted by this package.\n',
     }
+    roles = {'DESIGN.md': 'design', 'MOTION.md': 'motion', 'index.html': 'source', 'LICENSE.txt': 'license'}
     inventory = []
     for fname, content in sorted(files.items()):
         data = content.encode('utf-8')
         inventory.append({
             'path': fname,
+            'role': roles[fname],
             'sha256': hashlib.sha256(data).hexdigest(),
-            'bytes': len(data),
         })
 
+    package_name = re.sub(r'[^a-z0-9-]+', '-', f"{brand_label}-{plan['style_id']}".lower())
+    package_name = re.sub(r'-+', '-', package_name).strip('-')[:64].rstrip('-') or 'clipper-motion'
     manifest = {
         'specVersion': OPENMOTION_SPEC_VERSION,
-        'name': re.sub(r'[^a-z0-9-]+', '-', f"{brand_label}-{plan['style_id']}".lower()).strip('-') or 'clipper-motion',
-        'entry': {
-            'motion': 'MOTION.md',
-            'design': 'DESIGN.md',
-            'composition': 'index.html',
-        },
-        'style': plan['style_id'],
-        'format': {'ratio': plan['ratio'], 'width': w, 'height': h, 'fps': plan['fps']},
-        'durationSeconds': plan['total_duration_s'],
-        'generatedAt': _utc_now(),
-        'generator': 'CLIPPER Native OpenMotion Engine',
-        'license': 'Apache-2.0',
+        'name': package_name,
+        'version': '1.0.0',
+        'description': 'Clippa motion graphics package',
+        'license': 'LicenseRef-All-Rights-Reserved',
+        'licenseFile': 'LICENSE.txt',
+        'motion': 'MOTION.md',
+        'design': {'path': 'DESIGN.md', 'format': 'design-md'},
         'files': inventory,
+        'extensions': {'clipper.render': {
+            'composition': 'index.html',
+            'style': plan['style_id'],
+            'format': {'ratio': plan['ratio'], 'width': w, 'height': h, 'fps': plan['fps']},
+            'durationSeconds': plan['total_duration_s'],
+            'generatedAt': _utc_now(),
+            'generator': 'CLIPPER Native OpenMotion Engine',
+        }},
     }
     files['motion-package.json'] = json.dumps(manifest, indent=2)
     return files
@@ -1278,19 +1297,15 @@ def _xfade_join(
     fc: list[str] = []
     cur_v = '0:v'
     cur_a = '0:a'
-    acc_dur = segments[0][1]
+    schedule, _ = _transition_schedule([duration for _, duration in segments], fade_d)
 
-    for i in range(1, len(segments)):
-        next_dur = segments[i][1]
-        eff_fade = min(fade_d, max(0.15, min(acc_dur, next_dur) * 0.42))
-        offset = max(0.1, round(acc_dur - eff_fade, 3))
+    for i, (offset, eff_fade) in enumerate(schedule, start=1):
         out_v = f'xv{i}'
         out_a = f'xa{i}'
         fc.append(f'[{cur_v}][{i}:v]xfade=transition={tr}:duration={eff_fade:.3f}:offset={offset:.3f}[{out_v}]')
         fc.append(f'[{cur_a}][{i}:a]acrossfade=d={eff_fade:.3f}:c1=tri:c2=tri[{out_a}]')
         cur_v = out_v
         cur_a = out_a
-        acc_dur = offset + next_dur
 
     inputs: list[str] = []
     for p, _ in segments:
@@ -1443,16 +1458,15 @@ def render_openmotion(
             vf_base.append(f'drawbox=x=0:y=ih-{bar_h}:w=iw:h={bar_h}:color=black@0.95:t=fill')
             effects_applied.append('cinematic_matte_bars')
 
+        fc.append(f"[v0]{','.join(vf_base)},format=yuv420p[vbase]")
+        cur_v = '[vbase]'
         if plan.get('progress_bar'):
             pb_h = max(6, int(round(h * 0.007)))
             hex_c = plan['accent_color'].lstrip('#')
-            vf_base.append(
-                f"drawbox=x=0:y=ih-{pb_h}:w=iw*min(1\\,t/{body_dur:.3f}):h={pb_h}:color=0x{hex_c}@0.95:t=fill"
-            )
+            fc.append(f'color=c=0x{hex_c}@0.95:s={w}x{pb_h}:r={fps}:d={body_dur:.3f},format=rgba[pbar]')
+            fc.append(f"[vbase][pbar]overlay=x='-w+w*min(1\\,t/{body_dur:.3f})':y=H-h:eval=frame[vprogress]")
+            cur_v = '[vprogress]'
             effects_applied.append('progress_bar')
-
-        fc.append(f"[v0]{','.join(vf_base)},format=yuv420p[vbase]")
-        cur_v = '[vbase]'
 
         # Prepare audio branch early so podcast waveform can tap it
         if has_audio:

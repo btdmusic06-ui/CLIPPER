@@ -303,7 +303,12 @@ def test_openmotion_upload_preview_export_reference_package_and_isolation(env_cl
         assert '#38BDF8' in motion_txt
         manifest = json.loads(zf.read('motion-package.json').decode('utf-8'))
         assert manifest['specVersion'] == '0.2'
-        assert manifest['format']['width'] == 1080 and manifest['format']['height'] == 1920
+        fmt = manifest['extensions']['clipper.render']['format']
+        assert fmt['width'] == 1080 and fmt['height'] == 1920
+        assert manifest['motion'] == 'MOTION.md'
+        assert manifest['design'] == {'path': 'DESIGN.md', 'format': 'design-md'}
+        assert manifest['licenseFile'] in names
+        assert {entry['path'] for entry in manifest['files']} == names - {'motion-package.json'}
 
     # 5. Tenant isolation: second user cannot access job, media, or package
     assert other.get(f'/api/openmotion/jobs/{exp_job_id}').status_code == 403
