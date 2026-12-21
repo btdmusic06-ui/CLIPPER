@@ -776,7 +776,7 @@ export function McpShowcase() {
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Terminal className="w-3.5 h-3.5 text-sky-400" />
-          <span>Live clipper-mcp Tool Catalog · 8 stdio JSON-RPC 2.0 Tools</span>
+          <span>Live clipper-mcp Tool Catalog · 12 JSON-RPC 2.0 Tools</span>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {MCP_CLIENTS.map((c) => (
@@ -798,7 +798,7 @@ export function McpShowcase() {
       <div className="mt-5 grid lg:grid-cols-12 gap-5">
         <div className="lg:col-span-6 space-y-2.5">
           {[
-            ['create_project', 'Import local file or URL with optional query & auto_edit'],
+            ['import_video', 'Import a video link with an optional query'],
             ['get_clips', 'Return ranked candidate windows and transcript excerpts'],
             ['render_edit', 'Render 9:16 / 1:1 / 16:9 clip with Brand Kit & audio filters'],
             ['export_xml', 'Generate an FCPXML timeline for Final Cut or DaVinci Resolve'],

@@ -53,6 +53,11 @@ const nextConfig: NextConfig = {
       { source: '/projects/:path*', destination: `${api}/projects/:path*` },
       { source: '/api/:path*', destination: `${api}/api/:path*` },
       { source: '/health', destination: `${api}/health` },
+      // AI apps (Claude, ChatGPT and others) sign in and call CLIPPER here.
+      { source: '/mcp', destination: `${api}/mcp` },
+      { source: '/oauth/:path*', destination: `${api}/oauth/:path*` },
+      { source: '/.well-known/:path(oauth-.*)', destination: `${api}/.well-known/:path` },
+      { source: '/.well-known/:path(oauth-.*)/mcp', destination: `${api}/.well-known/:path/mcp` },
       { source: '/publishing', destination: `${api}/publishing` },
       { source: '/publishing/:path*', destination: `${api}/publishing/:path*` },
     ];

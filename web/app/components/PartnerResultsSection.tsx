@@ -188,9 +188,9 @@ const BENCHMARKS: Array<{
   },
   {
     icon: Cpu,
-    value: '8 Tools',
+    value: '12 Tools',
     label: 'Automation & MCP Suite',
-    note: 'Stdio JSON-RPC 2.0 + REST API wired directly to your CLIPPER workspace.',
+    note: 'MCP over web or stdio + REST API wired directly to your CLIPPER workspace.',
     accent: 'violet',
   },
   {

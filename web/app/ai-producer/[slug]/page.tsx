@@ -30,7 +30,7 @@ const META: Record<string, { title: string; description: string }> = {
   },
   api: {
     title: 'Producer API & MCP · AI Producer — CLIPPER',
-    description: 'Live POST /projects/{id}/produce, Bearer API keys, and 8-tool stdio clipper-mcp server.',
+    description: 'Live POST /projects/{id}/produce, Bearer API keys, and 12-tool clipper-mcp server.',
   },
 };
 

@@ -54,7 +54,7 @@ clipper-mcp = "clipper.mcp_server:main"
 include = ["clipper*", "apps*"]
 
 [tool.setuptools.package-data]
-"clipper" = ["web/**/*"]
+"clipper" = ["web/**/*", "skills/*/SKILL.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

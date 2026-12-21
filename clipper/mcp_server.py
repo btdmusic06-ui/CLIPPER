@@ -1,14 +1,35 @@
-"""CLIPPER MCP Server — JSON-RPC 2.0 over stdio exposing 8 real CLIPPER backend tools."""
+"""CLIPPER MCP Server — JSON-RPC 2.0 tools backed by the real CLIPPER API.
+
+Runs over stdio for local clients; clipper.remote_mcp serves the same server over HTTP.
+"""
 from __future__ import annotations
 
 import json
 import os
 import sys
+from pathlib import Path
 from typing import Any
 
 import httpx
 
 PROTOCOL_VERSION = '2024-11-05'
+SUPPORTED_PROTOCOLS = ('2025-11-25', '2025-06-18', '2025-03-26', PROTOCOL_VERSION)
+SKILLS_DIR = Path(__file__).parent / 'skills'
+
+INSTRUCTIONS = (
+    'CLIPPER turns long videos into short captioned clips on the user\'s own computer. '
+    'To clip a video: use search_videos or take the link the user gives, call import_video, '
+    'then call get_project until status is "complete" (processing takes minutes), then get_clips. '
+    'Change a clip with edit_clip (plain-language instruction) or render_edit (exact times). '
+    'Give the user the download links returned; they open them while signed in to CLIPPER. '
+    'Files on the user\'s disk cannot be sent through chat: ask them to upload those in CLIPPER Studio. '
+    'Only clip videos the user has the right to use.'
+)
+
+READ_ONLY = {'list_projects', 'get_clips', 'get_project', 'search_catalog', 'search_videos', 'export_xml'}
+ONLINE = {'search_videos', 'import_video'}
+# Bulky per-word timing that an assistant has no use for.
+DROPPED_FIELDS = {'words', 'tracking'}
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -111,7 +132,78 @@ TOOLS: list[dict[str, Any]] = [
             'required': ['project_id', 'clip_index', 'target_language'],
         },
     },
+    {
+        'name': 'search_videos',
+        'description': 'Search YouTube or Twitch for a video to clip. Returns titles, lengths and links.',
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'q': {'type': 'string'},
+                'source': {'type': 'string', 'enum': ['youtube', 'twitch', 'twitch_clips']},
+            },
+            'required': ['q'],
+        },
+    },
+    {
+        'name': 'import_video',
+        'description': 'Import a video link (YouTube, Twitch and others) and start finding its best moments. '
+                       'Returns a project id at once; poll get_project until it is complete.',
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'url': {'type': 'string'},
+                'query': {'type': 'string', 'description': "What to look for, in the user's words."},
+                'target_length': {'type': 'string', 'enum': ['auto', 'short', 'medium', 'long']},
+            },
+            'required': ['url'],
+        },
+    },
+    {
+        'name': 'get_project',
+        'description': 'Status and progress of one project.',
+        'inputSchema': {'type': 'object', 'properties': {'project_id': {'type': 'string'}}, 'required': ['project_id']},
+    },
+    {
+        'name': 'edit_clip',
+        'description': 'Edit one clip from a plain-language instruction and render a new revision. Understands: '
+                       'tight jump cuts (also removes pauses and filler words), captions (karaoke, bounce, '
+                       'box highlight, or "no captions"), zoom, fade transitions, progress bar, title, '
+                       "b-roll and music from the user's own brand kit, sound effects, colour grade, "
+                       'vertical, square or landscape, and a target length such as "30 seconds".',
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'project_id': {'type': 'string'},
+                'clip_index': {'type': 'integer', 'minimum': 1},
+                'prompt': {'type': 'string'},
+                'aspect_ratio': {'type': 'string', 'enum': ['9:16', '1:1', '16:9', '4:5']},
+                'resolution': {'type': 'string', 'enum': ['720p', '1080p']},
+            },
+            'required': ['project_id', 'clip_index', 'prompt'],
+        },
+    },
 ]
+
+for _tool in TOOLS:
+    _tool['annotations'] = {
+        'readOnlyHint': _tool['name'] in READ_ONLY,
+        'destructiveHint': False,
+        'openWorldHint': _tool['name'] in ONLINE,
+    }
+
+
+def load_skills(folder: Path = SKILLS_DIR) -> dict[str, dict[str, str]]:
+    """Plain-text skills: offered as MCP prompts and as downloads on the website."""
+    skills: dict[str, dict[str, str]] = {}
+    for path in sorted(folder.glob('*/SKILL.md')):
+        text = path.read_text(encoding='utf-8').replace('\r\n', '\n')
+        if not text.startswith('---\n'):
+            continue
+        header, _, body = text[4:].partition('\n---\n')
+        meta = dict(line.split(': ', 1) for line in header.splitlines() if ': ' in line)
+        name = meta.get('name', path.parent.name)
+        skills[name] = {'description': meta.get('description', ''), 'body': body.strip()}
+    return skills
 
 
 class ClipperMCPServer:
@@ -123,10 +215,24 @@ class ClipperMCPServer:
         api_url: str | None = None,
         api_key: str | None = None,
         http_client: Any = None,
+        public_url: str | None = None,
     ) -> None:
         self.api_url = (api_url or os.environ.get('CLIPPER_API_URL', 'http://127.0.0.1:8000')).rstrip('/')
         self.api_key = api_key if api_key is not None else os.environ.get('CLIPPER_API_KEY', '')
         self._client = http_client
+        # Turns the API's relative download paths into links a person can open.
+        self.public_url = (public_url or os.environ.get('CLIPPER_PUBLIC_URL') or self.api_url).rstrip('/')
+
+    def _tidy(self, value: Any) -> Any:
+        if isinstance(value, list):
+            return [self._tidy(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        out = {k: self._tidy(v) for k, v in value.items() if k not in DROPPED_FIELDS}
+        link = out.get('download')
+        if isinstance(link, str) and link.startswith('/'):
+            out['download'] = self.public_url + link
+        return out
 
     def _headers(self) -> dict[str, str]:
         h: dict[str, str] = {}
@@ -190,6 +296,18 @@ class ClipperMCPServer:
                 'voice': args.get('voice', 'slt'),
             }
             resp = self._request('POST', f"/projects/{args['project_id']}/clips/{args['clip_index']}/dub", json_body=body)
+        elif name == 'search_videos':
+            resp = self._request('GET', '/api/video-search',
+                                 params={'q': args['q'], 'source': args.get('source', 'youtube')})
+        elif name == 'import_video':
+            body = {'url': args['url'], 'query': args.get('query', ''),
+                    'target_length': args.get('target_length', 'auto')}
+            resp = self._request('POST', '/projects/import-url', json_body=body)
+        elif name == 'get_project':
+            resp = self._request('GET', f"/projects/{args['project_id']}")
+        elif name == 'edit_clip':
+            body = {k: args[k] for k in ('prompt', 'clip_index', 'aspect_ratio', 'resolution') if args.get(k)}
+            resp = self._request('POST', f"/projects/{args['project_id']}/auto-edit", json_body=body)
         else:
             return {'error': f'Unknown tool: {name}'}, True
 
@@ -198,7 +316,10 @@ class ClipperMCPServer:
         except Exception:
             payload = {'text': resp.text}
         if 200 <= resp.status_code < 300:
-            return payload, False
+            if name == 'get_clips' and isinstance(payload, list):
+                payload = [dict(clip, download=f"/projects/{args['project_id']}/clips/{i}/download")
+                           if isinstance(clip, dict) else clip for i, clip in enumerate(payload, 1)]
+            return self._tidy(payload), False
         return {'status_code': resp.status_code, 'error': payload}, True
 
     def handle_message(self, msg: dict[str, Any]) -> dict[str, Any] | None:
@@ -207,17 +328,19 @@ class ClipperMCPServer:
         params = msg.get('params') or {}
 
         # Notifications have no id and require no response
-        if method == 'notifications/initialized':
+        if str(method or '').startswith('notifications/'):
             return None
 
         if method == 'initialize':
+            asked = params.get('protocolVersion')
             return {
                 'jsonrpc': '2.0',
                 'id': req_id,
                 'result': {
-                    'protocolVersion': PROTOCOL_VERSION,
-                    'capabilities': {'tools': {}},
-                    'serverInfo': {'name': 'clipper-mcp', 'version': '1.0.0'},
+                    'protocolVersion': asked if asked in SUPPORTED_PROTOCOLS else PROTOCOL_VERSION,
+                    'capabilities': {'tools': {}, 'prompts': {}},
+                    'serverInfo': {'name': 'clipper-mcp', 'title': 'CLIPPER', 'version': '1.1.0'},
+                    'instructions': INSTRUCTIONS,
                 },
             }
 
@@ -226,6 +349,24 @@ class ClipperMCPServer:
 
         if method == 'tools/list':
             return {'jsonrpc': '2.0', 'id': req_id, 'result': {'tools': TOOLS}}
+
+        if method == 'prompts/list':
+            prompts = [{'name': name, 'description': skill['description'],
+                        'arguments': [{'name': 'request', 'description': 'What you want done', 'required': False}]}
+                       for name, skill in load_skills().items()]
+            return {'jsonrpc': '2.0', 'id': req_id, 'result': {'prompts': prompts}}
+
+        if method == 'prompts/get':
+            skill = load_skills().get(str(params.get('name') or ''))
+            if not skill:
+                return {'jsonrpc': '2.0', 'id': req_id, 'error': {'code': -32602, 'message': 'Unknown prompt'}}
+            text = skill['body']
+            request = str((params.get('arguments') or {}).get('request') or '').strip()
+            if request:
+                text += f'\n\nWhat I want: {request}'
+            return {'jsonrpc': '2.0', 'id': req_id, 'result': {
+                'description': skill['description'],
+                'messages': [{'role': 'user', 'content': {'type': 'text', 'text': text}}]}}
 
         if method == 'tools/call':
             name = str(params.get('name') or '')

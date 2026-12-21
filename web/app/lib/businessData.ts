@@ -86,10 +86,10 @@ export const BIZ_FEATURE_ROWS: BizFeatureRow[] = [
     eyebrow: 'Developer REST API & clipper-mcp',
     status: 'Ready',
     title: 'Drive local clipping programmatically via FastAPI OpenAPI',
-    body: 'Drive local clipping programmatically via FastAPI OpenAPI with Bearer API keys (/api/keys), HMAC webhooks (/api/webhooks), X-RateLimit-* headers, and the 8-tool stdio clipper-mcp server.',
+    body: 'Drive local clipping programmatically via FastAPI OpenAPI with Bearer API keys (/api/keys), HMAC webhooks (/api/webhooks), X-RateLimit-* headers, and the 12-tool clipper-mcp server.',
     bullets: [
       'Bearer API keys (GET/POST /api/keys) + X-RateLimit-* & HTTP 429',
-      'Webhooks (GET/POST /api/webhooks + /test) & 8-tool clipper-mcp',
+      'Webhooks (GET/POST /api/webhooks + /test) & 12-tool clipper-mcp',
       'Full OpenAPI docs at /docs with SSRF guard & local SQLite',
     ],
     ctaLabel: 'Read Developer API docs',

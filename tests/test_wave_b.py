@@ -321,6 +321,7 @@ def test_mcp_server_stdio_jsonrpc_end_to_end(env):
     assert tool_names == {
         'list_projects', 'get_clips', 'search_catalog', 'produce_clips',
         'render_edit', 'export_xml', 'generate_thumbnail', 'dub_clip',
+        'search_videos', 'import_video', 'get_project', 'edit_clip',
     }
     for rid in range(3, 10):
         assert by_id[rid]['result']['isError'] is False, by_id[rid]

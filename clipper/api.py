@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from clipper import media_env
 from clipper import ingestion
 from clipper import vision
-from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index
+from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index
 from clipper.engine import candidates
 from clipper.advanced import rank, render
 from clipper.intelligence import ollama_embed, score_candidate
@@ -77,13 +77,15 @@ def state(id, status, error=None):
 
 @app.middleware('http')
 async def same_origin(request: Request, call_next):
-    if os.environ.get('CLIPPER_REQUIRE_GATEWAY_HMAC', '0').strip() in ('1', 'true', 'yes'):
+    if (os.environ.get('CLIPPER_REQUIRE_GATEWAY_HMAC', '0').strip() in ('1', 'true', 'yes')
+            and not request.scope.get('clipper_internal')):
         try:
             raw_body = await request.body()
             gateway_security.verify_gateway_hmac(request, raw_body)
         except HTTPException as exc:
             return JSONResponse(status_code=exc.status_code, content={'detail': exc.detail})
-    if request.method not in ('GET', 'HEAD', 'OPTIONS') and request.url.path != '/api/billing/webhook':
+    if (request.method not in ('GET', 'HEAD', 'OPTIONS') and request.url.path != '/api/billing/webhook'
+            and request.url.path not in remote_mcp.COOKIELESS_PATHS):
         origin = request.headers.get('origin')
         if origin:
             host = request.headers.get('host', '')
@@ -1674,6 +1676,9 @@ def _apply_caption_override(project_dir: Path, clip: dict, index: int) -> dict:
 
 
 # --- 1. API Keys & Webhooks ---
+
+remote_mcp.install(app, db_path=db_path, cookie=COOKIE, client_ip=_client_ip)
+
 
 @app.get('/api/keys')
 def api_keys_list(account: dict = Depends(current_account)):

@@ -67,7 +67,7 @@ const FEATURE_META: Record<string, { icon: LucideIcon; desc: string }> = {
   workspace: { icon: Users, desc: 'Teams, owner/admin/editor/viewer roles and audit logs.' },
   'enhance-speech': { icon: AudioLines, desc: 'Denoise and normalise voice to -14 LUFS.' },
   api: { icon: Code2, desc: 'Local FastAPI REST endpoints with OpenAPI docs.' },
-  mcp: { icon: Bot, desc: '8-tool clipper-mcp server with Bearer API keys.' },
+  mcp: { icon: Bot, desc: '12-tool clipper-mcp server with Bearer API keys.' },
   gallery: { icon: LayoutGrid, desc: 'Demo formats you can recreate in Studio.' },
 };
 
@@ -120,7 +120,7 @@ const AI_PRODUCER_META: Record<string, { icon: LucideIcon; desc: string }> = {
   presets: { icon: Sliders, desc: '7 niche style presets with live JSON edit spec & Studio launch.' },
   revisions: { icon: GitBranch, desc: 'Immutable SQLite revisions & pinned frame/timeline comments.' },
   'reference-style': { icon: Sparkles, desc: 'Extract cut cadence, aspect & loudness from a reference clip.' },
-  api: { icon: Code2, desc: 'Live /produce batch API, Bearer keys & 8-tool clipper-mcp.' },
+  api: { icon: Code2, desc: 'Live /produce batch API, Bearer keys & 12-tool clipper-mcp.' },
 };
 
 function Badge({ kind }: { kind?: 'New' | 'Updated' }) {

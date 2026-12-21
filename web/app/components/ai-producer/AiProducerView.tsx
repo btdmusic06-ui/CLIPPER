@@ -24,6 +24,7 @@ import {
   SOURCE_TABS,
 } from '../../lib/aiProducerData';
 import { FeatureVideo } from '../features/FeatureVideo';
+import { ConnectAiApps } from './ConnectAiApps';
 
 const HERO_CAROUSEL_CARDS = [
   { id: 'c1', media: VIDEOS.featCooking, label: 'Health & Fitness', spec: '9:16 · Karaoke', rot: 14, z: -20 },
@@ -141,6 +142,12 @@ export function AiProducerView() {
                 Open in Studio <ArrowRight className="w-4 h-4" />
               </Link>
               <a
+                href="#ai-apps"
+                className="inline-flex items-center gap-2 rounded-full border border-cyan-400/40 bg-cyan-400/10 px-6 py-3 text-sm font-medium text-cyan-200 hover:bg-cyan-400/20 transition-colors"
+              >
+                Use with Claude &amp; ChatGPT
+              </a>
+              <a
                 href="#how-it-works"
                 className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-6 py-3 text-sm font-medium text-white hover:bg-white/10 transition-colors"
               >
@@ -193,6 +200,8 @@ export function AiProducerView() {
           </div>
         </div>
       </section>
+
+      <ConnectAiApps />
 
       {/* 2. INTERACTIVE "HOW IT WORKS" CHIP SENTENCE */}
       <section id="how-it-works" className="scroll-mt-24 max-w-7xl mx-auto px-6 space-y-8">
