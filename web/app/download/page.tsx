@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { CheckCircle2, Download, Terminal } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
+import { PwaInstallCard } from '../components/PwaInstallCard';
 import { FeatureVideo } from '../components/features/FeatureVideo';
 import { VIDEOS } from '../lib/catalog';
 import '../movento.css';
@@ -13,8 +14,10 @@ export default function DownloadPage() {
         <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-zinc-500">Windows x64 · Local Electron + FastAPI</p>
         <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight mt-3">Download CLIPPER Studio</h1>
         <p className="mt-4 text-zinc-400 leading-relaxed">
-          The desktop app is built with Electron for Windows 10 and 11, backed by the local FastAPI engine on port 8000. A public installer is not published from this repository until distribution is explicitly approved. Until then, build the installer locally from source.
+          Install CLIPPER right on your phone home screen via Safari or Chrome below, or run the local Electron + FastAPI desktop studio on Windows 10 and 11.
         </p>
+
+        <PwaInstallCard />
 
         <div className="mt-8">
           <FeatureVideo

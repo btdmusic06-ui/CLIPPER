@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { AuthProvider } from './components/AuthProvider';
 import { CookieConsent } from './components/CookieConsent';
+import { PwaRegister } from './components/PwaRegister';
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -13,6 +14,12 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: 'CLIPPER — AI video clipping studio for Windows',
   description: 'Local AI video studio. Import footage, score clips, caption, reframe, and export MP4s on your PC.',
+  manifest: '/brand/site.webmanifest',
+  appleWebApp: {
+    capable: true,
+    title: 'CLIPPER',
+    statusBarStyle: 'black-translucent',
+  },
   icons: {
     icon: [
       { url: '/brand/favicon.ico' },
@@ -27,6 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className="dark">
       <body className="bg-[#050505] text-white antialiased selection:bg-cyan-400/25 selection:text-white">
         <AuthProvider>{children}</AuthProvider>
+        <PwaRegister />
         <CookieConsent />
       </body>
     </html>

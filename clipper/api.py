@@ -998,7 +998,7 @@ def import_url(body: UrlImportRequest, account: dict = Depends(current_account))
 
 
 @app.get('/api/video-search')
-def video_search(q: str, source: Literal['youtube', 'twitch'] = 'youtube', account: dict = Depends(current_account)):
+def video_search(q: str, source: Literal['youtube', 'twitch', 'twitch_clips'] = 'youtube', account: dict = Depends(current_account)):
     ok, _ = auth.auth_rate_limiter.check(f"search:{account['id']}", limit=20, window=60.0)
     if not ok:
         raise HTTPException(429, 'Too many searches. Wait a minute.')

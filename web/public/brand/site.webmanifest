@@ -1,21 +1,24 @@
 {
   "name": "CLIPPER Studio",
-  "short_name": "Clipper",
-  "description": "AI Video Repurposing Platform \u2014 local studio",
-  "start_url": "/",
+  "short_name": "CLIPPER",
+  "description": "AI Video Repurposing Platform — clip YouTube, Twitch, and local videos on desktop or mobile.",
+  "start_url": "/studio",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#09090B",
-  "theme_color": "#09090B",
+  "background_color": "#050505",
+  "theme_color": "#050505",
   "icons": [
     {
-      "src": "/assets/brand/icon-192.png",
+      "src": "/brand/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     },
     {
-      "src": "/assets/brand/icon-512.png",
+      "src": "/brand/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }

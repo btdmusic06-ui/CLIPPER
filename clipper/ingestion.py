@@ -131,10 +131,12 @@ def validate_public_url(url: str, *, resolve_dns: bool = True) -> str:
 def _yt_dlp_base_cmd() -> list[str]:
     exe = media_env.yt_dlp_bin()
     cmd = [exe] if exe else [sys.executable, '-m', 'yt_dlp']
-    # YouTube answers 403 unless yt-dlp can run its JavaScript checks. Only Deno
-    # is used by default, so allow Node, which the web app already needs.
-    if shutil.which('node'):
-        cmd += ['--js-runtimes', 'node']
+    # YouTube answers 403 or misses formats unless yt-dlp can run its JavaScript
+    # challenge solver. Prefer Deno (default), otherwise use Node with ejs:github.
+    if shutil.which('deno'):
+        cmd += ['--js-runtimes', 'deno']
+    elif shutil.which('node'):
+        cmd += ['--js-runtimes', 'node', '--remote-components', 'ejs:github']
     return cmd
 
 
@@ -199,13 +201,20 @@ def inspect_remote_media(url: str) -> dict[str, Any]:
 
 
 def search_videos(query: str, source: str = 'youtube', limit: int = 8) -> list[dict[str, Any]]:
-    """YouTube: search by words. Twitch: list a channel's videos (yt-dlp cannot search Twitch)."""
+    """YouTube: search by words. Twitch VODs/Clips: list a channel's videos or top clips."""
     query = ' '.join(str(query or '').split())[:120]
-    if source == 'twitch':
+    if source in ('twitch', 'twitch_clips'):
         channel = query.lstrip('@').rstrip('/').rsplit('/', 1)[-1]
+        if channel.lower() in ('videos', 'clips'):
+            parts = [p for p in query.rstrip('/').split('/') if p]
+            channel = parts[-2] if len(parts) >= 2 else ''
         if not re.fullmatch(r'[A-Za-z0-9_]{3,25}', channel):
             raise ValueError('Type a Twitch channel name, for example "shroud"')
-        target = f'https://www.twitch.tv/{channel}/videos?filter=all&sort=time'
+        target = (
+            f'https://www.twitch.tv/{channel}/clips'
+            if source == 'twitch_clips'
+            else f'https://www.twitch.tv/{channel}/videos?filter=all&sort=time'
+        )
     elif len(query) >= 2:
         target = f'ytsearch{limit}:{query}'
     else:

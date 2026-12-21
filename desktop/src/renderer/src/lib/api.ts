@@ -267,7 +267,7 @@ export type VideoSearchResult = {
   too_long: boolean;
 };
 
-export async function searchVideos(q: string, source: 'youtube' | 'twitch'): Promise<{ results: VideoSearchResult[] }> {
+export async function searchVideos(q: string, source: 'youtube' | 'twitch' | 'twitch_clips'): Promise<{ results: VideoSearchResult[] }> {
   return request(`/api/video-search?source=${source}&q=${encodeURIComponent(q)}`);
 }
 

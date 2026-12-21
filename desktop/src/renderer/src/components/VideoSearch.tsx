@@ -3,9 +3,9 @@ import { Search } from 'lucide-react';
 import * as api from '../lib/api';
 import { formatClock } from '../lib/format';
 
-/** Find a YouTube video by words, or pick from a Twitch channel's videos. */
+/** Find a YouTube video by words, or pick from a Twitch channel's VODs or clips. */
 export function VideoSearch({ onPick }: { onPick: (url: string) => void }) {
-  const [source, setSource] = useState<'youtube' | 'twitch'>('youtube');
+  const [source, setSource] = useState<'youtube' | 'twitch' | 'twitch_clips'>('youtube');
   const [text, setText] = useState('');
   const [results, setResults] = useState<api.VideoSearchResult[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,7 +28,13 @@ export function VideoSearch({ onPick }: { onPick: (url: string) => void }) {
   return (
     <div className="space-y-3 rounded-2xl border border-white/[0.09] bg-[#1a1a1e] p-3">
       <div className="flex flex-wrap items-center gap-2">
-        {(['youtube', 'twitch'] as const).map((id) => (
+        {(
+          [
+            ['youtube', 'YouTube'],
+            ['twitch', 'Twitch VODs'],
+            ['twitch_clips', 'Twitch Clips'],
+          ] as const
+        ).map(([id, label]) => (
           <button
             key={id}
             type="button"
@@ -42,7 +48,7 @@ export function VideoSearch({ onPick }: { onPick: (url: string) => void }) {
               source === id ? 'bg-white text-[#111111]' : 'bg-[#242428] text-zinc-300 hover:text-white'
             }`}
           >
-            {id === 'youtube' ? 'YouTube' : 'Twitch'}
+            {label}
           </button>
         ))}
         <input
@@ -54,8 +60,20 @@ export function VideoSearch({ onPick }: { onPick: (url: string) => void }) {
               void run();
             }
           }}
-          aria-label={source === 'youtube' ? 'Search YouTube' : 'Twitch channel name'}
-          placeholder={source === 'youtube' ? 'Search YouTube…' : 'Twitch channel name…'}
+          aria-label={
+            source === 'youtube'
+              ? 'Search YouTube'
+              : source === 'twitch_clips'
+                ? 'Twitch channel name for clips'
+                : 'Twitch channel name for VODs'
+          }
+          placeholder={
+            source === 'youtube'
+              ? 'Search YouTube…'
+              : source === 'twitch_clips'
+                ? 'Twitch channel (clips)…'
+                : 'Twitch channel (VODs)…'
+          }
           className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#121215] px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
         />
         <button
