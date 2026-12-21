@@ -1,3 +1,4 @@
+import logging, re, subprocess
 import io, json, os, time, re, sqlite3, shutil, uuid, math, subprocess, tempfile, zipfile
 from contextlib import closing
 from pathlib import Path
@@ -729,7 +730,7 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
             except Exception:
                 pass
     except Exception as exc:
-        msg = f'Processing failed: {str(exc)[:220]}'
+        msg = _public_error_message(exc, context='project_processing')
         state(id, 'failed', msg)
         queue_worker.mark_failed(qdb, qid, msg)
         owner_id = _owner_of(id)
@@ -755,6 +756,76 @@ def health():
         'nvenc': caps['nvenc']['available'],
         'cuda': caps['cuda']['available'],
     }
+
+
+_api_log = logging.getLogger(__name__)
+
+_INTERNAL_ERROR_RE = re.compile(
+    r"(?:Command\s+['\"]?\[|[A-Za-z]:\\\\|[A-Za-z]:\\|ffmpeg(?:\.exe)?|ffprobe(?:\.exe)?|Traceback \(most recent|/(?:home|usr|var|tmp|opt|etc)/|\[WinError\s+\d+\])",
+    re.IGNORECASE,
+)
+
+
+def _sanitize_error_text(
+    text: str | None,
+    *,
+    is_admin: bool = False,
+    default: str = 'Video processing failed while rendering clips. Please try again.',
+) -> str | None:
+    if text is None or is_admin:
+        return text
+    cleaned = str(text).strip()
+    if not cleaned:
+        return default
+    if _INTERNAL_ERROR_RE.search(cleaned):
+        return default
+    return cleaned[:240]
+
+
+def _public_error_message(
+    exc: Exception,
+    *,
+    default: str = 'Video processing failed while rendering clips. Please try again.',
+    context: str = 'processing',
+) -> str:
+    stderr = getattr(exc, 'stderr', None)
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode('utf-8', errors='replace')
+    _api_log.error(
+        '%s failed (%s): %s%s',
+        context,
+        type(exc).__name__,
+        str(exc)[:500],
+        f' | stderr: {str(stderr)[:1000]}' if stderr else '',
+    )
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return 'Video processing timed out while rendering clips. Please try again.'
+    if isinstance(exc, (subprocess.CalledProcessError, OSError)):
+        return default
+    msg = str(exc).strip()
+    if not msg or _INTERNAL_ERROR_RE.search(msg):
+        return default
+    return f'Processing failed: {msg[:200]}' if context == 'project_processing' else msg[:200]
+
+
+def _sanitize_job_for_user(item: dict | None, *, is_admin: bool = False) -> dict | None:
+    if not item or is_admin:
+        return item
+    out = dict(item)
+    if out.get('error'):
+        out['error'] = _sanitize_error_text(out['error'], is_admin=False)
+    if isinstance(out.get('logs'), list):
+        safe_logs = []
+        for entry in out['logs']:
+            if isinstance(entry, dict):
+                e = dict(entry)
+                if e.get('message'):
+                    e['message'] = _sanitize_error_text(e['message'], is_admin=False)
+                safe_logs.append(e)
+            else:
+                safe_logs.append(entry)
+        out['logs'] = safe_logs
+    return out
 
 
 def _optional_account(request: Request):
@@ -925,6 +996,8 @@ def status(id: str, account: dict = Depends(current_account)):
         info['current_step'] = pj['current_step']
         info['eta_seconds'] = pj['eta_seconds']
         info['attempts'] = pj['attempts']
+    if info.get('error'):
+        info['error'] = _sanitize_error_text(info['error'], is_admin=(account.get('role') == 'admin'))
     return info
 
 
@@ -1011,7 +1084,7 @@ def download(
     except Exception as exc:
         tmp_out.unlink(missing_ok=True)
         tmp_out.with_suffix('.ass').unlink(missing_ok=True)
-        raise HTTPException(500, f'Resolution render failed: {str(exc)[:180]}')
+        raise HTTPException(500, _public_error_message(exc, default='Resolution render failed. Please try again.', context='api_render'))
     return FileResponse(cached, media_type='video/mp4', filename=cached.name)
 
 
@@ -1085,8 +1158,9 @@ def export_zip(id: str, body: BatchZipRequest, account: dict = Depends(current_a
 @app.get('/projects')
 def list_projects(account: dict = Depends(current_account)):
     with closing(db()) as c:
+        is_admin = account.get('role') == 'admin'
         rows = [
-            dict(id=r[0], status=r[1], error=r[2])
+            dict(id=r[0], status=r[1], error=_sanitize_error_text(r[2], is_admin=is_admin))
             for r in c.execute('SELECT id,status,error FROM jobs WHERE owner=? ORDER BY rowid DESC', (account['id'],))
         ]
     for info in rows:
@@ -1674,7 +1748,7 @@ def generate_clip_thumbnails(
     except ValueError as exc:
         raise HTTPException(422, str(exc))
     except Exception as exc:
-        raise HTTPException(500, f'Thumbnail generation failed: {str(exc)[:180]}')
+        raise HTTPException(500, _public_error_message(exc, default='Thumbnail generation failed. Please try again.', context='api_render'))
     return {'thumbnails': created}
 
 
@@ -1793,7 +1867,7 @@ def enhance_clip_speech_endpoint(id: str, index: int, account: dict = Depends(cu
         stats = audio_ops.enhance_clip_speech(src, float(clip['start']), float(clip['end']), out_path)
     except Exception as exc:
         out_path.unlink(missing_ok=True)
-        raise HTTPException(500, f'Speech enhancement failed: {str(exc)[:180]}')
+        raise HTTPException(500, _public_error_message(exc, default='Speech enhancement failed. Please try again.', context='api_render'))
     result = {
         'clip_index': index,
         'filter_chain': stats['filter_chain'],
@@ -1967,7 +2041,7 @@ def produce_project_clips(id: str, body: ProduceRequest = ProduceRequest(), acco
                 _finish_render(out, spec, account['id'])
             except Exception as exc:
                 out.unlink(missing_ok=True)
-                raise HTTPException(500, f'Producer render failed: {str(exc)[:180]}')
+                raise HTTPException(500, _public_error_message(exc, default='Producer render failed. Please try again.', context='api_render'))
             stored = dict(spec, index=cidx)
             stored.pop('tracking', None)
             stored.pop('logo_path', None)
@@ -2127,7 +2201,7 @@ def apply_clip_comments(
         _finish_render(out, spec, account['id'])
     except Exception as exc:
         out.unlink(missing_ok=True)
-        raise HTTPException(500, f'Comment revision render failed: {str(exc)[:180]}')
+        raise HTTPException(500, _public_error_message(exc, default='Comment revision render failed. Please try again.', context='api_render'))
 
     stored = dict(spec, index=index, applied_comments=[c['id'] for c in selected], applied_actions=applied_actions)
     stored.pop('tracking', None)
@@ -2741,9 +2815,10 @@ def api_storage_multipart_abort(upload_id: str, account: dict = Depends(current_
 
 @app.get('/api/jobs')
 def api_list_jobs(status: str | None = None, limit: int = 50, account: dict = Depends(current_account)):
+    is_admin = account.get('role') == 'admin'
     return {
         'queue': queue_worker.queue_status(),
-        'jobs': queue_worker.list_jobs(db_path(), owner=account['id'], status=status, limit=limit),
+        'jobs': [_sanitize_job_for_user(j, is_admin=is_admin) for j in queue_worker.list_jobs(db_path(), owner=account['id'], status=status, limit=limit)],
     }
 
 
@@ -2752,9 +2827,10 @@ def api_get_job(job_id: str, account: dict = Depends(current_account)):
     item = queue_worker.get_job(db_path(), job_id)
     if not item:
         raise HTTPException(404, 'Job not found')
-    if item['owner'] != account['id'] and account.get('role') != 'admin':
+    is_admin = account.get('role') == 'admin'
+    if item['owner'] != account['id'] and not is_admin:
         raise HTTPException(403, 'Access denied')
-    return item
+    return _sanitize_job_for_user(item, is_admin=is_admin)
 
 
 @app.post('/api/jobs/{job_id}/cancel')
@@ -2863,7 +2939,7 @@ def project_auto_edit(id: str, body: AutoEditRequest, account: dict = Depends(cu
             rendered = auto_edit.render_auto_edit(source, clip, plan, out, root=ROOT, account_id=account['id'])
     except Exception as exc:
         out.unlink(missing_ok=True)
-        raise HTTPException(500, f'Auto-Edit render failed: {str(exc)[:220]}')
+        raise HTTPException(500, _public_error_message(exc, default='Auto-Edit render failed. Please try again.', context='api_render'))
 
     stored = {
         'index': body.clip_index,

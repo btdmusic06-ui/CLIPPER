@@ -293,12 +293,19 @@ def analyze_video_tracking(
     }
 
 
-def piecewise_linear_expr(points: list[tuple[float, float]]) -> str:
+def piecewise_linear_expr(points: list[tuple[float, float]], max_points: int = 240) -> str:
     """FFmpeg expression interpolating (time, value) points.
 
     The if() calls form a balanced tree. One nested chain per point exceeds
     FFmpeg's expression depth after about 100 points, which failed the render.
+    Points are uniformly decimated above max_points so long clips stay well
+    below Windows' 32 KB CreateProcess command-line limit (WinError 206).
     """
+    if not points:
+        return '0'
+    if max_points >= 2 and len(points) > max_points:
+        step = (len(points) - 1) / (max_points - 1)
+        points = [points[round(i * step)] for i in range(max_points)]
     ends: list[float] = []
     leaves: list[str] = []
     for (a, x), (b, y) in zip(points, points[1:]):

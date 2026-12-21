@@ -1,5 +1,8 @@
 """Drive-F runtime discovery, GPU serialization, NVENC fallback, and capability probes."""
 from __future__ import annotations
+import logging
+_log = logging.getLogger(__name__)
+
 
 import json
 import os
@@ -539,6 +542,10 @@ def run_ffmpeg_encode(
             res = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
         if res.returncode == 0:
             return 'h264_nvenc'
+        _log.warning('FFmpeg NVENC encode failed (rc=%s), falling back to libx264: %s', res.returncode, (res.stderr or '')[:500])
     cmd_cpu = build_cmd(False)
-    subprocess.run(cmd_cpu, cwd=cwd, check=True, timeout=timeout)
+    res_cpu = subprocess.run(cmd_cpu, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    if res_cpu.returncode != 0:
+        _log.error('FFmpeg CPU encode failed (rc=%s): %s', res_cpu.returncode, (res_cpu.stderr or '')[:1000])
+        raise subprocess.CalledProcessError(res_cpu.returncode, cmd_cpu, output=res_cpu.stdout, stderr=res_cpu.stderr)
     return 'libx264'
