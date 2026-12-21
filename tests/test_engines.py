@@ -283,5 +283,22 @@ class CapabilitiesAndBatchZipApiTests(unittest.TestCase):
             self.assertEqual(zf.read('clip-02.mp4'), b'CLIP2_ORIGINAL')
 
 
+class LongCropExpressionTests(unittest.TestCase):
+    """A two-minute clip has 240 tracking points; FFmpeg must still parse the crop."""
+
+    def test_ffmpeg_accepts_a_long_moving_crop(self):
+        ffmpeg = media_env.find_binary('ffmpeg')
+        if not ffmpeg:
+            self.skipTest('FFmpeg is not installed')
+        points = [(i * 0.5, float(i * 7 % 100)) for i in range(240)]
+        expr = vision.piecewise_linear_expr(points)
+        result = subprocess.run(
+            [ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'color=s=320x180:d=0.2',
+             '-vf', f"crop=100:180:x='{expr}':y=0", '-f', 'null', '-'],
+            capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[:300])
+
+
 if __name__ == '__main__':
     unittest.main()

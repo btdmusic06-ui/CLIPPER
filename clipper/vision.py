@@ -158,9 +158,15 @@ def analyze_video_tracking(
     try:
         t = float(start)
         step = max(0.2, float(sample_interval))
+        # Seek once and then read forward. A seek per sample makes the decoder
+        # restart from the previous keyframe every time.
+        cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000.0)
+        half_frame = 0.5 / fps if fps > 0 else 0.02
         while t < end and width > 0 and height > 0:
-            cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000.0)
-            ok, frame = cap.read()
+            ok = cap.grab()
+            while ok and cap.get(cv2.CAP_PROP_POS_MSEC) / 1000.0 < t - half_frame:
+                ok = cap.grab()
+            ok, frame = cap.retrieve() if ok else (False, None)
             if not ok or frame is None:
                 break
             total_frames += 1
@@ -287,6 +293,34 @@ def analyze_video_tracking(
     }
 
 
+def piecewise_linear_expr(points: list[tuple[float, float]]) -> str:
+    """FFmpeg expression interpolating (time, value) points.
+
+    The if() calls form a balanced tree. One nested chain per point exceeds
+    FFmpeg's expression depth after about 100 points, which failed the render.
+    """
+    ends: list[float] = []
+    leaves: list[str] = []
+    for (a, x), (b, y) in zip(points, points[1:]):
+        if b <= a:
+            continue
+        leaf = f'{x:.3f}' if x == y else f'{x:.3f}+({y - x:.3f})*clip((t-{a:.3f})/{b - a:.3f},0,1)'
+        if x == y and leaves and leaves[-1] == leaf:
+            ends[-1] = b  # merge a run where the crop does not move
+            continue
+        ends.append(b)
+        leaves.append(leaf)
+    leaves.append(f'{points[-1][1]:.3f}')
+
+    def node(lo: int, hi: int) -> str:
+        if lo == hi:
+            return leaves[lo]
+        mid = (lo + hi) // 2
+        return f'if(lt(t,{ends[mid]:.3f}),{node(lo, mid)},{node(mid + 1, hi)})'
+
+    return node(0, len(leaves) - 1)
+
+
 def crop_expression_for_axis(
     path: list[dict[str, Any]],
     source_span: float,
@@ -303,13 +337,7 @@ def crop_expression_for_axis(
         (float(p['time']), max(0.0, min(max_off, float(p[axis_key]) * scaled_span / source_span)))
         for p in path
     ]
-    if len(points) == 1:
-        return f'{points[0][1]:.3f}'
-    expr = f'{points[-1][1]:.3f}'
-    for (a, x), (b, y) in reversed(list(zip(points, points[1:]))):
-        if b > a:
-            expr = f'if(lt(t,{b:.3f}),{x:.3f}+({y - x:.3f})*clip((t-{a:.3f})/{b - a:.3f},0,1),{expr})'
-    return expr
+    return piecewise_linear_expr(points)
 
 
 def build_reframe_filter(

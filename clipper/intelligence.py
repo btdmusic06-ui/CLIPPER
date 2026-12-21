@@ -332,8 +332,5 @@ def crop_expression(path, source_width, scaled_width, output_width=1080):
         (float(p['time']), max(0, min(scaled_width - output_width, float(p['x']) * scaled_width / source_width)))
         for p in path
     ]
-    expr = f'{points[-1][1]:.3f}'
-    for (a, x), (b, y) in reversed(list(zip(points, points[1:]))):
-        if b > a:
-            expr = f'if(lt(t,{b:.3f}),{x:.3f}+({y - x:.3f})*clip((t-{a:.3f})/{b - a:.3f},0,1),{expr})'
-    return expr
+    from clipper.vision import piecewise_linear_expr
+    return piecewise_linear_expr(points)

@@ -24,6 +24,8 @@ dependencies = [
 [project.optional-dependencies]
 analysis = [
   "faster-whisper>=1.0",
+  # Without cublas64_12.dll, transcription silently falls back to the CPU.
+  "nvidia-cublas-cu12; sys_platform == 'win32'",
   "av>=11,<19",
   "pyannote.audio>=3.1,<4",
   "insightface>=0.7",

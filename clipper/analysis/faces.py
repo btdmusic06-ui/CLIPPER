@@ -24,7 +24,11 @@ def _load_app():
         return None
     try:
         import insightface
-        app = insightface.app.FaceAnalysis(name='buffalo_l', providers=['CPUExecutionProvider'])
+        # Only boxes are used. The other models in the pack (landmarks, age,
+        # recognition) made each frame several times slower.
+        app = insightface.app.FaceAnalysis(
+            name='buffalo_l', providers=['CPUExecutionProvider'], allowed_modules=['detection'],
+        )
         app.prepare(ctx_id=-1, det_size=(640, 640))
         _APP = app
         return _APP
