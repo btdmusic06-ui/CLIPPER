@@ -9,7 +9,6 @@ import { PartnerResultsSection } from './components/PartnerResultsSection';
 import { ScrollFocusQuote } from './components/ScrollFocusQuote';
 import { SiteFooter } from './components/SiteFooter';
 import { SiteHeader } from './components/SiteHeader';
-import { StickyImportBar } from './components/StickyImportBar';
 import { StickyWorkflowSection } from './components/StickyWorkflowSection';
 import { TeamsBentoSection } from './components/TeamsBentoSection';
 import { VideoShowcaseCarousel } from './components/VideoShowcaseCarousel';
@@ -127,7 +126,7 @@ export default function HomePage() {
                 <div className="stage-inner-violet px-6 sm:px-12 py-12 sm:py-16 text-center">
                   <div className="mx-auto mb-6 h-20 w-20 iridescent-orb" aria-hidden="true" />
                   <p className="obsidian-pill-badge border-violet-400/35 bg-violet-500/12 text-violet-100">
-                    Start Free Locally
+                    Start Free
                   </p>
                   <h2 className="mt-4 text-3xl sm:text-4xl lg:text-[46px] font-bold tracking-[-0.035em] leading-[1.06] text-white">
                     Clip faster. Post more. Own every file.
@@ -144,7 +143,6 @@ export default function HomePage() {
           </div>
         </section>
       </main>
-      <StickyImportBar />
       <SiteFooter />
     </div>
   );

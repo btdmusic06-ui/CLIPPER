@@ -206,14 +206,6 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-50" onMouseLeave={() => setOpen(null)}>
-      <Link
-        href="/ai-producer"
-        className="block w-full bg-[#070709]/90 backdrop-blur-md border-b border-white/[0.13] py-1.5 px-4 text-center text-[11.5px] text-[#8E8E98] hover:text-white transition-colors"
-      >
-        <span className="font-medium text-white">CLIPPER v7 is here.</span>{' '}
-        Local AI video clipping, active-speaker reframing &amp; FCPXML 1.9 export.{' '}
-        <span className="underline underline-offset-4">See what&apos;s new →</span>
-      </Link>
       <div className="relative px-3 sm:px-6 pt-3 pb-1 pointer-events-none">
         <div className="pointer-events-auto max-w-6xl mx-auto h-14 px-3.5 sm:px-5 rounded-full bg-black/75 backdrop-blur-2xl border border-white/[0.16] shadow-[0_18px_54px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.12)] flex items-center justify-between gap-3 sm:gap-6 transition-all duration-300 hover:border-white/[0.24]">
           <Link href="/" className="shrink-0" onClick={() => setOpen(null)}>

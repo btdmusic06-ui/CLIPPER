@@ -16,7 +16,7 @@ export function SiteFooter() {
         <div className="flex items-center gap-3">
           <ClipperLogo />
           <span className="text-white/25">·</span>
-          <span>Local AI video clipping studio</span>
+          <span>AI video clipping studio</span>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
           <Link href="/pricing" className="hover:text-white transition-colors">Pricing</Link>
