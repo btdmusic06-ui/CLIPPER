@@ -17,6 +17,7 @@ import {
   Users,
 } from 'lucide-react';
 import { VIDEOS } from '../../lib/catalog';
+import { ADD_TO_CLAUDE, APPS, type App } from '../ai-producer/ConnectAiApps';
 import { FeatureVideo } from './FeatureVideo';
 
 /* 7. SOCIAL SCHEDULER SHOWCASE */
@@ -753,43 +754,75 @@ export function ApiShowcase() {
   );
 }
 
-/* 15. MCP SHOWCASE (ROADMAP) */
-const MCP_CLIENTS = ['Claude', 'Cursor', 'Codex', 'Custom MCP'] as const;
+/* 15. MCP SHOWCASE */
+// The hosted connector (sign in with a CLIPEX account), plus the local stdio server for API-key setups.
+const LOCAL_MCP: App = {
+  id: 'local',
+  name: 'Local (API key)',
+  steps: [
+    'In Studio, open MCP & API and create an API key.',
+    'Add this server to any MCP client, with your key in place of the placeholder. Run it from the CLIPEX folder with its Python environment.',
+    'It talks to the CLIPEX engine on 127.0.0.1:8000; set CLIPPER_API_URL to use another one.',
+  ],
+  copy: [{
+    label: 'MCP config',
+    text: [
+      '{',
+      '  "mcpServers": {',
+      '    "clipper": {',
+      '      "command": "python",',
+      '      "args": ["-m", "clipper.mcp_server"],',
+      '      "env": { "CLIPPER_API_KEY": "<YOUR_CLIPEX_API_KEY>" }',
+      '    }',
+      '  }',
+      '}',
+    ].join('\n'),
+  }],
+};
+const MCP_CLIENTS: App[] = [...APPS, LOCAL_MCP];
+
+const MCP_TOOL_GROUPS = [
+  {
+    title: 'CLIPEX engine',
+    note: 'Find, import, clip, edit, dub and export on your CLIPEX engine.',
+    tools: ['list_projects', 'get_project', 'get_clips', 'search_catalog', 'search_videos', 'import_video', 'produce_clips',
+      'edit_clip', 'render_edit', 'export_xml', 'generate_thumbnail', 'dub_clip'],
+  },
+  {
+    title: 'TwistClip engine',
+    note: 'TwistClip projects, auto-edit, renders, packaging and jobs. Needs the TwistClip app running on the same computer as the server.',
+    tools: ['twistclip_status', 'twistclip_list_projects', 'twistclip_get_project', 'twistclip_create_project',
+      'twistclip_patch_project', 'twistclip_delete_project', 'twistclip_reanalyse', 'twistclip_list_clips', 'twistclip_get_clip',
+      'twistclip_update_clip', 'twistclip_render_project', 'twistclip_render_clip', 'twistclip_auto_edit',
+      'twistclip_package_project', 'twistclip_get_job', 'twistclip_cancel_job'],
+  },
+];
+const MCP_TOOL_COUNT = MCP_TOOL_GROUPS.reduce((n, g) => n + g.tools.length, 0);
 
 export function McpShowcase() {
-  const [client, setClient] = useState<(typeof MCP_CLIENTS)[number]>('Claude');
-
-  const configSnippet = [
-    '{',
-    '  "mcpServers": {',
-    '    "clipper": {',
-    '      "command": "python",',
-    '      "args": ["-m", "clipper.mcp_server"],',
-    '      "env": { "CLIPPER_API_KEY": "clp_live_planned" }',
-    '    }',
-    '  }',
-    '}',
-  ].join('\n');
+  const [clientId, setClientId] = useState(MCP_CLIENTS[0].id);
+  const client = MCP_CLIENTS.find((c) => c.id === clientId) ?? MCP_CLIENTS[0];
 
   return (
     <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Terminal className="w-3.5 h-3.5 text-sky-400" />
-          <span>Live clipper-mcp Tool Catalog · 12 JSON-RPC 2.0 Tools</span>
+          <span>CLIPEX MCP Tool Catalog · {MCP_TOOL_COUNT} Tools</span>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {MCP_CLIENTS.map((c) => (
             <button
-              key={c}
+              key={c.id}
               type="button"
-              onClick={() => setClient(c)}
+              onClick={() => setClientId(c.id)}
+              aria-pressed={client.id === c.id}
               className={[
                 'rounded-full px-3 py-1 text-[12px] cursor-pointer',
-                client === c ? 'bg-white text-black font-semibold' : 'bg-white/[0.05] text-zinc-300 hover:text-white',
+                client.id === c.id ? 'bg-white text-black font-semibold' : 'bg-white/[0.05] text-zinc-300 hover:text-white',
               ].join(' ')}
             >
-              {c}
+              {c.name}
             </button>
           ))}
         </div>
@@ -797,30 +830,57 @@ export function McpShowcase() {
 
       <div className="mt-5 grid lg:grid-cols-12 gap-5">
         <div className="lg:col-span-6 space-y-2.5">
-          {[
-            ['import_video', 'Import a video link with an optional query'],
-            ['get_clips', 'Return ranked candidate windows and transcript excerpts'],
-            ['render_edit', 'Render 9:16 / 1:1 / 16:9 clip with Brand Kit & audio filters'],
-            ['export_xml', 'Generate an FCPXML timeline for Final Cut or DaVinci Resolve'],
-          ].map(([tool, desc]) => (
-            <div key={tool} className="rounded-xl border border-white/[0.13] bg-black/70 p-3.5">
-              <div className="flex items-center justify-between">
-                <code className="text-[12px] font-semibold text-white">{tool}()</code>
-                <span className="rounded-full bg-violet-400/10 border border-violet-400/30 px-2 py-0.5 text-[10px] font-mono text-violet-300">Live</span>
+          {MCP_TOOL_GROUPS.map((group) => (
+            <div key={group.title} className="rounded-xl border border-white/[0.13] bg-black/70 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[12px] font-semibold text-white">{group.title}</p>
+                <span className="rounded-full bg-violet-400/10 border border-violet-400/30 px-2 py-0.5 text-[10px] font-mono text-violet-300">
+                  {group.tools.length} tools
+                </span>
               </div>
-              <p className="mt-1 text-[12px] text-zinc-400">{desc}</p>
+              <p className="mt-1 text-[12px] text-zinc-400">{group.note}</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {group.tools.map((tool) => (
+                  <code key={tool} className="rounded-md bg-white/[0.05] px-1.5 py-0.5 text-[11px] text-zinc-200">{tool}</code>
+                ))}
+              </div>
             </div>
           ))}
         </div>
         <div className="lg:col-span-6 rounded-2xl border border-white/[0.13] bg-black p-4 flex flex-col justify-between">
           <div>
-            <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-500 pb-2 border-b border-white/[0.06]">
-              Live {client} clipper-mcp Config (Bearer API Key)
-            </p>
-            <pre className="mt-3 text-[12px] font-mono text-zinc-300 overflow-x-auto leading-relaxed">{configSnippet}</pre>
+            <div className="flex items-center justify-between gap-3 pb-2 border-b border-white/[0.06]">
+              <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-500">Connect {client.name}</p>
+              {client.id === 'claude' ? (
+                <a
+                  href={ADD_TO_CLAUDE}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-full bg-white px-3 py-1 text-[12px] font-semibold text-black hover:bg-zinc-200"
+                >
+                  Add to Claude
+                </a>
+              ) : null}
+            </div>
+            <ol className="mt-3 space-y-1.5 text-[12px] text-zinc-300 leading-relaxed list-decimal pl-4">
+              {client.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+            {client.copy.map((item) => (
+              <div key={item.label} className="mt-3">
+                <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-zinc-500">{item.label}</p>
+                <pre className="mt-1 text-[12px] font-mono text-zinc-300 overflow-x-auto leading-relaxed whitespace-pre">{item.text}</pre>
+              </div>
+            ))}
           </div>
           <p className="mt-4 text-[12px] text-zinc-500">
-            Requires Bearer API-key auth on FastAPI first. Today, automate via the local REST endpoints on <code className="text-zinc-300">127.0.0.1:8000</code>.
+            {client.id === LOCAL_MCP.id
+              ? 'Revoke the key in MCP & API to cut the server off.'
+              : 'No API key needed: you sign in with your CLIPEX account. The tools work while the CLIPEX engine is online.'}{' '}
+            <Link href="/ai-producer#ai-apps" className="text-zinc-300 underline underline-offset-2 hover:text-white">
+              Full setup guide
+            </Link>
           </p>
         </div>
       </div>

@@ -23,7 +23,8 @@ INSTRUCTIONS = (
     'Change a clip with edit_clip (plain-language instruction) or render_edit (exact times). '
     'Give the user the download links returned; they open them while signed in to CLIPPER. '
     'Files on the user\'s disk cannot be sent through chat: ask them to upload those in CLIPPER Studio. '
-    'Only clip videos the user has the right to use.'
+    'Only clip videos the user has the right to use. '
+    'Tools starting with twistclip_ drive the local TwistClip engine on this computer: start with twistclip_status.'
 )
 
 READ_ONLY = {'list_projects', 'get_clips', 'get_project', 'search_catalog', 'search_videos', 'export_xml'}
@@ -184,10 +185,60 @@ TOOLS: list[dict[str, Any]] = [
     },
 ]
 
+# ---- TwistClip engine tools -------------------------------------------------
+# TwistClip's MCP tools (twistclip/mcp/bridge.py), proxied to the local TwistClip
+# engine HTTP API. Prefixed with twistclip_ so they never clash with CLIPEX tools.
+_S = {'type': 'string'}
+_PID = {'type': 'object', 'properties': {'project_id': _S}, 'required': ['project_id']}
+_CID = {'type': 'object', 'properties': {'clip_id': _S}, 'required': ['clip_id']}
+_JID = {'type': 'object', 'properties': {'job_id': _S}, 'required': ['job_id']}
+TWISTCLIP_TOOLS: list[dict[str, Any]] = [
+    {'name': 'twistclip_status', 'description': 'TwistClip: check the local TwistClip engine is running (version, health).',
+     'inputSchema': {'type': 'object', 'properties': {}}},
+    {'name': 'twistclip_list_projects', 'description': 'TwistClip: list projects in the local TwistClip engine.',
+     'inputSchema': {'type': 'object', 'properties': {'limit': {'type': 'integer', 'default': 50}}}},
+    {'name': 'twistclip_get_project', 'description': 'TwistClip: get a project with its clips.', 'inputSchema': _PID},
+    {'name': 'twistclip_create_project', 'description': 'TwistClip: create a project from a local file path or a URL and optionally analyse it.',
+     'inputSchema': {'type': 'object', 'properties': {'title': _S, 'path': _S, 'url': _S,
+                                                      'analyse': {'type': 'boolean', 'default': True}}}},
+    {'name': 'twistclip_delete_project', 'description': 'TwistClip: delete a project and its rendered files.', 'inputSchema': _PID},
+    {'name': 'twistclip_patch_project', 'description': 'TwistClip: update a project title.',
+     'inputSchema': {'type': 'object', 'properties': {'project_id': _S, 'title': _S}, 'required': ['project_id']}},
+    {'name': 'twistclip_reanalyse', 'description': 'TwistClip: re-run analysis on a project.', 'inputSchema': _PID},
+    {'name': 'twistclip_list_clips', 'description': 'TwistClip: list clips for a project.', 'inputSchema': _PID},
+    {'name': 'twistclip_get_clip', 'description': 'TwistClip: get one clip.', 'inputSchema': _CID},
+    {'name': 'twistclip_update_clip', 'description': 'TwistClip: update a clip title, headline, or state (headline is drawn only when state.show_headline is true).',
+     'inputSchema': {'type': 'object', 'properties': {'clip_id': _S, 'title': _S, 'headline': _S, 'state': _S}, 'required': ['clip_id']}},
+    {'name': 'twistclip_render_project', 'description': 'TwistClip: render all or selected clips of a project.',
+     'inputSchema': {'type': 'object', 'properties': {'project_id': _S, 'clip_ids': {'type': 'array', 'items': _S},
+                                                      'short_side': {'type': 'integer'}, 'preview': {'type': 'boolean'}},
+                     'required': ['project_id']}},
+    {'name': 'twistclip_render_clip', 'description': 'TwistClip: render one clip.',
+     'inputSchema': {'type': 'object', 'properties': {'clip_id': _S, 'short_side': {'type': 'integer'}, 'preview': {'type': 'boolean'}},
+                     'required': ['clip_id']}},
+    {'name': 'twistclip_auto_edit', 'description': "TwistClip: run auto-edit (silence, fillers, audio clean-up, headline, captions) on a project's talking video.",
+     'inputSchema': {'type': 'object', 'properties': {
+         'project_id': _S, 'silence': {'type': 'boolean', 'default': True}, 'fillers': {'type': 'boolean', 'default': True},
+         'clean_audio': {'type': 'boolean', 'default': True}, 'headline': {'type': 'boolean', 'default': True},
+         'caption_template': {'type': 'string', 'default': 'word-cut'}}, 'required': ['project_id']}},
+    {'name': 'twistclip_package_project', 'description': 'TwistClip: package rendered clips as a zip or one joined video.',
+     'inputSchema': {'type': 'object', 'properties': {
+         'project_id': _S, 'mode': {'type': 'string', 'enum': ['zip', 'join'], 'default': 'zip'},
+         'clip_ids': {'type': 'array', 'items': _S}, 'short_side': {'type': 'integer'}, 'name': _S}, 'required': ['project_id']}},
+    {'name': 'twistclip_get_job', 'description': 'TwistClip: get a job status and result.', 'inputSchema': _JID},
+    {'name': 'twistclip_cancel_job', 'description': 'TwistClip: cancel a job.', 'inputSchema': _JID},
+]
+TWISTCLIP_TOOL_NAMES = {t['name'] for t in TWISTCLIP_TOOLS}
+TOOLS.extend(TWISTCLIP_TOOLS)
+READ_ONLY |= {'twistclip_status', 'twistclip_list_projects', 'twistclip_get_project', 'twistclip_list_clips',
+              'twistclip_get_clip', 'twistclip_get_job'}
+DESTRUCTIVE = {'twistclip_delete_project'}
+
+
 for _tool in TOOLS:
     _tool['annotations'] = {
         'readOnlyHint': _tool['name'] in READ_ONLY,
-        'destructiveHint': False,
+        'destructiveHint': _tool['name'] in DESTRUCTIVE,
         'openWorldHint': _tool['name'] in ONLINE,
     }
 
@@ -216,12 +267,17 @@ class ClipperMCPServer:
         api_key: str | None = None,
         http_client: Any = None,
         public_url: str | None = None,
+        twistclip_url: str | None = None,
+        twistclip_client: Any = None,
     ) -> None:
         self.api_url = (api_url or os.environ.get('CLIPPER_API_URL', 'http://127.0.0.1:8000')).rstrip('/')
         self.api_key = api_key if api_key is not None else os.environ.get('CLIPPER_API_KEY', '')
         self._client = http_client
         # Turns the API's relative download paths into links a person can open.
         self.public_url = (public_url or os.environ.get('CLIPPER_PUBLIC_URL') or self.api_url).rstrip('/')
+        self.twistclip_url = (twistclip_url or os.environ.get('TWISTCLIP_BASE_URL') or os.environ.get('TWISTCLIP_URL')
+                              or 'http://127.0.0.1:8080').strip().rstrip('/')
+        self._twistclip_client = twistclip_client
 
     def _tidy(self, value: Any) -> Any:
         if isinstance(value, list):
@@ -246,7 +302,77 @@ class ClipperMCPServer:
         url = f'{self.api_url}{path}'
         return httpx.request(method, url, params=params, json=json_body, headers=self._headers(), timeout=120.0)
 
+    def _twistclip(self, method: str, path: str, body: Any = None) -> tuple[Any, bool]:
+        """Call the local TwistClip engine's /api/v1 HTTP API (same calls as TwistClip's own MCP bridge)."""
+        headers = {'x-twistclip': '1'}
+        token = os.environ.get('TWISTCLIP_TOKEN', '').strip()
+        if token:
+            headers['Authorization'] = f'Bearer {token}'
+        url = f'/api/v1{path}' if self._twistclip_client is not None else f'{self.twistclip_url}/api/v1{path}'
+        try:
+            if self._twistclip_client is not None:
+                resp = self._twistclip_client.request(method, url, json=body, headers=headers)
+            else:
+                resp = httpx.request(method, url, json=body, headers=headers, timeout=60.0)
+        except httpx.TransportError:
+            return {'error': f'The TwistClip engine is not running at {self.twistclip_url}. '
+                             'Start TwistClip on this computer (or set TWISTCLIP_BASE_URL), then try again.'}, True
+        try:
+            payload = resp.json() if resp.content else {}
+        except Exception:
+            payload = {'text': resp.text}
+        if 200 <= resp.status_code < 300:
+            return payload, False
+        message = payload.get('message') or payload.get('error') or payload.get('detail') if isinstance(payload, dict) else payload
+        return {'status_code': resp.status_code, 'error': f'TwistClip said: {message}'}, True
+
+    def _call_twistclip(self, name: str, args: dict[str, Any]) -> tuple[Any, bool]:
+        a = args
+        if name == 'twistclip_status':
+            return self._twistclip('GET', '/health')
+        if name == 'twistclip_list_projects':
+            return self._twistclip('GET', f"/projects?limit={int(a.get('limit', 50))}")
+        if name == 'twistclip_get_project':
+            return self._twistclip('GET', f"/projects/{a['project_id']}")
+        if name == 'twistclip_create_project':
+            if not a.get('path') and not a.get('url'):
+                return {'error': 'Give a local file path or a video URL.'}, True
+            return self._twistclip('POST', '/projects', {'title': a.get('title'), 'path': a.get('path'), 'url': a.get('url'),
+                                                         'analyse': a.get('analyse', True), 'options': {}})
+        if name == 'twistclip_delete_project':
+            return self._twistclip('DELETE', f"/projects/{a['project_id']}")
+        if name == 'twistclip_patch_project':
+            return self._twistclip('PATCH', f"/projects/{a['project_id']}", {'title': a['title']} if 'title' in a else {})
+        if name == 'twistclip_reanalyse':
+            return self._twistclip('POST', f"/projects/{a['project_id']}/analyse", {})
+        if name == 'twistclip_list_clips':
+            data, err = self._twistclip('GET', f"/projects/{a['project_id']}")
+            return (data, err) if err else ({'clips': data.get('clips', []) if isinstance(data, dict) else []}, False)
+        if name == 'twistclip_get_clip':
+            return self._twistclip('GET', f"/clips/{a['clip_id']}")
+        if name == 'twistclip_update_clip':
+            return self._twistclip('PATCH', f"/clips/{a['clip_id']}", {k: a[k] for k in ('title', 'headline', 'state') if k in a})
+        if name == 'twistclip_render_project':
+            return self._twistclip('POST', f"/projects/{a['project_id']}/render",
+                                   {'clip_ids': a.get('clip_ids'), 'short_side': a.get('short_side'), 'preview': a.get('preview')})
+        if name == 'twistclip_render_clip':
+            return self._twistclip('POST', f"/clips/{a['clip_id']}/render", {'short_side': a.get('short_side'), 'preview': a.get('preview')})
+        if name == 'twistclip_auto_edit':
+            return self._twistclip('POST', f"/projects/{a['project_id']}/auto-edit", {
+                'silence': a.get('silence', True), 'fillers': a.get('fillers', True), 'clean_audio': a.get('clean_audio', True),
+                'headline': a.get('headline', True), 'caption_template': a.get('caption_template', 'word-cut')})
+        if name == 'twistclip_package_project':
+            return self._twistclip('POST', f"/projects/{a['project_id']}/package", {
+                'mode': a.get('mode', 'zip'), 'clip_ids': a.get('clip_ids') or [], 'short_side': a.get('short_side'), 'name': a.get('name')})
+        if name == 'twistclip_get_job':
+            return self._twistclip('GET', f"/jobs/{a['job_id']}")
+        if name == 'twistclip_cancel_job':
+            return self._twistclip('POST', f"/jobs/{a['job_id']}/cancel", {})
+        return {'error': f'Unknown tool: {name}'}, True
+
     def _call_tool(self, name: str, args: dict[str, Any]) -> tuple[Any, bool]:
+        if name in TWISTCLIP_TOOL_NAMES:
+            return self._call_twistclip(name, args)
         if name == 'list_projects':
             resp = self._request('GET', '/projects')
         elif name == 'get_clips':

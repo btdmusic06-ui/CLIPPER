@@ -238,7 +238,7 @@ export const WHATS_NEW_ITEMS: WhatsNewItem[] = [
     title: 'MCP Server & Webhooks',
     tag: 'Beta',
     poster: '/media/sol-broadcast-poster.jpg',
-    description: 'Automate clip workflows with scoped API keys, HMAC webhooks, and the built-in 8-tool MCP server.',
+    description: 'Automate clip workflows with scoped API keys, HMAC webhooks, and the built-in 28-tool MCP server.',
     targetView: 'api',
   },
   {

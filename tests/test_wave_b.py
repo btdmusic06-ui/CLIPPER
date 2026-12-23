@@ -22,6 +22,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from clipper import api, api_keys, media_env, publishing
+from clipper import mcp_server
 from clipper.mcp_server import ClipperMCPServer
 
 
@@ -322,7 +323,7 @@ def test_mcp_server_stdio_jsonrpc_end_to_end(env):
         'list_projects', 'get_clips', 'search_catalog', 'produce_clips',
         'render_edit', 'export_xml', 'generate_thumbnail', 'dub_clip',
         'search_videos', 'import_video', 'get_project', 'edit_clip',
-    }
+    } | {t['name'] for t in mcp_server.TWISTCLIP_TOOLS}
     for rid in range(3, 10):
         assert by_id[rid]['result']['isError'] is False, by_id[rid]
     xml_payload = json.loads(by_id[7]['result']['content'][0]['text'])

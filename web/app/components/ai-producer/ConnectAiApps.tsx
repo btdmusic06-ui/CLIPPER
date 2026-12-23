@@ -5,25 +5,26 @@ import Link from 'next/link';
 import { ArrowRight, ArrowUpRight, Check, CheckCircle2, Copy, Download } from 'lucide-react';
 
 // Must match CLIPPER_PUBLIC_URL on the engine: AI apps check that the two agree.
-const MCP_URL = 'https://clipper.chaseros.eu/mcp';
-const ADD_TO_CLAUDE =
+export const MCP_URL = 'https://clipper.chaseros.eu/mcp';
+export const ADD_TO_CLAUDE =
   'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=CLIPEX&connectorUrl=' +
   encodeURIComponent(MCP_URL);
 const CHATGPT_PLUGINS = 'https://chatgpt.com/plugins';
 
-type App = {
+export type App = {
   id: string;
   name: string;
   steps: string[];
   copy: { label: string; text: string }[];
 };
 
-const APPS: App[] = [
+// Also shown on /features/mcp, so the two pages give the same setup steps.
+export const APPS: App[] = [
   {
     id: 'claude',
     name: 'Claude',
     steps: [
-      'Press “Add to Claude” above, or open Customize → Connectors → Add → Add custom connector.',
+      'Press “Add to Claude”, or open Customize → Connectors → Add → Add custom connector.',
       'Use the name CLIPEX and the address below, then Continue and Add.',
       'Press Connect, sign in to CLIPEX and choose Allow.',
     ],
