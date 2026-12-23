@@ -1,4 +1,9 @@
-type Props = { size?: number; className?: string };
+import type { CSSProperties } from 'react';
+import styles from './ClipperLogo.module.css';
+
+type Props = { size?: number; className?: string; animated?: boolean };
+
+const NAME = 'CLIPEX';
 
 /** The colorful C from the CLIPEX logo, cropped to exclude the wordmark. */
 export function ClipperMark({ size = 22 }: { size?: number }) {
@@ -9,12 +14,42 @@ export function ClipperMark({ size = 22 }: { size?: number }) {
   );
 }
 
-export function ClipperLogo({ size = 22, className = '' }: Props) {
+function Letters({ className }: { className?: string }) {
   return (
-    <span role="img" aria-label="CLIPEX" className={'inline-flex items-center gap-1.5 text-white ' + className}>
-      <ClipperMark size={size} />
-      <span aria-hidden="true" className="font-extrabold tracking-tight leading-none" style={{ fontSize: size * 0.8 }}>
-        CLIPEX
+    <>
+      {NAME.split('').map((ch, i) => (
+        <span key={i} className={className} style={{ '--i': i } as CSSProperties}>
+          {ch}
+        </span>
+      ))}
+    </>
+  );
+}
+
+/** `animated` plays the load-in, a playhead scrub every 10 s, and a hover spin (see ClipperLogo.module.css). */
+export function ClipperLogo({ size = 22, className = '', animated = false }: Props) {
+  const fontSize = size * 0.8;
+  if (!animated) {
+    return (
+      <span role="img" aria-label={NAME} className={'inline-flex items-center gap-1.5 text-white ' + className}>
+        <ClipperMark size={size} />
+        <span aria-hidden="true" className="font-extrabold tracking-tight leading-none" style={{ fontSize }}>
+          {NAME}
+        </span>
+      </span>
+    );
+  }
+  return (
+    <span role="img" aria-label={NAME} className={`${styles.logo} inline-flex items-center gap-1.5 text-white ${className}`}>
+      <span className={styles.mark}>
+        <ClipperMark size={size} />
+      </span>
+      <span aria-hidden="true" className={`${styles.word} font-extrabold tracking-tight leading-none`} style={{ fontSize }}>
+        <Letters className={styles.letter} />
+        <span className={styles.sheen}>
+          <Letters />
+        </span>
+        <span className={styles.playhead} />
       </span>
     </span>
   );

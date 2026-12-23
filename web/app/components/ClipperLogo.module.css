@@ -1,0 +1,155 @@
+/*
+ * Header logo motion, themed on a video timeline:
+ * on load the C winds in like a reel, the letters are cut in one by one, then a
+ * playhead scrubs across the name leaving a sheen in the mark's own colours.
+ * The scrub repeats every 10 s; hover or keyboard focus spins the reel and lifts the letters.
+ */
+.logo {
+  --mint: #5eead4;
+  --sky: #38bdf8;
+  --violet: #c084fc;
+}
+
+.mark {
+  display: block;
+  animation: mark-in 760ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes mark-in {
+  from {
+    opacity: 0;
+    transform: rotate(-150deg) scale(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Clips the letters while they rise in; the padding keeps glyph edges from being cut. */
+.word {
+  position: relative;
+  display: inline-flex;
+  overflow: hidden;
+  padding: 0.12em 0.06em;
+  margin: -0.12em -0.06em;
+}
+
+.letter,
+.sheen > span {
+  display: inline-block;
+  transition: transform 340ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition-delay: calc(var(--i) * 30ms);
+}
+
+.letter {
+  animation: letter-in 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(220ms + var(--i) * 50ms);
+}
+
+@keyframes letter-in {
+  from {
+    opacity: 0;
+    transform: translateY(115%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A copy of the letters that only shows where the colour band passes. */
+.sheen {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  padding: inherit;
+  pointer-events: none;
+  color: transparent;
+  background: linear-gradient(100deg, transparent 30%, var(--mint) 42%, var(--sky) 50%, var(--violet) 58%, transparent 70%)
+    no-repeat;
+  background-size: 300% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: sheen 10s linear 700ms infinite;
+}
+
+@keyframes sheen {
+  0% {
+    background-position: 100% 0;
+  }
+  8%,
+  100% {
+    background-position: 0% 0;
+  }
+}
+
+/* Moves across the letters while the band's centre does (2%-6% of the cycle). */
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: linear-gradient(var(--mint), var(--violet));
+  box-shadow: 0 0 8px var(--sky);
+  opacity: 0;
+  pointer-events: none;
+  animation: playhead 10s linear 700ms infinite;
+}
+
+@keyframes playhead {
+  0% {
+    left: 0;
+    opacity: 0;
+  }
+  2% {
+    left: 0;
+    opacity: 1;
+  }
+  6% {
+    left: calc(100% - 2px);
+    opacity: 1;
+  }
+  7.5%,
+  100% {
+    left: calc(100% - 2px);
+    opacity: 0;
+  }
+}
+
+.logo:hover .mark,
+a:focus-visible .logo .mark {
+  transform: rotate(360deg);
+}
+
+.logo:hover .letter,
+.logo:hover .sheen > span,
+a:focus-visible .logo .letter,
+a:focus-visible .logo .sheen > span {
+  transform: translateY(-0.12em);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark,
+  .letter,
+  .sheen > span {
+    animation: none;
+    transition: none;
+  }
+
+  .logo:hover .mark,
+  .logo:hover .letter,
+  a:focus-visible .logo .mark,
+  a:focus-visible .logo .letter {
+    transform: none;
+  }
+
+  .sheen,
+  .playhead {
+    display: none;
+  }
+}
