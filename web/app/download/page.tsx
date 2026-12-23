@@ -13,10 +13,10 @@ export default function DownloadPage() {
     <div className="movento-page min-h-screen">
       <SiteHeader />
       <main className="marketing-main relative mx-auto max-w-5xl px-5 py-16 sm:px-8" data-tone="download">
-        <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-zinc-500">Windows x64 · Local Electron + FastAPI</p>
-        <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight mt-3">Put Clippa on your Windows PC.</h1>
+        <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-sky-300">Windows x64 · iPhone (iOS) · Android</p>
+        <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight mt-3">Get CLIPPER on every device.</h1>
         <p className="mt-4 text-zinc-400 leading-relaxed">
-          Install the Windows studio for local editing. On your phone, add the web app to your home screen for quicker access to Studio.
+          Install CLIPPER on your iPhone or Android home screen for full mobile Studio parity, or download the local Windows PC desktop studio.
         </p>
 
         <PwaInstallCard />

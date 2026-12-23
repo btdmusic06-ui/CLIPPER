@@ -2,6 +2,7 @@ import { ActionFeatureStrip } from './components/ActionFeatureStrip';
 import { EditorPreview } from './components/EditorPreview';
 import { FaqList, type FaqItem } from './components/FaqList';
 import { HeroImport } from './components/HeroImport';
+import { PlatformDownloadStrip } from './components/PwaInstallCard';
 import { HomeHero } from './components/HomeHero';
 import { MotionReveal } from './components/MotionReveal';
 import { PartnerResultsSection } from './components/PartnerResultsSection';
@@ -119,9 +120,10 @@ export default function HomePage() {
                 </div>
                 <div className="story-heading">
                   <h2>Ready to make your first cut?</h2>
-                  <p>Download Clippa for Windows or open Studio to start with a recording of your own.</p>
+                  <p>Download CLIPPER for Windows, iPhone, or Android — or open Studio right in your browser.</p>
                 </div>
                 <div className="mt-8"><HeroImport compact /></div>
+                <PlatformDownloadStrip />
               </div>
             </MotionReveal>
           </div>

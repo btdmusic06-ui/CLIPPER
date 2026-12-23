@@ -10,6 +10,7 @@ export function SiteFooter() {
           <p className="mt-3">Clip, caption, and export on your own PC.</p>
         </div>
         <nav className="flex flex-wrap items-center gap-x-6 gap-y-3" aria-label="Footer">
+          <Link href="/download" className="transition-colors hover:text-white">Download</Link>
           <Link href="/pricing" className="transition-colors hover:text-white">Pricing</Link>
           <Link href="/business" className="transition-colors hover:text-white">For business</Link>
           <Link href="/ai-producer" className="transition-colors hover:text-white">AI Producer</Link>
