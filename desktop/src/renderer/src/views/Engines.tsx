@@ -91,7 +91,7 @@ export function EnginesView({ caps, onRefresh }: { caps: Capabilities | null; on
               {flag?.reason ? <p className="text-[11px] text-amber-200">{flag.reason}</p> : null}
               {flag?.fallback ? <p className="text-[11px] text-amber-200">Fallback: {flag.fallback}</p> : null}
               {name === 'pyannote.audio' && caps && !caps.pyannote.hf_token ? (
-                <p className="text-[11px] text-amber-200">Set HF_TOKEN to enable multi-speaker diarization.</p>
+                <p className="text-[11px] text-amber-200">{caps.features?.speaker_diarization ? 'Local neural diarization (SpeechBrain ECAPA) is active. Set HF_TOKEN optionally for pyannote.' : 'Set HF_TOKEN to enable multi-speaker diarization.'}</p>
               ) : null}
             </article>
           );

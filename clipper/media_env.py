@@ -401,6 +401,7 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
         optional = probe_optional_engines()
         insight_active = bool(optional['insightface']['active'])
         pyannote_active = bool(optional['pyannote']['active'])
+        diarization_active = bool(optional['diarization']['active'])
         try:
             from clipper import video_gen as _video_gen
             vgen = _video_gen.probe_video_gen(refresh=refresh)
@@ -425,6 +426,7 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
             'sqlite_fts5': fts5,
             'tts': tts,
             'pyannote': optional['pyannote'],
+            'diarization': optional['diarization'],
             'insightface': optional['insightface'],
             'onnxruntime': optional['onnxruntime'],
             'av': optional['av'],
@@ -436,6 +438,7 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                     'fallback': None if fw.get('available') else 'manual transcript JSON',
                 },
                 'pyannote': optional['pyannote'],
+                'diarization': optional['diarization'],
                 'insightface': optional['insightface'],
                 'ffmpeg': {
                     'installed': bool(ff.get('available')),
@@ -453,7 +456,7 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'auto_transcription': bool(fw.get('available') and ff.get('available')),
                 'semantic_scoring': True,
                 'ollama_scoring': bool(ol.get('available') and ol.get('models')),
-                'speaker_diarization': pyannote_active,
+                'speaker_diarization': bool(pyannote_active or diarization_active),
                 'face_reframe': bool((cv.get('available') or insight_active) and ff.get('available')),
                 'active_speaker_reframe': bool((insight_active or cv.get('available')) and ff.get('available')),
                 'reframe_modes': ['auto', 'manual', 'split'] if (cv.get('available') or insight_active) else ['manual', 'split'],

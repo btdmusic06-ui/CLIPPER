@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import importlib.util
-import os
 from typing import Any
+
+from clipper.analysis.diarization import local_diarization_available, resolve_hf_token
 
 
 def _spec(name: str) -> bool:
@@ -23,17 +24,19 @@ def _version(dist_name: str) -> str | None:
 
 def probe_optional_engines() -> dict[str, Any]:
     """Return installed/active status for TwistClip-style analysis extras."""
-    hf_token = bool((os.environ.get('HF_TOKEN') or os.environ.get('HUGGINGFACE_TOKEN') or '').strip())
+    hf_token = bool(resolve_hf_token())
 
     whisper = _spec('faster_whisper')
     av_ok = _spec('av')
     pyannote = _spec('pyannote.audio') or _spec('pyannote')
+    local_diar = local_diarization_available()
     insight = _spec('insightface')
     onnx = _spec('onnxruntime')
     numpy_ok = _spec('numpy')
     opencv = _spec('cv2')
 
     pyannote_ready = bool(pyannote and hf_token)
+    diarization_ready = bool(pyannote_ready or local_diar)
     insight_ready = bool(insight and onnx)
 
     return {
@@ -58,34 +61,52 @@ def probe_optional_engines() -> dict[str, Any]:
             'hf_token': hf_token,
             'active': pyannote_ready,
             'fallback': None if pyannote_ready else (
-                'HF_TOKEN required for pyannote.audio' if pyannote and not hf_token
-                else 'single-speaker heuristic (no diarization model)'
+                'speechbrain-ecapa (local neural speaker diarization)' if local_diar
+                else ('HF_TOKEN required for pyannote.audio' if pyannote
+                      else 'single-speaker heuristic (no diarization model)')
             ),
+        },
+        'diarization': {
+            'installed': bool(pyannote or local_diar),
+            'available': diarization_ready,
+            'version': (
+                _version('pyannote.audio') if pyannote_ready
+                else (_version('speechbrain') if local_diar else None)
+            ),
+            'engine': (
+                'pyannote.audio' if pyannote_ready
+                else ('speechbrain-ecapa' if local_diar else None)
+            ),
+            'hf_token': hf_token,
+            'active': diarization_ready,
+            'fallback': None if diarization_ready else 'single-speaker heuristic (no diarization model)',
         },
         'insightface': {
             'installed': insight,
             'available': insight_ready,
             'version': _version('insightface') if insight else None,
-            'onnxruntime': onnx,
             'active': insight_ready,
-            'fallback': None if insight_ready else (
-                'opencv haar + mouth-activity tracking' if opencv else 'center crop'
-            ),
+            'fallback': None if insight_ready else 'OpenCV Haar face detection',
         },
         'onnxruntime': {
             'installed': onnx,
             'available': onnx,
             'version': _version('onnxruntime') if onnx else None,
             'active': onnx,
+            'fallback': None if onnx else 'InsightFace disabled',
         },
         'numpy': {
             'installed': numpy_ok,
             'available': numpy_ok,
             'version': _version('numpy') if numpy_ok else None,
+            'active': numpy_ok,
+            'fallback': None,
         },
         'opencv': {
             'installed': opencv,
             'available': opencv,
             'version': _version('opencv-python-headless') or _version('opencv-python') if opencv else None,
+            'active': opencv,
+            'fallback': None if opencv else 'center crop',
         },
     }

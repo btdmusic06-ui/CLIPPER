@@ -6,8 +6,9 @@ type Caps = {
   ffmpeg?: { available?: boolean };
   faster_whisper?: { available?: boolean };
   pyannote?: { active?: boolean; fallback?: string | null };
+  diarization?: { active?: boolean; engine?: string | null; fallback?: string | null };
   insightface?: { active?: boolean; fallback?: string | null };
-  features?: { url_import?: boolean; auto_transcription?: boolean };
+  features?: { url_import?: boolean; auto_transcription?: boolean; speaker_diarization?: boolean };
 };
 
 export function EngineStatus() {
@@ -43,7 +44,7 @@ export function EngineStatus() {
   const pills = [
     ['FFmpeg', Boolean(caps.ffmpeg?.available)],
     ['Whisper', Boolean(caps.faster_whisper?.available)],
-    ['pyannote', Boolean(caps.pyannote?.active)],
+    ['Diarization', Boolean(caps.diarization?.active ?? caps.features?.speaker_diarization ?? caps.pyannote?.active)],
     ['InsightFace', Boolean(caps.insightface?.active)],
   ] as const;
 

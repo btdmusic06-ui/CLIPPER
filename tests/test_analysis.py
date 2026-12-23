@@ -37,7 +37,7 @@ class CapabilityProbeTests(unittest.TestCase):
         self.assertIn('whisper', body['engines'])
         self.assertIn('speaker_diarization', body['features'])
         # Status must match the live probe, not a hardcoded claim
-        self.assertEqual(body['features']['speaker_diarization'], bool(body['pyannote']['active']))
+        self.assertEqual(body['features']['speaker_diarization'], bool(body['diarization']['active']))
 
 
 class DiarizationFallbackTests(unittest.TestCase):
@@ -75,3 +75,65 @@ class FaceFallbackTests(unittest.TestCase):
         if insightface_available():
             self.skipTest('InsightFace is installed; absence path is not under test')
         self.assertIsNone(detect_faces_insightface(object()))
+
+
+class LocalDiarizationUnitTests(unittest.TestCase):
+    def test_resolve_hf_token_checks_standard_env_and_cache(self):
+        from clipper.analysis.diarization import resolve_hf_token
+
+        with patch.dict(
+            os.environ,
+            {
+                'HF_TOKEN': '',
+                'HUGGINGFACE_HUB_TOKEN': 'hf_test_hub_tok',
+                'HUGGING_FACE_HUB_TOKEN': '',
+                'HUGGINGFACE_TOKEN': '',
+            },
+            clear=False,
+        ):
+            self.assertEqual(resolve_hf_token(), 'hf_test_hub_tok')
+
+        with tempfile.TemporaryDirectory() as d:
+            tok_file = Path(d) / 'token'
+            tok_file.write_text('hf_cached_tok' + chr(10), encoding='utf-8')
+            with patch.dict(
+                os.environ,
+                {
+                    'HF_TOKEN': '',
+                    'HUGGINGFACE_HUB_TOKEN': '',
+                    'HUGGING_FACE_HUB_TOKEN': '',
+                    'HUGGINGFACE_TOKEN': '',
+                    'HF_HOME': d,
+                },
+                clear=False,
+            ):
+                self.assertEqual(resolve_hf_token(), 'hf_cached_tok')
+
+    def test_cluster_embeddings_separates_two_speakers_and_keeps_one_speaker_together(self):
+        import numpy as np
+        from clipper.analysis.diarization import _cluster_embeddings
+
+        rng = np.random.default_rng(42)
+        base_a = np.zeros(192, dtype=np.float32)
+        base_a[:64] = 1.0
+        base_b = np.zeros(192, dtype=np.float32)
+        base_b[64:128] = 1.0
+
+        def noisy(v, n):
+            arr = np.stack([v + rng.normal(0, 0.05, size=192).astype(np.float32) for _ in range(n)])
+            return arr / np.linalg.norm(arr, axis=1, keepdims=True)
+
+        # Single speaker -> 1 cluster
+        solo = noisy(base_a, 8)
+        solo_labels = _cluster_embeddings(solo, [1.5] * 8)
+        self.assertEqual(len(set(solo_labels)), 1)
+
+        # Two alternating speakers -> 2 distinct clusters matching alternation
+        a_vecs = noisy(base_a, 4)
+        b_vecs = noisy(base_b, 4)
+        mixed = np.vstack([a_vecs[0], b_vecs[0], a_vecs[1], b_vecs[1], a_vecs[2], b_vecs[2], a_vecs[3], b_vecs[3]])
+        mixed_labels = _cluster_embeddings(mixed, [1.5] * 8)
+        self.assertEqual(len(set(mixed_labels)), 2)
+        self.assertEqual(mixed_labels[0], mixed_labels[2])
+        self.assertEqual(mixed_labels[1], mixed_labels[3])
+        self.assertNotEqual(mixed_labels[0], mixed_labels[1])
