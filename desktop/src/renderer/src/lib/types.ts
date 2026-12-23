@@ -240,7 +240,8 @@ export const DEFAULT_AUDIO: AudioOptions = {
 };
 
 export const LANGUAGES = [
-  ['', 'Auto-detect'],
+  ['', 'Default (English)'],
+  ['auto', 'Auto-detect (less reliable)'],
   ['en', 'English'],
   ['es', 'Spanish'],
   ['fr', 'French'],

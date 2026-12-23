@@ -84,6 +84,65 @@ def test_batch_size_env_overrides_and_zero_disables(fakes, monkeypatch):
     assert meta['batch_size'] == 0
 
 
+def _language_passed(monkeypatch, requested, env=None):
+    seen = []
+
+    def fake_run(path, size, device, compute_type, language):
+        seen.append(language)
+        return [], {'device': device}
+
+    if env is None:
+        monkeypatch.delenv('CLIPPER_WHISPER_LANGUAGE', raising=False)
+    else:
+        monkeypatch.setenv('CLIPPER_WHISPER_LANGUAGE', env)
+    with patch.object(ingestion.media_env, 'capabilities', return_value={'cuda': {'available': False}}), \
+            patch.object(ingestion, '_run_whisper', side_effect=fake_run):
+        ingestion.transcribe_video('x.mp4', language=requested)
+    return seen[0]
+
+
+@pytest.mark.parametrize('requested', [None, '', '  '])
+def test_unset_language_defaults_to_english(monkeypatch, requested):
+    assert _language_passed(monkeypatch, requested) == 'en'
+
+
+def test_explicit_language_and_auto_are_respected(monkeypatch):
+    assert _language_passed(monkeypatch, 'fr') == 'fr'
+    assert _language_passed(monkeypatch, 'auto') is None
+
+
+def test_default_language_env_override(monkeypatch):
+    assert _language_passed(monkeypatch, None, env='es') == 'es'
+    assert _language_passed(monkeypatch, None, env='auto') is None
+
+
+def _w(texts, step=0.5):
+    return [{'start': i * step, 'end': i * step + 0.4, 'text': t} for i, t in enumerate(texts)]
+
+
+def test_collapse_repeats_cuts_long_phrase_loops():
+    words = _w(['If', 'you', 'compare'] + ["Who's", 'that?'] * 11 + ['Bye.'])
+    out = [w['text'] for w in ingestion.collapse_repeats(words)]
+    assert out == ['If', 'you', 'compare'] + ["Who's", 'that?'] * 3 + ['Bye.']
+
+
+def test_collapse_repeats_cuts_single_token_and_symbol_loops():
+    out = [w['text'] for w in ingestion.collapse_repeats(_w(['\u17d2'] * 9 + ['We', 'adapt.'] * 15))]
+    assert out == ['\u17d2'] * 3 + ['We', 'adapt.'] * 3
+
+
+def test_collapse_repeats_keeps_normal_repetition():
+    texts = ['No,', 'no,', 'no,', 'no,', 'no.', 'They', 'used', 'to', 'beat', 'us.', 'They', 'used', 'to', 'beat', 'us.']
+    assert [w['text'] for w in ingestion.collapse_repeats(_w(texts))] == texts
+
+
+def test_whisper_output_passes_through_repeat_guard(fakes):
+    loop = [SimpleNamespace(start=i * 0.5, end=i * 0.5 + 0.4, word=' Okay.', probability=0.9) for i in range(10)]
+    fakes.transcribe = lambda audio, **kw: (iter([SimpleNamespace(start=0, end=5, text='', words=loop)]), INFO)
+    words, _ = ingestion._run_whisper('x.mp4', 'small', 'cpu', 'int8', 'en')
+    assert [w['text'] for w in words] == ['Okay.'] * 3
+
+
 def test_batched_failure_falls_back_to_sequential_on_same_device(fakes):
     FakePipeline.fail_next = True
     words, meta = ingestion._run_whisper('x.mp4', 'small', 'cuda', 'float16', None)

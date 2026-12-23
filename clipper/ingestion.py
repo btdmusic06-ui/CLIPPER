@@ -401,6 +401,61 @@ def _decode_audio_16k_mono(video_path: str):
 
 
 DEFAULT_CUDA_WHISPER_BATCH = 16
+DEFAULT_WHISPER_LANGUAGE = 'en'
+REPEAT_LOOP_MIN = 6   # a phrase repeated this many times in a row is a decoding loop
+REPEAT_LOOP_KEEP = 3  # how many copies of a looped phrase to keep
+REPEAT_MAX_PHRASE = 4  # longest phrase, in words, checked for loops
+
+
+def resolve_whisper_language(requested: str | None) -> str | None:
+    """Language code to pass to Whisper, or None to let Whisper detect it.
+
+    Detection on short-form creator audio (accented English, code-switching) often
+    picks the wrong language, which garbles the transcript. So an unset language uses
+    CLIPPER_WHISPER_LANGUAGE (default English); 'auto' explicitly asks for detection.
+    """
+    lang = (requested or '').strip().lower()
+    if not lang:
+        lang = (os.environ.get('CLIPPER_WHISPER_LANGUAGE') or DEFAULT_WHISPER_LANGUAGE).strip().lower()
+    return None if lang in ('', 'auto') else lang
+
+
+def _norm_token(text: str) -> str:
+    cleaned = ''.join(ch for ch in str(text).lower() if ch.isalnum())
+    return cleaned or str(text).strip()
+
+
+def collapse_repeats(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Cut Whisper decoding loops: a 1-4 word phrase repeated REPEAT_LOOP_MIN+ times in a
+    row (e.g. "Who's that?" x11 over music) keeps only its first REPEAT_LOOP_KEEP copies.
+    Ordinary repetition such as "no, no, no, no, no" is left alone."""
+    keys = [_norm_token(w.get('text', '')) for w in words]
+    out: list[dict[str, Any]] = []
+    i = 0
+    while i < len(words):
+        loop = _loop_at(keys, i)
+        if loop:
+            n, reps = loop
+            out.extend(words[i:i + REPEAT_LOOP_KEEP * n])
+            i += reps * n
+        else:
+            out.append(words[i])
+            i += 1
+    return out
+
+
+def _loop_at(keys: list[str], i: int) -> tuple[int, int] | None:
+    """(phrase length, repeat count) of a decoding loop starting at keys[i], if any."""
+    for n in range(1, REPEAT_MAX_PHRASE + 1):
+        phrase = keys[i:i + n]
+        if len(phrase) < n:
+            return None
+        reps = 1
+        while keys[i + reps * n:i + (reps + 1) * n] == phrase:
+            reps += 1
+        if reps >= REPEAT_LOOP_MIN:
+            return n, reps
+    return None
 
 
 def _whisper_batch_size(device: str) -> int:
@@ -467,7 +522,7 @@ def _run_whisper(video_path: str, model_size: str, device: str, compute_type: st
         segments_gen, info = model.transcribe(audio_input, **kwargs)
         raw_words = _collect_words(segments_gen)
     elapsed = round(time.perf_counter() - t0, 3)
-    words = sanitize_words(raw_words)
+    words = sanitize_words(collapse_repeats(raw_words))
     meta = {
         'engine': 'faster-whisper',
         'model': model_size,
@@ -497,6 +552,7 @@ def transcribe_video(
     media_env.configure_model_cache_env()
 
     size = (model_size or os.environ.get('CLIPPER_WHISPER_MODEL') or 'small').strip()
+    language = resolve_whisper_language(language)
     forced_device = (device or os.environ.get('CLIPPER_WHISPER_DEVICE') or 'auto').strip().lower()
 
     caps = media_env.capabilities()
