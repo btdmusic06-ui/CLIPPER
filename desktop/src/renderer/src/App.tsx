@@ -23,6 +23,7 @@ import { CommandSearchModal } from './components/CommandSearchModal';
 import { SoftAuthCard } from './components/SoftAuthCard';
 import { StudioSidebar, type ProducerTabId, type StudioView } from './components/StudioSidebar';
 import { ToastBar, type ToastItem, type ToastTone } from './components/ToastBar';
+import { StartSplash } from './components/StartSplash';
 import { UpgradeResolutionModal } from './components/UpgradeResolutionModal';
 import * as api from './lib/api';
 import { shortId } from './lib/format';
@@ -433,14 +434,7 @@ export default function App() {
   }
 
   if (booting) {
-    return (
-      <div className="grid min-h-screen place-items-center bg-[#0e0e10] text-zinc-400">
-        <div className="space-y-3 text-center">
-          <img src="/brand/clipper-mark.png" alt="CLIPEX" className="mx-auto h-11 w-11" />
-          <p className="font-mono text-[11px] uppercase tracking-[0.22em]">Loading CLIPEX Studio</p>
-        </div>
-      </div>
-    );
+    return <StartSplash hold />;
   }
 
   const offline = health === 'Local engine offline';
@@ -483,6 +477,7 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen w-full max-w-full overflow-x-hidden bg-[#0e0e10] text-[#f4f4f5]">
+      {desktopApp ? <StartSplash /> : null}
       <StudioSidebar
         activeView={view}
         activeProducerTab={producerTab}
