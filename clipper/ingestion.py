@@ -4,6 +4,7 @@ from __future__ import annotations
 import atexit
 import ipaddress
 import json
+import logging
 import math
 import os
 import re
@@ -17,6 +18,9 @@ from typing import Any
 from urllib.parse import urlparse
 
 from clipper import media_env
+
+LOG = logging.getLogger(__name__)
+
 
 def max_upload_bytes() -> int:
     """Return the upload/download cap. Default 4 GiB, override with CLIPPER_MAX_UPLOAD_MB."""
@@ -396,14 +400,80 @@ def _decode_audio_16k_mono(video_path: str):
     return np.frombuffer(proc.stdout, dtype=np.int16).astype(np.float32) / 32768.0
 
 
-def _run_whisper(video_path: str, model_size: str, device: str, compute_type: str, language: str | None):
-    t0 = time.perf_counter()
-    model = _get_whisper_model(model_size, device, compute_type)
-    audio_input = _decode_audio_16k_mono(video_path)
-    kwargs: dict[str, Any] = {'word_timestamps': True, 'vad_filter': True}
-    if language and language.lower() != 'auto':
-        kwargs['language'] = language.lower()
-    segments_gen, info = model.transcribe(audio_input, **kwargs)
+DEFAULT_CUDA_WHISPER_BATCH = 16
+DEFAULT_WHISPER_LANGUAGE = 'en'
+REPEAT_LOOP_MIN = 6   # a phrase repeated this many times in a row is a decoding loop
+REPEAT_LOOP_KEEP = 3  # how many copies of a looped phrase to keep
+REPEAT_MAX_PHRASE = 4  # longest phrase, in words, checked for loops
+
+
+def resolve_whisper_language(requested: str | None) -> str | None:
+    """Language code to pass to Whisper, or None to let Whisper detect it.
+
+    Detection on short-form creator audio (accented English, code-switching) often
+    picks the wrong language, which garbles the transcript. So an unset language uses
+    CLIPPER_WHISPER_LANGUAGE (default English); 'auto' explicitly asks for detection.
+    """
+    lang = (requested or '').strip().lower()
+    if not lang:
+        lang = (os.environ.get('CLIPPER_WHISPER_LANGUAGE') or DEFAULT_WHISPER_LANGUAGE).strip().lower()
+    return None if lang in ('', 'auto') else lang
+
+
+def _norm_token(text: str) -> str:
+    cleaned = ''.join(ch for ch in str(text).lower() if ch.isalnum())
+    return cleaned or str(text).strip()
+
+
+def collapse_repeats(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Cut Whisper decoding loops: a 1-4 word phrase repeated REPEAT_LOOP_MIN+ times in a
+    row (e.g. "Who's that?" x11 over music) keeps only its first REPEAT_LOOP_KEEP copies.
+    Ordinary repetition such as "no, no, no, no, no" is left alone."""
+    keys = [_norm_token(w.get('text', '')) for w in words]
+    out: list[dict[str, Any]] = []
+    i = 0
+    while i < len(words):
+        loop = _loop_at(keys, i)
+        if loop:
+            n, reps = loop
+            out.extend(words[i:i + REPEAT_LOOP_KEEP * n])
+            i += reps * n
+        else:
+            out.append(words[i])
+            i += 1
+    return out
+
+
+def _loop_at(keys: list[str], i: int) -> tuple[int, int] | None:
+    """(phrase length, repeat count) of a decoding loop starting at keys[i], if any."""
+    for n in range(1, REPEAT_MAX_PHRASE + 1):
+        phrase = keys[i:i + n]
+        if len(phrase) < n:
+            return None
+        reps = 1
+        while keys[i + reps * n:i + (reps + 1) * n] == phrase:
+            reps += 1
+        if reps >= REPEAT_LOOP_MIN:
+            return n, reps
+    return None
+
+
+def _whisper_batch_size(device: str) -> int:
+    """Batch size for faster-whisper's batched pipeline; 0 means sequential decoding.
+
+    Batching runs many VAD chunks through the GPU at once and is several times faster
+    on CUDA. CPU stays sequential unless CLIPPER_WHISPER_BATCH asks otherwise.
+    """
+    raw = (os.environ.get('CLIPPER_WHISPER_BATCH') or '').strip()
+    if raw:
+        try:
+            return max(0, int(raw))
+        except ValueError:
+            pass
+    return DEFAULT_CUDA_WHISPER_BATCH if device == 'cuda' else 0
+
+
+def _collect_words(segments_gen) -> list[dict[str, Any]]:
     raw_words: list[dict[str, Any]] = []
     for seg in segments_gen:
         seg_words = getattr(seg, 'words', None) or []
@@ -421,8 +491,38 @@ def _run_whisper(video_path: str, model_size: str, device: str, compute_type: st
                 'end': float(seg.end),
                 'text': str(seg.text).strip(),
             })
+    return raw_words
+
+
+def _run_whisper(video_path: str, model_size: str, device: str, compute_type: str, language: str | None):
+    t0 = time.perf_counter()
+    model = _get_whisper_model(model_size, device, compute_type)
+    audio_input = _decode_audio_16k_mono(video_path)
+    kwargs: dict[str, Any] = {'word_timestamps': True, 'vad_filter': True}
+    if language and language.lower() != 'auto':
+        kwargs['language'] = language.lower()
+
+    batch_size = _whisper_batch_size(device)
+    batched_error: str | None = None
+    raw_words: list[dict[str, Any]] | None = None
+    info = None
+    if batch_size > 0:
+        try:
+            from faster_whisper import BatchedInferencePipeline
+            pipeline = BatchedInferencePipeline(model=model)
+            segments_gen, info = pipeline.transcribe(audio_input, batch_size=batch_size, **kwargs)
+            # Segments are generated lazily, so decoding errors surface while collecting.
+            raw_words = _collect_words(segments_gen)
+        except Exception as exc:
+            batched_error = str(exc)[:240]
+            LOG.warning('Batched Whisper failed on %s (%s); retrying sequentially', device, batched_error)
+            raw_words = None
+            batch_size = 0
+    if raw_words is None:
+        segments_gen, info = model.transcribe(audio_input, **kwargs)
+        raw_words = _collect_words(segments_gen)
     elapsed = round(time.perf_counter() - t0, 3)
-    words = sanitize_words(raw_words)
+    words = sanitize_words(collapse_repeats(raw_words))
     meta = {
         'engine': 'faster-whisper',
         'model': model_size,
@@ -433,7 +533,10 @@ def _run_whisper(video_path: str, model_size: str, device: str, compute_type: st
         'duration_s': round(float(getattr(info, 'duration', 0.0)), 3),
         'elapsed_s': elapsed,
         'word_count': len(words),
+        'batch_size': batch_size,
     }
+    if batched_error:
+        meta['batched_error'] = batched_error
     return words, meta
 
 
@@ -449,6 +552,7 @@ def transcribe_video(
     media_env.configure_model_cache_env()
 
     size = (model_size or os.environ.get('CLIPPER_WHISPER_MODEL') or 'small').strip()
+    language = resolve_whisper_language(language)
     forced_device = (device or os.environ.get('CLIPPER_WHISPER_DEVICE') or 'auto').strip().lower()
 
     caps = media_env.capabilities()
