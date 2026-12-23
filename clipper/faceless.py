@@ -35,7 +35,7 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageOps
 
-from clipper import branding, media_env
+from clipper import branding, media_env, render_engines
 
 logger = logging.getLogger(__name__)
 
@@ -214,6 +214,8 @@ def init_db(db_path: Path | str) -> None:
                 ambient_music INTEGER NOT NULL DEFAULT 1,
                 visual_mode TEXT NOT NULL DEFAULT 'ai_scenes',
                 visual_engine TEXT,
+                render_engine TEXT NOT NULL DEFAULT 'ffmpeg',
+                render_template TEXT NOT NULL DEFAULT '',
                 width INTEGER,
                 height INTEGER,
                 duration_s REAL,
@@ -235,6 +237,10 @@ def init_db(db_path: Path | str) -> None:
             c.execute("ALTER TABLE faceless_jobs ADD COLUMN visual_mode TEXT NOT NULL DEFAULT 'ai_scenes'")
         if 'visual_engine' not in cols:
             c.execute('ALTER TABLE faceless_jobs ADD COLUMN visual_engine TEXT')
+        if 'render_engine' not in cols:
+            c.execute("ALTER TABLE faceless_jobs ADD COLUMN render_engine TEXT NOT NULL DEFAULT 'ffmpeg'")
+        if 'render_template' not in cols:
+            c.execute("ALTER TABLE faceless_jobs ADD COLUMN render_template TEXT NOT NULL DEFAULT ''")
         c.execute(
             'CREATE INDEX IF NOT EXISTS idx_faceless_owner_created ON faceless_jobs (owner, created_at DESC)'
         )
@@ -244,6 +250,8 @@ def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
     d = dict(row)
     d['ambient_music'] = bool(d.get('ambient_music', 1))
     d['visual_mode'] = d.get('visual_mode') or 'ai_scenes'
+    d['render_engine'] = d.get('render_engine') or 'ffmpeg'
+    d['render_template'] = d.get('render_template') or ''
     d['has_output'] = bool(d.get('output_rel'))
     d['has_poster'] = bool(d.get('poster_rel'))
     d.pop('output_rel', None)
@@ -282,6 +290,7 @@ def get_options() -> dict[str, Any]:
         for m in VISUAL_MODES
     ]
 
+    reng_info = render_engines.sanitize_render_engines_for_public(render_engines.probe_render_engines())
     return {
         'available': bool(has_edge or has_espeak),
         'tts_primary': 'edge-tts' if has_edge else ('espeak-ng' if has_espeak else None),
@@ -289,6 +298,9 @@ def get_options() -> dict[str, Any]:
         'nvenc': bool(caps.get('nvenc', {}).get('available')),
         'visual_modes': visual_modes,
         'default_visual_mode': 'ai_scenes',
+        'render_engines': reng_info,
+        'render_templates': render_engines.list_render_templates(),
+        'default_render_engine': render_engines.DEFAULT_ENGINE,
         'themes': [
             {
                 'id': t['id'],
@@ -1333,6 +1345,8 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
         width, height = ASPECT_RATIOS[aspect_ratio]
         ambient_music = bool(job['ambient_music'])
         visual_mode = job.get('visual_mode') if job.get('visual_mode') in _VISUAL_MODE_IDS else 'ai_scenes'
+        render_engine = render_engines.validate_engine(job.get('render_engine') or 'ffmpeg')
+        render_template = str(job.get('render_template') or '').strip()
 
         _update_job(db_path, job_id, status='processing', stage='parsing_script', progress=8, message='Parsing narration & visual scene cues…')
         parsed = parse_faceless_input(raw_script, hook=raw_hook, theme_id=theme['id'])
@@ -1366,13 +1380,6 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
             message=f'Generating {len(scenes)} AI visual scene(s) ({visual_mode})…',
         )
 
-        visual_res = _run_visual_worker(db_path, job_id, job_dir, visual_mode, aspect_ratio, scenes)
-        visual_files = [Path(p) for p in (visual_res.get('files') or [])]
-        visual_engine = str(visual_res.get('engine') or visual_mode)
-        if not visual_files:
-            raise RuntimeError('Visual worker returned no scene files.')
-
-        _update_job(db_path, job_id, stage='compositing', progress=84, message='Animating scenes & compositing captions…', visual_engine=visual_engine)
         ff = media_env.ffmpeg_bin()
         caps = media_env.capabilities()
         prefer_nvenc = bool(caps.get('nvenc', {}).get('available'))
@@ -1388,28 +1395,80 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
 
         grad_png = _build_readability_gradient(job_dir / 'readability_grad.png', width, height)
         poster_path = job_dir / 'poster.jpg'
-        _save_poster_from_scene(visual_files[0], poster_path, width, height, ff)
 
         clips_dir = job_dir / 'clips'
         clips_dir.mkdir(parents=True, exist_ok=True)
         scene_clips: list[tuple[Path, float]] = []
-        n_scenes = len(visual_files)
 
-        for idx, vf_path in enumerate(visual_files):
-            sc = scenes[idx] if idx < len(scenes) else {'duration_s': max(2.0, duration_s / n_scenes)}
-            clip_dur = float(sc['duration_s']) + (CROSSFADE_S if idx < n_scenes - 1 else 0.25)
-            clip_mp4 = clips_dir / f'clip_{idx:03d}.mp4'
-            if visual_mode == 'ai_motion':
-                try:
-                    _normalize_motion_clip(ff, vf_path, clip_mp4, clip_dur, width, height, use_nvenc=prefer_nvenc)
-                except Exception:
-                    _normalize_motion_clip(ff, vf_path, clip_mp4, clip_dur, width, height, use_nvenc=False)
-            else:
-                try:
-                    _render_ken_burns_clip(ff, vf_path, clip_mp4, clip_dur, width, height, idx, use_nvenc=prefer_nvenc)
-                except Exception:
-                    _render_ken_burns_clip(ff, vf_path, clip_mp4, clip_dur, width, height, idx, use_nvenc=False)
-            scene_clips.append((clip_mp4, clip_dur))
+        if render_engine in ('remotion', 'hyperframes'):
+            eff_tpl = render_template or render_engines.default_template_for_engine(render_engine, context='faceless')
+            visual_engine = f'{render_engine}:{eff_tpl}'
+            n_scenes = max(1, len(scenes))
+            for idx, sc in enumerate(scenes):
+                clip_dur = float(sc.get('duration_s') or max(2.0, duration_s / n_scenes)) + (CROSSFADE_S if idx < n_scenes - 1 else 0.25)
+                clip_mp4 = clips_dir / f'clip_{idx:03d}.mp4'
+                scene_text = str(sc.get('text') or raw_hook or spoken[:90])
+                props = {
+                    'headline': raw_hook if (idx == 0 and raw_hook) else scene_text[:72],
+                    'title': raw_hook if (idx == 0 and raw_hook) else scene_text[:72],
+                    'body': scene_text,
+                    'subtitle': scene_text[:110],
+                    'badge': f'SCENE {idx + 1}/{n_scenes}',
+                    'accent': highlight_color,
+                    'secondaryAccent': theme.get('accent_hex') or '#38BDF8',
+                    'sceneIndex': idx + 1,
+                    'totalScenes': n_scenes,
+                }
+                base_pct = 35 + int((idx / n_scenes) * 48)
+                span_pct = max(5, int(48 / n_scenes))
+                render_engines.render_with_engine(
+                    render_engine,
+                    eff_tpl,
+                    props,
+                    clip_mp4,
+                    width=width,
+                    height=height,
+                    fps=30,
+                    duration_s=clip_dur,
+                    quality='looks',
+                    on_progress=lambda pct, st, msg, bp=base_pct, sp=span_pct: _update_job(
+                        db_path,
+                        job_id,
+                        stage=f'{render_engine}_{st}',
+                        progress=min(86, bp + int((pct / 100.0) * sp)),
+                        message=msg or f'Rendering scene {idx + 1}/{n_scenes} via {render_engine}…',
+                        visual_engine=visual_engine,
+                    ),
+                )
+                scene_clips.append((clip_mp4, clip_dur))
+            _save_poster_from_scene(scene_clips[0][0], poster_path, width, height, ff)
+            _update_job(db_path, job_id, stage='compositing', progress=88, message='Muxing voiceover & captions via FFmpeg…', visual_engine=visual_engine)
+        else:
+            visual_res = _run_visual_worker(db_path, job_id, job_dir, visual_mode, aspect_ratio, scenes)
+            visual_files = [Path(p) for p in (visual_res.get('files') or [])]
+            visual_engine = str(visual_res.get('engine') or visual_mode)
+            if not visual_files:
+                raise RuntimeError('Visual worker returned no scene files.')
+
+            _update_job(db_path, job_id, stage='compositing', progress=84, message='Animating scenes & compositing captions…', visual_engine=visual_engine)
+            _save_poster_from_scene(visual_files[0], poster_path, width, height, ff)
+
+            n_scenes = len(visual_files)
+            for idx, vf_path in enumerate(visual_files):
+                sc = scenes[idx] if idx < len(scenes) else {'duration_s': max(2.0, duration_s / n_scenes)}
+                clip_dur = float(sc['duration_s']) + (CROSSFADE_S if idx < n_scenes - 1 else 0.25)
+                clip_mp4 = clips_dir / f'clip_{idx:03d}.mp4'
+                if visual_mode == 'ai_motion':
+                    try:
+                        _normalize_motion_clip(ff, vf_path, clip_mp4, clip_dur, width, height, use_nvenc=prefer_nvenc)
+                    except Exception:
+                        _normalize_motion_clip(ff, vf_path, clip_mp4, clip_dur, width, height, use_nvenc=False)
+                else:
+                    try:
+                        _render_ken_burns_clip(ff, vf_path, clip_mp4, clip_dur, width, height, idx, use_nvenc=prefer_nvenc)
+                    except Exception:
+                        _render_ken_burns_clip(ff, vf_path, clip_mp4, clip_dur, width, height, idx, use_nvenc=False)
+                scene_clips.append((clip_mp4, clip_dur))
 
         _update_job(db_path, job_id, stage='encoding', progress=92, message='Encoding final faceless MP4…')
         out_mp4 = job_dir / 'output.mp4'
@@ -1491,6 +1550,8 @@ def create_job(
     aspect_ratio: str = '9:16',
     ambient_music: bool = True,
     visual_mode: str = 'ai_scenes',
+    engine: str = 'ffmpeg',
+    template: str = '',
     run_async: bool = True,
 ) -> dict[str, Any]:
     init_db(db_path)
@@ -1509,6 +1570,12 @@ def create_job(
     ar = aspect_ratio if aspect_ratio in ASPECT_RATIOS else '9:16'
     hl = highlight_color.upper() if highlight_color and highlight_color.upper() in HIGHLIGHT_COLORS else _THEME_MAP[theme_id]['accent_hex']
     vmode = visual_mode if visual_mode in _VISUAL_MODE_IDS else 'ai_scenes'
+    eff_engine = render_engines.validate_engine(engine)
+    eff_template = (template or '').strip()[:64]
+    if eff_engine != 'ffmpeg':
+        eng_info = (render_engines.probe_render_engines().get('engines') or {}).get(eff_engine) or {}
+        if not eng_info.get('available'):
+            raise ValueError(f'Render engine {eff_engine!r} is not available: {eng_info.get("reason") or "unavailable"}')
     now = time.time()
     job_id = uuid.uuid4().hex
 
@@ -1518,11 +1585,11 @@ def create_job(
             INSERT INTO faceless_jobs (
                 id, owner, status, stage, progress, message, error,
                 hook, script, theme, voice, caption_style, highlight_color,
-                aspect_ratio, ambient_music, visual_mode, created_at, updated_at
+                aspect_ratio, ambient_music, visual_mode, render_engine, render_template, created_at, updated_at
             ) VALUES (?, ?, 'queued', 'queued', 0, 'Queued for faceless generation', NULL,
-                      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''',
-            (job_id, owner, clean_hook, clean_script, theme_id, voice_id, cap_style, hl, ar, 1 if ambient_music else 0, vmode, now, now),
+            (job_id, owner, clean_hook, clean_script, theme_id, voice_id, cap_style, hl, ar, 1 if ambient_music else 0, vmode, eff_engine, eff_template, now, now),
         )
 
     if run_async:

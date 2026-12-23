@@ -1,0 +1,18 @@
+{
+  "name": "clipex-render-workers",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "CLIPEX headless video render worker supporting Remotion and HyperFrames",
+  "scripts": {
+    "probe": "node worker.mjs --probe"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.242",
+    "@remotion/renderer": "4.0.242",
+    "hyperframes": "latest",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.242"
+  }
+}

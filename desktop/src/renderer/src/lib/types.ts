@@ -619,6 +619,35 @@ export interface FacelessVoice {
   locale: string;
 }
 
+export type RenderEngineId = 'ffmpeg' | 'remotion' | 'hyperframes';
+
+export interface RenderTemplateInfo {
+  id: string;
+  engine: RenderEngineId;
+  label: string;
+  description: string;
+  default_props?: Record<string, unknown>;
+  available: boolean;
+}
+
+export interface RenderEngineMeta {
+  id: RenderEngineId;
+  label: string;
+  available: boolean;
+  installed?: boolean;
+  default?: boolean;
+  version?: string | null;
+  reason?: string | null;
+  templates: RenderTemplateInfo[];
+}
+
+export interface RenderEnginesStatus {
+  default: RenderEngineId;
+  node?: { available: boolean; version?: string | null };
+  chrome?: { available: boolean };
+  engines: Record<RenderEngineId, RenderEngineMeta>;
+}
+
 export type FacelessVisualModeId = 'ai_scenes' | 'ai_motion';
 
 export interface FacelessVisualMode {
@@ -637,6 +666,9 @@ export interface FacelessOptions {
   nvenc: boolean;
   visual_modes?: FacelessVisualMode[];
   default_visual_mode?: FacelessVisualModeId;
+  render_engines?: RenderEnginesStatus;
+  render_templates?: RenderTemplateInfo[];
+  default_render_engine?: RenderEngineId;
   themes: FacelessTheme[];
   voices: FacelessVoice[];
   caption_styles: string[];
@@ -661,6 +693,8 @@ export interface FacelessJob {
   ambient_music: boolean;
   visual_mode?: FacelessVisualModeId;
   visual_engine?: string | null;
+  render_engine?: RenderEngineId;
+  render_template?: string;
   width?: number | null;
   height?: number | null;
   duration_s?: number | null;
