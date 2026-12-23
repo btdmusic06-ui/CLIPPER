@@ -148,7 +148,7 @@ function BillingDashboard() {
       setFetchError(
         err instanceof ApiError
           ? err.message
-          : 'Could not load billing details. Check that the CLIPPER backend is running.'
+          : 'Could not load billing details. Check that the CLIPEX backend is running.'
       );
       return null;
     } finally {
@@ -493,7 +493,7 @@ function BillingDashboard() {
           <div className="flex items-center gap-2 text-[13px] text-zinc-200">
             <Check className="w-4 h-4 text-cyan-300 shrink-0" />
             <span>
-              {data.entitlements.watermark_free ? 'Watermark-free exports' : 'Exports include CLIPPER badge'}
+              {data.entitlements.watermark_free ? 'Watermark-free exports' : 'Exports include CLIPEX badge'}
             </span>
           </div>
           {data.entitlements.features.map((feat) => (

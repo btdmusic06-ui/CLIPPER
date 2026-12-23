@@ -1,5 +1,5 @@
 appId: app.clipper.desktop
-productName: CLIPPER
+productName: CLIPEX
 copyright: Copyright © 2026 CLIPPER
 
 directories:
@@ -39,8 +39,8 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: always
   createStartMenuShortcut: true
-  shortcutName: CLIPPER
-  uninstallDisplayName: CLIPPER
+  shortcutName: CLIPEX
+  uninstallDisplayName: CLIPEX
   deleteAppDataOnUninstall: false
   artifactName: CLIPPER-Setup-${version}.${ext}
 

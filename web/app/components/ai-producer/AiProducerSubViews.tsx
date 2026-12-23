@@ -29,7 +29,7 @@ function PipelineBand({ i, e, o }: { i: string; e: string; o: string }) {
           <p className="mt-1.5 text-zinc-200 leading-relaxed">{i}</p>
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-black p-4">
-          <p className="font-mono uppercase text-[10px] text-cyan-300">02 · What CLIPPER runs locally</p>
+          <p className="font-mono uppercase text-[10px] text-cyan-300">02 · What CLIPEX runs locally</p>
           <p className="mt-1.5 text-zinc-200 leading-relaxed">{e}</p>
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-black p-4">
@@ -54,10 +54,10 @@ export function HowItWorksView() {
             <Workflow className="w-3.5 h-3.5" /> Ready · 7-Stage Local Pipeline
           </span>
           <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white">
-            How CLIPPER AI Producer edits raw video locally
+            How CLIPEX AI Producer edits raw video locally
           </h1>
           <p className="text-base text-zinc-400 leading-relaxed">
-            Click any stage below to see how CLIPPER transforms raw recordings into finished, captioned clips.
+            Click any stage below to see how CLIPEX transforms raw recordings into finished, captioned clips.
           </p>
         </div>
         <div className="lg:col-span-5">
@@ -183,7 +183,7 @@ export function PresetsView() {
           7 niche style presets &amp; live JSON edit spec
         </h1>
         <p className="text-base text-zinc-400">
-          Select a niche, tune aspect ratio, libass caption theme, silence cut, and Brand Kit defaults, then copy the JSON spec or launch directly in CLIPPER Studio.
+          Select a niche, tune aspect ratio, libass caption theme, silence cut, and Brand Kit defaults, then copy the JSON spec or launch directly in CLIPEX Studio.
         </p>
       </section>
 
@@ -476,7 +476,7 @@ export function ProducerApiView() {
             Producer Automation &amp; Workflows
           </h1>
           <p className="text-base text-zinc-400 leading-relaxed">
-            Automate multi-clip batch production, match reference editing styles, apply pinned frame feedback into versioned cuts, and connect workspace agents to your CLIPPER pipeline.
+            Automate multi-clip batch production, match reference editing styles, apply pinned frame feedback into versioned cuts, and connect workspace agents to your CLIPEX pipeline.
           </p>
           <div className="pt-2 flex flex-wrap gap-3">
             <Link
@@ -526,7 +526,7 @@ export function ProducerApiView() {
 
       <PipelineBand
         i="Upload raw footage or paste a public video link with your target prompt and niche preset."
-        e="CLIPPER transcribes speech, tracks the active speaker, applies your Brand Kit, and burns word-timed captions."
+        e="CLIPEX transcribes speech, tracks the active speaker, applies your Brand Kit, and burns word-timed captions."
         o="Ranked short-form clips with versioned revisions ready for MP4, ZIP, or FCPXML 1.9 export."
       />
     </div>

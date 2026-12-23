@@ -46,7 +46,7 @@ export function BusinessOverview() {
         <div className="relative max-w-5xl mx-auto px-6 py-24 sm:py-32 text-center">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/60 backdrop-blur px-3.5 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">
             <Server className="w-3.5 h-3.5" />
-            CLIPPER for Business · Local-First Engine
+            CLIPEX for Business · Local-First Engine
           </span>
           <h1 className="mt-6 text-4xl sm:text-6xl font-bold tracking-tight text-white">
             Scale video output on your own hardware
@@ -137,7 +137,7 @@ export function BusinessOverview() {
             <div className="max-w-2xl">
               <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">API Pipeline</p>
               <h2 className="mt-2 text-2xl sm:text-4xl font-bold text-white tracking-tight">
-                Automate your editing pipeline with CLIPPER’s FastAPI backend
+                Automate your editing pipeline with CLIPEX’s FastAPI backend
               </h2>
             </div>
             <Link
@@ -212,12 +212,12 @@ export function BusinessOverview() {
         ))}
       </section>
 
-      {/* 6. 4-COLUMN "WHY CLIPPER FOR BUSINESS?" GRID */}
+      {/* 6. 4-COLUMN "WHY CLIPEX FOR BUSINESS?" GRID */}
       <section className="max-w-7xl mx-auto px-6">
         <div className="text-center max-w-2xl mx-auto mb-10">
           <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-500">Architecture advantages</p>
           <h2 className="mt-2 text-3xl sm:text-4xl font-bold text-white tracking-tight">
-            Why CLIPPER for Business?
+            Why CLIPEX for Business?
           </h2>
         </div>
 
@@ -315,7 +315,7 @@ export function BusinessOverview() {
       <section className="max-w-7xl mx-auto px-6">
         <div className="rounded-3xl border border-white/[0.14] bg-[#09090b] p-8 sm:p-10">
           <p className="text-center text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-500">
-            CLIPPER Business at a glance
+            CLIPEX Business at a glance
           </p>
           <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 text-center">
             {AT_A_GLANCE_METRICS.map((m) => (
@@ -352,7 +352,7 @@ export function BusinessOverview() {
                 Build a local video pipeline your team owns end to end
               </h2>
               <p className="mt-3 text-sm text-zinc-300">
-                Draft an architecture review brief for your hardware and NLE stack, or open CLIPPER Studio directly.
+                Draft an architecture review brief for your hardware and NLE stack, or open CLIPEX Studio directly.
               </p>
             </div>
             <div className="flex flex-wrap gap-3 shrink-0">

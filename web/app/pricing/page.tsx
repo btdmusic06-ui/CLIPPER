@@ -67,7 +67,7 @@ export default function PricingPage() {
                 href="/studio"
                 className="text-xs font-medium text-zinc-300 underline underline-offset-4 hover:text-white"
               >
-                Open CLIPPER Studio →
+                Open CLIPEX Studio →
               </Link>
             </div>
 

@@ -6,7 +6,7 @@ const CARDS = [
   {
     kicker: '01  Clip',
     title: 'Find the windows worth keeping',
-    body: 'CLIPPER imports local footage or a public URL, then ranks candidate clip windows from the transcript. Windows start and end on sentence boundaries.',
+    body: 'CLIPEX imports local footage or a public URL, then ranks candidate clip windows from the transcript. Windows start and end on sentence boundaries.',
     image: '/media/scene-0-fg.jpg',
   },
   {
@@ -83,7 +83,7 @@ export function SpatialCards() {
   }, []);
 
   return (
-    <section id="spatial" ref={pinRef} className="spatial-pin" aria-label="CLIPPER workflow cards">
+    <section id="spatial" ref={pinRef} className="spatial-pin" aria-label="CLIPEX workflow cards">
       <div className="spatial-stage">
         <div className="spatial-canvas" ref={canvasRef}>
           {CARDS.map((card, index) => {

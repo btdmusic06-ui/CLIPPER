@@ -5,7 +5,7 @@ import './index.css';
 
 const root = document.getElementById('root');
 if (!root) {
-  throw new Error('CLIPPER Studio root element is missing');
+  throw new Error('CLIPEX Studio root element is missing');
 }
 
 createRoot(root).render(

@@ -125,7 +125,7 @@ export function LabsHubView({
           <div className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#1a1a1e] px-2.5 py-0.5 text-[11px] text-zinc-300">
             <FlaskConical className="h-3 w-3 text-orange-400" /> Experimental &amp; local AI suite
           </div>
-          <h2 className="mt-2 text-2xl font-bold tracking-tight text-white">CLIPPER Labs</h2>
+          <h2 className="mt-2 text-2xl font-bold tracking-tight text-white">CLIPEX Labs</h2>
           <p className="mt-1 text-sm text-zinc-400">
             {isAdmin ? 'Launch specialized AI video tools, manage templates, and inspect local GPU engines.' : 'Launch specialized AI video tools and manage workspace templates.'}
           </p>

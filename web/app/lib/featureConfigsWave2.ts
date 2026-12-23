@@ -18,7 +18,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     secondaryCta: { label: 'Open Brand Kit', href: '/features/brand-templates' },
     liveCapabilities: [
       'Automatic JPEG poster frame extraction via GET /projects/{id}/poster (FFmpeg frame at 0.4s of source)',
-      'Instant local preview inside CLIPPER Studio project cards and editor panels',
+      'Instant local preview inside CLIPEX Studio project cards and editor panels',
     ],
     plannedCapabilities: [
       'Per-clip thumbnail endpoint (POST .../clips/{index}/thumbnails) with face & sharpness scoring via vision.py',
@@ -60,13 +60,13 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
         badge: 'Live',
         eyebrow: 'Zero cloud upload',
         title: 'Stills stay in your local project folder',
-        body: 'Every extracted poster frame is cached inside your local CLIPPER data directory alongside the source media.',
+        body: 'Every extracted poster frame is cached inside your local CLIPEX data directory alongside the source media.',
         code: 'GET /projects/{id}/poster\n→ 200 image/jpeg (FFmpeg @ 0.4s)',
       },
     ],
     stepsTitle: 'How frame extraction works',
     steps: [
-      { title: 'Import footage', body: 'Upload a video or paste a link in CLIPPER Studio.' },
+      { title: 'Import footage', body: 'Upload a video or paste a link in CLIPEX Studio.' },
       { title: 'Extract poster (Live)', body: 'FFmpeg grabs a crisp JPEG frame at 0.4s via GET /projects/{id}/poster.' },
       { title: 'Best-frame & Brand Kit overlay', body: 'POST .../thumbnails ranks sharp/face frames with OpenCV and renders branded 16:9, 9:16, or 1:1 PNGs.' },
     ],
@@ -77,8 +77,8 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
         a: 'Today GET /projects/{id}/poster extracts a single JPEG poster frame at 0.4s from your source video using local FFmpeg. Per-clip best-frame selection and text overlays are planned.',
       },
       {
-        q: 'Does CLIPPER use AI image generation to fabricate faces?',
-        a: 'No. CLIPPER extracts real frames directly from your recorded video so thumbnails accurately represent your clip.',
+        q: 'Does CLIPEX use AI image generation to fabricate faces?',
+        a: 'No. CLIPEX extracts real frames directly from your recorded video so thumbnails accurately represent your clip.',
       },
       {
         q: 'Will thumbnails support both 16:9 YouTube and 9:16 Shorts covers?',
@@ -86,7 +86,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
       },
     ],
     closingHeadline: 'Grab clean local frames in Studio',
-    closingBody: 'Import your video into CLIPPER Studio to extract project posters and build ready-to-publish clips.',
+    closingBody: 'Import your video into CLIPEX Studio to extract project posters and build ready-to-publish clips.',
     closingCtaLabel: 'Open Studio',
     closingCtaHref: '/studio?tool=thumbnails',
   },
@@ -149,7 +149,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
         badge: 'Live',
         eyebrow: 'Three output ratios',
         title: '9:16 vertical, 1:1 square, or 16:9 widescreen',
-        body: 'Switch aspect ratios per revision in CLIPPER Studio without re-uploading or re-transcribing your source footage.',
+        body: 'Switch aspect ratios per revision in CLIPEX Studio without re-uploading or re-transcribing your source footage.',
         code: 'GET /projects/{id}/clips/0/tracking?ratio=9:16\n→ { keyframes: [...], engine: "opencv" }',
       },
       {
@@ -170,7 +170,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     faqs: [
       {
         q: 'Which aspect ratios does AI Reframe support?',
-        a: 'CLIPPER supports 9:16 vertical (Shorts, Reels, TikTok), 1:1 square, and 16:9 widescreen via ReframeOptions on both /edits and /timeline.',
+        a: 'CLIPEX supports 9:16 vertical (Shorts, Reels, TikTok), 1:1 square, and 16:9 widescreen via ReframeOptions on both /edits and /timeline.',
       },
       {
         q: 'Does AI Reframe require a GPU or InsightFace?',
@@ -182,7 +182,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
       },
     ],
     closingHeadline: 'Keep every speaker framed for vertical feeds',
-    closingBody: 'Run local active-speaker reframing in CLIPPER Studio and export clean 9:16 clips.',
+    closingBody: 'Run local active-speaker reframing in CLIPEX Studio and export clean 9:16 clips.',
     closingCtaLabel: 'Try AI Reframe in Studio',
     closingCtaHref: '/studio?tool=ai-reframe',
   },
@@ -269,7 +269,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
       },
       {
         q: 'Can I save multiple different Brand Kits for different clients?',
-        a: 'Currently CLIPPER stores one Brand Kit per account. Multiple named templates per account and team-shared kits are planned.',
+        a: 'Currently CLIPEX stores one Brand Kit per account. Multiple named templates per account and team-shared kits are planned.',
       },
       {
         q: 'Does Brand Kit music automatically duck when the speaker talks?',
@@ -277,7 +277,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
       },
     ],
     closingHeadline: 'Keep every clip unmistakably yours',
-    closingBody: 'Save your captions, logo, and audio assets in CLIPPER Studio’s local Brand Kit.',
+    closingBody: 'Save your captions, logo, and audio assets in CLIPEX Studio’s local Brand Kit.',
     closingCtaLabel: 'Open Brand Kit in Studio',
     closingCtaHref: '/studio?tool=brand-templates',
   },
@@ -310,7 +310,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     bentoEyebrow: 'Collaboration Roadmap',
     bentoTitle: 'What is live for solo creators today vs. planned for teams',
     bentoSubtitle:
-      'We are designing multi-user workspaces on top of CLIPPER’s existing SQLite account and project model.',
+      'We are designing multi-user workspaces on top of CLIPEX’s existing SQLite account and project model.',
     bentoCards: [
       {
         span: 6,
@@ -356,8 +356,8 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
         a: 'Yes — Teams (/api/teams), owner/admin/editor/viewer RBAC (/api/teams/{team_id}/members), and audit logs (/api/teams/{team_id}/audit-logs) are live locally. Only external-IdP SSO/SAML remains planned.',
       },
       {
-        q: 'How can a team collaborate with CLIPPER right now?',
-        a: 'Editors can export FCPXML timelines or batch ZIP archives from CLIPPER Studio and share them over their existing drive or NLE workflow.',
+        q: 'How can a team collaborate with CLIPEX right now?',
+        a: 'Editors can export FCPXML timelines or batch ZIP archives from CLIPEX Studio and share them over their existing drive or NLE workflow.',
       },
       {
         q: 'What roles are planned for Team workspace?',
@@ -365,7 +365,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
       },
     ],
     closingHeadline: 'Manage your projects in Studio today',
-    closingBody: 'Browse projects, immutable revisions, and Brand Kits in your local CLIPPER Studio workspace.',
+    closingBody: 'Browse projects, immutable revisions, and Brand Kits in your local CLIPEX Studio workspace.',
     closingCtaLabel: 'Open Studio Projects',
     closingCtaHref: '/studio?tool=workspace',
   },
@@ -442,11 +442,11 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     relatedSlugs: ['editor', 'captions', 'ai-producer'],
     faqs: [
       {
-        q: 'Which audio filters are active in CLIPPER today?',
+        q: 'Which audio filters are active in CLIPEX today?',
         a: 'audio_ops.py provides FFmpeg afftdn background noise reduction, EBU R128 loudnorm (−14 LUFS), and silence/filler removal with caption timestamp remapping via AudioOptions on /edits and /timeline.',
       },
       {
-        q: 'Does CLIPPER use an ML model like DeepFilterNet today?',
+        q: 'Does CLIPEX use an ML model like DeepFilterNet today?',
         a: 'Not yet — current cleanup uses deterministic FFmpeg filters. Optional ML speech enhancement (DeepFilterNet / Demucs) and a standalone before/after enhance endpoint are planned.',
       },
       {
@@ -455,7 +455,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
       },
     ],
     closingHeadline: 'Polish your voice track during every render',
-    closingBody: 'Enable FFmpeg denoise and −14 LUFS normalization right inside CLIPPER Studio.',
+    closingBody: 'Enable FFmpeg denoise and −14 LUFS normalization right inside CLIPEX Studio.',
     closingCtaLabel: 'Open Audio Tools in Studio',
     closingCtaHref: '/studio?tool=enhance-speech',
   },
@@ -469,7 +469,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     headlineLead: 'Automate every clip',
     headlineAccent: 'over clean REST endpoints.',
     subtitle:
-      'Every Studio action — project ingest, clip discovery, timeline editing, Brand Kit management, and FCPXML export — is backed by CLIPPER’s local FastAPI server with interactive OpenAPI docs.',
+      'Every Studio action — project ingest, clip discovery, timeline editing, Brand Kit management, and FCPXML export — is backed by CLIPEX’s local FastAPI server with interactive OpenAPI docs.',
     showImportBar: false,
     ctaLabel: 'Open Studio Diagnostics',
     primaryHref: '/studio?tool=api',
@@ -539,7 +539,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     relatedSlugs: ['mcp', 'export-xml', 'editor'],
     faqs: [
       {
-        q: 'Does CLIPPER support Bearer API keys today?',
+        q: 'Does CLIPEX support Bearer API keys today?',
         a: 'Not yet. Today the FastAPI server uses cookie-session authentication (clipper_session) with same-origin middleware. Hashed API keys, Bearer auth, /v1 versioning, rate limits, and webhooks are planned.',
       },
       {
@@ -548,11 +548,11 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
       },
       {
         q: 'Is there an external cloud endpoint?',
-        a: 'No. By design, CLIPPER runs on your own machine on 127.0.0.1:8000 so footage and credentials stay local.',
+        a: 'No. By design, CLIPEX runs on your own machine on 127.0.0.1:8000 so footage and credentials stay local.',
       },
     ],
     closingHeadline: 'Inspect the live engine from Studio',
-    closingBody: 'Check /api/capabilities and run local clip workflows through CLIPPER Studio or FastAPI /docs.',
+    closingBody: 'Check /api/capabilities and run local clip workflows through CLIPEX Studio or FastAPI /docs.',
     closingCtaLabel: 'Open Studio',
     closingCtaHref: '/studio?tool=api',
   },
@@ -566,7 +566,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     headlineLead: 'Give your AI agent',
     headlineAccent: 'a local video editor.',
     subtitle:
-      'clipper-mcp is a live stdio JSON-RPC 2.0 server wrapping CLIPPER’s FastAPI engine so agents can list projects, search the catalog, produce and render clips, export FCPXML, generate thumbnails, and dub clips locally.',
+      'clipper-mcp is a live stdio JSON-RPC 2.0 server wrapping CLIPEX’s FastAPI engine so agents can list projects, search the catalog, produce and render clips, export FCPXML, generate thumbnails, and dub clips locally.',
     showImportBar: false,
     ctaLabel: 'Explore Local REST API (Live)',
     primaryHref: '/features/api',
@@ -584,9 +584,9 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     engineNote:
       'Live stdio JSON-RPC 2.0 server (clipper/mcp_server.py) with Bearer API-key auth exposing 8 tools: list_projects, get_clips, search_catalog, produce_clips, render_edit, export_xml, generate_thumbnail, and dub_clip.',
     bentoEyebrow: 'Agentic Architecture',
-    bentoTitle: 'How CLIPPER MCP will connect AI assistants to your local engine',
+    bentoTitle: 'How CLIPEX MCP will connect AI assistants to your local engine',
     bentoSubtitle:
-      'Every planned MCP tool maps 1-to-1 onto CLIPPER’s existing FastAPI endpoints so nothing leaves your workstation.',
+      'Every planned MCP tool maps 1-to-1 onto CLIPEX’s existing FastAPI endpoints so nothing leaves your workstation.',
     bentoCards: [
       {
         span: 6,
@@ -617,7 +617,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
         badge: 'Live',
         eyebrow: 'Local privacy',
         title: 'Stdio / localhost transport only',
-        body: 'Raw video files never leave your disk; MCP tool calls pass structured metadata and file paths to your local CLIPPER instance.',
+        body: 'Raw video files never leave your disk; MCP tool calls pass structured metadata and file paths to your local CLIPEX instance.',
       },
     ],
     stepsTitle: 'MCP setup flow',
@@ -629,11 +629,11 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     relatedSlugs: ['api', 'ai-producer', 'gallery'],
     faqs: [
       {
-        q: 'Is the CLIPPER MCP server available to install today?',
+        q: 'Is the CLIPEX MCP server available to install today?',
         a: 'Yes — clipper-mcp (clipper/mcp_server.py) is live over stdio JSON-RPC 2.0 with Bearer API-key auth and 8 working tools: list_projects, get_clips, search_catalog, produce_clips, render_edit, export_xml, generate_thumbnail, and dub_clip.',
       },
       {
-        q: 'Can I automate CLIPPER from scripts right now?',
+        q: 'Can I automate CLIPEX from scripts right now?',
         a: 'Yes. You can call the local FastAPI REST endpoints on http://127.0.0.1:8000 directly using cookie-session auth today.',
       },
       {
@@ -641,7 +641,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
         a: 'No. MCP tool calls exchange structured JSON arguments, transcripts, and local clip IDs while FFmpeg rendering stays on your machine.',
       },
     ],
-    closingHeadline: 'Start with CLIPPER’s local REST API today',
+    closingHeadline: 'Start with CLIPEX’s local REST API today',
     closingBody: 'Inspect the live FastAPI routes that will power the upcoming clipper-mcp server.',
     closingCtaLabel: 'Explore the API',
     closingCtaHref: '/features/api',
@@ -652,17 +652,17 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     name: 'Inspiration gallery',
     status: 'ready',
     statusLabel: 'Live in Studio',
-    eyebrow: 'CLIPPER Demo Showcase · Roadmap',
+    eyebrow: 'CLIPEX Demo Showcase · Roadmap',
     headlineLead: 'Real creator formats',
-    headlineAccent: 'built with CLIPPER.',
+    headlineAccent: 'built with CLIPEX.',
     subtitle:
-      'Browse 12 distinct local CLIPPER demo clips across culinary, podcast, broadcast, e-commerce, real estate, and talking-head formats and jump straight into Studio. A curated, licensed community gallery endpoint is on the roadmap.',
+      'Browse 12 distinct local CLIPEX demo clips across culinary, podcast, broadcast, e-commerce, real estate, and talking-head formats and jump straight into Studio. A curated, licensed community gallery endpoint is on the roadmap.',
     showImportBar: false,
-    ctaLabel: 'Open CLIPPER Studio (Live)',
+    ctaLabel: 'Open CLIPEX Studio (Live)',
     primaryHref: '/studio?tool=editor',
     secondaryCta: { label: 'Try AI Producer', href: '/ai-producer' },
     liveCapabilities: [
-      '12 distinct local creator demo clips showcasing CLIPPER’s 9:16 and 16:9 framing and caption presets',
+      '12 distinct local creator demo clips showcasing CLIPEX’s 9:16 and 16:9 framing and caption presets',
       'Direct Studio deep links (?tool=...) to recreate each format with your own footage',
     ],
     plannedCapabilities: [
@@ -675,7 +675,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     bentoEyebrow: 'Format Playbooks',
     bentoTitle: 'Explore repeatable short-form layouts you can build in Studio today',
     bentoSubtitle:
-      'Click any demo format above to open the matching tool in CLIPPER Studio with your own video.',
+      'Click any demo format above to open the matching tool in CLIPEX Studio with your own video.',
     bentoCards: [
       {
         span: 6,
@@ -712,7 +712,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     ],
     stepsTitle: 'Turn a format into your own clip',
     steps: [
-      { title: 'Pick a format', body: 'Filter CLIPPER’s local demo clips by podcast, talking head, business, or vertical short.' },
+      { title: 'Pick a format', body: 'Filter CLIPEX’s local demo clips by podcast, talking head, business, or vertical short.' },
       { title: 'Launch Studio', body: 'Click Open in Studio to jump straight to the matching tool with your own footage.' },
       { title: 'Save as Brand Kit', body: 'Lock in your caption preset and logo so future clips match automatically.' },
     ],
@@ -720,10 +720,10 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     faqs: [
       {
         q: 'Are the videos in the Inspiration gallery real user submissions?',
-        a: 'GET/POST /api/gallery is live locally with 4 seeded preset templates, clip publishing, and one-click template cloning via POST /api/gallery/{item_id}/apply-template. The preview videos here are real local CLIPPER demo clips in /media/.',
+        a: 'GET/POST /api/gallery is live locally with 4 seeded preset templates, clip publishing, and one-click template cloning via POST /api/gallery/{item_id}/apply-template. The preview videos here are real local CLIPEX demo clips in /media/.',
       },
       {
-        q: 'Can I recreate these formats in CLIPPER Studio today?',
+        q: 'Can I recreate these formats in CLIPEX Studio today?',
         a: 'Yes. Every layout shown uses live Studio features: Faster-Whisper captions, OpenCV active-speaker reframe, Brand Kit watermarks, and FFmpeg rendering.',
       },
       {
@@ -731,9 +731,9 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
         a: 'One-click template-from-example import is part of the planned gallery backend release.',
       },
     ],
-    closingHeadline: 'Build your own version in CLIPPER Studio',
+    closingHeadline: 'Build your own version in CLIPEX Studio',
     closingBody: 'Upload your footage locally and apply active-speaker framing and animated captions in minutes.',
-    closingCtaLabel: 'Open CLIPPER Studio',
+    closingCtaLabel: 'Open CLIPEX Studio',
     closingCtaHref: '/studio?tool=editor',
   },
 };

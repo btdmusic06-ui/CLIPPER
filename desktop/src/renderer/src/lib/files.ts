@@ -86,7 +86,7 @@ function triggerIosSafeBlobDownload(blob: Blob, filename: string): void {
 export async function shareOrSaveVideoBlob(
   blob: Blob,
   filename: string,
-  title = 'CLIPPER Video',
+  title = 'CLIPEX Video',
 ): Promise<'shared' | 'downloaded' | 'cancelled'> {
   if (isMobileDevice() && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     try {
@@ -113,7 +113,7 @@ export async function shareOrSaveVideoBlob(
 export async function shareOrSaveMediaUrl(
   url: string,
   filename: string,
-  title = 'CLIPPER Video',
+  title = 'CLIPEX Video',
 ): Promise<'shared' | 'downloaded' | 'cancelled'> {
   if (isMobileDevice() && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     try {

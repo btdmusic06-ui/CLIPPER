@@ -242,7 +242,7 @@ export function VideoShowcaseCarousel() {
 
   return (
     <section
-      aria-label="CLIPPER vertical video showcase"
+      aria-label="CLIPEX vertical video showcase"
       className="py-12 sm:py-16 border-t border-white/[0.06] overflow-x-clip"
     >
       <div className="max-w-5xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">

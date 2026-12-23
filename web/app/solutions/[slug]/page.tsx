@@ -11,9 +11,9 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const config = getSolutionConfig(slug);
-  if (!config) return { title: 'Solutions — CLIPPER' };
+  if (!config) return { title: 'Solutions — CLIPEX' };
   return {
-    title: 'CLIPPER for ' + config.name + ' — CLIPPER',
+    title: 'CLIPEX for ' + config.name + ' — CLIPEX',
     description: config.subtitle,
   };
 }

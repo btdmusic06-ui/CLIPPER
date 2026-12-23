@@ -146,7 +146,7 @@ export function MediaShowcase() {
 
 /* 3. MARKETERS: Campaign clip + social-copy generator preview */
 const CAMPAIGN_CHANNELS = [
-  { id: 'li', name: 'LinkedIn · 1:1', copy: 'One 40-minute product webinar just turned into five focused clips — cut, captioned, and branded locally in CLIPPER Studio.', status: 'ready_manual' },
+  { id: 'li', name: 'LinkedIn · 1:1', copy: 'One 40-minute product webinar just turned into five focused clips — cut, captioned, and branded locally in CLIPEX Studio.', status: 'ready_manual' },
   { id: 'yt', name: 'YouTube Shorts · 9:16', copy: 'Here is how our team ships weekly video updates without waiting on cloud render queues. #marketing #video', status: 'scheduled_local' },
   { id: 'ig', name: 'Instagram Reels · 9:16', copy: 'Save this workflow if your team records webinars or founder Q&As every month. #contentmarketing', status: 'scheduled_local' },
 ];
@@ -345,7 +345,7 @@ export function AgenciesShowcase() {
               ))}
             </div>
             <p className="mt-3 text-[12px] text-zinc-400 leading-relaxed">
-              Today CLIPPER stores one active Brand Kit per account via <code className="text-zinc-200">/api/brand-kit</code> and versions every cut in SQLite. Multiple named client templates and Team workspaces are planned.
+              Today CLIPEX stores one active Brand Kit per account via <code className="text-zinc-200">/api/brand-kit</code> and versions every cut in SQLite. Multiple named client templates and Team workspaces are planned.
             </p>
           </div>
         </div>

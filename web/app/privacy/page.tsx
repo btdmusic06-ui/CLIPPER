@@ -1,8 +1,8 @@
 import { Kicker, PageShell } from '../components/PageShell';
 
 export const metadata = {
-  title: 'Privacy Policy — CLIPPER',
-  description: 'How CLIPPER collects, protects, retains, exports, and deletes your account and video data.',
+  title: 'Privacy Policy — CLIPEX',
+  description: 'How CLIPEX collects, protects, retains, exports, and deletes your account and video data.',
 };
 
 export default function PrivacyPage() {
@@ -18,7 +18,7 @@ export default function PrivacyPage() {
         <section className="space-y-3 text-sm leading-relaxed">
           <h2 className="text-lg font-semibold text-white">1. Data We Process</h2>
           <p>
-            CLIPPER processes your account email, optional display name, hashed password (or linked OAuth subject ID),
+            CLIPEX processes your account email, optional display name, hashed password (or linked OAuth subject ID),
             uploaded videos, generated clips, transcripts, editing preferences, usage ledger, and billing status needed
             to deliver video clipping and editing services.
           </p>
@@ -45,7 +45,7 @@ export default function PrivacyPage() {
         <section className="space-y-3 text-sm leading-relaxed">
           <h2 className="text-lg font-semibold text-white">4. Payments &amp; Cookies</h2>
           <p>
-            Subscription and credit pack payments are processed by Stripe; CLIPPER never stores full card numbers.
+            Subscription and credit pack payments are processed by Stripe; CLIPEX never stores full card numbers.
             Essential HttpOnly session cookies are used strictly for authentication and CSRF protection.
           </p>
         </section>

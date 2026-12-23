@@ -150,7 +150,7 @@ export interface MasterGuideItem {
 export const MASTER_GUIDES: MasterGuideItem[] = [
   {
     id: 'guide-v7-producer',
-    title: 'CLIPPER v7 Does More Than Just Clipping',
+    title: 'CLIPEX v7 Does More Than Just Clipping',
     poster: '/media/clipper-v1-poster.jpg',
     video: '/media/clipper-v1.mp4',
     summary: 'Combine AI Producer, smart B-roll, speech enhancement, and FCPXML 1.9 export in one local workflow.',
@@ -172,8 +172,8 @@ export const MASTER_GUIDES: MasterGuideItem[] = [
     title: "5 Top Features You Didn't Know About",
     poster: '/media/clipper-v3-poster.jpg',
     video: '/media/clipper-v3.mp4',
-    summary: 'Explore ClipAnything visual search, offline AI dubbing, Inspiration presets, and batch ZIP exports inside CLIPPER Labs.',
-    ctaLabel: 'Explore CLIPPER Labs',
+    summary: 'Explore ClipAnything visual search, offline AI dubbing, Inspiration presets, and batch ZIP exports inside CLIPEX Labs.',
+    ctaLabel: 'Explore CLIPEX Labs',
     targetView: 'labs',
   },
   {

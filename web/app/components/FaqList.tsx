@@ -8,12 +8,12 @@ export type FaqItem = { q: string; a: string };
 
 const DEFAULT_FAQS: FaqItem[] = [
   {
-    q: 'Does CLIPPER upload my footage to a cloud service?',
+    q: 'Does CLIPEX upload my footage to a cloud service?',
     a: 'No. The web studio talks to your local FastAPI engine. Accounts, jobs, brand kits, and publishing plans stay in your local SQLite database and data directory.',
   },
   {
     q: 'What happens if optional AI packages are missing?',
-    a: 'CLIPPER uses deterministic fallbacks automatically: manual transcript JSON, smart crop tracking, and built-in clip windows so your workflow never stalls.',
+    a: 'CLIPEX uses deterministic fallbacks automatically: manual transcript JSON, smart crop tracking, and built-in clip windows so your workflow never stalls.',
   },
   {
     q: 'Which export formats are supported?',

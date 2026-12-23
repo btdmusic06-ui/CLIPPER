@@ -98,7 +98,7 @@ const SOLUTION_META: Record<string, { icon: LucideIcon; desc: string }> = {
 };
 
 const RESOURCE_META: Record<string, { icon: LucideIcon; desc: string }> = {
-  'customer-stories': { icon: BookOpen, desc: 'Real CLIPPER workflow blueprints across creator and team use cases.' },
+  'customer-stories': { icon: BookOpen, desc: 'Real CLIPEX workflow blueprints across creator and team use cases.' },
   blog: { icon: FileText, desc: 'Technical guides on Whisper, libass captions, OpenCV and FCPXML.' },
   'learning-center': { icon: GraduationCap, desc: 'Step-by-step video walkthroughs and quickstart checklists.' },
   'help-center': { icon: HelpCircle, desc: 'Searchable docs for local setup, Studio Editor, API and troubleshooting.' },
@@ -557,7 +557,7 @@ export function SiteHeader() {
                 <div className="grid grid-cols-12 gap-4 items-stretch">
                   <div className="col-span-7">
                     <p className="px-2 pb-1.5 text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500">
-                      CLIPPER for business
+                      CLIPEX for business
                     </p>
                     <div className="grid grid-cols-2 gap-x-2 gap-y-1">
                       {BUSINESS_NAV.map((b) => {

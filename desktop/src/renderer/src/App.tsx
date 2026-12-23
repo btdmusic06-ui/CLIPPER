@@ -92,7 +92,7 @@ const TOOL_LABEL: Record<string, string> = {
   scheduler: 'Social scheduler',
   analytics: 'Analytics',
   socials: 'Social accounts',
-  labs: 'CLIPPER Labs',
+  labs: 'CLIPEX Labs',
   'export-xml': 'Export to XML',
   thumbnails: 'Thumbnail generator',
   'ai-reframe': 'AI Reframe',
@@ -114,7 +114,7 @@ const VIEW_TITLE: Record<StudioView, string> = {
   calendar: 'Calendar',
   analytics: 'Analytics',
   socials: 'Social accounts',
-  labs: 'CLIPPER Labs',
+  labs: 'CLIPEX Labs',
   producer: 'AI Producer',
   videogen: 'AI Video Generation',
   faceless: 'Faceless video',
@@ -691,7 +691,7 @@ export default function App() {
               className="mx-auto mb-5 flex max-w-[1160px] items-start justify-between gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-200"
             >
               <span className="min-w-0 break-words">
-                Local CLIPPER backend offline — run <code>python -m clipper.serve</code>. You can browse every Studio tab while offline.
+                Local CLIPEX backend offline — run <code>python -m clipper.serve</code>. You can browse every Studio tab while offline.
               </span>
               <div className="flex shrink-0 items-center gap-2">
                 <button
@@ -940,7 +940,7 @@ export default function App() {
           {supportOpen ? (
             <div className="mb-3 w-64 rounded-2xl border border-white/12 bg-[#16161a] p-3.5 shadow-2xl space-y-2">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold text-white">CLIPPER Help</p>
+                <p className="text-xs font-semibold text-white">CLIPEX Help</p>
                 <button
                   type="button"
                   onClick={() => setSupportOpen(false)}
@@ -976,7 +976,7 @@ export default function App() {
                 onClick={() => navigate('labs')}
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-white/[0.06]"
               >
-                <Sparkles className="h-3.5 w-3.5 text-orange-400" /> Explore CLIPPER Labs
+                <Sparkles className="h-3.5 w-3.5 text-orange-400" /> Explore CLIPEX Labs
               </button>
             </div>
           ) : null}

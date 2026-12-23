@@ -41,14 +41,14 @@ const REVISION_FOUR_STEPS = [
     step: '01',
     status: 'Ready' as const,
     title: 'Comment on the frame',
-    body: 'Pin frame-accurate notes or caption tweaks directly on the clip right inside CLIPPER Studio.',
+    body: 'Pin frame-accurate notes or caption tweaks directly on the clip right inside CLIPEX Studio.',
     endpoint: 'Frame-accurate pinned notes',
   },
   {
     step: '02',
     status: 'Ready' as const,
     title: 'Comment on the timeline',
-    body: 'Mark exact start/end ranges or pauses to cut across up to 20 timeline segments directly in CLIPPER Studio.',
+    body: 'Mark exact start/end ranges or pauses to cut across up to 20 timeline segments directly in CLIPEX Studio.',
     endpoint: '20-segment timeline editor',
   },
   {
@@ -127,7 +127,7 @@ export function AiProducerView() {
           <div className="max-w-3xl mx-auto text-center">
             <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3.5 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">
               <Wand2 className="w-3.5 h-3.5" />
-              CLIPPER AI Producer · Auto-Edit
+              CLIPEX AI Producer · Auto-Edit
             </span>
             <h1 className="mt-5 text-4xl sm:text-6xl font-bold tracking-tight text-white">
               Raw footage in. Publish-ready clips out.
@@ -211,7 +211,7 @@ export function AiProducerView() {
         <div className="max-w-4xl mx-auto text-center space-y-5">
           <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">How it works</p>
           <p className="text-2xl sm:text-3xl font-semibold text-zinc-300 leading-relaxed">
-            CLIPPER takes your{' '}
+            CLIPEX takes your{' '}
             {HOW_IT_WORKS_CHIPS.map((chip, idx) => {
               const active = chip.id === activeChip.id;
               const prefix =
@@ -800,7 +800,7 @@ export function AiProducerView() {
               </div>
             </div>
             <p className="text-[11px] text-zinc-500">
-              Your preset, framing, and prompt carry straight into CLIPPER Studio so you can start clipping immediately.
+              Your preset, framing, and prompt carry straight into CLIPEX Studio so you can start clipping immediately.
             </p>
           </div>
         </div>
@@ -835,7 +835,7 @@ export function AiProducerView() {
         </div>
       </section>
 
-      {/* 8. FINAL CTA BAND — CIRCULAR ORBIT OF VERTICAL THUMBNAILS + CURVED SVG CONNECTORS + FAINT "CLIPPER" WORDMARK */}
+      {/* 8. FINAL CTA BAND — CIRCULAR ORBIT OF VERTICAL THUMBNAILS + CURVED SVG CONNECTORS + FAINT "CLIPEX" WORDMARK */}
       <section className="max-w-7xl mx-auto px-6">
         <div className="relative rounded-3xl overflow-hidden border border-white/[0.1] bg-[#070709] px-6 py-24 sm:py-28 text-center">
           {/* Faint curved SVG connector orbit lines */}
@@ -877,7 +877,7 @@ export function AiProducerView() {
               Your next captioned cut is one click away
             </h2>
             <p className="text-sm text-zinc-400">
-              Launch CLIPPER Studio to turn raw footage into finished, captioned shorts in minutes.
+              Launch CLIPEX Studio to turn raw footage into finished, captioned shorts in minutes.
             </p>
             <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
               <Link
@@ -895,12 +895,12 @@ export function AiProducerView() {
             </div>
           </div>
 
-          {/* Large Faint "CLIPPER" Background Wordmark */}
+          {/* Large Faint "CLIPEX" Background Wordmark */}
           <p
             aria-hidden="true"
             className="pointer-events-none select-none absolute -bottom-6 inset-x-0 text-center text-[7rem] sm:text-[11rem] font-black tracking-[0.18em] text-white/[0.03] leading-none"
           >
-            CLIPPER
+            CLIPEX
           </p>
         </div>
       </section>

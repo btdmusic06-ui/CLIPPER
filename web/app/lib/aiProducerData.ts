@@ -234,7 +234,7 @@ export const REVISION_STEPS = [
     step: '01',
     status: 'Ready' as const,
     title: 'Inspect clip window & transcript',
-    body: 'Open any ranked clip in CLIPPER Studio to adjust start/end timestamps, split pauses, or edit up to 20 segments.',
+    body: 'Open any ranked clip in CLIPEX Studio to adjust start/end timestamps, split pauses, or edit up to 20 segments.',
     endpoint: 'POST /projects/{id}/clips/{i}/edits',
   },
   {
@@ -262,12 +262,12 @@ export const REVISION_STEPS = [
 
 export const AI_PRODUCER_FAQS = [
   {
-    q: 'What does CLIPPER AI Producer do automatically?',
+    q: 'What does CLIPEX AI Producer do automatically?',
     a: 'AI Producer transcribes your footage, detects the active speaker, scores the highest-impact moments, reframes to your chosen aspect ratio, burns word-timed captions, and renders publish-ready clips with full revision history.',
   },
   {
     q: 'Does AI Producer generate synthetic video with AI?',
-    a: 'No. CLIPPER edits your real recorded footage — trimming silence, tracking the active speaker, burning word-timed captions, applying Brand Kit assets, and normalizing audio. Your face, voice, and footage stay 100% authentic.',
+    a: 'No. CLIPEX edits your real recorded footage — trimming silence, tracking the active speaker, burning word-timed captions, applying Brand Kit assets, and normalizing audio. Your face, voice, and footage stay 100% authentic.',
   },
   {
     q: 'What file formats and aspect ratios are supported?',
@@ -275,7 +275,7 @@ export const AI_PRODUCER_FAQS = [
   },
   {
     q: 'How fast is processing?',
-    a: 'CLIPPER automatically uses GPU acceleration when available for fast transcription and rendering, and falls back smoothly to CPU encoding so every export completes reliably.',
+    a: 'CLIPEX automatically uses GPU acceleration when available for fast transcription and rendering, and falls back smoothly to CPU encoding so every export completes reliably.',
   },
   {
     q: 'Can I hand off AI Producer cuts to DaVinci Resolve or Final Cut Pro?',

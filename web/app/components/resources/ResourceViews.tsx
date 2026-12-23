@@ -47,10 +47,10 @@ export function CustomerStoriesView() {
           Workflow blueprints
         </span>
         <h1 className="mt-4 text-4xl sm:text-5xl font-bold tracking-tight text-white">
-          Real CLIPPER workflows across creator &amp; team pipelines
+          Real CLIPEX workflows across creator &amp; team pipelines
         </h1>
         <p className="mt-4 text-base text-zinc-400 leading-relaxed">
-          Honest, reproducible production blueprints showing what goes in, which local CLIPPER engine stages run on your machine, and what files you export — no invented metrics or fabricated testimonials.
+          Honest, reproducible production blueprints showing what goes in, which local CLIPEX engine stages run on your machine, and what files you export — no invented metrics or fabricated testimonials.
         </p>
       </section>
 
@@ -146,7 +146,7 @@ export function BlogView() {
         <div className="lg:col-span-6">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-300">
             <FileText className="w-3.5 h-3.5 text-cyan-300" />
-            CLIPPER Engineering &amp; Creator Blog
+            CLIPEX Engineering &amp; Creator Blog
           </span>
           <h1 className="mt-4 text-3xl sm:text-4xl font-bold tracking-tight text-white">
             {activeArticle.title}
@@ -294,7 +294,7 @@ export function LearningCenterView() {
             Learning center
           </span>
           <h1 className="mt-4 text-4xl sm:text-5xl font-bold tracking-tight text-white">
-            Step-by-step video walkthroughs for CLIPPER Studio
+            Step-by-step video walkthroughs for CLIPEX Studio
           </h1>
           <p className="mt-3 text-base text-zinc-400">
             Nine practical guides covering local ingest, ClipAnything prompts, active-speaker reframing, Brand Kit assets, audio polish, and FCPXML export.
@@ -404,7 +404,7 @@ export function HelpCenterView() {
           Help center &amp; local documentation
         </span>
         <h1 className="mt-4 text-4xl sm:text-5xl font-bold tracking-tight text-white">
-          Documentation for CLIPPER’s local engine &amp; Studio
+          Documentation for CLIPEX’s local engine &amp; Studio
         </h1>
         <p className="mt-3 text-base text-zinc-400">
           Search setup commands, FastAPI endpoints, Brand Kit rules, FCPXML handoff notes, and troubleshooting steps. No background telemetry or auto-probes are fired from this page.
@@ -524,7 +524,7 @@ export function ChangelogView() {
           Live releases &amp; transparent roadmap
         </h1>
         <p className="mt-3 text-base text-zinc-400">
-          Every shipped capability in CLIPPER v7 alongside planned backend work — clearly tagged as <span className="text-violet-300">Live</span> or <span className="text-violet-300">Planned</span>.
+          Every shipped capability in CLIPEX v7 alongside planned backend work — clearly tagged as <span className="text-violet-300">Live</span> or <span className="text-violet-300">Planned</span>.
         </p>
       </section>
 

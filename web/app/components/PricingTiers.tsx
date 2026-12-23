@@ -77,7 +77,7 @@ export function PricingTiers() {
     if (!configured) {
       setError(
         backendOffline
-          ? 'Local CLIPPER backend is offline (python -m clipper.serve). Start the backend to launch Stripe Checkout.'
+          ? 'Local CLIPEX backend is offline (python -m clipper.serve). Start the backend to launch Stripe Checkout.'
           : 'Stripe billing is not configured on this instance yet. Add your Stripe Price IDs and webhook secret to .env to activate Checkout.'
       );
       return;

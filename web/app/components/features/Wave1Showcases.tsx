@@ -501,7 +501,7 @@ export function EditorShowcase() {
 /* 5. AI VIDEO DUBBING SHOWCASE (ROADMAP) */
 const DUB_LANGS = [
   { code: 'es', name: 'Spanish', line: 'EDITA TUS CLIPS EN LOCAL SIN SUBIR ARCHIVOS' },
-  { code: 'fr', name: 'French', line: 'MONTEZ VOS CLIPS LOCALEMENT AVEC CLIPPER' },
+  { code: 'fr', name: 'French', line: 'MONTEZ VOS CLIPS LOCALEMENT AVEC CLIPEX' },
   { code: 'de', name: 'German', line: 'SCHNEIDE DEINE CLIPS LOKAL AUF DEINEM RECHNER' },
   { code: 'pt', name: 'Portuguese', line: 'EDITE SEUS CLIPES LOCALMENTE COM PRECISÃO' },
   { code: 'ja', name: 'Japanese', line: 'ローカル環境でクリップを素早く仕上げる' },

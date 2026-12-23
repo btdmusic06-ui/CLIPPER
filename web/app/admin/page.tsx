@@ -273,7 +273,7 @@ export default function AdminPage() {
             <Kicker>Admin Console</Kicker>
             <h1 className="mt-2 text-2xl font-semibold text-white">Backend offline</h1>
             <p className="mt-2 text-sm text-zinc-400">
-              Start the CLIPPER backend to view live hardware telemetry, queue state, and administrative controls.
+              Start the CLIPEX backend to view live hardware telemetry, queue state, and administrative controls.
             </p>
           </div>
         </section>
@@ -289,7 +289,7 @@ export default function AdminPage() {
             <ShieldAlert className="w-8 h-8 mx-auto text-rose-400" />
             <h1 className="mt-3 text-2xl font-semibold text-white">Administrator Access Required</h1>
             <p className="mt-2 text-sm text-zinc-400">
-              This console is restricted to authorized CLIPPER administrators.
+              This console is restricted to authorized CLIPEX administrators.
             </p>
             <Link
               href={authenticated ? '/studio' : '/login?next=/admin'}
@@ -320,7 +320,7 @@ export default function AdminPage() {
             <Kicker>Administration</Kicker>
             <h1 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-white flex items-center gap-2.5">
               <ShieldCheck className="w-7 h-7 text-cyan-300" />
-              CLIPPER Control Plane
+              CLIPEX Control Plane
             </h1>
           </div>
           <button

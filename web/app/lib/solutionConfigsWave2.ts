@@ -5,7 +5,7 @@ export const SOLUTIONS_WAVE2: Record<string, SolutionConfig> = {
   livestreamers: {
     slug: 'livestreamers',
     name: 'Livestreamers',
-    eyebrow: 'CLIPPER for Livestreamers',
+    eyebrow: 'CLIPEX for Livestreamers',
     headlineLead: 'Turn hours of VODs into',
     headlineAccent: 'daily vertical highlights.',
     subtitle:
@@ -74,7 +74,7 @@ export const SOLUTIONS_WAVE2: Record<string, SolutionConfig> = {
         a: 'The default local upload/download limit is 4 GiB and can be raised with the CLIPPER_MAX_UPLOAD_MB environment variable.',
       },
       {
-        q: 'Can CLIPPER find non-talking gameplay highlights automatically?',
+        q: 'Can CLIPEX find non-talking gameplay highlights automatically?',
         a: 'Today ClipAnything searches spoken transcript windows. Visual/scene frame indexing for non-speech moments is on the roadmap.',
       },
       {
@@ -83,7 +83,7 @@ export const SOLUTIONS_WAVE2: Record<string, SolutionConfig> = {
       },
     ],
     closingHeadline: 'Keep your channel active between streams',
-    closingBody: 'Drop a VOD into CLIPPER Studio and pull captioned vertical highlights locally.',
+    closingBody: 'Drop a VOD into CLIPEX Studio and pull captioned vertical highlights locally.',
     closingCtaLabel: 'Open Studio for Livestreamers',
     closingCtaHref: '/studio?tool=clip-anything',
   },
@@ -91,11 +91,11 @@ export const SOLUTIONS_WAVE2: Record<string, SolutionConfig> = {
   advertisers: {
     slug: 'advertisers',
     name: 'Advertisers',
-    eyebrow: 'CLIPPER for Advertisers',
+    eyebrow: 'CLIPEX for Advertisers',
     headlineLead: 'Cut testable ad variations',
     headlineAccent: 'from a single creator shoot.',
     subtitle:
-      'Use CLIPPER’s 20-segment timeline editor to test multiple opening hooks, swap local B-roll cutaways, switch between 9:16, 1:1, and 16:9, and version every creative cleanly in SQLite.',
+      'Use CLIPEX’s 20-segment timeline editor to test multiple opening hooks, swap local B-roll cutaways, switch between 9:16, 1:1, and 16:9, and version every creative cleanly in SQLite.',
     ctaTool: 'editor',
     ctaLabel: 'Cut ad variations',
     heroMedia: VIDEOS.solAdvertiser,
@@ -163,12 +163,12 @@ export const SOLUTIONS_WAVE2: Record<string, SolutionConfig> = {
         a: 'Yes. Every render creates an immutable revision in SQLite accessible via GET /projects/{id}/revisions.',
       },
       {
-        q: 'Does CLIPPER include built-in paid ad analytics?',
-        a: 'No. CLIPPER focuses on local video clipping, editing, reframing, captions, and export. Upload exported MP4s to your ad platform for live performance testing.',
+        q: 'Does CLIPEX include built-in paid ad analytics?',
+        a: 'No. CLIPEX focuses on local video clipping, editing, reframing, captions, and export. Upload exported MP4s to your ad platform for live performance testing.',
       },
     ],
     closingHeadline: 'Ship more testable ad hooks from every shoot',
-    closingBody: 'Open CLIPPER Studio’s timeline editor to cut multi-ratio creative variations locally.',
+    closingBody: 'Open CLIPEX Studio’s timeline editor to cut multi-ratio creative variations locally.',
     closingCtaLabel: 'Open Studio for Advertisers',
     closingCtaHref: '/studio?tool=editor',
   },
@@ -176,7 +176,7 @@ export const SOLUTIONS_WAVE2: Record<string, SolutionConfig> = {
   church: {
     slug: 'church',
     name: 'Church',
-    eyebrow: 'CLIPPER for Churches & Ministries',
+    eyebrow: 'CLIPEX for Churches & Ministries',
     headlineLead: 'Share sermon highlights',
     headlineAccent: 'with your community all week.',
     subtitle:
@@ -231,7 +231,7 @@ export const SOLUTIONS_WAVE2: Record<string, SolutionConfig> = {
     ],
     stepsTitle: 'Share Sunday’s message in four simple steps',
     steps: [
-      { title: 'Load the service video', body: 'Drop your sermon recording into CLIPPER Studio on your local machine.' },
+      { title: 'Load the service video', body: 'Drop your sermon recording into CLIPEX Studio on your local machine.' },
       { title: 'Pick meaningful moments', body: 'Use transcript-ranked clips to choose 30–60 second highlights.' },
       { title: 'Apply clean captions & audio', body: 'Turn on clean or karaoke captions, active-speaker crop, and −14 LUFS loudness.' },
       { title: 'Plan midweek shares', body: 'Organize Monday–Friday clips in the local calendar and export MP4s.' },
@@ -240,10 +240,10 @@ export const SOLUTIONS_WAVE2: Record<string, SolutionConfig> = {
     faqs: [
       {
         q: 'Do media volunteers need Premiere or Final Cut experience?',
-        a: 'No. CLIPPER Studio lets volunteers trim by transcript, apply saved Brand Kit captions, and export ready-to-share MP4s in a single screen.',
+        a: 'No. CLIPEX Studio lets volunteers trim by transcript, apply saved Brand Kit captions, and export ready-to-share MP4s in a single screen.',
       },
       {
-        q: 'Can CLIPPER translate and dub sermons into Spanish or other languages?',
+        q: 'Can CLIPEX translate and dub sermons into Spanish or other languages?',
         a: 'Offline AI video dubbing is live via POST /projects/{id}/clips/{index}/dub using local TTS (libflite/espeak-ng/piper), Ollama or supplied translation, and FFmpeg duck/mix + burned captions.',
       },
       {
@@ -252,7 +252,7 @@ export const SOLUTIONS_WAVE2: Record<string, SolutionConfig> = {
       },
     ],
     closingHeadline: 'Extend Sunday’s message through the week',
-    closingBody: 'Open CLIPPER Studio locally to clip sermons with clear captions and balanced voice audio.',
+    closingBody: 'Open CLIPEX Studio locally to clip sermons with clear captions and balanced voice audio.',
     closingCtaLabel: 'Open Studio for Churches',
     closingCtaHref: '/studio?tool=captions',
   },
@@ -260,7 +260,7 @@ export const SOLUTIONS_WAVE2: Record<string, SolutionConfig> = {
   ecommerce: {
     slug: 'ecommerce',
     name: 'E-commerce',
-    eyebrow: 'CLIPPER for E-Commerce',
+    eyebrow: 'CLIPEX for E-Commerce',
     headlineLead: 'Turn product demos into',
     headlineAccent: 'vertical shoppable shorts.',
     subtitle:
@@ -319,7 +319,7 @@ export const SOLUTIONS_WAVE2: Record<string, SolutionConfig> = {
     ],
     stepsTitle: 'Turn a product demo into store & social shorts',
     steps: [
-      { title: 'Upload demo or unboxing', body: 'Import your local shoot into CLIPPER Studio.' },
+      { title: 'Upload demo or unboxing', body: 'Import your local shoot into CLIPEX Studio.' },
       { title: 'Select key product benefits', body: 'Use transcript ranking to isolate feature explanations and proof points.' },
       { title: 'Layer B-roll & captions', body: 'Overlay product close-ups, bold captions, and your store watermark.' },
       { title: 'Export 9:16 & 1:1', body: 'Download clean MP4s for product pages, Shorts, Reels, and TikTok.' },
@@ -335,12 +335,12 @@ export const SOLUTIONS_WAVE2: Record<string, SolutionConfig> = {
         a: 'Yes. Switch aspect ratios in the Editor and save separate immutable revisions from the same source video.',
       },
       {
-        q: 'Does CLIPPER generate AI stock footage of my product?',
-        a: 'No — CLIPPER overlays your real local footage so product visuals stay 100% authentic.',
+        q: 'Does CLIPEX generate AI stock footage of my product?',
+        a: 'No — CLIPEX overlays your real local footage so product visuals stay 100% authentic.',
       },
     ],
     closingHeadline: 'Put your product demos to work on every feed',
-    closingBody: 'Launch CLIPPER Studio to reframe demos, add local B-roll, and burn on-brand captions.',
+    closingBody: 'Launch CLIPEX Studio to reframe demos, add local B-roll, and burn on-brand captions.',
     closingCtaLabel: 'Open Studio for E-Commerce',
     closingCtaHref: '/studio?tool=ai-b-roll',
   },
@@ -348,7 +348,7 @@ export const SOLUTIONS_WAVE2: Record<string, SolutionConfig> = {
   'real-estate': {
     slug: 'real-estate',
     name: 'Real estate',
-    eyebrow: 'CLIPPER for Real Estate',
+    eyebrow: 'CLIPEX for Real Estate',
     headlineLead: 'Turn property walkthroughs into',
     headlineAccent: 'polished vertical listing shorts.',
     subtitle:
@@ -403,7 +403,7 @@ export const SOLUTIONS_WAVE2: Record<string, SolutionConfig> = {
     ],
     stepsTitle: 'Turn a listing walkthrough into shorts in four steps',
     steps: [
-      { title: 'Import tour or update', body: 'Drop your walkthrough or market-update recording into CLIPPER Studio.' },
+      { title: 'Import tour or update', body: 'Drop your walkthrough or market-update recording into CLIPEX Studio.' },
       { title: 'Select highlight rooms', body: 'Use transcript ranking or timeline segments to isolate the best moments.' },
       { title: 'Add B-roll, captions & audio', body: 'Apply active-speaker 9:16 crop, local B-roll cutaway, captions, and −14 LUFS audio.' },
       { title: 'Export & schedule locally', body: 'Plan your listing rollout in the local calendar and export MP4s.' },
@@ -419,12 +419,12 @@ export const SOLUTIONS_WAVE2: Record<string, SolutionConfig> = {
         a: 'Yes. Upload your logo PNG once via /api/brand-kit/assets/logo and it will be composited onto exports automatically.',
       },
       {
-        q: 'Does CLIPPER post listings directly to Instagram or YouTube?',
+        q: 'Does CLIPEX post listings directly to Instagram or YouTube?',
         a: 'No. Today the Social scheduler stores a local publishing plan in SQLite and marks due posts ready_manual. Opt-in OAuth posting is planned.',
       },
     ],
     closingHeadline: 'Ship crisp listing shorts from every walkthrough',
-    closingBody: 'Launch CLIPPER Studio locally to reframe tours, clean voice audio, and add your brokerage Brand Kit.',
+    closingBody: 'Launch CLIPEX Studio locally to reframe tours, clean voice audio, and add your brokerage Brand Kit.',
     closingCtaLabel: 'Open Studio for Real Estate',
     closingCtaHref: '/studio?tool=ai-reframe',
   },

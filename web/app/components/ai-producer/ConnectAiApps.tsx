@@ -7,7 +7,7 @@ import { ArrowRight, ArrowUpRight, Check, CheckCircle2, Copy, Download } from 'l
 // Must match CLIPPER_PUBLIC_URL on the engine: AI apps check that the two agree.
 const MCP_URL = 'https://clipper.chaseros.eu/mcp';
 const ADD_TO_CLAUDE =
-  'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=CLIPPER&connectorUrl=' +
+  'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=CLIPEX&connectorUrl=' +
   encodeURIComponent(MCP_URL);
 const CHATGPT_PLUGINS = 'https://chatgpt.com/plugins';
 
@@ -24,8 +24,8 @@ const APPS: App[] = [
     name: 'Claude',
     steps: [
       'Press “Add to Claude” above, or open Customize → Connectors → Add → Add custom connector.',
-      'Use the name CLIPPER and the address below, then Continue and Add.',
-      'Press Connect, sign in to CLIPPER and choose Allow.',
+      'Use the name CLIPEX and the address below, then Continue and Add.',
+      'Press Connect, sign in to CLIPEX and choose Allow.',
     ],
     copy: [{ label: 'Connector address', text: MCP_URL }],
   },
@@ -34,8 +34,8 @@ const APPS: App[] = [
     name: 'ChatGPT',
     steps: [
       'Open Plugins, press the plus button and choose Add custom MCP server.',
-      'Name it CLIPPER, paste the address below and pick OAuth sign-in.',
-      'Accept the notice, create the plugin, sign in to CLIPPER and choose Allow. Work and school accounts may need an admin to add it.',
+      'Name it CLIPEX, paste the address below and pick OAuth sign-in.',
+      'Accept the notice, create the plugin, sign in to CLIPEX and choose Allow. Work and school accounts may need an admin to add it.',
     ],
     copy: [{ label: 'Server URL', text: MCP_URL }],
   },
@@ -66,22 +66,22 @@ const PROMPTS = [
   {
     id: 'link',
     label: 'Clip a video link',
-    text: 'Use CLIPPER to import this video: [paste link]. Find the best moments about [topic], tell me what happens in each clip and give me the download links.',
+    text: 'Use CLIPEX to import this video: [paste link]. Find the best moments about [topic], tell me what happens in each clip and give me the download links.',
   },
   {
     id: 'clean',
     label: 'Clean cut + captions',
-    text: 'Use CLIPPER on my latest project. Tighten clip 1 with jump cuts, remove the pauses and filler words, add karaoke captions and give me the download link.',
+    text: 'Use CLIPEX on my latest project. Tighten clip 1 with jump cuts, remove the pauses and filler words, add karaoke captions and give me the download link.',
   },
   {
     id: 'motion',
     label: 'Motion graphics + B-roll',
-    text: 'Use CLIPPER to edit clip 1 of my latest project: add zooms, a title, a progress bar and B-roll from my brand kit. Tell me which effects were actually applied.',
+    text: 'Use CLIPEX to edit clip 1 of my latest project: add zooms, a title, a progress bar and B-roll from my brand kit. Tell me which effects were actually applied.',
   },
   {
     id: 'hooks',
     label: 'Hooks + thumbnails',
-    text: 'Use CLIPPER to read the clips in my latest project, suggest three honest hooks for each, then make a thumbnail for the ones I pick.',
+    text: 'Use CLIPEX to read the clips in my latest project, suggest three honest hooks for each, then make a thumbnail for the ones I pick.',
   },
 ];
 
@@ -94,7 +94,7 @@ const SKILLS = [
 ];
 
 const STEPS = [
-  ['Connect', 'Add CLIPPER to your AI app once and sign in with your CLIPPER account.'],
+  ['Connect', 'Add CLIPEX to your AI app once and sign in with your CLIPEX account.'],
   ['Give it a video', 'Paste a YouTube or Twitch link in the chat, or upload a file in Studio and name the project.'],
   ['Ask for changes', 'Review the clips, ask for another cut in plain words, then download the finished MP4.'],
 ];
@@ -113,15 +113,15 @@ const EDITS = [
 const QUESTIONS = [
   [
     'Can I drop a video file into the chat?',
-    'No. Give the chat a link, or upload the file in CLIPPER Studio first and ask for that project by name.',
+    'No. Give the chat a link, or upload the file in CLIPEX Studio first and ask for that project by name.',
   ],
   [
     'What does Claude or ChatGPT get to see?',
-    'Your project names, clip text and timings, and download links. The video files are not sent through the chat, and the links only open when you are signed in to CLIPPER.',
+    'Your project names, clip text and timings, and download links. The video files are not sent through the chat, and the links only open when you are signed in to CLIPEX.',
   ],
   [
     'Does anything need to be running?',
-    'Yes. The CLIPPER engine does the transcribing and rendering, so the chat tools only work while it is online.',
+    'Yes. The CLIPEX engine does the transcribing and rendering, so the chat tools only work while it is online.',
   ],
   [
     'How do I disconnect an app?',
@@ -171,7 +171,7 @@ export function ConnectAiApps() {
         <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">For Claude and ChatGPT</p>
         <h2 className="text-3xl sm:text-5xl font-bold tracking-tight text-white">Edit your videos by chatting</h2>
         <p className="text-base text-zinc-400 leading-relaxed">
-          Connect CLIPPER to the AI app you already use. Ask for clips in plain words and CLIPPER does the cutting,
+          Connect CLIPEX to the AI app you already use. Ask for clips in plain words and CLIPEX does the cutting,
           captioning and rendering.
         </p>
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -198,7 +198,7 @@ export function ConnectAiApps() {
           </Link>
         </div>
         <ul className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-zinc-400">
-          {['Sign in once, remove any time', 'Rendering runs on the CLIPPER engine', 'Included from the Pro plan'].map((t) => (
+          {['Sign in once, remove any time', 'Rendering runs on the CLIPEX engine', 'Included from the Pro plan'].map((t) => (
             <li key={t} className="inline-flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-cyan-300" /> {t}
             </li>
@@ -275,7 +275,7 @@ export function ConnectAiApps() {
         <div className="space-y-1">
           <h3 className="text-xl font-semibold text-white">Skills</h3>
           <p className="text-sm text-zinc-400">
-            Short plain-text instructions that teach your AI app how to edit with CLIPPER. In Claude, upload the .zip
+            Short plain-text instructions that teach your AI app how to edit with CLIPEX. In Claude, upload the .zip
             under Customize → Skills. Anywhere else, paste the text into the chat.
           </p>
         </div>

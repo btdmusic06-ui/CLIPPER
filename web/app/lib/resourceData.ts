@@ -122,7 +122,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
   {
     id: 'local-clipping-architecture',
     category: 'Local Engine',
-    title: 'Inside CLIPPER’s local-first video pipeline on port 8000',
+    title: 'Inside CLIPEX’s local-first video pipeline on port 8000',
     excerpt: 'How FastAPI, SQLite, Faster-Whisper, OpenCV, and FFmpeg work together on your machine without uploading raw footage.',
     readTime: '5 min read',
     updated: 'Dec 2026',
@@ -131,12 +131,12 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     sections: [
       {
         heading: '1. Private ingest with SSRF protection',
-        body: 'CLIPPER runs locally via python -m clipper.serve on 127.0.0.1:8000. File uploads accept MP4, MOV, MKV, and WebM up to 4 GiB by default (configurable via CLIPPER_MAX_UPLOAD_MB). Public URL imports go through yt-dlp with an SSRF guard blocking private/internal IP ranges.',
+        body: 'CLIPEX runs locally via python -m clipper.serve on 127.0.0.1:8000. File uploads accept MP4, MOV, MKV, and WebM up to 4 GiB by default (configurable via CLIPPER_MAX_UPLOAD_MB). Public URL imports go through yt-dlp with an SSRF guard blocking private/internal IP ranges.',
         code: 'python -m clipper.serve\n# OpenAPI docs: http://127.0.0.1:8000/docs',
       },
       {
         heading: '2. Deterministic fallbacks via /api/capabilities',
-        body: 'Optional accelerators — CUDA/NVENC, Ollama, InsightFace, and pyannote — are probed at runtime. If an optional package is missing, CLIPPER falls back cleanly to CPU libx264, lexical candidate scoring, and OpenCV Haar + mouth-motion tracking.',
+        body: 'Optional accelerators — CUDA/NVENC, Ollama, InsightFace, and pyannote — are probed at runtime. If an optional package is missing, CLIPEX falls back cleanly to CPU libx264, lexical candidate scoring, and OpenCV Haar + mouth-motion tracking.',
       },
       {
         heading: '3. Immutable revisions & zero external posting',
@@ -149,7 +149,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     id: 'libass-animated-captions',
     category: 'Audio & Captions',
     title: 'Word-timed captions with Faster-Whisper and libass',
-    excerpt: 'Why CLIPPER generates ASS subtitle files in 4-word groups and burns them cleanly through FFmpeg + libass.',
+    excerpt: 'Why CLIPEX generates ASS subtitle files in 4-word groups and burns them cleanly through FFmpeg + libass.',
     readTime: '4 min read',
     updated: 'Dec 2026',
     media: VIDEOS.solMarketer,
@@ -166,7 +166,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
       },
       {
         heading: 'Automatic timestamp remap across cuts',
-        body: 'When you remove silence in audio_ops.py or combine up to 20 segments in editor.py, CLIPPER remaps every word timestamp automatically so burned captions stay locked to speech.',
+        body: 'When you remove silence in audio_ops.py or combine up to 20 segments in editor.py, CLIPEX remaps every word timestamp automatically so burned captions stay locked to speech.',
       },
     ],
     studioHref: '/studio?tool=captions',
@@ -258,7 +258,7 @@ export const LEARNING_LESSONS: LearningLesson[] = [
     track: 'Quickstart',
     title: 'Import local footage or a public URL',
     duration: 'Step 01',
-    summary: 'Drop an MP4/MOV/MKV/WebM file (up to 4 GiB default) or paste a public link into CLIPPER Studio.',
+    summary: 'Drop an MP4/MOV/MKV/WebM file (up to 4 GiB default) or paste a public link into CLIPEX Studio.',
     media: VIDEOS.podcast,
     specBadge: 'POST /projects',
     steps: ['Start python -m clipper.serve on port 8000', 'Upload local file or paste public URL', 'Optionally toggle auto_edit for clip #1'],
@@ -370,9 +370,9 @@ export const HELP_ARTICLES: HelpArticle[] = [
     id: 'local-setup',
     section: 'Local Setup & GPU/FFmpeg',
     title: 'Installing Python, FFmpeg with libass, and optional GPU extras',
-    summary: 'Prerequisites for running CLIPPER’s FastAPI engine locally on port 8000.',
+    summary: 'Prerequisites for running CLIPEX’s FastAPI engine locally on port 8000.',
     body: [
-      'Install Python 3.11+, Node.js 22+, and an FFmpeg build compiled with libass support on your system PATH. CLIPPER probes ffmpeg and ffprobe automatically via media_env.',
+      'Install Python 3.11+, Node.js 22+, and an FFmpeg build compiled with libass support on your system PATH. CLIPEX probes ffmpeg and ffprobe automatically via media_env.',
       'Core dependencies (fastapi, uvicorn, yt-dlp, opencv-python-headless, numpy) install via pip install -e . from the repository root.',
       'Optional extras: install .[analysis] for Faster-Whisper, pyannote.audio (requires HF_TOKEN), and InsightFace + ONNX Runtime. CUDA/NVENC is auto-detected when available.',
     ],
@@ -465,7 +465,7 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     id: 'cl-wave-ab-live',
-    version: 'CLIPPER v7 · Backend Wave A + B',
+    version: 'CLIPEX v7 · Backend Wave A + B',
     date: 'Dec 2026',
     status: 'Live',
     title: 'All 16 core features, Business & AI Producer engines live (66/66 pytest passed)',
@@ -480,7 +480,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     id: 'cl-v7-web',
-    version: 'CLIPPER v7 Web',
+    version: 'CLIPEX v7 Web',
     date: 'Dec 2026',
     status: 'Live',
     title: 'Upgraded obsidian web platform: 16 Features, 10 Solutions & 5 Resources',

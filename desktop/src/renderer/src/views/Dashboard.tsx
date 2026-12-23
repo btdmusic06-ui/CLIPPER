@@ -701,10 +701,10 @@ export function Dashboard({
         </div>
       </section>
 
-      {/* Master CLIPPER */}
+      {/* Master CLIPEX */}
       <section className="space-y-3.5">
         <div className="flex items-center justify-between gap-3">
-          <h3 className="text-[15px] font-semibold text-white">Master CLIPPER</h3>
+          <h3 className="text-[15px] font-semibold text-white">Master CLIPEX</h3>
           <div className="flex items-center gap-1.5">
             <button
               type="button"

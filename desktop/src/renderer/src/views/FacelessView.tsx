@@ -216,7 +216,7 @@ export function FacelessView({
     e.preventDefault();
     setError('');
     if (offline) {
-      setError('Local CLIPPER backend is offline. Start the server and try again.');
+      setError('Local CLIPEX backend is offline. Start the server and try again.');
       return;
     }
     const cleanScript = script.trim();
@@ -599,7 +599,7 @@ export function FacelessView({
                       const outcome = await shareOrSaveMediaUrl(
                         api.facelessMediaUrl(selectedJob.id, 'video', true),
                         `clipper-faceless-${selectedJob.id.slice(0, 8)}.mp4`,
-                        selectedJob.hook || 'CLIPPER Faceless Video',
+                        selectedJob.hook || 'CLIPEX Faceless Video',
                       );
                       if (outcome === 'shared') {
                         onNotify('Opened iPhone Share Sheet — tap Save Video to add to Photos.', 'success');

@@ -149,8 +149,8 @@ export class EngineSupervisor {
     this.setStatus({
       state: 'error',
       error: app.isPackaged
-        ? 'The local engine did not start. Restart CLIPPER; if it happens again, see the logs folder.'
-        : 'Local CLIPPER engine did not become ready on 127.0.0.1:8000. Install Python 3.11+, FFmpeg, and `pip install -e .`.',
+        ? 'The local engine did not start. Restart CLIPEX; if it happens again, see the logs folder.'
+        : 'Local CLIPEX engine did not become ready on 127.0.0.1:8000. Install Python 3.11+, FFmpeg, and `pip install -e .`.',
     });
   }
 

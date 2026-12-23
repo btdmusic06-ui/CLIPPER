@@ -12,7 +12,7 @@ export default function GlobalError({
   return (
     <main className="min-h-screen bg-[#050505] text-white flex items-center justify-center px-4">
       <div className="max-w-md w-full rounded-[24px] border border-white/10 bg-[#111113] p-8 text-center">
-        <p className="text-[11px] uppercase tracking-[0.2em] text-zinc-500">CLIPPER</p>
+        <p className="text-[11px] uppercase tracking-[0.2em] text-zinc-500">CLIPEX</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight">Something went wrong</h1>
         <p className="mt-2 text-[13px] text-zinc-400">
           {error.message || 'An unexpected error occurred while rendering this page.'}

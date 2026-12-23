@@ -245,7 +245,7 @@ export function VideoGenView({
     setFormError('');
 
     if (offline) {
-      setFormError('Local CLIPPER backend is offline. Start the server and refresh.');
+      setFormError('Local CLIPEX backend is offline. Start the server and refresh.');
       return;
     }
     if (!status?.ready) {

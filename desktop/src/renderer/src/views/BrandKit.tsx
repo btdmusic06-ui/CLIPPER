@@ -82,7 +82,7 @@ export function BrandKitView({
     if (status.startsWith('Loading')) return <p className="text-sm text-zinc-400">{status}</p>;
     return (
       <div className="mx-auto max-w-3xl rounded-2xl border border-amber-500/30 bg-amber-500/10 p-6 text-sm text-amber-200 space-y-2">
-        <p className="font-semibold">{isOffline ? 'Local CLIPPER backend offline' : 'Brand Kit unavailable'}</p>
+        <p className="font-semibold">{isOffline ? 'Local CLIPEX backend offline' : 'Brand Kit unavailable'}</p>
         <p className="text-xs text-amber-200/80 break-words">
           {isOffline
             ? 'Start the local engine with python -m clipper.serve on port 8000 to customize Brand Templates and upload assets.'

@@ -56,7 +56,7 @@ const ROW_ONE_CARDS: WorkflowCard[] = [
   {
     title: 'Broadcast & NLE Finish',
     tag: 'NLE Export',
-    role: 'CLIPPER → Premiere Pro / Resolve',
+    role: 'CLIPEX → Premiere Pro / Resolve',
     quote: 'Export FCPXML 1.9 timelines alongside MP4 and batch ZIP archives whenever your editor wants fine-grained timeline polish.',
     accent: 'violet',
     icon: Clapperboard,
@@ -190,7 +190,7 @@ const BENCHMARKS: Array<{
     icon: Cpu,
     value: '12 Tools',
     label: 'Automation & MCP Suite',
-    note: 'MCP over web or stdio + REST API wired directly to your CLIPPER workspace.',
+    note: 'MCP over web or stdio + REST API wired directly to your CLIPEX workspace.',
     accent: 'violet',
   },
   {

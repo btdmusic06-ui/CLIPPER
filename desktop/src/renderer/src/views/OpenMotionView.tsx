@@ -376,7 +376,7 @@ export function OpenMotionView({
   async function startRender(mode: 'preview' | 'export') {
     setFormError('');
     if (offline) {
-      setFormError('Local CLIPPER backend is offline. Start it to render OpenMotion videos.');
+      setFormError('Local CLIPEX backend is offline. Start it to render OpenMotion videos.');
       return;
     }
     if (sourceMode === 'upload' && !videoFile) {

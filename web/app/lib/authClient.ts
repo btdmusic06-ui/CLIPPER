@@ -340,7 +340,7 @@ export function parseStructuredError(status: number, body: unknown, retryAfter?:
         : typeof detail.message === 'string'
           ? detail.message
           : status >= 500
-            ? 'Local CLIPPER backend is unreachable. Start it with python -m clipper.serve.'
+            ? 'Local CLIPEX backend is unreachable. Start it with python -m clipper.serve.'
             : 'Request failed';
 
   const code = typeof detail.error === 'string' ? detail.error : typeof detail.code === 'string' ? detail.code : undefined;
@@ -367,7 +367,7 @@ async function requestJson(url: string, init?: RequestInit): Promise<unknown> {
       },
     });
   } catch {
-    throw new ApiError('Local CLIPPER backend is unreachable. Start it with python -m clipper.serve.', {
+    throw new ApiError('Local CLIPEX backend is unreachable. Start it with python -m clipper.serve.', {
       status: 0,
       offline: true,
     });

@@ -33,10 +33,10 @@ function LoginForm() {
       if (err instanceof ApiError) {
         if (err.status === 401) throw new Error('Invalid email or password.');
         if (err.status === 429) throw new Error('Too many attempts — try again shortly.');
-        if (err.offline) throw new Error('Local CLIPPER backend is unreachable. Start it with python -m clipper.serve.');
+        if (err.offline) throw new Error('Local CLIPEX backend is unreachable. Start it with python -m clipper.serve.');
         throw new Error(err.message);
       }
-      throw new Error('Could not sign in. Check that the CLIPPER backend is running.');
+      throw new Error('Could not sign in. Check that the CLIPEX backend is running.');
     }
   }
 
@@ -55,10 +55,10 @@ function LoginForm() {
       if (err instanceof ApiError) {
         if (err.status === 409) throw new Error('An account with this email already exists. Try signing in instead.');
         if (err.status === 429) throw new Error('Too many registration attempts — try again shortly.');
-        if (err.offline) throw new Error('Local CLIPPER backend is unreachable. Start it with python -m clipper.serve.');
+        if (err.offline) throw new Error('Local CLIPEX backend is unreachable. Start it with python -m clipper.serve.');
         throw new Error(err.message);
       }
-      throw new Error('Could not create account. Check that the CLIPPER backend is running.');
+      throw new Error('Could not create account. Check that the CLIPEX backend is running.');
     }
   }
 

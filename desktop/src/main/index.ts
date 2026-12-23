@@ -61,7 +61,7 @@ async function main(): Promise<void> {
 
   const engine = new EngineSupervisor();
   const info = (): AppInfo => ({
-    name: 'CLIPPER',
+    name: 'CLIPEX',
     version: app.getVersion(),
     electron: process.versions.electron ?? '',
     chrome: process.versions.chrome ?? '',
@@ -101,7 +101,7 @@ async function main(): Promise<void> {
     return pickWithFilters('Import video', [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'webm', 'm4v'] }]);
   });
   ipcMain.handle('fs:read-picked', async (_event, path: string) => {
-    if (!pickedPaths.has(path)) throw new Error('File was not selected through the CLIPPER picker');
+    if (!pickedPaths.has(path)) throw new Error('File was not selected through the CLIPEX picker');
     const bytes = await readFile(path);
     const ext = extname(path).toLowerCase();
     const mime = ({

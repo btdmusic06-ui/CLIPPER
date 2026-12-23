@@ -592,7 +592,7 @@ export function Editor({
       const outcome = await shareOrSaveVideoBlob(
         blob,
         `clipper-${shortId(projectId)}-clip-${clipIndex}-${targetRes}.mp4`,
-        `CLIPPER Clip #${clipIndex}`,
+        `CLIPEX Clip #${clipIndex}`,
       );
       if (outcome !== 'cancelled') {
         onNotify?.(
@@ -1458,7 +1458,7 @@ export function Editor({
                       checked={brand.watermark_logo}
                       onChange={(e) => setBrand({ ...brand, watermark_logo: e.target.checked })}
                     />
-                    CLIPPER mark badge
+                    CLIPEX mark badge
                   </label>
                   <label className="flex items-center gap-2 text-zinc-200">
                     <input

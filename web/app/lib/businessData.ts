@@ -29,7 +29,7 @@ export const MARQUEE_CLIPS: MarqueeClip[] = [
 export const API_WORKFLOW_STAGES = [
   { step: '01', title: 'Local Media / MAM', detail: 'MP4, MOV, MKV, WebM on local disk or NAS' },
   { step: '02', title: 'FastAPI Ingestion', detail: 'POST /projects (4 GiB default) or SSRF-guarded URL' },
-  { step: '03', title: 'CLIPPER Local Engine', detail: 'Faster-Whisper, OpenCV Reframe, libass, FFmpeg' },
+  { step: '03', title: 'CLIPEX Local Engine', detail: 'Faster-Whisper, OpenCV Reframe, libass, FFmpeg' },
   { step: '04', title: 'Premiere / Resolve FCPXML', detail: 'GET/POST .../export-xml linked to source masters' },
   { step: '05', title: 'Publish Ready', detail: 'MP4, batch ZIP & local SQLite publishing plan' },
 ];

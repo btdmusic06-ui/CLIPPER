@@ -47,7 +47,7 @@ const QUICK_COMMANDS: Array<{
   { id: 'calendar', label: 'Calendar', hint: 'Schedule social queue', view: 'calendar', icon: CalendarDays },
   { id: 'analytics', label: 'Analytics', hint: 'Project & clip output metrics', view: 'analytics', icon: BarChart2 },
   { id: 'socials', label: 'Social accounts', hint: 'Channel bundles & webhooks', view: 'socials', icon: Link2 },
-  { id: 'labs', label: 'CLIPPER Labs', hint: 'All experimental AI tools', view: 'labs', icon: FlaskConical },
+  { id: 'labs', label: 'CLIPEX Labs', hint: 'All experimental AI tools', view: 'labs', icon: FlaskConical },
   { id: 'videogen', label: 'AI Video Gen', hint: 'Live → animated world & text/image-to-video', view: 'videogen', icon: Sparkles },
   { id: 'producer', label: 'AI Producer', hint: 'Multi-clip & reference style', view: 'producer', producerTab: 'produce', icon: Wand2 },
   { id: 'search', label: 'ClipAnything Search', hint: 'Find moments across footage', view: 'producer', producerTab: 'search', icon: Sparkles },

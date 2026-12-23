@@ -11,7 +11,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
     headlineLead: 'Raw footage in.',
     headlineAccent: 'Publish-ready video out.',
     subtitle:
-      'Run transcription, clip scoring, active-speaker reframing, and burned-in captions in one automated local pass — then refine any cut in CLIPPER Studio.',
+      'Run transcription, clip scoring, active-speaker reframing, and burned-in captions in one automated local pass — then refine any cut in CLIPEX Studio.',
     showImportBar: true,
     ctaLabel: 'Start auto-edit',
     ctaTool: 'ai-producer',
@@ -32,14 +32,14 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
     bentoEyebrow: 'Automated Pipeline',
     bentoTitle: 'How AI Producer turns long recordings into finished clips',
     bentoSubtitle:
-      'Every step runs against your local CLIPPER engine so you get fast first drafts without sending raw footage to a third-party cloud.',
+      'Every step runs against your local CLIPEX engine so you get fast first drafts without sending raw footage to a third-party cloud.',
     bentoCards: [
       {
         span: 7,
         badge: 'Live',
         eyebrow: 'Single-pass ingest',
         title: 'Transcribe, score, and render clip #1 automatically',
-        body: 'Enable auto_edit on upload or URL import. CLIPPER transcribes with Faster-Whisper, ranks candidate windows, and immediately renders the strongest clip with captions and framing.',
+        body: 'Enable auto_edit on upload or URL import. CLIPEX transcribes with Faster-Whisper, ranks candidate windows, and immediately renders the strongest clip with captions and framing.',
         media: VIDEOS.solBroadcast,
         caption: 'RAW TO READY',
       },
@@ -75,7 +75,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
     steps: [
       { title: 'Import', body: 'Upload a local video file (MP4, MOV, MKV, WebM) or paste a public URL with SSRF protection.' },
       { title: 'Transcribe & Score', body: 'Faster-Whisper generates word-level timings while engine.py and intelligence.py score candidate windows.' },
-      { title: 'Auto-Edit', body: 'CLIPPER applies captions, active-speaker reframe, and brand kit defaults to render your top clip.' },
+      { title: 'Auto-Edit', body: 'CLIPEX applies captions, active-speaker reframe, and brand kit defaults to render your top clip.' },
       { title: 'Refine in Studio', body: 'Open the rendered clip in the Editor to tweak cuts, captions, or aspect ratio and save immutable revisions.' },
     ],
     relatedSlugs: ['editor', 'clip-anything', 'captions'],
@@ -90,7 +90,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
       },
       {
         q: 'Can I edit the clip after AI Producer finishes?',
-        a: 'Yes. Every auto-edited clip opens directly in CLIPPER Studio where you can adjust segments, captions, reframing, audio filters, and export MP4, ZIP, or FCPXML.',
+        a: 'Yes. Every auto-edited clip opens directly in CLIPEX Studio where you can adjust segments, captions, reframing, audio filters, and export MP4, ZIP, or FCPXML.',
       },
       {
         q: 'Does my footage leave my computer?',
@@ -98,7 +98,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
       },
     ],
     closingHeadline: 'Drop raw footage into local auto-edit',
-    closingBody: 'Launch CLIPPER Studio with auto-edit enabled and inspect your first rendered clip in minutes.',
+    closingBody: 'Launch CLIPEX Studio with auto-edit enabled and inspect your first rendered clip in minutes.',
     closingCtaLabel: 'Open AI Producer in Studio',
     closingCtaHref: '/studio?tool=ai-producer&mode=auto-edit',
   },
@@ -112,7 +112,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
     headlineLead: 'Describe the moment.',
     headlineAccent: 'Pull the exact clip.',
     subtitle:
-      'Enter a topic or prompt when importing a video. CLIPPER ranks transcript windows using lexical and local Ollama semantic scoring so the moments you asked for surface first.',
+      'Enter a topic or prompt when importing a video. CLIPEX ranks transcript windows using lexical and local Ollama semantic scoring so the moments you asked for surface first.',
     showImportBar: true,
     ctaLabel: 'Find clips now',
     ctaTool: 'clip-anything',
@@ -139,7 +139,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
         badge: 'Live',
         eyebrow: 'Transcript + semantic ranking',
         title: 'Prompt-matched clip windows',
-        body: 'Pass a query like "pricing objection" or "founder origin story" on import. CLIPPER scores every candidate window lexically and, when Ollama is available, reranks by semantic fit.',
+        body: 'Pass a query like "pricing objection" or "founder origin story" on import. CLIPEX scores every candidate window lexically and, when Ollama is available, reranks by semantic fit.',
         media: VIDEOS.debate,
         caption: 'BEST MOMENT FOUND',
       },
@@ -157,7 +157,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
         badge: 'Live',
         eyebrow: 'Deterministic fallback',
         title: 'Works even without an LLM running',
-        body: 'If Ollama is offline, CLIPPER automatically falls back to deterministic lexical scoring so clip discovery still completes reliably.',
+        body: 'If Ollama is offline, CLIPEX automatically falls back to deterministic lexical scoring so clip discovery still completes reliably.',
         code: 'GET /projects/{id}/clips\n→ [{ index: 0, start: 42.1, end: 81.4, score: 0.91 }]',
       },
       {
@@ -197,7 +197,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
       },
     ],
     closingHeadline: 'Find the strongest takes without scrubbing',
-    closingBody: 'Import a podcast, webinar, or interview in CLIPPER Studio and rank moments against your prompt locally.',
+    closingBody: 'Import a podcast, webinar, or interview in CLIPEX Studio and rank moments against your prompt locally.',
     closingCtaLabel: 'Try ClipAnything in Studio',
     closingCtaHref: '/studio?tool=clip-anything',
   },
@@ -211,7 +211,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
     headlineLead: 'Cut away cleanly',
     headlineAccent: 'without losing the story.',
     subtitle:
-      'Upload your own local B-roll footage into your Brand Kit and overlay it across exact start/end ranges in CLIPPER Studio while keeping the primary voice track intact.',
+      'Upload your own local B-roll footage into your Brand Kit and overlay it across exact start/end ranges in CLIPEX Studio while keeping the primary voice track intact.',
     showImportBar: true,
     ctaLabel: 'Add B-Roll in Studio',
     ctaTool: 'ai-b-roll',
@@ -238,7 +238,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
         badge: 'Live',
         eyebrow: 'Local asset overlay',
         title: 'Custom B-roll on exact timestamps',
-        body: 'Set broll_asset, broll_start, and broll_end on any clip edit or timeline render. CLIPPER scales and composites the cutaway while keeping your speaker audio uninterrupted.',
+        body: 'Set broll_asset, broll_start, and broll_end on any clip edit or timeline render. CLIPEX scales and composites the cutaway while keeping your speaker audio uninterrupted.',
         media: VIDEOS.business,
         caption: 'CUT TO B-ROLL',
       },
@@ -276,8 +276,8 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
     relatedSlugs: ['editor', 'brand-templates', 'captions'],
     faqs: [
       {
-        q: 'Does CLIPPER generate or download stock B-roll automatically today?',
-        a: 'No. Today CLIPPER overlays your own local B-roll file uploaded via /api/brand-kit/assets/broll over a chosen [start, end] range. Multi-asset suggestions and optional stock/AI sourcing are planned.',
+        q: 'Does CLIPEX generate or download stock B-roll automatically today?',
+        a: 'No. Today CLIPEX overlays your own local B-roll file uploaded via /api/brand-kit/assets/broll over a chosen [start, end] range. Multi-asset suggestions and optional stock/AI sourcing are planned.',
       },
       {
         q: 'Does the B-roll cutaway mute my main speaker?',
@@ -370,7 +370,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
     ],
     stepsTitle: 'Edit and export in four clean steps',
     steps: [
-      { title: 'Pick a clip', body: 'Open any ranked clip from your project in CLIPPER Studio.' },
+      { title: 'Pick a clip', body: 'Open any ranked clip from your project in CLIPEX Studio.' },
       { title: 'Trim & compose', body: 'Remove filler or silence, arrange up to 20 timeline segments, and toggle aspect ratios (9:16, 1:1, 16:9).' },
       { title: 'Style & finish', body: 'Apply Brand Kit captions, active-speaker reframe, B-roll overlay, and audio normalization.' },
       { title: 'Save revision & export', body: 'Render locally with FFmpeg and download MP4, batch ZIP, or FCPXML.' },
@@ -395,7 +395,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
       },
     ],
     closingHeadline: 'Take full control of every frame',
-    closingBody: 'Launch the three-pane local Editor in CLIPPER Studio and render clean MP4s on your own machine.',
+    closingBody: 'Launch the three-pane local Editor in CLIPEX Studio and render clean MP4s on your own machine.',
     closingCtaLabel: 'Open Editor in Studio',
     closingCtaHref: '/studio?tool=editor',
   },
@@ -429,7 +429,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
     bentoEyebrow: 'Roadmap Architecture',
     bentoTitle: 'Local multilingual dubbing, live today',
     bentoSubtitle:
-      'Honest visibility into what works today versus what is being engineered for CLIPPER’s dubbing engine.',
+      'Honest visibility into what works today versus what is being engineered for CLIPEX’s dubbing engine.',
     bentoCards: [
       {
         span: 6,
@@ -471,7 +471,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
     relatedSlugs: ['captions', 'enhance-speech', 'editor'],
     faqs: [
       {
-        q: 'Is AI video dubbing live in CLIPPER Studio right now?',
+        q: 'Is AI video dubbing live in CLIPEX Studio right now?',
         a: 'Yes — offline AI video dubbing is live via POST /projects/{id}/clips/{index}/dub using local libflite/espeak-ng/piper TTS, Ollama or supplied translation, and FFmpeg duck/mix + burned captions.',
       },
       {
@@ -484,7 +484,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
       },
     ],
     closingHeadline: 'Start with live multilingual captions today',
-    closingBody: 'Generate offline dubbed MP4s with translated captions locally in CLIPPER Studio.',
+    closingBody: 'Generate offline dubbed MP4s with translated captions locally in CLIPEX Studio.',
     closingCtaLabel: 'Open Captions in Studio',
     closingCtaHref: '/studio?tool=captions',
   },
@@ -498,7 +498,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
     headlineLead: 'Word-level captions',
     headlineAccent: 'rendered with libass.',
     subtitle:
-      'Faster-Whisper generates exact word timestamps, and CLIPPER burns crisp karaoke, clean, or bold presets directly into your MP4 via FFmpeg + libass.',
+      'Faster-Whisper generates exact word timestamps, and CLIPEX burns crisp karaoke, clean, or bold presets directly into your MP4 via FFmpeg + libass.',
     showImportBar: true,
     ctaLabel: 'Add captions now',
     ctaTool: 'captions',
@@ -543,7 +543,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
         badge: 'Live',
         eyebrow: 'Timestamp remap',
         title: 'Stays synced across silence & segment cuts',
-        body: 'When you trim silence or combine timeline segments in the Editor, CLIPPER automatically remaps word timestamps so captions never drift.',
+        body: 'When you trim silence or combine timeline segments in the Editor, CLIPEX automatically remaps word timestamps so captions never drift.',
       },
       {
         span: 6,
@@ -571,11 +571,11 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
       },
       {
         q: 'What if Faster-Whisper is not installed on my machine?',
-        a: 'CLIPPER reports missing packages on /api/capabilities and lets you supply a manual transcript JSON as a deterministic fallback.',
+        a: 'CLIPEX reports missing packages on /api/capabilities and lets you supply a manual transcript JSON as a deterministic fallback.',
       },
     ],
     closingHeadline: 'Burn sharp word-timed captions locally',
-    closingBody: 'Pick karaoke, clean, or bold in CLIPPER Studio and render directly with FFmpeg + libass.',
+    closingBody: 'Pick karaoke, clean, or bold in CLIPEX Studio and render directly with FFmpeg + libass.',
     closingCtaLabel: 'Open Captions in Studio',
     closingCtaHref: '/studio?tool=captions',
   },
@@ -616,7 +616,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
         badge: 'Live',
         eyebrow: 'Local SQLite planner',
         title: 'Track platform, caption, and publish slot',
-        body: 'Queue clips for YouTube Shorts, TikTok, Instagram Reels, or LinkedIn. When a scheduled slot arrives, CLIPPER marks it ready_manual so you stay in full control.',
+        body: 'Queue clips for YouTube Shorts, TikTok, Instagram Reels, or LinkedIn. When a scheduled slot arrives, CLIPEX marks it ready_manual so you stay in full control.',
         media: VIDEOS.solAdvertiser,
         vertical: true,
         caption: 'POST AT 6PM',
@@ -646,7 +646,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
     ],
     stepsTitle: 'Plan a week of clips locally',
     steps: [
-      { title: 'Render clips', body: 'Finish your vertical or widescreen exports in CLIPPER Studio.' },
+      { title: 'Render clips', body: 'Finish your vertical or widescreen exports in CLIPEX Studio.' },
       { title: 'Draft social copy', body: 'Pull starting captions via GET .../social-copy and tailor them per platform.' },
       { title: 'Schedule locally', body: 'Save platform and publish time to your SQLite calendar and export when marked ready_manual.' },
     ],
@@ -658,7 +658,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
       },
       {
         q: 'Where is my publishing schedule stored?',
-        a: 'All scheduled entries live in your local CLIPPER SQLite database alongside your projects and revisions.',
+        a: 'All scheduled entries live in your local CLIPEX SQLite database alongside your projects and revisions.',
       },
       {
         q: 'Can I delete or reschedule a planned post?',
@@ -666,7 +666,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
       },
     ],
     closingHeadline: 'Keep your release calendar organized locally',
-    closingBody: 'Plan clip dates, platforms, and captions in CLIPPER Studio without connecting third-party social accounts.',
+    closingBody: 'Plan clip dates, platforms, and captions in CLIPEX Studio without connecting third-party social accounts.',
     closingCtaLabel: 'Open Planner in Studio',
     closingCtaHref: '/studio?tool=scheduler',
   },
@@ -700,9 +700,9 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
     engineNote:
       'Fully operational via fcpxml.py:build_fcpxml. Imports cleanly into Final Cut Pro and DaVinci Resolve (FCPXML).',
     bentoEyebrow: 'Pro NLE Interop',
-    bentoTitle: 'Skip the re-cut when moving from CLIPPER to your NLE',
+    bentoTitle: 'Skip the re-cut when moving from CLIPEX to your NLE',
     bentoSubtitle:
-      'Use CLIPPER for fast transcription, clip discovery, and rough cuts — then hand a structured timeline directly to your desktop editor.',
+      'Use CLIPEX for fast transcription, clip discovery, and rough cuts — then hand a structured timeline directly to your desktop editor.',
     bentoCards: [
       {
         span: 7,
@@ -725,7 +725,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
         badge: 'Live',
         eyebrow: 'Pair with MP4 & ZIP',
         title: 'Download XML alongside rendered deliverables',
-        body: 'Deliver fast social MP4s from CLIPPER while archiving the FCPXML timeline for future client revisions.',
+        body: 'Deliver fast social MP4s from CLIPEX while archiving the FCPXML timeline for future client revisions.',
       },
       {
         span: 6,
@@ -737,14 +737,14 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
     ],
     stepsTitle: 'Hand off a timeline in three steps',
     steps: [
-      { title: 'Cut in CLIPPER', body: 'Identify your clip or assemble up to 20 timeline segments in Studio.' },
+      { title: 'Cut in CLIPEX', body: 'Identify your clip or assemble up to 20 timeline segments in Studio.' },
       { title: 'Choose ratio & FPS', body: 'Select 9:16, 16:9, or 1:1 and match your project frame rate.' },
       { title: 'Download & import FCPXML', body: 'Export the .fcpxml file from fcpxml.py and import it into Final Cut Pro or DaVinci Resolve.' },
     ],
     relatedSlugs: ['editor', 'ai-reframe', 'api'],
     faqs: [
       {
-        q: 'Which XML format does CLIPPER export today?',
+        q: 'Which XML format does CLIPEX export today?',
         a: 'fcpxml.py:build_fcpxml exports FCPXML via GET and POST /projects/{id}/clips/{index}/export-xml, compatible with Final Cut Pro and DaVinci Resolve. Premiere XMEML and EDL variants are planned.',
       },
       {
@@ -757,7 +757,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
       },
     ],
     closingHeadline: 'Move from rough clip to NLE in one click',
-    closingBody: 'Export an FCPXML timeline directly from CLIPPER Studio alongside your rendered MP4s.',
+    closingBody: 'Export an FCPXML timeline directly from CLIPEX Studio alongside your rendered MP4s.',
     closingCtaLabel: 'Export XML in Studio',
     closingCtaHref: '/studio?tool=export-xml',
   },

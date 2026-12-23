@@ -12,24 +12,24 @@ import {
 
 const META: Record<string, { title: string; description: string }> = {
   'customer-stories': {
-    title: 'Customer stories & workflow blueprints · CLIPPER',
-    description: 'Reproducible local CLIPPER workflows across Creators, Agencies, Podcasters, E-commerce, Real estate, and Church.',
+    title: 'Customer stories & workflow blueprints · CLIPEX',
+    description: 'Reproducible local CLIPEX workflows across Creators, Agencies, Podcasters, E-commerce, Real estate, and Church.',
   },
   blog: {
-    title: 'Blog · CLIPPER',
+    title: 'Blog · CLIPEX',
     description: 'Technical guides on Faster-Whisper, libass captions, OpenCV active-speaker reframing, FCPXML 1.9, and local FFmpeg polish.',
   },
   'learning-center': {
-    title: 'Learning center · CLIPPER',
-    description: 'Step-by-step video walkthroughs and quickstart checklists for CLIPPER Studio.',
+    title: 'Learning center · CLIPEX',
+    description: 'Step-by-step video walkthroughs and quickstart checklists for CLIPEX Studio.',
   },
   'help-center': {
-    title: 'Help center · CLIPPER',
+    title: 'Help center · CLIPEX',
     description: 'Searchable documentation for local setup, Studio Editor, Reframe, Brand Kit, Export to XML, API/MCP readiness, and troubleshooting.',
   },
   changelog: {
-    title: 'Product changelog · CLIPPER',
-    description: 'Transparent timeline of live CLIPPER v7 releases and upcoming roadmap work.',
+    title: 'Product changelog · CLIPEX',
+    description: 'Transparent timeline of live CLIPEX v7 releases and upcoming roadmap work.',
   },
 };
 
@@ -40,7 +40,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const info = META[slug];
-  if (!info) return { title: 'Resources · CLIPPER' };
+  if (!info) return { title: 'Resources · CLIPEX' };
   return info;
 }
 

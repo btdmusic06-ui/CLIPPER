@@ -127,7 +127,7 @@ export function SolutionPageView({ config }: { config: SolutionConfig }) {
             </p>
           </div>
           <div className="rounded-[20px] border border-white/[0.13] bg-[#0B0B0F] p-5">
-            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">02 · What CLIPPER runs</p>
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">02 · What CLIPEX runs</p>
             <h3 className="mt-2 text-[15px] font-semibold text-white">Private local AI &amp; FFmpeg stack</h3>
             <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
               Faster-Whisper word timestamps, lexical/Ollama ranking, OpenCV active-speaker crop, <code className="text-zinc-200">afftdn</code> + −14 LUFS audio, and <code className="text-zinc-200">libass</code> captions.
@@ -234,7 +234,7 @@ export function SolutionPageView({ config }: { config: SolutionConfig }) {
           <div className="max-w-5xl mx-auto">
             <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-zinc-500">More Solutions</p>
             <h2 className="mt-2 text-2xl sm:text-3xl font-semibold tracking-[-0.03em] text-white">
-              See how other teams use CLIPPER
+              See how other teams use CLIPEX
             </h2>
             <div className="mt-6 grid sm:grid-cols-3 gap-4">
               {related.map((s) => (
@@ -250,7 +250,7 @@ export function SolutionPageView({ config }: { config: SolutionConfig }) {
                     </h3>
                   </div>
                   <span className="mt-4 inline-flex items-center gap-1 text-[12px] font-medium text-zinc-300 group-hover:text-white">
-                    CLIPPER for {s.name} <ArrowRight className="w-3.5 h-3.5" />
+                    CLIPEX for {s.name} <ArrowRight className="w-3.5 h-3.5" />
                   </span>
                 </Link>
               ))}

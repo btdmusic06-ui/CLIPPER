@@ -30,7 +30,7 @@ const APPS: AppScene[] = [
     fg: '/media/scene-0-fg.jpg',
     specs: [
       { k: 'Import', v: 'MP4, MOV, MKV, WebM, or a public URL' },
-      { k: 'Boundaries', v: 'CLIPPER candidate windows on sentence boundaries.' },
+      { k: 'Boundaries', v: 'CLIPEX candidate windows on sentence boundaries.' },
       { k: 'Cap', tag: '4 GiB DEFAULT' },
     ],
   },
@@ -440,10 +440,10 @@ export function ScrollTour() {
       </div>
 
       <div className="nav-wrap">
-        <nav className="nav" aria-label="CLIPPER">
-          <Link className="logo" href="/" aria-label="CLIPPER" style={{ gap: 2 }}>
+        <nav className="nav" aria-label="CLIPEX">
+          <Link className="logo" href="/" aria-label="CLIPEX" style={{ gap: 2 }}>
             <ClipperMark size={22} />
-            <span aria-hidden="true">CLIPPER</span>
+            <span aria-hidden="true">CLIPEX</span>
           </Link>
           <div className="seg">
             <button type="button" id="btnFull" className="is-on">Full mode</button>

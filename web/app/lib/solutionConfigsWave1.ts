@@ -5,7 +5,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
   creators: {
     slug: 'creators',
     name: 'Creators',
-    eyebrow: 'CLIPPER for Creators',
+    eyebrow: 'CLIPEX for Creators',
     headlineLead: 'Turn every long recording into',
     headlineAccent: 'a full week of sharp shorts.',
     subtitle:
@@ -26,7 +26,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
         badge: 'Live',
         eyebrow: 'Prompt-driven discovery',
         title: 'Surface the strongest spoken hooks first',
-        body: 'Pass a topic prompt on import. CLIPPER ranks candidate transcript windows using lexical and optional local Ollama semantic scoring.',
+        body: 'Pass a topic prompt on import. CLIPEX ranks candidate transcript windows using lexical and optional local Ollama semantic scoring.',
         featureHref: '/features/clip-anything',
         featureLabel: 'Explore ClipAnything',
         media: VIDEOS.hero,
@@ -66,14 +66,14 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
     stepsTitle: 'Go from raw shoot to daily shorts in four steps',
     steps: [
       { title: 'Import locally', body: 'Drop an MP4, MOV, MKV, or WebM file (up to 4 GiB default) or paste a public URL.' },
-      { title: 'Rank moments', body: 'Faster-Whisper transcribes word timings and CLIPPER scores the strongest clips.' },
+      { title: 'Rank moments', body: 'Faster-Whisper transcribes word timings and CLIPEX scores the strongest clips.' },
       { title: 'Reframe & caption', body: 'Apply 9:16 active-speaker tracking, libass captions, and FFmpeg −14 LUFS loudness.' },
       { title: 'Export MP4 or XML', body: 'Download finished MP4s, a batch ZIP, or an FCPXML timeline for your NLE.' },
     ],
     relatedSlugs: ['podcasters', 'livestreamers', 'marketers'],
     faqs: [
       {
-        q: 'Does CLIPPER upload my raw creator footage to external servers?',
+        q: 'Does CLIPEX upload my raw creator footage to external servers?',
         a: 'No. Your footage is processed privately for your workspace with full revision history and is never shared or used to train third-party models.',
       },
       {
@@ -81,12 +81,12 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
         a: 'Yes. Save your caption style (karaoke, clean, or bold), font, accent color, logo watermark, music bed, and intro in Brand Kit via /api/brand-kit.',
       },
       {
-        q: 'Does CLIPPER auto-post my shorts to YouTube or TikTok?',
+        q: 'Does CLIPEX auto-post my shorts to YouTube or TikTok?',
         a: 'Not yet. Today the Social scheduler stores a local publishing plan in SQLite and marks due posts ready_manual. Opt-in OAuth posting is planned.',
       },
     ],
     closingHeadline: 'Clip your next video locally in minutes',
-    closingBody: 'Open CLIPPER Studio with auto-edit enabled and keep full control over every cut and caption.',
+    closingBody: 'Open CLIPEX Studio with auto-edit enabled and keep full control over every cut and caption.',
     closingCtaLabel: 'Open Studio for Creators',
     closingCtaHref: '/studio?tool=ai-producer&mode=auto-edit',
   },
@@ -94,7 +94,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
   media: {
     slug: 'media',
     name: 'Media & entertainment',
-    eyebrow: 'CLIPPER for Media & Entertainment',
+    eyebrow: 'CLIPEX for Media & Entertainment',
     headlineLead: 'Repurpose shows & archives',
     headlineAccent: 'straight into NLE-ready clips.',
     subtitle:
@@ -106,7 +106,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
     bentoEyebrow: 'Broadcast & Archive Workflow',
     bentoTitle: 'Fits directly beside Final Cut Pro and DaVinci Resolve',
     bentoSubtitle:
-      'Use CLIPPER for fast transcript discovery and rough vertical cuts, then hand clean FCPXML timelines to your finishing editors.',
+      'Use CLIPEX for fast transcript discovery and rough vertical cuts, then hand clean FCPXML timelines to your finishing editors.',
     bentoCards: [
       {
         span: 7,
@@ -149,7 +149,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
     ],
     stepsTitle: 'Archive-to-social workflow for media teams',
     steps: [
-      { title: 'Ingest studio footage', body: 'Load local MP4/MOV/MKV masters into your local CLIPPER engine.' },
+      { title: 'Ingest studio footage', body: 'Load local MP4/MOV/MKV masters into your local CLIPEX engine.' },
       { title: 'Search by transcript', body: 'Use ClipAnything queries to surface key quotes and panel exchanges.' },
       { title: 'Reframe & cut', body: 'Apply active-speaker tracking and assemble up to 20 timeline segments.' },
       { title: 'Deliver MP4, ZIP & FCPXML', body: 'Export ready-to-post vertical clips alongside FCPXML timelines for finishing.' },
@@ -157,7 +157,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
     relatedSlugs: ['podcasters', 'agencies', 'creators'],
     faqs: [
       {
-        q: 'Which NLEs can import CLIPPER’s XML export today?',
+        q: 'Which NLEs can import CLIPEX’s XML export today?',
         a: 'fcpxml.py generates FCPXML via GET/POST /projects/{id}/clips/{index}/export-xml, compatible with Final Cut Pro and DaVinci Resolve. Premiere XMEML/EDL variants are planned.',
       },
       {
@@ -165,12 +165,12 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
         a: 'Yes — Teams (/api/teams), owner/admin/editor/viewer RBAC (/api/teams/{team_id}/members), and audit logs (/api/teams/{team_id}/audit-logs) are live in local SQLite alongside FCPXML and ZIP export.',
       },
       {
-        q: 'Does CLIPPER support high-resolution studio renders?',
+        q: 'Does CLIPEX support high-resolution studio renders?',
         a: 'Yes. editor.py supports 720p through 4K output with configurable FPS and hardware NVENC encoding when CUDA is present.',
       },
     ],
     closingHeadline: 'Keep archive footage private while shipping faster',
-    closingBody: 'Open CLIPPER Studio to clip interviews, reframe speakers, and export FCPXML locally.',
+    closingBody: 'Open CLIPEX Studio to clip interviews, reframe speakers, and export FCPXML locally.',
     closingCtaLabel: 'Open Studio for Media',
     closingCtaHref: '/studio?tool=export-xml',
   },
@@ -178,7 +178,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
   marketers: {
     slug: 'marketers',
     name: 'Marketers',
-    eyebrow: 'CLIPPER for Marketers',
+    eyebrow: 'CLIPEX for Marketers',
     headlineLead: 'Feed every social channel',
     headlineAccent: 'from one webinar or launch video.',
     subtitle:
@@ -208,7 +208,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
         badge: 'Live',
         eyebrow: 'Copy + calendar',
         title: 'Draft social copy & local schedule',
-        body: 'Pull starting captions via GET .../social-copy and map out platform publish dates in CLIPPER’s local SQLite planner.',
+        body: 'Pull starting captions via GET .../social-copy and map out platform publish dates in CLIPEX’s local SQLite planner.',
         featureHref: '/features/scheduler',
         featureLabel: 'Explore Social scheduler',
       },
@@ -245,7 +245,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
         a: 'Yes. Upload a local B-roll clip via /api/brand-kit/assets/broll and apply it over [broll_start, broll_end] in Studio while keeping the speaker’s audio intact.',
       },
       {
-        q: 'Does CLIPPER post directly to LinkedIn or Instagram?',
+        q: 'Does CLIPEX post directly to LinkedIn or Instagram?',
         a: 'No. Social scheduler is a local SQLite planner that marks due items ready_manual for manual upload. Opt-in OAuth posting is planned.',
       },
       {
@@ -254,7 +254,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
       },
     ],
     closingHeadline: 'Turn your next webinar into a full content calendar',
-    closingBody: 'Launch CLIPPER Studio locally to clip, brand, and organize campaign shorts.',
+    closingBody: 'Launch CLIPEX Studio locally to clip, brand, and organize campaign shorts.',
     closingCtaLabel: 'Open Studio for Marketers',
     closingCtaHref: '/studio?tool=clip-anything',
   },
@@ -262,7 +262,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
   podcasters: {
     slug: 'podcasters',
     name: 'Podcasters',
-    eyebrow: 'CLIPPER for Podcasters',
+    eyebrow: 'CLIPEX for Podcasters',
     headlineLead: 'Pull the sharpest moments',
     headlineAccent: 'from every podcast episode.',
     subtitle:
@@ -274,7 +274,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
     bentoEyebrow: 'Built for Video Podcasts',
     bentoTitle: 'Active-speaker framing and broadcast-level speech cleanup',
     bentoSubtitle:
-      'Stop hand-keyframing two-camera interviews. CLIPPER tracks the active speaker and cleans mic audio in one local pass.',
+      'Stop hand-keyframing two-camera interviews. CLIPEX tracks the active speaker and cleans mic audio in one local pass.',
     bentoCards: [
       {
         span: 7,
@@ -328,7 +328,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
     relatedSlugs: ['creators', 'media', 'livestreamers'],
     faqs: [
       {
-        q: 'How does CLIPPER handle multi-person podcast shots?',
+        q: 'How does CLIPEX handle multi-person podcast shots?',
         a: 'vision.py uses OpenCV face detection and mouth-motion active-speaker tracking (with optional InsightFace) plus smoothed crop keyframes to keep the active speaker centered in 9:16.',
       },
       {
@@ -341,7 +341,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
       },
     ],
     closingHeadline: 'Turn every episode into a week of vertical clips',
-    closingBody: 'Open CLIPPER Studio with AI Reframe and active-speaker tracking ready to go.',
+    closingBody: 'Open CLIPEX Studio with AI Reframe and active-speaker tracking ready to go.',
     closingCtaLabel: 'Open Studio for Podcasters',
     closingCtaHref: '/studio?tool=ai-reframe',
   },
@@ -349,7 +349,7 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
   agencies: {
     slug: 'agencies',
     name: 'Agencies',
-    eyebrow: 'CLIPPER for Agencies',
+    eyebrow: 'CLIPEX for Agencies',
     headlineLead: 'Deliver more client clips',
     headlineAccent: 'with local speed and clean handoffs.',
     subtitle:
@@ -414,19 +414,19 @@ export const SOLUTIONS_WAVE1: Record<string, SolutionConfig> = {
     faqs: [
       {
         q: 'Can agencies save separate Brand Kits for every client today?',
-        a: 'Currently CLIPPER stores one active Brand Kit per account via /api/brand-kit. Multiple named templates per account and team-shared kits are planned.',
+        a: 'Currently CLIPEX stores one active Brand Kit per account via /api/brand-kit. Multiple named templates per account and team-shared kits are planned.',
       },
       {
         q: 'Are shared Team workspaces live yet?',
         a: 'Yes — Teams (/api/teams), owner/admin/editor/viewer RBAC, and team audit logs are live in local SQLite alongside batch ZIP and FCPXML 1.9 export.',
       },
       {
-        q: 'How does CLIPPER handle client revision requests?',
+        q: 'How does CLIPEX handle client revision requests?',
         a: 'Every render in the Editor saves an immutable revision in SQLite so you can compare versions and download any earlier cut.',
       },
     ],
     closingHeadline: 'Speed up client clipping on your own hardware',
-    closingBody: 'Launch CLIPPER Studio to configure Brand Kit assets, version revisions, and batch-export deliverables.',
+    closingBody: 'Launch CLIPEX Studio to configure Brand Kit assets, version revisions, and batch-export deliverables.',
     closingCtaLabel: 'Open Studio for Agencies',
     closingCtaHref: '/studio?tool=brand-templates',
   },

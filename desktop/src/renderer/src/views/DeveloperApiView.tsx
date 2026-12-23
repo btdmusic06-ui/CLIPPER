@@ -109,7 +109,7 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
   if (offline) {
     return (
       <div className="mx-auto max-w-3xl rounded-2xl border border-amber-500/30 bg-amber-500/10 p-6 text-sm text-amber-200 space-y-2">
-        <p className="font-semibold">Local CLIPPER backend offline</p>
+        <p className="font-semibold">Local CLIPEX backend offline</p>
         <p className="text-xs text-amber-200/80">
           Start the local engine with <code>python -m clipper.serve</code> on port 8000 to manage Bearer API keys and HMAC webhooks.
         </p>
@@ -124,7 +124,7 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
           <KeyRound className="h-5 w-5 text-violet-400" /> API Keys &amp; Webhooks
         </h2>
         <p className="mt-1 text-sm text-zinc-400">
-          Authenticate automation scripts or the CLIPPER MCP server and receive signed event webhooks.
+          Authenticate automation scripts or the CLIPEX MCP server and receive signed event webhooks.
         </p>
         {status ? <p className="mt-2 font-mono text-[11px] text-orange-300">{status}</p> : null}
       </div>

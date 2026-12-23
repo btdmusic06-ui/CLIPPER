@@ -216,7 +216,7 @@ export function ProjectResults({
       const outcome = await shareOrSaveVideoBlob(
         blob,
         `clipper-${shortId(projectId)}-clip-${clipNumber}-${res}.mp4`,
-        `CLIPPER Clip #${clipNumber}`,
+        `CLIPEX Clip #${clipNumber}`,
       );
       if (outcome !== 'cancelled') {
         onNotify?.(

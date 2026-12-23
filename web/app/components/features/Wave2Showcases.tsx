@@ -98,7 +98,7 @@ export function ExportXmlShowcase() {
     '    <format id="r1" frameDuration="1/' + fps + 's" ' + dims + ' />',
     '    <asset id="r2" name="source-recording.mp4" src="file:///data/projects/p_01/source.mp4" />',
     '  </resources>',
-    '  <library><event name="CLIPPER Export">',
+    '  <library><event name="CLIPEX Export">',
     '    <project name="clip_01_' + ratio.replace(':', 'x') + '">',
     '      <sequence format="r1" tcStart="0s">',
     '        <spine>',
@@ -394,7 +394,7 @@ export function BrandTemplateShowcase() {
                   watermark === 'top-left' ? 'left-3' : 'right-3',
                 ].join(' ')}
               >
-                CLIPPER KIT
+                CLIPEX KIT
               </div>
             ) : null}
           </div>
@@ -868,7 +868,7 @@ export function InspirationGalleryShowcase() {
           ))}
         </div>
         <span className="text-[11px] font-mono text-zinc-500">
-          12 distinct local CLIPPER demo assets · Community GET /gallery planned
+          12 distinct local CLIPEX demo assets · Community GET /gallery planned
         </span>
       </div>
 

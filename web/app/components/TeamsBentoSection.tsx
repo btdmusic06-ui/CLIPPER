@@ -35,7 +35,7 @@ export function TeamsBentoSection() {
           <div className="text-center max-w-2xl mx-auto">
             <p className="obsidian-pill-badge border-sky-400/30 bg-sky-500/10 text-sky-100">
               <Users className="h-3.5 w-3.5 text-sky-300" />
-              CLIPPER for Teams
+              CLIPEX for Teams
             </p>
             <h2 className="mt-4 text-3xl sm:text-4xl lg:text-[46px] font-bold tracking-[-0.035em] leading-[1.08] text-white">
               Keep the whole team on the same cut.

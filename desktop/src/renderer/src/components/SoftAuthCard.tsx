@@ -214,7 +214,7 @@ export function SoftAuthCard({
     phase === 'success'
       ? 'Signed in securely'
       : linkProviderLabel
-        ? `Enter your approved CLIPPER login once to link ${linkProviderLabel}.`
+        ? `Enter your approved CLIPEX login once to link ${linkProviderLabel}.`
         : mode === 'join'
           ? planNotice || 'It takes ten seconds'
           : 'Sign in to your space';
@@ -232,7 +232,7 @@ export function SoftAuthCard({
                 Back
               </button>
             ) : null}
-            <span className={styles.brandTag}>CLIPPER</span>
+            <span className={styles.brandTag}>CLIPEX</span>
           </div>
           <button
             type="button"
@@ -316,7 +316,7 @@ export function SoftAuthCard({
 
           {oauthError ? (
             <p role="alert" className={`${styles.notice} ${styles.noticeError}`}>
-              Provider sign-in did not finish. Try again or sign in with your approved CLIPPER account.
+              Provider sign-in did not finish. Try again or sign in with your approved CLIPEX account.
             </p>
           ) : null}
 

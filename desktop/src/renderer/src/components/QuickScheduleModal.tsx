@@ -175,7 +175,7 @@ export function QuickScheduleModal({
         </label>
 
         <p className="text-[11px] text-zinc-500">
-          Saved locally in your CLIPPER Content Calendar. Export a ready-to-post ZIP bundle or dispatch via webhook anytime.
+          Saved locally in your CLIPEX Content Calendar. Export a ready-to-post ZIP bundle or dispatch via webhook anytime.
         </p>
 
         {error ? <p className="text-xs text-rose-400">{error}</p> : null}

@@ -135,7 +135,7 @@ function InstallGuideModal({
                 {isIos ? 'iPhone & iPad · Safari Web App' : 'Android · Chrome / Edge Web App'}
               </p>
               <h3 id="mobile-install-guide-title" className="text-lg font-semibold text-white">
-                {isIos ? 'Install CLIPPER on iPhone' : 'Install CLIPPER on Android'}
+                {isIos ? 'Install CLIPEX on iPhone' : 'Install CLIPEX on Android'}
               </h3>
             </div>
           </div>
@@ -152,7 +152,7 @@ function InstallGuideModal({
         {installed ? (
           <div className="flex items-center gap-2.5 rounded-2xl border border-sky-400/35 bg-sky-500/10 px-4 py-3 text-xs font-medium text-sky-200">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-sky-300" />
-            CLIPPER is already installed on this device.
+            CLIPEX is already installed on this device.
           </div>
         ) : null}
 
@@ -189,7 +189,7 @@ function InstallGuideModal({
                 4
               </span>
               <span>
-                Launch <span className="font-semibold text-white">CLIPPER</span> from your Home Screen — clips save straight to Photos via the Share Sheet.
+                Launch <span className="font-semibold text-white">CLIPEX</span> from your Home Screen — clips save straight to Photos via the Share Sheet.
               </span>
             </li>
           </ol>
@@ -256,7 +256,7 @@ export function PlatformDownloadStrip() {
       <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
         <a
           href="/download/windows"
-          aria-label="Download CLIPPER for Windows"
+          aria-label="Download CLIPEX for Windows"
           className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-[#0A0A0D] transition-colors hover:bg-zinc-200 shadow-[0_8px_24px_rgba(255,255,255,0.14)]"
         >
           <WindowsIcon className="h-4 w-4" />
@@ -309,9 +309,9 @@ export function PwaInstallCard() {
               <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-sky-300">
                 iPhone &amp; Android · Mobile Web App
               </p>
-              <h2 className="mt-1 text-xl font-semibold text-white">Install CLIPPER on your phone</h2>
+              <h2 className="mt-1 text-xl font-semibold text-white">Install CLIPEX on your phone</h2>
               <p className="mt-1.5 text-sm text-zinc-400 leading-relaxed max-w-xl">
-                Run CLIPPER Studio full-screen from your iPhone or Android home screen — clip videos,
+                Run CLIPEX Studio full-screen from your iPhone or Android home screen — clip videos,
                 edit captions, generate faceless videos, and save MP4s straight to Photos or Files.
               </p>
             </div>

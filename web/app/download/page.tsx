@@ -14,9 +14,9 @@ export default function DownloadPage() {
       <SiteHeader />
       <main className="marketing-main relative mx-auto max-w-5xl px-5 py-16 sm:px-8" data-tone="download">
         <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-sky-300">Windows x64 · iPhone (iOS) · Android</p>
-        <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight mt-3">Get CLIPPER on every device.</h1>
+        <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight mt-3">Get CLIPEX on every device.</h1>
         <p className="mt-4 text-zinc-400 leading-relaxed">
-          Install CLIPPER on your iPhone or Android home screen for full mobile Studio parity, or download the local Windows PC desktop studio.
+          Install CLIPEX on your iPhone or Android home screen for full mobile Studio parity, or download the local Windows PC desktop studio.
         </p>
 
         <PwaInstallCard />
@@ -65,7 +65,7 @@ export default function DownloadPage() {
           <ul className="mt-5 space-y-3 text-sm text-zinc-400">
             <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-cyan-300 shrink-0" /> Faster-Whisper enables automatic transcription. Without it, supply timed transcript JSON.</li>
             <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-cyan-300 shrink-0" /> pyannote.audio requires HF_TOKEN and accepted model terms. Without the token, diarization stays unavailable.</li>
-            <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-cyan-300 shrink-0" /> InsightFace needs ONNX Runtime. Otherwise CLIPPER uses OpenCV Haar tracking and mouth-activity scoring.</li>
+            <li className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 text-cyan-300 shrink-0" /> InsightFace needs ONNX Runtime. Otherwise CLIPEX uses OpenCV Haar tracking and mouth-activity scoring.</li>
           </ul>
         </section>
 

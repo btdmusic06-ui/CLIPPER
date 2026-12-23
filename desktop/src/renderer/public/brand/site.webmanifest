@@ -1,6 +1,6 @@
 {
-  "name": "CLIPPER Studio",
-  "short_name": "Clipper",
+  "name": "CLIPEX Studio",
+  "short_name": "CLIPEX",
   "description": "AI Video Repurposing Platform \u2014 local studio",
   "start_url": "/",
   "display": "standalone",

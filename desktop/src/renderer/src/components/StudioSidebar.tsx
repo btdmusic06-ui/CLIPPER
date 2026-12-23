@@ -485,7 +485,7 @@ export function StudioSidebar({
         <div className="mt-auto space-y-0.5 border-t border-white/[0.05] px-2.5 py-3">
           <button
             type="button"
-            title="CLIPPER Labs"
+            title="CLIPEX Labs"
             onClick={() => {
               onNavigate('labs');
               if (isMobile) onCloseMobile();
@@ -499,7 +499,7 @@ export function StudioSidebar({
             }`}
           >
             <FlaskConical className={`h-4 w-4 shrink-0 ${isItemActive('labs') ? 'text-white' : 'text-zinc-400'}`} />
-            {showFull ? <span className="truncate text-[13px]">CLIPPER Labs</span> : null}
+            {showFull ? <span className="truncate text-[13px]">CLIPEX Labs</span> : null}
           </button>
 
           <button

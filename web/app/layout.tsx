@@ -13,12 +13,12 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'CLIPPER — AI video clipping studio for Windows',
+  title: 'CLIPEX — AI video clipping studio for Windows',
   description: 'Local AI video studio. Import footage, score clips, caption, reframe, and export MP4s on your PC.',
   manifest: '/brand/site.webmanifest',
   appleWebApp: {
     capable: true,
-    title: 'CLIPPER',
+    title: 'CLIPEX',
     statusBarStyle: 'black-translucent',
   },
   icons: {

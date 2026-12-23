@@ -37,7 +37,7 @@ export function CookieConsent() {
     >
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
         <p className="text-[12px] leading-relaxed text-zinc-300 flex-1">
-          CLIPPER uses essential session cookies to keep you signed in and protect account security.
+          CLIPEX uses essential session cookies to keep you signed in and protect account security.
           Read our{' '}
           <Link href="/privacy" className="text-white underline underline-offset-4 hover:text-cyan-300">
             Privacy Policy

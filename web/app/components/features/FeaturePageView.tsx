@@ -194,7 +194,7 @@ export function FeaturePageView({ config }: { config: FeatureConfig }) {
             <div>
               <p className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.14em] text-cyan-300">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Live Today in CLIPPER</span>
+                <span>Live Today in CLIPEX</span>
               </p>
               <ul className="mt-3 space-y-2 text-[13px] text-zinc-300 leading-relaxed">
                 {config.liveCapabilities.map((item) => (
@@ -244,7 +244,7 @@ export function FeaturePageView({ config }: { config: FeatureConfig }) {
             </p>
           </div>
           <div className="rounded-[20px] border border-white/[0.13] bg-[#0B0B0F] p-5">
-            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">02 · What CLIPPER runs</p>
+            <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">02 · What CLIPEX runs</p>
             <h3 className="mt-2 text-[15px] font-semibold text-white">Local FastAPI + FFmpeg pipeline</h3>
             <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
               Faster-Whisper word timings, OpenCV active-speaker tracking, <code className="text-zinc-200">afftdn</code> + −14 LUFS audio, and <code className="text-zinc-200">libass</code> captions.
@@ -371,7 +371,7 @@ export function FeaturePageView({ config }: { config: FeatureConfig }) {
                   Connected Workflow
                 </p>
                 <h2 className="mt-2 text-2xl sm:text-3xl font-semibold tracking-[-0.03em] text-white">
-                  Works smoothly with the rest of CLIPPER
+                  Works smoothly with the rest of CLIPEX
                 </h2>
               </div>
               <Link

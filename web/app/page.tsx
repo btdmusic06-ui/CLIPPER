@@ -120,7 +120,7 @@ export default function HomePage() {
                 </div>
                 <div className="story-heading">
                   <h2>Ready to make your first cut?</h2>
-                  <p>Download CLIPPER for Windows, iPhone, or Android — or open Studio right in your browser.</p>
+                  <p>Download CLIPEX for Windows, iPhone, or Android — or open Studio right in your browser.</p>
                 </div>
                 <div className="mt-8"><HeroImport compact /></div>
                 <PlatformDownloadStrip />

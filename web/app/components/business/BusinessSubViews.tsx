@@ -37,7 +37,7 @@ function PipelineBand({
           <p className="mt-1.5 text-zinc-200 leading-relaxed">{inputText}</p>
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-black p-4">
-          <p className="font-mono uppercase tracking-[0.14em] text-cyan-300 text-[10px]">02 · What CLIPPER does</p>
+          <p className="font-mono uppercase tracking-[0.14em] text-cyan-300 text-[10px]">02 · What CLIPEX does</p>
           <p className="mt-1.5 text-zinc-200 leading-relaxed">{engineText}</p>
         </div>
         <div className="rounded-2xl border border-white/[0.07] bg-black p-4">
@@ -84,7 +84,7 @@ export function BusinessApiView() {
             Scriptable FastAPI OpenAPI backend on port 8000
           </h1>
           <p className="text-base text-zinc-400 leading-relaxed">
-            CLIPPER exposes ~35 local REST routes via FastAPI with interactive OpenAPI docs at <code className="text-zinc-200">http://127.0.0.1:8000/docs</code>. Authenticate with <code className="text-zinc-200">Authorization: Bearer &lt;key&gt;</code> via <code className="text-zinc-200">/api/keys</code>, register webhooks via <code className="text-zinc-200">/api/webhooks</code>, enforce <code className="text-zinc-200">X-RateLimit-*</code> + HTTP 429, or connect agents via <code className="text-zinc-200">clipper-mcp</code>.
+            CLIPEX exposes ~35 local REST routes via FastAPI with interactive OpenAPI docs at <code className="text-zinc-200">http://127.0.0.1:8000/docs</code>. Authenticate with <code className="text-zinc-200">Authorization: Bearer &lt;key&gt;</code> via <code className="text-zinc-200">/api/keys</code>, register webhooks via <code className="text-zinc-200">/api/webhooks</code>, enforce <code className="text-zinc-200">X-RateLimit-*</code> + HTTP 429, or connect agents via <code className="text-zinc-200">clipper-mcp</code>.
           </p>
         </div>
         <div className="lg:col-span-5">
@@ -218,7 +218,7 @@ export function BusinessCatalogSearchView() {
       </section>
 
       <PipelineBand
-        inputText="Existing local CLIPPER SQLite projects and Faster-Whisper transcript JSON files."
+        inputText="Existing local CLIPEX SQLite projects and Faster-Whisper transcript JSON files."
         engineText="Live SQLite FTS5 cross-project index (GET /api/catalog/search) with project_id & has_face filters."
         exportText="Jump to timecode in Studio Editor or export matched spans to FCPXML 1.9."
       />
@@ -250,7 +250,7 @@ export function BusinessTeamsView() {
             Repeatable client deliverables without cloud bottlenecks
           </h1>
           <p className="text-base text-zinc-400 leading-relaxed">
-            Agencies and studio editors use CLIPPER’s Brand Kit, immutable SQLite revisions, batch ZIP export, and FCPXML 1.9 handoff today — alongside live Team Workspaces (/api/teams), owner/admin/editor/viewer RBAC (/api/teams/{'{team_id}'}/members), and team audit logs (/api/teams/{'{team_id}'}/audit-logs).
+            Agencies and studio editors use CLIPEX’s Brand Kit, immutable SQLite revisions, batch ZIP export, and FCPXML 1.9 handoff today — alongside live Team Workspaces (/api/teams), owner/admin/editor/viewer RBAC (/api/teams/{'{team_id}'}/members), and team audit logs (/api/teams/{'{team_id}'}/audit-logs).
           </p>
         </div>
         <div className="lg:col-span-5">
@@ -350,7 +350,7 @@ export function BusinessSecurityView() {
           Your footage never leaves your hardware
         </h1>
         <p className="text-base text-zinc-400 leading-relaxed">
-          CLIPPER is built local-first by design: transcription, vision tracking, caption burn-in, and FCPXML generation all execute on your own machine with zero cloud uploads and zero third-party model training on your media.
+          CLIPEX is built local-first by design: transcription, vision tracking, caption burn-in, and FCPXML generation all execute on your own machine with zero cloud uploads and zero third-party model training on your media.
         </p>
       </section>
 
@@ -413,7 +413,7 @@ export function BusinessContactView() {
     }
     setError('');
     const text = [
-      'CLIPPER Architecture Review Brief',
+      'CLIPEX Architecture Review Brief',
       '---------------------------------',
       'Name: ' + name.trim(),
       'Work Email: ' + email.trim(),
@@ -446,7 +446,7 @@ export function BusinessContactView() {
           Contact Sales &amp; Architecture
         </span>
         <h1 className="text-4xl font-bold tracking-tight text-white">
-          Plan your local CLIPPER deployment
+          Plan your local CLIPEX deployment
         </h1>
         <p className="text-sm text-zinc-400 leading-relaxed">
           Build a structured Architecture Review Brief covering your workstation hardware, NLE handoff format, and API requirements.

@@ -1,6 +1,6 @@
 {
-  "name": "CLIPPER Studio",
-  "short_name": "CLIPPER",
+  "name": "CLIPEX Studio",
+  "short_name": "CLIPEX",
   "description": "AI Video Repurposing Platform — clip YouTube, Twitch, and local videos on desktop or mobile.",
   "start_url": "/studio",
   "scope": "/",
