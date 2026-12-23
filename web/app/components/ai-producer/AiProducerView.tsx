@@ -14,7 +14,6 @@ import {
   Play,
   Sliders,
   Sparkles,
-  Wand2,
 } from 'lucide-react';
 import { VIDEOS } from '../../lib/catalog';
 import {
@@ -125,11 +124,7 @@ export function AiProducerView() {
       <section className="relative overflow-hidden border-b border-white/[0.13] pt-16 pb-20">
         <div className="max-w-7xl mx-auto px-6">
           <div className="max-w-3xl mx-auto text-center">
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3.5 py-1 text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">
-              <Wand2 className="w-3.5 h-3.5" />
-              CLIPEX AI Producer · Auto-Edit
-            </span>
-            <h1 className="mt-5 text-4xl sm:text-6xl font-bold tracking-tight text-white">
+            <h1 className="text-4xl sm:text-6xl font-bold tracking-tight text-white">
               Raw footage in. Publish-ready clips out.
             </h1>
             <p className="mt-5 text-base sm:text-lg text-zinc-400 leading-relaxed">
@@ -155,12 +150,6 @@ export function AiProducerView() {
               >
                 See how it works
               </a>
-              <Link
-                href="/ai-producer/how-it-works"
-                className="inline-flex items-center gap-1.5 text-xs font-mono text-cyan-300 hover:underline px-2 py-2"
-              >
-                7-stage pipeline <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
             </div>
             <p className="mt-3 text-sm text-zinc-400">Install on your PC, then sign in inside the app.</p>
           </div>

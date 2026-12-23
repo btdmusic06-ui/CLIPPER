@@ -243,46 +243,75 @@ body {
   overflow: hidden;
 }
 
+/*
+ * A lit glass sphere: light comes from the upper left. The body is shaded from a bright
+ * near side to a dark far side, with a sharp specular highlight, a cool rim of reflected
+ * light on the shadow edge, and a faint thin-film shimmer that drifts like a soap bubble.
+ */
 .iridescent-orb {
   position: relative;
+  isolation: isolate;
   border-radius: 9999px;
   background:
-    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.92) 0%, rgba(34, 211, 238, 0.65) 22%, rgba(168, 85, 247, 0.72) 52%, rgba(236, 72, 153, 0.58) 76%, rgba(15, 10, 35, 0.9) 100%);
+    /* bounced light from below-right (the "room" reflected on the shadow side) */
+    radial-gradient(circle at 74% 82%, rgba(125, 211, 252, 0.5) 0%, rgba(125, 211, 252, 0) 34%),
+    /* body: diffuse falloff from the lit side to the core shadow */
+    radial-gradient(circle at 34% 30%, #f3efff 0%, #c9b6ff 14%, #9a74ff 34%, #6537e8 54%, #33178f 74%, #120634 92%, #08021c 100%);
   box-shadow:
-    0 0 60px rgba(168, 85, 247, 0.65),
-    0 0 130px rgba(34, 211, 238, 0.38),
-    inset -10px -14px 30px rgba(10, 5, 25, 0.65),
-    inset 8px 8px 24px rgba(255, 255, 255, 0.55);
+    inset -6px -9px 18px rgba(4, 1, 16, 0.7),
+    inset 2px 3px 6px rgba(255, 255, 255, 0.35),
+    0 0 0 0.5px rgba(255, 255, 255, 0.12),
+    0 10px 28px -6px rgba(76, 29, 149, 0.55),
+    0 0 46px rgba(139, 92, 246, 0.32),
+    0 0 110px rgba(56, 189, 248, 0.12);
   overflow: hidden;
-  animation: orbBreathe 8s var(--ease-obsidian) infinite;
+  animation: orbFloat 7s ease-in-out infinite;
 }
 
+/* Thin-film shimmer: slow-turning colours, kept faint and only on the lit half. */
 .iridescent-orb::before {
   content: "";
   position: absolute;
-  inset: -35%;
+  inset: -20%;
   border-radius: 9999px;
   background: conic-gradient(
-    from 0deg,
-    rgba(34, 211, 238, 0.72),
-    rgba(168, 85, 247, 0.8),
-    rgba(236, 72, 153, 0.74),
-    rgba(255, 255, 255, 0.65),
-    rgba(124, 58, 237, 0.78),
-    rgba(34, 211, 238, 0.72)
+    from 200deg,
+    rgba(94, 234, 212, 0.55),
+    rgba(56, 189, 248, 0.5),
+    rgba(192, 132, 252, 0.55),
+    rgba(244, 114, 182, 0.45),
+    rgba(94, 234, 212, 0.55)
   );
-  filter: blur(18px);
-  mix-blend-mode: screen;
-  animation: orbSpin 14s linear infinite;
+  filter: blur(10px);
+  mix-blend-mode: soft-light;
+  opacity: 0.75;
+  -webkit-mask-image: radial-gradient(circle at 36% 32%, #000 0%, rgba(0, 0, 0, 0.6) 38%, transparent 66%);
+  mask-image: radial-gradient(circle at 36% 32%, #000 0%, rgba(0, 0, 0, 0.6) 38%, transparent 66%);
+  animation: orbSpin 22s linear infinite;
 }
 
+/* Specular highlight (sharp core, soft bloom), a faint window reflection, and the fresnel rim. */
 .iridescent-orb::after {
   content: "";
   position: absolute;
-  inset: 14%;
+  inset: 0;
   border-radius: 9999px;
-  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.85), transparent 60%);
-  filter: blur(6px);
+  background:
+    radial-gradient(ellipse 11% 8% at 31% 25%, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0.95) 45%, rgba(255, 255, 255, 0) 100%),
+    radial-gradient(ellipse 26% 20% at 33% 28%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 100%),
+    radial-gradient(ellipse 18% 9% at 64% 76%, rgba(224, 242, 254, 0.28) 0%, rgba(224, 242, 254, 0) 100%),
+    radial-gradient(circle at 42% 40%, rgba(255, 255, 255, 0) 60%, rgba(186, 230, 253, 0.16) 68%, rgba(186, 230, 253, 0.42) 71.5%, rgba(255, 255, 255, 0) 72%);
+  pointer-events: none;
+}
+
+@keyframes orbFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
 }
 
 /* Legacy class mappings updated to tri-palette (zero green/lime) */

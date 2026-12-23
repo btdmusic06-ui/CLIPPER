@@ -7,7 +7,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Disc3,
   Music,
   PlaySquare,
   Sparkles,
@@ -1049,11 +1048,7 @@ export function ActionFeatureStrip() {
       <section ref={panelRef} aria-labelledby="editing-tools-title" className="py-16 sm:py-24 border-t border-white/[0.06] overflow-x-clip">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 text-center">
           <Reveal>
-            <p className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.2em] text-zinc-400">
-              <Disc3 className="h-3.5 w-3.5 text-zinc-400" />
-              Editing tools in action
-            </p>
-            <h2 id="editing-tools-title" className="mt-3 text-3xl sm:text-4xl lg:text-[46px] font-bold tracking-[-0.03em] leading-[1.08] text-white max-w-2xl mx-auto">
+            <h2 id="editing-tools-title" className="text-3xl sm:text-4xl lg:text-[46px] font-bold tracking-[-0.03em] leading-[1.08] text-white max-w-2xl mx-auto">
               See what changes between the raw take and the final cut.
             </h2>
             <p className="mt-4 max-w-2xl text-base leading-relaxed text-zinc-300">Explore clip selection, caption styling, audio cleanup, and branding.</p>

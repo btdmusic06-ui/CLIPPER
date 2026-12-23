@@ -519,20 +519,26 @@
   place-items: center;
 }
 
+/*
+ * One ring around the orb, drawn twice: ::before is the whole ring behind the orb, ::after is
+ * only its near (lower) half in front of it, so the ring passes behind the top and in front of the bottom.
+ */
+.closingOrbit > * { position: relative; z-index: 1; }
+
 .closingOrbit::before,
 .closingOrbit::after {
   position: absolute;
-  z-index: 1;
-  inset: 29% -1%;
-  border: 1px solid #bcc0ff8f;
+  inset: 34% -4%;
+  border: 1.5px solid #cdd3ffa6;
   border-radius: 50%;
-  box-shadow: 0 0 13px #8c82f44d, inset 0 0 13px #8c82f44d;
+  box-shadow: 0 0 10px #8c82f45c, inset 0 0 8px #8c82f440;
   transform: rotate(-19deg);
   pointer-events: none;
   content: '';
 }
 
-.closingOrbit::after { inset-inline: 7%; border-color: #9cbaff40; transform: rotate(28deg); }
+.closingOrbit::before { z-index: 0; border-color: #a9b3ff59; }
+.closingOrbit::after { z-index: 2; clip-path: inset(50% -6% -40% -6%); }
 
 .galleryReveal[data-gallery-visible='true'] .galleryCard {
   animation: clipRise 720ms var(--clip-reveal-delay, 0ms) cubic-bezier(0.18, 0.8, 0.23, 1) both;
@@ -823,7 +829,8 @@
 }
 
 @supports (animation-timeline: view()) {
-  .closingOrbit::before {
+  .closingOrbit::before,
+  .closingOrbit::after {
     animation: orbitReveal linear both;
     animation-timeline: view();
     animation-range: entry 0% cover 42%;
@@ -926,7 +933,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .heroCopy, .workspace, .previewBody, .resultFrame img, .cropGuide,
-  .caption, .schedule li, .playhead, .closingOrbit::before,
+  .caption, .schedule li, .playhead, .closingOrbit::before, .closingOrbit::after,
   .clipStackSide, .clipStack .resultFrame {
     animation: none;
   }

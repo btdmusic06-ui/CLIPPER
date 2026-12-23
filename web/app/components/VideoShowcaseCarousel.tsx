@@ -247,10 +247,7 @@ export function VideoShowcaseCarousel() {
     >
       <div className="max-w-5xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-cyan-300">
-            Portrait clip gallery
-          </p>
-          <h2 className="mt-2 text-2xl sm:text-3xl font-semibold tracking-[-0.03em] text-white">
+          <h2 className="text-2xl sm:text-3xl font-semibold tracking-[-0.03em] text-white">
             Short clips that fill the frame.
           </h2>
           <p className="mt-4 max-w-xl text-base leading-relaxed text-zinc-300">Explore vertical edits with sample captions, crops, and export sizes.</p>

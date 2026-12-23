@@ -166,7 +166,6 @@ export function StickyWorkflowSection() {
       <div ref={trackRef} className={styles.workflowTrack}>
         <div ref={panelRef} className={styles.workflowPanel}>
           <div className={styles.workflowHeading}>
-            <p>A local editing workflow</p>
             <h2 id="workflow-title">From first take<br /> to <span>ready to post.</span></h2>
           </div>
 

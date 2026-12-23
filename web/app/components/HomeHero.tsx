@@ -158,7 +158,6 @@ export function HomeHero() {
     <section className={styles.hero} aria-labelledby="home-hero-title">
       <div className={styles.heroGrid}>
         <div className={styles.heroCopy}>
-          <p className={styles.eyebrow}>Local AI video studio</p>
           <h1 id="home-hero-title">
             Long footage.<br />
             <span>Short-form ready.</span>

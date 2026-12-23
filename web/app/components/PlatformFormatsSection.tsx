@@ -28,10 +28,7 @@ export function PlatformFormatsSection() {
       <div className="relative mx-auto max-w-6xl">
         <MotionReveal>
           <div className="max-w-3xl">
-            <p className="obsidian-pill-badge border-violet-400/30 bg-violet-500/10 text-violet-100">
-              <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" /> Export formats
-            </p>
-            <h2 className="mt-5 text-4xl font-bold leading-[1.05] tracking-[-0.045em] text-white sm:text-5xl lg:text-6xl">
+            <h2 className="text-4xl font-bold leading-[1.05] tracking-[-0.045em] text-white sm:text-5xl lg:text-6xl">
               Frame each clip<span className="bg-gradient-to-r from-cyan-300 via-sky-300 to-violet-400 bg-clip-text text-transparent"> for the feed it belongs on.</span>
             </h2>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-zinc-400 sm:text-lg">
