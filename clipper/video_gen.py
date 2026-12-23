@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import random
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -548,6 +549,35 @@ def _translate_worker_error(raw: str) -> str:
     return clean[:320] if clean else 'Video generation failed unexpectedly.'
 
 
+# How many times a job is run again after the worker crashes natively (torch on Windows
+# occasionally dies with an access violation while loading weights; a second run succeeds).
+CRASH_RETRIES = 1
+
+# tqdm progress bars ("Loading pipeline components...: 0%| | 0/3 [00:00<?, ?it/s]") are not errors.
+_PROGRESS_BAR = re.compile(r'\d+%\|.*\|\s*\d+/\d+')
+
+
+def _is_native_crash(rc: int) -> bool:
+    """A Windows NTSTATUS crash code (0xC0000005 access violation, 0xC0000409, …) or a POSIX signal."""
+    return rc < 0 or (rc & 0xFFFFFFFF) >= 0xC0000000
+
+
+def _last_real_stderr(lines: deque[str] | list[str]) -> str | None:
+    for line in reversed(lines):
+        if line and not _PROGRESS_BAR.search(line):
+            return line
+    return None
+
+
+def _crash_message(rc: int, last_message: str) -> str:
+    step = last_message.rstrip('…. ') or 'starting up'
+    step = step[0].lower() + step[1:]
+    return (
+        f'The local GPU worker crashed (Windows error 0x{rc & 0xFFFFFFFF:08X}) while {step}. '
+        'It was retried once and crashed again. Close other GPU or memory-heavy apps and generate again.'
+    )
+
+
 def _run_job(db_path: Path, root: Path, job_id: str, config_path: Path) -> None:
     started = time.monotonic()
     with _LOCK:
@@ -588,99 +618,125 @@ def _run_job(db_path: Path, root: Path, job_id: str, config_path: Path) -> None:
     stderr_tail: deque[str] = deque(maxlen=40)
     done_payload: dict[str, Any] | None = None
     error_payload: dict[str, Any] | None = None
+    last_message = ''
+    rc = 0
+    was_cancelled = False
 
-    try:
-        proc = subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding='utf-8',
-            errors='replace',
-            bufsize=1,
-            env=env,
-        )
-    except Exception as exc:
+    def _attempt() -> bool:
+        """Run the worker once. Returns False when the job must stop now (worker failed to start, or cancelled)."""
+        nonlocal done_payload, error_payload, last_message, rc, was_cancelled
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding='utf-8',
+                errors='replace',
+                bufsize=1,
+                env=env,
+            )
+        except Exception as exc:
+            _update_job(
+                db_path,
+                job_id,
+                status='failed',
+                stage='failed',
+                error=_translate_worker_error(str(exc)),
+                message='Failed to start worker',
+                elapsed_s=round(time.monotonic() - started, 1),
+            )
+            return False
+
+        with _LOCK:
+            if job_id in _CANCELLED_IDS:
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=2)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+                _CANCELLED_IDS.discard(job_id)
+                return False
+            _ACTIVE_PROCS[job_id] = proc
+
+        def _drain_stderr() -> None:
+            assert proc.stderr is not None
+            for line in proc.stderr:
+                txt = line.strip()
+                if txt:
+                    stderr_tail.append(txt)
+
+        err_thread = threading.Thread(target=_drain_stderr, daemon=True)
+        err_thread.start()
+
+        try:
+            assert proc.stdout is not None
+            for raw_line in proc.stdout:
+                line = raw_line.strip()
+                if not line or not line.startswith('{'):
+                    continue
+                try:
+                    evt = json.loads(line)
+                except Exception:
+                    continue
+                etype = evt.get('type')
+                if etype == 'progress':
+                    with _LOCK:
+                        if job_id in _CANCELLED_IDS:
+                            continue
+                    last_message = str(evt.get('message') or '')
+                    _update_job(
+                        db_path,
+                        job_id,
+                        status='running',
+                        stage=str(evt.get('stage') or 'running'),
+                        progress=max(0, min(99, int(evt.get('progress') or 0))),
+                        step=int(evt.get('step') or 0),
+                        total_steps=int(evt.get('total_steps') or 0),
+                        message=last_message,
+                        elapsed_s=round(time.monotonic() - started, 1),
+                    )
+                elif etype == 'done':
+                    done_payload = evt
+                elif etype == 'error':
+                    error_payload = evt
+
+            rc = proc.wait(timeout=15)
+            err_thread.join(timeout=3)
+        except Exception as exc:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+            rc = -1
+            stderr_tail.append(str(exc))
+        finally:
+            with _LOCK:
+                _ACTIVE_PROCS.pop(job_id, None)
+                was_cancelled = job_id in _CANCELLED_IDS
+                _CANCELLED_IDS.discard(job_id)
+        return True
+
+    for attempt in range(CRASH_RETRIES + 1):
+        done_payload = error_payload = None
+        stderr_tail.clear()
+        if not _attempt():
+            return
+        crashed = rc != 0 and error_payload is None and done_payload is None and _is_native_crash(rc)
+        if was_cancelled or not crashed or attempt == CRASH_RETRIES:
+            break
         _update_job(
             db_path,
             job_id,
-            status='failed',
-            stage='failed',
-            error=_translate_worker_error(str(exc)),
-            message='Failed to start worker',
+            status='running',
+            stage='starting',
+            progress=2,
+            message='The GPU worker crashed while loading. Retrying…',
             elapsed_s=round(time.monotonic() - started, 1),
         )
-        return
-
-    with _LOCK:
-        if job_id in _CANCELLED_IDS:
-            try:
-                proc.terminate()
-                proc.wait(timeout=2)
-            except Exception:
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
-            _CANCELLED_IDS.discard(job_id)
-            return
-        _ACTIVE_PROCS[job_id] = proc
-
-    def _drain_stderr() -> None:
-        assert proc.stderr is not None
-        for line in proc.stderr:
-            txt = line.strip()
-            if txt:
-                stderr_tail.append(txt)
-
-    err_thread = threading.Thread(target=_drain_stderr, daemon=True)
-    err_thread.start()
-
-    try:
-        assert proc.stdout is not None
-        for raw_line in proc.stdout:
-            line = raw_line.strip()
-            if not line or not line.startswith('{'):
-                continue
-            try:
-                evt = json.loads(line)
-            except Exception:
-                continue
-            etype = evt.get('type')
-            if etype == 'progress':
-                with _LOCK:
-                    if job_id in _CANCELLED_IDS:
-                        continue
-                _update_job(
-                    db_path,
-                    job_id,
-                    status='running',
-                    stage=str(evt.get('stage') or 'running'),
-                    progress=max(0, min(99, int(evt.get('progress') or 0))),
-                    step=int(evt.get('step') or 0),
-                    total_steps=int(evt.get('total_steps') or 0),
-                    message=str(evt.get('message') or ''),
-                    elapsed_s=round(time.monotonic() - started, 1),
-                )
-            elif etype == 'done':
-                done_payload = evt
-            elif etype == 'error':
-                error_payload = evt
-
-        rc = proc.wait(timeout=15)
-        err_thread.join(timeout=3)
-    except Exception as exc:
-        try:
-            proc.kill()
-        except Exception:
-            pass
-        rc = -1
-        stderr_tail.append(str(exc))
-    finally:
-        with _LOCK:
-            _ACTIVE_PROCS.pop(job_id, None)
-            was_cancelled = job_id in _CANCELLED_IDS
-            _CANCELLED_IDS.discard(job_id)
 
     elapsed = round(time.monotonic() - started, 1)
     if was_cancelled:
@@ -733,11 +789,13 @@ def _run_job(db_path: Path, root: Path, job_id: str, config_path: Path) -> None:
         )
         return
 
-    raw_err = (
-        str(error_payload.get('message'))
-        if error_payload and error_payload.get('message')
-        else (stderr_tail[-1] if stderr_tail else f'Worker exited with code {rc}')
-    )
+    if error_payload and error_payload.get('message'):
+        error = _translate_worker_error(str(error_payload.get('message')))
+    elif _is_native_crash(rc):
+        error = _crash_message(rc, last_message)
+    else:
+        real = _last_real_stderr(stderr_tail)
+        error = _translate_worker_error(real) if real else f'The GPU worker stopped unexpectedly (exit code {rc}).'
     with closing(_db(db_path)) as c, c:
         c.execute(
             """
@@ -746,7 +804,7 @@ def _run_job(db_path: Path, root: Path, job_id: str, config_path: Path) -> None:
                 elapsed_s=?, updated_at=?
             WHERE id=? AND status != 'cancelled'
             """,
-            (_translate_worker_error(raw_err), elapsed, time.time(), job_id),
+            (error, elapsed, time.time(), job_id),
         )
 
 

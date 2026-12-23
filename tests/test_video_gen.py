@@ -198,6 +198,82 @@ def test_video_gen_cancellation_isolation_and_error_handling(vg_env: Path, monke
     assert 'VRAM' in (failed['error'] or '')
 
 
+def _crashing_worker(path: Path, crashes: int, sample_mp4: Path | None = None) -> Path:
+    """A fake worker that crashes natively (like torch_cpu.dll's access violation) on its first `crashes` runs."""
+    done = (
+        f'    shutil.copy2({str(sample_mp4)!r}, cfg["output_path"])\n'
+        '    print(json.dumps({"type":"done","output":cfg["output_path"],"width":320,"height":480,"duration":2.0,"seed":1}), flush=True)\n'
+        if sample_mp4
+        else ''
+    )
+    path.write_text(
+        (
+            'import argparse, json, os, shutil, signal, sys\n'
+            'from pathlib import Path\n'
+            'ap = argparse.ArgumentParser(); ap.add_argument("--config", required=True); args = ap.parse_args()\n'
+            'cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))\n'
+            'counter = Path(cfg["job_dir"]) / "attempts.txt"\n'
+            'n = int(counter.read_text()) + 1 if counter.exists() else 1\n'
+            'counter.write_text(str(n))\n'
+            'print(json.dumps({"type":"progress","stage":"loading_model","progress":28,"message":"Loading LTX-Video 2B transformer & VAE with CPU offload…"}), flush=True)\n'
+            'print("Loading pipeline components...: 0%|          | 0/3 [00:00<?, ?it/s]", file=sys.stderr, flush=True)\n'
+            f'if n <= {crashes}:\n'
+            '    if os.name == "nt":\n'
+            '        os._exit(-1073741819)  # 0xC0000005 access violation\n'
+            '    os.kill(os.getpid(), signal.SIGSEGV)\n'
+            'else:\n'
+            f'{done or "    pass\n"}'
+        ),
+        encoding='utf-8',
+    )
+    return path
+
+
+def test_video_gen_retries_once_after_native_worker_crash(vg_env: Path, monkeypatch: pytest.MonkeyPatch):
+    sample_mp4 = vg_env / 'worker_out.mp4'
+    _make_sample_video(sample_mp4, duration=2.0)
+    worker = _crashing_worker(vg_env / 'crash_once.py', crashes=1, sample_mp4=sample_mp4)
+    monkeypatch.setattr(video_gen, 'worker_python', lambda: Path(sys.executable))
+    monkeypatch.setattr(video_gen, 'worker_script_path', lambda: worker)
+
+    alice = TestClient(api.app)
+    _register_and_login(alice, 'alice@example.com')
+    r = alice.post('/api/video-gen/jobs', data={'mode': 'text_to_video', 'prompt': 'ink sprint'})
+    assert r.status_code == 202, r.text
+    job_id = r.json()['id']
+
+    done = _wait_for_status(alice, job_id, {'complete', 'failed'})
+    assert done['status'] == 'complete', done['error']
+    assert (video_gen._job_dir(api.ROOT, job_id) / 'attempts.txt').read_text() == '2'
+
+
+def test_video_gen_reports_a_repeated_native_crash_clearly(vg_env: Path, monkeypatch: pytest.MonkeyPatch):
+    worker = _crashing_worker(vg_env / 'crash_always.py', crashes=99)
+    monkeypatch.setattr(video_gen, 'worker_python', lambda: Path(sys.executable))
+    monkeypatch.setattr(video_gen, 'worker_script_path', lambda: worker)
+
+    alice = TestClient(api.app)
+    _register_and_login(alice, 'alice@example.com')
+    r = alice.post('/api/video-gen/jobs', data={'mode': 'text_to_video', 'prompt': 'ink sprint'})
+    job_id = r.json()['id']
+
+    failed = _wait_for_status(alice, job_id, {'failed'})
+    error = failed['error'] or ''
+    assert 'crashed' in error
+    assert 'loading LTX-Video 2B transformer' in error
+    assert '0%|' not in error  # never the tqdm progress bar
+    assert (video_gen._job_dir(api.ROOT, job_id) / 'attempts.txt').read_text() == str(video_gen.CRASH_RETRIES + 1)
+
+
+def test_video_gen_ignores_progress_bars_when_picking_an_error_line():
+    bar = 'Loading pipeline components...: 0%|          | 0/3 [00:00<?, ?it/s]'
+    assert video_gen._last_real_stderr([bar]) is None
+    assert video_gen._last_real_stderr(['RuntimeError: boom', bar]) == 'RuntimeError: boom'
+    assert video_gen._is_native_crash(3221225477)  # 0xC0000005
+    assert video_gen._is_native_crash(-11)  # SIGSEGV
+    assert not video_gen._is_native_crash(1)
+
+
 def test_video_gen_open_in_editor_full_handoff(vg_env: Path, monkeypatch: pytest.MonkeyPatch):
     sample_mp4 = vg_env / 'worker_out.mp4'
     _make_sample_video(sample_mp4, duration=2.0)
