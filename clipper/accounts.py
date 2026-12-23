@@ -45,6 +45,37 @@ def allowance_period(plan: str | None) -> str:
     return 'day' if normalize_plan(plan) == 'free' else 'month'
 
 
+# While CLIPEX is free (CLIPPER_FREE_MODE=1), every account gets this plan's features and limits.
+# The stored plan and Stripe subscriptions are left as they are, so turning the switch off restores them.
+FREE_MODE_PLAN = 'business'
+
+
+def free_mode() -> bool:
+    return os.environ.get('CLIPPER_FREE_MODE', '').strip().lower() in ('1', 'true', 'yes', 'on')
+
+
+def entitlement_plan(plan: str | None) -> str:
+    """The plan whose features and limits apply to an account with this stored plan."""
+    return FREE_MODE_PLAN if free_mode() else normalize_plan(plan)
+
+
+def _tracks_usage_date(period: str) -> bool:
+    # Monthly usage normally resets when Stripe renews a subscription. Free mode has no
+    # renewal, so it resets on the calendar month and needs the date of the last charge.
+    return period == 'day' or free_mode()
+
+
+def _usage_rolled(period: str, usage_date: str | None) -> bool:
+    if not usage_date:
+        return False
+    today = _utc_day()
+    if period == 'day':
+        return usage_date != today
+    if free_mode():
+        return usage_date[:7] != today[:7]
+    return False
+
+
 def _admin_emails() -> set[str]:
     raw = os.environ.get('CLIPPER_ADMIN_EMAILS', '')
     return {item.strip().lower() for item in raw.split(',') if item.strip()}
@@ -71,13 +102,14 @@ def is_admin_id(path, account_id: str | None) -> bool:
 
 def quota_exceeded_message(info: dict, required_minutes: int) -> str:
     plan = normalize_plan(info.get('plan'))
-    if allowance_period(plan) == 'day':
+    who = 'free CLIPEX' if free_mode() else f"plan '{plan}'"
+    if allowance_period(entitlement_plan(plan)) == 'day':
         return (
-            f"Daily allowance exceeded: plan '{plan}' allows {info['allowance']} minutes/day, "
+            f"Daily allowance exceeded: {who} allows {info['allowance']} minutes/day, "
             f"{info['remaining']} remaining, {required_minutes} required"
         )
     return (
-        f"Monthly allowance exceeded: plan '{plan}' allows {info['allowance']} minutes, "
+        f"Monthly allowance exceeded: {who} allows {info['allowance']} minutes, "
         f"{info['remaining']} remaining, {required_minutes} required"
     )
 
@@ -147,17 +179,18 @@ def _format_account(r, c: sqlite3.Connection | None = None) -> dict:
     keys = set(r.keys())
     raw_plan = r['plan'] or 'free'
     canonical = normalize_plan(raw_plan)
-    base_allowance = _plan_allowance(c, canonical) if c is not None else PLANS.get(canonical, PLANS['free'])
+    limits_plan = entitlement_plan(raw_plan)
+    base_allowance = _plan_allowance(c, limits_plan) if c is not None else PLANS.get(limits_plan, PLANS['free'])
     extra_credits = int(r['extra_credits'] or 0) if 'extra_credits' in keys else 0
     total_allowance = base_allowance + extra_credits
     is_admin = is_admin_account(r)
     role_val = 'admin' if is_admin else ((r['role'] or 'user') if 'role' in keys else 'user')
     if role_val not in VALID_ROLES:
         role_val = 'user'
-    period = allowance_period(canonical)
+    period = allowance_period(limits_plan)
     used = int(r['used'] or 0)
     usage_date = r['usage_date'] if 'usage_date' in keys else None
-    if period == 'day' and not is_admin and usage_date and usage_date != _utc_day():
+    if not is_admin and _usage_rolled(period, usage_date):
         used = 0
     return {
         'id': r['id'],
@@ -170,6 +203,7 @@ def _format_account(r, c: sqlite3.Connection | None = None) -> dict:
         'extra_credits': extra_credits,
         'remaining': max(0, total_allowance - used),
         'allowance_period': period,
+        'free_mode': free_mode(),
         'unlimited': is_admin,
         'role': role_val,
         'retention_days': int(r['retention_days'] or 90) if 'retention_days' in keys else 90,
@@ -250,19 +284,19 @@ def charge(path, id, minutes):
         if is_admin_account(r):
             c.execute('UPDATE accounts SET used=used+?, last_active_at=? WHERE id=?', (minutes, _utc_now(), id))
             return True
-        canonical = normalize_plan(r['plan'])
+        limits_plan = entitlement_plan(r['plan'])
+        period = allowance_period(limits_plan)
         today = _utc_day()
         current_used = int(r['used'] or 0)
-        daily_rolled = False
-        if allowance_period(canonical) == 'day' and r['usage_date'] and r['usage_date'] != today:
+        rolled = _usage_rolled(period, r['usage_date'])
+        if rolled:
             current_used = 0
-            daily_rolled = True
-        allowance = _plan_allowance(c, canonical) + int(r['extra_credits'] or 0)
+        allowance = _plan_allowance(c, limits_plan) + int(r['extra_credits'] or 0)
         if current_used + minutes > allowance:
-            if daily_rolled:
+            if rolled:
                 c.execute('UPDATE accounts SET used=0, usage_date=? WHERE id=?', (today, id))
             return False
-        if allowance_period(canonical) == 'day':
+        if _tracks_usage_date(period):
             c.execute(
                 'UPDATE accounts SET used=?, usage_date=?, last_active_at=? WHERE id=?',
                 (current_used + minutes, today, _utc_now(), id),

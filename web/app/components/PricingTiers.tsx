@@ -12,6 +12,7 @@ import {
   type BillingInterval,
   type PlanId,
 } from '../lib/authClient';
+import { CLIPEX_FREE, FREE_OFFER } from '../lib/freeMode';
 
 const FREE_FEATURES: Array<{ text: string; included: boolean }> = [
   { text: '120 min/day processing (resets daily)', included: true },
@@ -137,6 +138,31 @@ export function PricingTiers() {
           label
         )}
       </button>
+    );
+  }
+
+  if (CLIPEX_FREE) {
+    return (
+      <div className="max-w-xl mx-auto rounded-[22px] border border-violet-400/30 bg-[#0B0B0F] p-7 sm:p-9 text-center">
+        <h2 className="text-2xl sm:text-3xl font-bold text-white">Free while we grow</h2>
+        <p className="mt-2 text-[14px] text-zinc-400">
+          Everyone gets everything in CLIPEX at no cost. Paid plans will return later, and we&apos;ll tell you before anything changes.
+        </p>
+        <ul className="mt-6 space-y-2.5 text-left">
+          {FREE_OFFER.map((item) => (
+            <li key={item} className="flex items-start gap-2.5 text-[14px] text-zinc-200">
+              <Check className="h-4 w-4 shrink-0 mt-0.5 text-cyan-300" aria-hidden="true" />
+              {item}
+            </li>
+          ))}
+        </ul>
+        <Link
+          href={authenticated ? '/studio' : '/signup'}
+          className="mt-7 inline-flex items-center justify-center rounded-full bg-white px-6 py-2.5 text-[14px] font-semibold text-black hover:bg-zinc-200 transition-colors"
+        >
+          {authenticated ? 'Open Studio' : 'Create a free account'}
+        </Link>
+      </div>
     );
   }
 

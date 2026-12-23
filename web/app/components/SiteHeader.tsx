@@ -50,6 +50,7 @@ import {
 import { ClipperLogo } from './ClipperLogo';
 import { useAuth } from './AuthProvider';
 import { normalizePlan, planLabel } from '../lib/authClient';
+import { CLIPEX_FREE } from '../lib/freeMode';
 import { AI_PRODUCER_NAV, BUSINESS_NAV, FEATURES, RESOURCES, SOLUTIONS, VIDEOS } from '../lib/catalog';
 
 const FEATURE_META: Record<string, { icon: LucideIcon; desc: string }> = {
@@ -337,7 +338,7 @@ export function SiteHeader() {
                         <CreditCard className="w-4 h-4 text-zinc-400" />
                         Billing &amp; Plan
                       </Link>
-                      {normalizePlan(account.plan) !== 'business' ? (
+                      {!CLIPEX_FREE && normalizePlan(account.plan) !== 'business' ? (
                         <Link
                           href="/pricing"
                           role="menuitem"

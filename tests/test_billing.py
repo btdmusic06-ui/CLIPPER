@@ -71,6 +71,7 @@ def billing_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setenv('CLIPPER_ENFORCE_ENTITLEMENTS', '1')
     monkeypatch.setenv('CLIPPER_PUBLIC_URL', 'https://clipper-wheat.vercel.app')
+    monkeypatch.delenv('CLIPPER_FREE_MODE', raising=False)
 
     try:
         yield {'root': api.ROOT, 'tmp': tmp_path}
@@ -432,6 +433,62 @@ def test_free_daily_quota_120_min_and_rollover_and_paid_plans_unchanged(billing_
         assert info['allowance_period'] == 'month'
         assert accounts.charge(path, uid, expected_min) is True
         assert accounts.charge(path, uid, 1) is False
+
+
+def test_free_mode_gives_every_account_business_limits(billing_env, monkeypatch: pytest.MonkeyPatch):
+    path = api.db_path()
+    uid = accounts.register(path, 'free-mode@example.com', 'StrongPassword123!')
+    acct = accounts.account(path, uid)
+    assert not auth.has_feature(acct, 'ai_producer')
+
+    monkeypatch.setenv('CLIPPER_FREE_MODE', '1')
+    acct = accounts.account(path, uid)
+    assert acct['plan'] == 'free'  # the stored plan is untouched
+    assert acct['free_mode'] is True
+    assert acct['allowance'] == 1500
+    assert acct['allowance_period'] == 'month'
+    for feature in auth.BUSINESS_FEATURES:
+        assert auth.has_feature(acct, feature)
+        auth.enforce_feature(acct, feature)
+    auth.enforce_resolution(acct, '4k')
+    ent = auth.entitlements_for_plan('free')
+    assert ent['plan'] == 'free'
+    assert ent['free_mode'] is True
+    assert ent['max_resolution'] == '4k'
+    assert ent['watermark_free'] is True
+    assert ent['features'] == sorted(auth.BUSINESS_FEATURES)
+    assert auth.api_rate_limit_for_plan('free') == 300
+
+    # 1500 minutes a month, and usage resets on the calendar month (no Stripe renewal in free mode)
+    assert accounts.charge(path, uid, 1500) is True
+    assert accounts.charge(path, uid, 1) is False
+    assert accounts.account(path, uid)['remaining'] == 0
+    with accounts.closing(accounts.connect(path)) as c, c:
+        c.execute("UPDATE accounts SET usage_date='2000-01-15' WHERE id=?", (uid,))
+    assert accounts.account(path, uid)['remaining'] == 1500
+    assert accounts.charge(path, uid, 30) is True
+    assert accounts.account(path, uid)['used'] == 30
+
+    # Turning the switch off restores the stored plan's limits
+    monkeypatch.delenv('CLIPPER_FREE_MODE')
+    acct = accounts.account(path, uid)
+    assert acct['allowance'] == 120
+    assert acct['allowance_period'] == 'day'
+    assert not auth.has_feature(acct, 'ai_producer')
+
+
+def test_free_mode_shows_in_auth_me(billing_env, monkeypatch: pytest.MonkeyPatch):
+    client = TestClient(api.app)
+    _register_and_login(client, 'free-mode-api@example.com')
+    me = client.get('/auth/me').json()
+    assert me['free_mode'] is False
+    assert 'ai_producer' not in me['entitlements']['features']
+    monkeypatch.setenv('CLIPPER_FREE_MODE', '1')
+    me = client.get('/auth/me').json()
+    assert me['free_mode'] is True
+    assert me['plan'] == 'free'
+    assert me['entitlements']['features'] == sorted(auth.BUSINESS_FEATURES)
+    assert me['entitlements']['max_resolution'] == '4k'
 
 
 def test_admin_unlimited_allowance_and_entitlement_bypass(billing_env, monkeypatch: pytest.MonkeyPatch):

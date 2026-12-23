@@ -4,6 +4,7 @@ import { Sparkles } from 'lucide-react';
 import { AmbientHalo, MotionReveal } from '../components/MotionReveal';
 import { PageShell } from '../components/PageShell';
 import { PricingTiers } from '../components/PricingTiers';
+import { CLIPEX_FREE } from '../lib/freeMode';
 
 const COMPARE_ROWS: Array<{
   feature: string;
@@ -38,10 +39,12 @@ export default function PricingPage() {
                 Plans and pricing
               </p>
               <h1 className="mt-4 text-4xl sm:text-5xl lg:text-[56px] font-extrabold tracking-[-0.035em] leading-[1.04] text-white">
-                Choose the right plan for your edits.
+                {CLIPEX_FREE ? 'CLIPEX is free for now.' : 'Choose the right plan for your edits.'}
               </h1>
               <p className="mt-3.5 text-sm sm:text-base text-zinc-300/85 max-w-xl mx-auto leading-relaxed">
-                Start with the free plan. Compare export quality, editing features, and team tools as your workload grows.
+                {CLIPEX_FREE
+                  ? 'Every feature, 4K exports and 1,500 minutes a month. No card, no trial clock.'
+                  : 'Start with the free plan. Compare export quality, editing features, and team tools as your workload grows.'}
               </p>
             </div>
           </div>
@@ -51,7 +54,8 @@ export default function PricingPage() {
           <PricingTiers />
         </Suspense>
 
-        {/* Full Plan Comparison Table */}
+        {/* Full Plan Comparison Table (hidden while CLIPEX is free) */}
+        {CLIPEX_FREE ? null : (
         <div id="compare" className="mt-20 scroll-mt-24 max-w-5xl mx-auto stage-frame-violet">
           <div className="stage-inner-violet p-6 sm:p-8">
             <div className="flex flex-wrap items-end justify-between gap-4">
@@ -97,6 +101,7 @@ export default function PricingPage() {
             </div>
           </div>
         </div>
+        )}
       </section>
     </PageShell>
   );

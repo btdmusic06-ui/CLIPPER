@@ -80,7 +80,7 @@ def is_admin(account: dict[str, Any] | None) -> bool:
 
 def entitlements_for_plan(plan: str | None, *, is_admin: bool = False) -> dict[str, Any]:
     canonical = accounts.normalize_plan(plan)
-    spec = PLAN_ENTITLEMENTS[canonical]
+    spec = PLAN_ENTITLEMENTS[accounts.entitlement_plan(plan)]
     if is_admin:
         biz = PLAN_ENTITLEMENTS['business']
         return {
@@ -94,6 +94,7 @@ def entitlements_for_plan(plan: str | None, *, is_admin: bool = False) -> dict[s
             'api_rate_limit': max(spec['api_rate_limit'], biz['api_rate_limit']),
             'features': sorted(BUSINESS_FEATURES),
             'enforced': entitlements_enforced(),
+            'free_mode': accounts.free_mode(),
         }
     return {
         'plan': canonical,
@@ -106,14 +107,14 @@ def entitlements_for_plan(plan: str | None, *, is_admin: bool = False) -> dict[s
         'api_rate_limit': spec['api_rate_limit'],
         'features': sorted(spec['features']),
         'enforced': entitlements_enforced(),
+        'free_mode': accounts.free_mode(),
     }
 
 
 def has_feature(account: dict[str, Any], feature: str) -> bool:
     if is_admin(account):
         return True
-    canonical = accounts.normalize_plan(account.get('plan'))
-    return feature in PLAN_ENTITLEMENTS[canonical]['features']
+    return feature in PLAN_ENTITLEMENTS[accounts.entitlement_plan(account.get('plan'))]['features']
 
 
 def required_plan_for_feature(feature: str) -> str:
@@ -151,7 +152,7 @@ def enforce_resolution(account: dict[str, Any], resolution: str | None) -> None:
     if not entitlements_enforced() or not resolution or is_admin(account):
         return
     current = accounts.normalize_plan(account.get('plan'))
-    max_res = PLAN_ENTITLEMENTS[current]['max_resolution']
+    max_res = PLAN_ENTITLEMENTS[accounts.entitlement_plan(current)]['max_resolution']
     if RESOLUTION_ORDER.get(resolution, 1) > RESOLUTION_ORDER.get(max_res, 1):
         required = 'starter' if resolution == '1080p' else 'pro'
         raise HTTPException(
@@ -171,8 +172,7 @@ def api_rate_limit_for_plan(plan: str | None) -> int | None:
     """Return plan-specific Bearer API rate limit if no explicit CLIPPER_RATE_LIMIT env override is set."""
     if os.environ.get('CLIPPER_RATE_LIMIT'):
         return None
-    canonical = accounts.normalize_plan(plan)
-    limit = PLAN_ENTITLEMENTS[canonical]['api_rate_limit']
+    limit = PLAN_ENTITLEMENTS[accounts.entitlement_plan(plan)]['api_rate_limit']
     return limit if limit > 0 else 60
 
 

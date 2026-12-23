@@ -36,6 +36,7 @@ import {
   updateProfile,
   type BillingMe,
 } from '../../lib/authClient';
+import { CLIPEX_FREE } from '../../lib/freeMode';
 
 const FEATURE_LABELS: Record<string, string> = {
   brand_kit: 'Full Brand Kit & custom assets',
@@ -426,6 +427,7 @@ function BillingDashboard() {
                 Manage Billing
               </button>
             ) : null}
+            {CLIPEX_FREE ? null : (
             <Link
               href="/pricing"
               className={
@@ -437,6 +439,7 @@ function BillingDashboard() {
             >
               {normalizePlan(data.account.plan) === 'business' ? 'View plans' : 'Upgrade Plan'}
             </Link>
+            )}
           </div>
         </div>
 
