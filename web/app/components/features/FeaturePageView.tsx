@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2, Clock, Cpu } from 'lucide-react';
 import { FEATURES } from '../../lib/catalog';
-import type { FeatureConfig, ReadinessStatus } from '../../lib/featureTypes';
+import type { FeatureConfig } from '../../lib/featureTypes';
 import { PageShell } from '../PageShell';
 import { ToolImport } from '../ToolImport';
 import { FaqList } from '../FaqList';
@@ -26,29 +26,6 @@ import {
   TeamWorkspaceShowcase,
   ThumbnailShowcase,
 } from './Wave2Showcases';
-
-function StatusPill({ status, label }: { status: ReadinessStatus; label: string }) {
-  const styles =
-    status === 'ready'
-      ? 'border-cyan-400/35 bg-cyan-400/10 text-cyan-300'
-      : status === 'partial'
-        ? 'border-violet-400/35 bg-amber-400/10 text-violet-300'
-        : 'border-sky-400/35 bg-sky-400/10 text-sky-300';
-  const dot =
-    status === 'ready' ? 'bg-cyan-400' : status === 'partial' ? 'bg-amber-400' : 'bg-sky-400';
-
-  return (
-    <span
-      className={[
-        'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-mono uppercase tracking-[0.14em]',
-        styles,
-      ].join(' ')}
-    >
-      <span className={['w-1.5 h-1.5 rounded-full', dot].join(' ')} />
-      {label}
-    </span>
-  );
-}
 
 function FeatureShowcase({ slug }: { slug: string }) {
   switch (slug) {
@@ -116,14 +93,7 @@ export function FeaturePageView({ config }: { config: FeatureConfig }) {
           }}
         />
         <div className="relative max-w-4xl mx-auto text-center">
-          <div className="flex flex-wrap items-center justify-center gap-2.5">
-            <StatusPill status={config.status} label={config.statusLabel} />
-            <span className="text-[11px] font-mono uppercase tracking-[0.18em] text-zinc-500">
-              {config.eyebrow}
-            </span>
-          </div>
-
-          <h1 className="mt-5 text-4xl sm:text-6xl font-semibold tracking-[-0.035em] leading-[1.05] text-white">
+          <h1 className="text-4xl sm:text-6xl font-semibold tracking-[-0.035em] leading-[1.05] text-white">
             <span className="text-zinc-400">{config.headlineLead} </span>
             <span className="text-white">{config.headlineAccent}</span>
             {config.headlineTrail ? <span className="text-zinc-400"> {config.headlineTrail}</span> : null}
