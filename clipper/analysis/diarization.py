@@ -46,6 +46,15 @@ def diarize_speakers(media_path: str | Path) -> dict[str, Any]:
     """
     path = Path(media_path)
     token = _hf_token()
+    if not token:
+        return {
+            'engine': 'fallback-single-speaker',
+            'available': False,
+            'reason': 'HF_TOKEN is not set; pyannote.audio models cannot be loaded',
+            'speakers': [],
+            'turns': [],
+        }
+
     try:
         from pyannote.audio import Pipeline  # type: ignore
     except Exception as exc:
@@ -53,15 +62,6 @@ def diarize_speakers(media_path: str | Path) -> dict[str, Any]:
             'engine': 'fallback-single-speaker',
             'available': False,
             'reason': f'pyannote.audio unavailable: {exc.__class__.__name__}',
-            'speakers': [],
-            'turns': [],
-        }
-
-    if not token:
-        return {
-            'engine': 'fallback-single-speaker',
-            'available': False,
-            'reason': 'HF_TOKEN is not set; pyannote.audio models cannot be loaded',
             'speakers': [],
             'turns': [],
         }

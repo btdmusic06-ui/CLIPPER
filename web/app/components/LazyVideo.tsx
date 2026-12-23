@@ -12,7 +12,7 @@ export interface LazyVideoProps extends Omit<VideoHTMLAttributes<HTMLVideoElemen
  * network requests and hardware decoders on initial page load.
  */
 export const LazyVideo = forwardRef<HTMLVideoElement, LazyVideoProps>(function LazyVideo(
-  { src, autoPlay = false, preload = 'none', rootMargin = '220px', ...rest },
+  { src, autoPlay = false, playsInline = true, preload = 'none', rootMargin = '220px', ...rest },
   forwardedRef,
 ) {
   const innerRef = useRef<HTMLVideoElement | null>(null);
@@ -52,7 +52,9 @@ export const LazyVideo = forwardRef<HTMLVideoElement, LazyVideoProps>(function L
       src={inView ? src : undefined}
       preload={inView ? (preload === 'none' ? 'metadata' : preload) : 'none'}
       autoPlay={inView && autoPlay}
+      playsInline={playsInline}
       {...rest}
     />
   );
 });
+

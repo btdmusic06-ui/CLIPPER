@@ -5,6 +5,7 @@ import {
   BookOpen,
   CalendarDays,
   ChevronDown,
+  Clapperboard,
   CreditCard,
   Crown,
   FlaskConical,
@@ -37,6 +38,7 @@ export type StudioView =
   | 'labs'
   | 'producer'
   | 'videogen'
+  | 'faceless'
   | 'openmotion'
   | 'teams'
   | 'gallery'
@@ -131,6 +133,7 @@ export function StudioSidebar({
       items: [
         { id: 'home', label: 'Home', icon: Home, targetView: 'home' },
         { id: 'projects', label: 'My projects', icon: FolderOpen, targetView: 'projects', badge: projectsCount || undefined },
+        { id: 'faceless', label: 'Faceless video', icon: Clapperboard, targetView: 'faceless' },
         { id: 'brand', label: 'Brand kit', icon: Layers, targetView: 'brand', crown: true, dot: true },
         { id: 'assets', label: 'Asset library', icon: Library, targetView: 'assets' },
       ],
@@ -564,7 +567,7 @@ export function StudioSidebar({
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={onCloseMobile} />
-          <aside className="relative z-10 h-full w-[250px] max-w-[85vw] border-r border-white/10 shadow-2xl">
+          <aside className="relative z-10 h-full w-[268px] max-w-[85vw] border-r border-white/10 bg-[#141416] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-2xl">
             {sidebarContent(true)}
           </aside>
         </div>

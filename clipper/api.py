@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from clipper import media_env
 from clipper import ingestion
 from clipper import vision
+from clipper import faceless
 from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index
 from clipper.engine import candidates
 from clipper.advanced import rank, render
@@ -604,18 +605,26 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         return
     state(id, 'processing')
     queue_worker.mark_running(qdb, qid, 'Starting video clipping pipeline')
+    timings: dict[str, float] = {}
+    t_pipeline_start = time.perf_counter()
     try:
         if not (p / 'source.mp4').is_file():
-            url = json.loads((p / 'request.json').read_text()).get('source_url')
+            req_data = json.loads((p / 'request.json').read_text())
+            url = req_data.get('source_url')
+            source_meta = req_data.get('source_meta') if isinstance(req_data.get('source_meta'), dict) else None
             if url:
-                queue_worker.update_progress(qdb, qid, progress_pct=5, step='downloading', message='Downloading the video')
+                queue_worker.update_progress(qdb, qid, progress_pct=6, step='downloading', message='Downloading source video')
+                t_dl = time.perf_counter()
                 with tempfile.TemporaryDirectory(dir=p) as tmp:
-                    downloaded, _ = ingestion.download_remote_media(url, Path(tmp))
+                    downloaded, _ = ingestion.download_remote_media(url, Path(tmp), meta=source_meta)
                     shutil.move(str(downloaded), str(p / 'source.mp4'))
+                timings['download_s'] = round(time.perf_counter() - t_dl, 3)
         transcription_meta = {'engine': 'provided'}
         if words is None:
-            queue_worker.update_progress(qdb, qid, progress_pct=12, step='transcribing', message='Transcribing audio')
+            queue_worker.update_progress(qdb, qid, progress_pct=15, step='transcribing', message='Transcribing speech with Faster-Whisper')
+            t_tr = time.perf_counter()
             words, transcription_meta = ingestion.transcribe_video(p / 'source.mp4', language=language)
+            timings['transcribe_s'] = round(time.perf_counter() - t_tr, 3)
             if not words:
                 raise ValueError('No speech detected in video')
             (p / 'transcript.json').write_text(json.dumps({'words': words, 'meta': transcription_meta}))
@@ -623,9 +632,11 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
             state(id, 'canceled', 'Canceled by user')
             return
 
-        queue_worker.update_progress(qdb, qid, progress_pct=25, step='diarizing', message='Analyzing speaker turns')
+        queue_worker.update_progress(qdb, qid, progress_pct=28, step='diarizing', message='Analyzing speaker turns')
+        t_di = time.perf_counter()
         from clipper.analysis.diarization import assign_speakers, diarize_speakers
         diarization = diarize_speakers(p / 'source.mp4')
+        timings['diarize_s'] = round(time.perf_counter() - t_di, 3)
         if diarization.get('available') and diarization.get('turns'):
             words = assign_speakers(words, diarization['turns'])
             transcription_meta = dict(transcription_meta)
@@ -648,7 +659,8 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
             state(id, 'canceled', 'Canceled by user')
             return
 
-        queue_worker.update_progress(qdb, qid, progress_pct=45, step='analyzing_highlights', message='Extracting engaging moments')
+        queue_worker.update_progress(qdb, qid, progress_pct=35, step='analyzing_highlights', message='Scoring candidate moments')
+        t_pick = time.perf_counter()
         min_d, max_d = TARGET_LENGTH_BOUNDS.get(target_length or 'auto', (15, 60))
         total_span = (words[-1]['end'] - words[0]['start']) if words else 0
         if 0 < total_span < min_d:
@@ -657,7 +669,7 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         semantic = os.environ.get('CLIPPER_SEMANTIC') == '1' and bool(query)
         clips = []
         if os.environ.get('CLIPPER_OLLAMA') == '1':
-            queue_worker.update_progress(qdb, qid, progress_pct=35, step='picking_moments', message='AI is choosing the best moments')
+            queue_worker.update_progress(qdb, qid, progress_pct=42, step='picking_moments', message='AI is choosing the best moments')
             clips = pick_moments(words, query=query, min_duration=min_d, max_duration=max_d)
             rank(clips, query)  # adds relevance fields; the AI order is kept
         if not clips:
@@ -670,6 +682,7 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
             )
             if not semantic:
                 clips = rank(clips, query)
+        timings['pick_s'] = round(time.perf_counter() - t_pick, 3)
         if not clips:
             raise ValueError('No eligible clips')
 
@@ -712,12 +725,14 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
             with queue_worker.gpu_slot():
                 render(p / 'source.mp4', c, p / f'clip-{i}.mp4', tracking=tracking)
 
+        timings['total_s'] = round(time.perf_counter() - t_pipeline_start, 3)
         meta = {
             'transcription': transcription_meta,
             'source': media_env.probe_media(p / 'source.mp4'),
             'clip_count': len(clips),
             'score_disclaimer': 'Engagement scores are AI estimates, not guaranteed performance predictions.',
             'diarization': transcription_meta.get('diarization'),
+            'timings': timings,
         }
         (p / 'meta.json').write_text(json.dumps(meta))
         (p / 'manifest.json').write_text(json.dumps(clips))
@@ -1026,6 +1041,9 @@ def status(id: str, account: dict = Depends(current_account)):
         info['current_step'] = pj['current_step']
         info['eta_seconds'] = pj['eta_seconds']
         info['attempts'] = pj['attempts']
+        logs = pj.get('logs') or []
+        if logs and isinstance(logs[-1], dict) and logs[-1].get('message'):
+            info['status_message'] = str(logs[-1]['message'])
     if info.get('error'):
         info['error'] = _sanitize_error_text(info['error'], is_admin=(account.get('role') == 'admin'))
     return info
@@ -2618,6 +2636,87 @@ def api_video_gen_open_in_editor(job_id: str, account: dict = Depends(current_ac
 def api_video_gen_delete(job_id: str, account: dict = Depends(current_account)):
     return video_gen.delete_job(db_path(), ROOT, job_id, account['id'])
 
+
+
+
+# =============================================================================
+# Faceless Script-to-Video Generator
+# =============================================================================
+
+
+class FacelessJobRequest(BaseModel):
+    hook: str = Field(default='', max_length=180)
+    script: str = Field(default='', max_length=2400)
+    theme: str = Field(default='electric_cyber', max_length=40)
+    voice: str = Field(default='en-US-AndrewNeural', max_length=64)
+    caption_style: str = Field(default='karaoke', max_length=32)
+    highlight_color: str = Field(default='', max_length=16)
+    aspect_ratio: Literal['9:16', '16:9', '1:1'] = '9:16'
+    ambient_music: bool = True
+
+
+@app.get('/api/faceless/options')
+def api_faceless_options():
+    return faceless.get_options()
+
+
+@app.get('/api/faceless/jobs')
+def api_faceless_list(account: dict = Depends(current_account)):
+    return {'jobs': faceless.list_jobs(db_path(), account['id'])}
+
+
+@app.post('/api/faceless/jobs', status_code=202)
+def api_faceless_create(body: FacelessJobRequest, account: dict = Depends(current_account)):
+    try:
+        return faceless.create_job(
+            db_path(),
+            ROOT,
+            account['id'],
+            hook=body.hook,
+            script=body.script,
+            theme=body.theme,
+            voice=body.voice,
+            caption_style=body.caption_style,
+            highlight_color=body.highlight_color,
+            aspect_ratio=body.aspect_ratio,
+            ambient_music=body.ambient_music,
+            run_async=True,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@app.get('/api/faceless/jobs/{job_id}')
+def api_faceless_get(job_id: str, account: dict = Depends(current_account)):
+    item = faceless.get_job(db_path(), job_id, account['id'])
+    if not item:
+        raise HTTPException(404, 'Faceless video job not found')
+    return item
+
+
+@app.get('/api/faceless/jobs/{job_id}/media')
+def api_faceless_media(
+    job_id: str,
+    kind: Literal['video', 'poster'] = 'video',
+    download: int = 0,
+    account: dict = Depends(current_account),
+):
+    target = faceless.resolve_job_media(db_path(), ROOT, job_id, account['id'], kind=kind)
+    if not target:
+        raise HTTPException(404, 'Faceless media not ready')
+    mime = 'image/jpeg' if kind == 'poster' else 'video/mp4'
+    fname = f'clipper-faceless-{job_id[:8]}{target.suffix}'
+    if download and kind == 'video':
+        return FileResponse(target, media_type=mime, filename=fname, headers={'Content-Disposition': f'attachment; filename="{fname}"'})
+    return FileResponse(target, media_type=mime, filename=fname)
+
+
+@app.delete('/api/faceless/jobs/{job_id}')
+def api_faceless_delete(job_id: str, account: dict = Depends(current_account)):
+    ok = faceless.delete_job(db_path(), ROOT, job_id, account['id'])
+    if not ok:
+        raise HTTPException(404, 'Faceless video job not found')
+    return {'deleted': True, 'id': job_id}
 
 # =============================================================================
 # Password Recovery, Profile, GDPR Export & Account/Project Deletion

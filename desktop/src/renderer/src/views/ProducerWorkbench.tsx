@@ -892,7 +892,7 @@ export function ProducerWorkbench({
                       <Download className="h-3 w-3" /> MP4
                     </a>
                   </div>
-                  <video src={dl} controls className="max-h-48 w-full rounded-lg" />
+                  <video src={dl} controls playsInline className="max-h-48 w-full rounded-lg" />
                 </div>
               );
             })}

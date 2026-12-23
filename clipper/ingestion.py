@@ -148,7 +148,8 @@ def inspect_remote_media(url: str) -> dict[str, Any]:
         '--skip-download',
         '--dump-single-json',
         '--no-warnings',
-        '--socket-timeout', '20',
+        '--socket-timeout', '15',
+        '--extractor-retries', '2',
         '-f', YTDLP_FORMAT,  # so the size estimate is for what gets downloaded
         safe_url,
     ]
@@ -249,9 +250,23 @@ def search_videos(query: str, source: str = 'youtube', limit: int = 8) -> list[d
     return results
 
 
-def download_remote_media(url: str, dest_dir: Path) -> tuple[Path, dict[str, Any]]:
-    """SSRF-safe download via yt-dlp into dest_dir, enforcing size, duration, and dimension limits."""
-    meta = inspect_remote_media(url)
+def download_remote_media(
+    url: str,
+    dest_dir: Path,
+    *,
+    meta: dict[str, Any] | None = None,
+) -> tuple[Path, dict[str, Any]]:
+    """SSRF-safe download via yt-dlp into dest_dir, enforcing size, duration, and dimension limits.
+
+    When meta is already provided (e.g. from POST /projects/import-url), skip the
+    duplicate yt-dlp metadata extraction call and run only a fast SSRF re-validation.
+    """
+    if isinstance(meta, dict) and meta.get('url') and meta.get('duration'):
+        safe_url = validate_public_url(str(meta['url']), resolve_dns=True)
+        meta = dict(meta)
+        meta['url'] = safe_url
+    else:
+        meta = inspect_remote_media(url)
     dest_dir.mkdir(parents=True, exist_ok=True)
     out_tpl = str(dest_dir / 'downloaded.%(ext)s')
     ff_dir = str(Path(media_env.ffmpeg_bin()).parent) if media_env.find_binary('ffmpeg') else None
@@ -263,7 +278,12 @@ def download_remote_media(url: str, dest_dir: Path) -> tuple[Path, dict[str, Any
     cmd = _yt_dlp_base_cmd() + [
         '--no-playlist',
         '--no-warnings',
-        '--socket-timeout', '20',
+        '--no-mtime',
+        '--socket-timeout', '15',
+        '--concurrent-fragments', '8',
+        '--retries', '3',
+        '--fragment-retries', '3',
+        '--extractor-retries', '2',
         '--max-filesize', f'{limit}',
         '-f', video_format,
         '--merge-output-format', 'mp4',

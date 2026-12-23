@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Clapperboard,
   Clock,
   Film,
   Play,
@@ -239,6 +240,22 @@ export function Dashboard({
         }`}
       >
         <form onSubmit={(e) => void submit(e)} className="mx-auto max-w-[660px] space-y-3">
+          {/* Mode Switcher: Link/Upload Clip vs Generate Faceless Video */}
+          <div className="flex flex-wrap items-center justify-center gap-2 pb-1">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/45 bg-sky-500/15 px-3.5 py-1 text-[11.5px] font-semibold text-sky-100">
+              <Film className="h-3.5 w-3.5" />
+              Clip a link / upload
+            </span>
+            <button
+              type="button"
+              onClick={() => onNavigate('faceless')}
+              className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/40 bg-gradient-to-r from-violet-500/15 to-orange-500/15 px-3.5 py-1 text-[11.5px] font-semibold text-zinc-100 transition-colors hover:border-orange-400/60 hover:text-white"
+            >
+              <Clapperboard className="h-3.5 w-3.5 text-orange-300" />
+              Generate faceless video
+            </button>
+          </div>
+
           {/* Subtle Hover/Focus Tooltip */}
           <div className="flex h-5 items-center justify-center">
             {inputFocused || dragOver ? (
@@ -256,9 +273,9 @@ export function Dashboard({
               <button
                 type="button"
                 onClick={() => void chooseFile()}
-                className="inline-flex shrink-0 items-center gap-1.5 py-1.5 text-[13px] font-medium text-zinc-200 transition-colors hover:text-white"
+                className="inline-flex min-h-[44px] sm:min-h-0 shrink-0 items-center gap-1.5 rounded-xl px-2 py-2 sm:px-0 sm:py-1.5 text-[13.5px] sm:text-[13px] font-medium text-zinc-100 transition-colors hover:text-white active:bg-white/10"
               >
-                <Upload className="h-3.5 w-3.5" />
+                <Upload className="h-4 w-4 sm:h-3.5 sm:w-3.5 text-sky-300" />
                 <span>Upload</span>
               </button>
               <span className="h-5 w-px shrink-0 bg-white/12" aria-hidden="true" />
@@ -292,7 +309,7 @@ export function Dashboard({
             <button
               type="submit"
               disabled={busy}
-              className="whitespace-nowrap rounded-xl bg-white px-5 py-2.5 text-[13.5px] font-semibold text-[#111111] transition-colors hover:bg-zinc-200 disabled:opacity-60"
+              className="min-h-[44px] whitespace-nowrap rounded-xl bg-white px-5 py-2.5 text-[14px] sm:text-[13.5px] font-semibold text-[#111111] transition-colors hover:bg-zinc-200 disabled:opacity-60"
             >
               {busy ? 'Creating…' : 'Start creating'}
             </button>

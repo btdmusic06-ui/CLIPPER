@@ -1,0 +1,682 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Clapperboard,
+  Download,
+  Loader2,
+  Music2,
+  Sparkles,
+  Trash2,
+  Volume2,
+  Wand2,
+} from 'lucide-react';
+import * as api from '../lib/api';
+import { shareOrSaveMediaUrl } from '../lib/files';
+import type { FacelessJob, FacelessOptions } from '../lib/types';
+
+const STARTER_SCRIPTS: Array<{ label: string; hook: string; script: string; theme: string }> = [
+  {
+    label: 'AI Productivity Hook',
+    hook: 'Most people waste three hours a day on work AI handles in ten seconds.',
+    script:
+      'Pick one repetitive task you did yesterday. Automate the draft, keep the final taste check, and protect your deep work block. Small daily leverage compounds faster than working longer nights.',
+    theme: 'electric_cyber',
+  },
+  {
+    label: 'Creator Growth Story',
+    hook: 'Stop waiting for viral luck when your first three seconds are invisible.',
+    script:
+      'Open with tension before introducing yourself. Cut every half-second pause that kills momentum. When viewers feel the payoff is close, watch time climbs on its own.',
+    theme: 'fiery_pulse',
+  },
+  {
+    label: 'Midnight Discipline',
+    hook: 'Your habits after nine PM quietly decide who you become next year.',
+    script:
+      'Clear tomorrow’s top priority before closing your laptop. Put your phone in another room and give your mind quiet recovery. Consistency wins quietly while everyone else chases motivation.',
+    theme: 'iridescent_nebula',
+  },
+];
+
+const THEME_GRADIENTS: Record<string, string> = {
+  electric_cyber: 'linear-gradient(135deg, #060a1a 0%, #1d4ed8 48%, #7c3aed 100%)',
+  fiery_pulse: 'linear-gradient(135deg, #160711 0%, #ea580c 46%, #7c3aed 100%)',
+  iridescent_nebula: 'linear-gradient(135deg, #0f0722 0%, #7c3aed 48%, #0284c7 100%)',
+  midnight_noir: 'linear-gradient(135deg, #090a0f 0%, #2563eb 52%, #ea580c 100%)',
+};
+
+const FALLBACK_OPTIONS: FacelessOptions = {
+  available: true,
+  tts_primary: 'edge-tts',
+  tts_fallback: 'espeak-ng',
+  nvenc: true,
+  themes: [
+    {
+      id: 'electric_cyber',
+      label: 'Electric Horizon',
+      description: 'Electric blue plasma waves, kinetic grid, and violet bloom.',
+      accent_hex: '#38BDF8',
+      orb_a: [56, 189, 248],
+      orb_b: [168, 85, 247],
+    },
+    {
+      id: 'fiery_pulse',
+      label: 'Fiery Pulse',
+      description: 'Fiery orange light streaks, violet halo, and rising embers.',
+      accent_hex: '#FF6B2B',
+      orb_a: [255, 107, 43],
+      orb_b: [168, 85, 247],
+    },
+    {
+      id: 'iridescent_nebula',
+      label: 'Iridescent Nebula',
+      description: 'Iridescent violet nebula with electric blue starlight.',
+      accent_hex: '#A855F7',
+      orb_a: [168, 85, 247],
+      orb_b: [56, 189, 248],
+    },
+    {
+      id: 'midnight_noir',
+      label: 'Midnight Editorial',
+      description: 'Obsidian slate with crisp blue-orange rim lighting.',
+      accent_hex: '#38BDF8',
+      orb_a: [59, 130, 246],
+      orb_b: [255, 107, 43],
+    },
+  ],
+  voices: [
+    { id: 'en-US-AndrewNeural', label: 'Andrew (US · Warm Narrator)', gender: 'Male', locale: 'en-US' },
+    { id: 'en-US-AvaNeural', label: 'Ava (US · Crisp Modern)', gender: 'Female', locale: 'en-US' },
+    { id: 'en-US-ChristopherNeural', label: 'Christopher (US · Documentary)', gender: 'Male', locale: 'en-US' },
+    { id: 'en-US-EmmaNeural', label: 'Emma (US · Conversational)', gender: 'Female', locale: 'en-US' },
+    { id: 'en-US-BrianNeural', label: 'Brian (US · Confident Tech)', gender: 'Male', locale: 'en-US' },
+    { id: 'en-GB-OliverNeural', label: 'Oliver (UK · Editorial)', gender: 'Male', locale: 'en-GB' },
+    { id: 'en-GB-HollieNeural', label: 'Hollie (UK · Studio)', gender: 'Female', locale: 'en-GB' },
+  ],
+  caption_styles: ['karaoke', 'pop', 'bounce', 'box-highlight', 'bold', 'clean'],
+  highlight_colors: [
+    { id: '#38BDF8', label: 'Electric Blue' },
+    { id: '#FF6B2B', label: 'Fiery Orange' },
+    { id: '#A855F7', label: 'Iridescent Violet' },
+  ],
+  aspect_ratios: [
+    { id: '9:16', width: 1080, height: 1920 },
+    { id: '16:9', width: 1920, height: 1080 },
+    { id: '1:1', width: 1080, height: 1080 },
+  ],
+};
+
+function formatBytes(bytes?: number | null): string {
+  if (!bytes || bytes <= 0) return '—';
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function FacelessView({
+  offline,
+  initialScript = '',
+  onNotify,
+}: {
+  offline: boolean;
+  initialScript?: string;
+  onNotify: (message: string, tone?: 'info' | 'success' | 'error') => void;
+}) {
+  const [options, setOptions] = useState<FacelessOptions>(FALLBACK_OPTIONS);
+  const [jobs, setJobs] = useState<FacelessJob[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [hook, setHook] = useState('');
+  const [script, setScript] = useState(initialScript);
+  const [theme, setTheme] = useState('electric_cyber');
+  const [voice, setVoice] = useState('en-US-AndrewNeural');
+  const [captionStyle, setCaptionStyle] = useState('karaoke');
+  const [highlightColor, setHighlightColor] = useState('#38BDF8');
+  const [aspectRatio, setAspectRatio] = useState<'9:16' | '16:9' | '1:1'>('9:16');
+  const [ambientMusic, setAmbientMusic] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [savingVideo, setSavingVideo] = useState(false);
+  const [error, setError] = useState('');
+  const pollRef = useRef<number | null>(null);
+
+  const selectedJob = useMemo(
+    () => jobs.find((j) => j.id === selectedId) ?? jobs[0] ?? null,
+    [jobs, selectedId],
+  );
+
+  const wordCount = useMemo(() => {
+    const combined = `${hook} ${script}`.trim();
+    return combined ? combined.split(/\s+/).length : 0;
+  }, [hook, script]);
+
+  const estSeconds = useMemo(() => Math.max(2, Math.round(wordCount / 2.6)), [wordCount]);
+
+  const loadJobs = useCallback(async () => {
+    if (offline) return;
+    try {
+      const list = await api.listFacelessJobs();
+      setJobs(list);
+      setSelectedId((prev) => prev || (list[0]?.id ?? null));
+    } catch {
+      // Keep UI usable when backend isn't reachable yet
+    }
+  }, [offline]);
+
+  useEffect(() => {
+    if (offline) return;
+    void api.getFacelessOptions().then((opts) => {
+      if (opts?.themes?.length) setOptions(opts);
+    }).catch(() => {});
+    void loadJobs();
+  }, [offline, loadJobs]);
+
+  useEffect(() => {
+    const hasActive = jobs.some((j) => j.status === 'queued' || j.status === 'processing');
+    if (!hasActive || offline) {
+      if (pollRef.current !== null) {
+        window.clearInterval(pollRef.current);
+        pollRef.current = null;
+      }
+      return;
+    }
+    if (pollRef.current !== null) return;
+    pollRef.current = window.setInterval(() => {
+      void loadJobs();
+    }, 1200);
+    return () => {
+      if (pollRef.current !== null) {
+        window.clearInterval(pollRef.current);
+        pollRef.current = null;
+      }
+    };
+  }, [jobs, offline, loadJobs]);
+
+  async function handleGenerate(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    if (offline) {
+      setError('Local CLIPPER backend is offline. Start the server and try again.');
+      return;
+    }
+    const cleanScript = script.trim();
+    const cleanHook = hook.trim();
+    if ((cleanScript || cleanHook).length < 8) {
+      setError('Type a hook or short script (at least 8 characters) to generate your video.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const created = await api.createFacelessJob({
+        hook: cleanHook,
+        script: cleanScript || cleanHook,
+        theme,
+        voice,
+        caption_style: captionStyle,
+        highlight_color: highlightColor,
+        aspect_ratio: aspectRatio,
+        ambient_music: ambientMusic,
+      });
+      setJobs((prev) => [created, ...prev.filter((j) => j.id !== created.id)]);
+      setSelectedId(created.id);
+      onNotify('Faceless video queued — rendering voiceover & audio-reactive visuals.', 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not start faceless video generation.';
+      setError(msg);
+      onNotify(msg, 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDelete(id: string) {
+    try {
+      await api.deleteFacelessJob(id);
+      setJobs((prev) => prev.filter((j) => j.id !== id));
+      if (selectedId === id) setSelectedId(null);
+      onNotify('Faceless video deleted.', 'info');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Delete failed.', 'error');
+    }
+  }
+
+  function applyStarter(starter: (typeof STARTER_SCRIPTS)[number]) {
+    setHook(starter.hook);
+    setScript(starter.script);
+    setTheme(starter.theme);
+    const match = options.themes.find((t) => t.id === starter.theme);
+    if (match) setHighlightColor(match.accent_hex);
+    setError('');
+  }
+
+  const isRendering = selectedJob?.status === 'queued' || selectedJob?.status === 'processing';
+
+  return (
+    <div className="mx-auto max-w-[1220px] space-y-6 pb-12">
+      {/* Header Banner */}
+      <div className="relative overflow-hidden rounded-[26px] border border-white/[0.08] bg-[#141418] p-6 sm:p-7">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-30"
+          style={{
+            background:
+              'radial-gradient(600px circle at 12% 10%, rgba(56,189,248,0.28), transparent 60%), radial-gradient(520px circle at 88% 20%, rgba(168,85,247,0.28), transparent 60%), radial-gradient(480px circle at 58% 100%, rgba(255,107,43,0.22), transparent 65%)',
+          }}
+        />
+        <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-4">
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-sky-400/35 bg-gradient-to-br from-sky-500/20 via-violet-500/20 to-orange-500/20 text-sky-300">
+              <Clapperboard className="h-6 w-6" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
+                  Generate Faceless Video
+                </h1>
+                <span className="rounded-full border border-violet-400/35 bg-violet-500/15 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-violet-200">
+                  No link needed
+                </span>
+              </div>
+              <p className="mt-1 text-sm text-zinc-300">
+                Type a hook or script to render a faceless MP4 with real neural voiceover, audio-reactive motion visuals, and word-synced captions.
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2 text-[11px] font-mono text-zinc-300">
+            <span className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-2.5 py-1 text-sky-200">
+              TTS: {options.tts_primary || 'offline'}
+            </span>
+            <span className="rounded-lg border border-orange-400/30 bg-orange-500/10 px-2.5 py-1 text-orange-200">
+              {options.nvenc ? 'NVENC GPU' : 'CPU x264'}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Split Workspace */}
+      <div className="grid gap-6 lg:grid-cols-[1.12fr_0.88fr]">
+        {/* Left: Script & Style Controls */}
+        <form
+          onSubmit={(e) => void handleGenerate(e)}
+          className="space-y-5 rounded-[24px] border border-white/[0.08] bg-[#141418] p-5 sm:p-6"
+        >
+          {/* Starter Scripts */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+              Quick scripts
+            </span>
+            {STARTER_SCRIPTS.map((s) => (
+              <button
+                key={s.label}
+                type="button"
+                onClick={() => applyStarter(s)}
+                className="rounded-full border border-white/[0.1] bg-[#1c1c22] px-3 py-1 text-[11.5px] font-medium text-zinc-200 transition-colors hover:border-sky-400/50 hover:text-sky-200"
+              >
+                <Wand2 className="mr-1 inline h-3 w-3 text-violet-300" />
+                {s.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Hook Input */}
+          <div className="space-y-1.5">
+            <label className="flex items-center justify-between text-xs font-medium text-zinc-200">
+              <span>Opening Hook <span className="text-zinc-500">(optional badge + first spoken line)</span></span>
+              <span className="font-mono text-[10px] text-zinc-500">{hook.length}/180</span>
+            </label>
+            <input
+              type="text"
+              maxLength={180}
+              value={hook}
+              onChange={(e) => setHook(e.target.value)}
+              placeholder="e.g. Most creators lose 70% of viewers in the first two seconds."
+              className="w-full rounded-xl border border-white/[0.09] bg-[#1d1d23] px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 outline-none transition-colors focus:border-sky-400/60"
+            />
+          </div>
+
+          {/* Script Textarea */}
+          <div className="space-y-1.5">
+            <label className="flex items-center justify-between text-xs font-medium text-zinc-200">
+              <span>Script</span>
+              <span className="font-mono text-[10px] text-zinc-400">
+                {wordCount} words · ~{estSeconds}s · {script.length}/2400
+              </span>
+            </label>
+            <textarea
+              rows={5}
+              maxLength={2400}
+              value={script}
+              onChange={(e) => setScript(e.target.value)}
+              placeholder="Write what the narrator should say. Each sentence becomes a synced visual beat with dynamic captions — no face on screen."
+              className="w-full resize-y rounded-xl border border-white/[0.09] bg-[#1d1d23] px-3.5 py-3 text-sm leading-relaxed text-white placeholder:text-zinc-500 outline-none transition-colors focus:border-violet-400/60"
+            />
+          </div>
+
+          {/* Visual Themes */}
+          <div className="space-y-2">
+            <span className="text-xs font-medium text-zinc-200">Visual Theme</span>
+            <div className="grid grid-cols-2 gap-2.5">
+              {options.themes.map((t) => {
+                const active = theme === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => {
+                      setTheme(t.id);
+                      setHighlightColor(t.accent_hex);
+                    }}
+                    className={`group flex items-center gap-3 rounded-xl border p-2.5 text-left transition-all ${
+                      active
+                        ? 'border-sky-400/65 bg-sky-500/10'
+                        : 'border-white/[0.08] bg-[#1b1b21] hover:border-white/20'
+                    }`}
+                  >
+                    <span
+                      className="h-10 w-10 shrink-0 rounded-lg border border-white/15 shadow-inner"
+                      style={{ background: THEME_GRADIENTS[t.id] || THEME_GRADIENTS.electric_cyber }}
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs font-semibold text-white">{t.label}</span>
+                      <span className="block truncate text-[10.5px] text-zinc-400">{t.description}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Voice + Aspect Ratio */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="flex items-center gap-1.5 text-xs font-medium text-zinc-200">
+                <Volume2 className="h-3.5 w-3.5 text-sky-300" />
+                Voiceover
+              </label>
+              <select
+                value={voice}
+                onChange={(e) => setVoice(e.target.value)}
+                className="w-full rounded-xl border border-white/[0.09] bg-[#1d1d23] px-3 py-2.5 text-xs font-medium text-white outline-none focus:border-sky-400/60"
+              >
+                {options.voices.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="block text-xs font-medium text-zinc-200">Aspect Ratio</span>
+              <div className="grid grid-cols-3 gap-2">
+                {options.aspect_ratios.map((ar) => {
+                  const active = aspectRatio === ar.id;
+                  return (
+                    <button
+                      key={ar.id}
+                      type="button"
+                      onClick={() => setAspectRatio(ar.id)}
+                      className={`rounded-xl border py-2 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'border-orange-400/65 bg-orange-500/15 text-orange-100'
+                          : 'border-white/[0.08] bg-[#1b1b21] text-zinc-300 hover:border-white/20'
+                      }`}
+                    >
+                      {ar.id}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Caption Style + Highlight Color */}
+          <div className="grid gap-4 sm:grid-cols-[1.2fr_0.8fr]">
+            <div className="space-y-1.5">
+              <span className="block text-xs font-medium text-zinc-200">Caption Style</span>
+              <div className="flex flex-wrap gap-1.5">
+                {options.caption_styles.map((style) => {
+                  const active = captionStyle === style;
+                  return (
+                    <button
+                      key={style}
+                      type="button"
+                      onClick={() => setCaptionStyle(style)}
+                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium capitalize transition-colors ${
+                        active
+                          ? 'border-violet-400/70 bg-violet-500/20 text-violet-100'
+                          : 'border-white/[0.08] bg-[#1b1b21] text-zinc-300 hover:border-white/20'
+                      }`}
+                    >
+                      {style}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="block text-xs font-medium text-zinc-200">Accent Color</span>
+              <div className="flex items-center gap-2">
+                {options.highlight_colors.map((c) => {
+                  const active = highlightColor.toUpperCase() === c.id.toUpperCase();
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setHighlightColor(c.id)}
+                      title={c.label}
+                      className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-all ${
+                        active
+                          ? 'border-white/50 bg-white/10 text-white'
+                          : 'border-white/[0.08] bg-[#1b1b21] text-zinc-400 hover:border-white/20'
+                      }`}
+                    >
+                      <span
+                        className="h-3.5 w-3.5 rounded-full"
+                        style={{ backgroundColor: c.id }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Ambient Music Toggle */}
+          <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/[0.08] bg-[#1b1b21] px-3.5 py-2.5">
+            <span className="flex items-center gap-2.5 text-xs font-medium text-zinc-200">
+              <Music2 className="h-4 w-4 text-violet-300" />
+              Include subtle ambient synth bed underneath voiceover
+            </span>
+            <input
+              type="checkbox"
+              checked={ambientMusic}
+              onChange={(e) => setAmbientMusic(e.target.checked)}
+              className="h-4 w-4 accent-sky-400"
+            />
+          </label>
+
+          {error ? (
+            <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+              {error}
+            </div>
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={submitting || offline}
+            className="flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white shadow-lg transition-transform active:scale-[0.99] disabled:opacity-55"
+            style={{
+              background: 'linear-gradient(90deg, #2563eb 0%, #7c3aed 50%, #ff6b2b 100%)',
+            }}
+          >
+            {submitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Queueing generation…
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-4 w-4" />
+                Generate Faceless Video
+              </>
+            )}
+          </button>
+        </form>
+
+        {/* Right: Live Preview + Recent Outputs */}
+        <div className="space-y-5">
+          <div className="rounded-[24px] border border-white/[0.08] bg-[#141418] p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-white">Preview & Export</h2>
+              {selectedJob?.status === 'complete' && selectedJob.has_output ? (
+                <button
+                  type="button"
+                  disabled={savingVideo}
+                  onClick={async () => {
+                    if (!selectedJob) return;
+                    setSavingVideo(true);
+                    try {
+                      const outcome = await shareOrSaveMediaUrl(
+                        api.facelessMediaUrl(selectedJob.id, 'video', true),
+                        `clipper-faceless-${selectedJob.id.slice(0, 8)}.mp4`,
+                        selectedJob.hook || 'CLIPPER Faceless Video',
+                      );
+                      if (outcome === 'shared') {
+                        onNotify('Opened iPhone Share Sheet — tap Save Video to add to Photos.', 'success');
+                      } else if (outcome === 'downloaded') {
+                        onNotify('Downloading faceless MP4…', 'success');
+                      }
+                    } finally {
+                      setSavingVideo(false);
+                    }
+                  }}
+                  className="inline-flex min-h-[40px] sm:min-h-0 items-center gap-1.5 rounded-xl sm:rounded-lg border border-sky-400/40 bg-sky-500/15 px-3.5 py-2 sm:px-3 sm:py-1.5 text-xs font-semibold text-sky-100 transition-colors hover:bg-sky-500/25 disabled:opacity-60"
+                >
+                  {savingVideo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                  {savingVideo ? 'Preparing…' : 'Save / Download MP4'}
+                </button>
+              ) : null}
+            </div>
+
+            {selectedJob ? (
+              isRendering ? (
+                <div className="space-y-4 rounded-2xl border border-violet-400/30 bg-[#1a1a22] p-6 text-center">
+                  <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-sky-400/35 bg-sky-500/15">
+                    <Loader2 className="h-6 w-6 animate-spin text-sky-300" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-white capitalize">
+                      {selectedJob.stage.replace(/_/g, ' ')} — {selectedJob.progress}%
+                    </p>
+                    <p className="mt-1 text-xs text-zinc-400">{selectedJob.message}</p>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${Math.max(6, selectedJob.progress)}%`,
+                        background: 'linear-gradient(90deg, #38bdf8 0%, #a855f7 55%, #ff6b2b 100%)',
+                      }}
+                    />
+                  </div>
+                </div>
+              ) : selectedJob.status === 'failed' ? (
+                <div className="rounded-2xl border border-rose-500/35 bg-rose-500/10 p-5 text-xs text-rose-200">
+                  <p className="font-semibold text-rose-100">Generation failed</p>
+                  <p className="mt-1">{selectedJob.error || 'Unknown rendering error'}</p>
+                </div>
+              ) : selectedJob.has_output ? (
+                <div className="space-y-3">
+                  <div className="overflow-hidden rounded-2xl border border-white/[0.1] bg-black">
+                    <video
+                      key={selectedJob.id}
+                      src={api.facelessMediaUrl(selectedJob.id, 'video')}
+                      poster={selectedJob.has_poster ? api.facelessMediaUrl(selectedJob.id, 'poster') : undefined}
+                      controls
+                      playsInline
+                      className={`mx-auto w-full object-contain ${
+                        selectedJob.aspect_ratio === '9:16' ? 'max-h-[460px]' : 'max-h-[340px]'
+                      }`}
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 font-mono text-[10.5px]">
+                    <span className="rounded-md border border-sky-400/25 bg-sky-500/10 px-2 py-0.5 text-sky-200">
+                      {selectedJob.width}×{selectedJob.height}
+                    </span>
+                    <span className="rounded-md border border-violet-400/25 bg-violet-500/10 px-2 py-0.5 text-violet-200">
+                      {selectedJob.duration_s?.toFixed(1)}s
+                    </span>
+                    <span className="rounded-md border border-orange-400/25 bg-orange-500/10 px-2 py-0.5 text-orange-200">
+                      {selectedJob.encoder || 'h264'}
+                    </span>
+                    <span className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-300">
+                      {formatBytes(selectedJob.file_size)}
+                    </span>
+                    {selectedJob.tts_engine ? (
+                      <span className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-300">
+                        {selectedJob.tts_engine}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null
+            ) : (
+              <div className="grid min-h-[260px] place-items-center rounded-2xl border border-dashed border-white/[0.12] bg-[#18181e] p-6 text-center">
+                <div className="space-y-2">
+                  <Clapperboard className="mx-auto h-8 w-8 text-violet-300/70" />
+                  <p className="text-sm font-medium text-zinc-200">Your faceless video will appear here</p>
+                  <p className="text-xs text-zinc-400">
+                    Pick a starter script or write your own, then hit Generate.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Recent History */}
+          {jobs.length > 0 ? (
+            <div className="rounded-[24px] border border-white/[0.08] bg-[#141418] p-5 space-y-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                Recent Faceless Videos ({jobs.length})
+              </h3>
+              <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
+                {jobs.map((job) => {
+                  const active = selectedJob?.id === job.id;
+                  return (
+                    <div
+                      key={job.id}
+                      onClick={() => setSelectedId(job.id)}
+                      className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-2.5 transition-colors ${
+                        active
+                          ? 'border-sky-400/50 bg-sky-500/10'
+                          : 'border-white/[0.07] bg-[#1b1b21] hover:border-white/20'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium text-white">
+                          {job.hook || job.script}
+                        </p>
+                        <p className="mt-0.5 font-mono text-[10px] text-zinc-400">
+                          {job.aspect_ratio} · {job.caption_style} · {job.status}
+                          {job.duration_s ? ` · ${job.duration_s.toFixed(1)}s` : ''}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDelete(job.id);
+                        }}
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-zinc-400 hover:bg-rose-500/15 hover:text-rose-300"
+                        title="Delete"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}

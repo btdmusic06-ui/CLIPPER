@@ -76,26 +76,45 @@ def _fit(lines, first: int, last: int, min_duration: float, max_duration: float)
 def _ask_ollama(prompt: str) -> str:
     models = ollama_available_models(timeout=1.5)
     preferred = os.environ.get('CLIPPER_OLLAMA_MODEL', '').strip()
-    model = preferred if preferred in models else next(
-        (m for m in models if 'embed' not in m.lower()), '')
+    if preferred and preferred in models:
+        model = preferred
+    else:
+        # Prefer small fast local models that fit comfortably in VRAM before arbitrary fallback
+        fast_candidates = ('qwen3.5:4b', 'lfm3:1.7b', 'qwen3.5:9b')
+        model = next((m for m in fast_candidates if m in models), '')
+        if not model:
+            model = next(
+                (m for m in models if not any(skip in m.lower() for skip in ('embed', 'cloud', '20b', '32b', '70b'))),
+                next((m for m in models if 'embed' not in m.lower()), ''),
+            )
     if not model:
         raise RuntimeError('Ollama is not running or has no model')
     base = os.environ.get('CLIPPER_OLLAMA_URL', 'http://127.0.0.1:11434').rstrip('/')
+    # Right-size KV cache for the prompt so short videos avoid allocating 8K context
+    # and keep the model warm in VRAM across projects to skip cold reloads.
+    plen = len(prompt)
+    num_ctx = 2048 if plen <= 2500 else (4096 if plen <= 5500 else 8192)
+    keep_alive = os.environ.get('CLIPPER_OLLAMA_KEEP_ALIVE', '30m').strip() or '30m'
     payload = {
         'model': model,
         'prompt': prompt,
         'stream': False,
         'think': False,
+        'keep_alive': keep_alive,
         'format': _SCHEMA,
-        'options': {'temperature': 0.2, 'num_ctx': 8192, 'num_predict': 700},
+        'options': {'temperature': 0.2, 'num_ctx': num_ctx, 'num_predict': 400},
     }
     request = urllib.request.Request(
         f'{base}/api/generate', data=json.dumps(payload).encode(),
         headers={'Content-Type': 'application/json'},
     )
-    timeout = float(os.environ.get('CLIPPER_OLLAMA_PICK_TIMEOUT', '180'))
+    timeout = float(os.environ.get('CLIPPER_OLLAMA_PICK_TIMEOUT', '35'))
     with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.load(response).get('response', '')
+        data = json.load(response)
+        load_s = data.get('load_duration', 0) / 1e9
+        eval_s = data.get('eval_duration', 0) / 1e9
+        LOG.info('Ollama picked moments with %s (ctx=%d, load=%.2fs, eval=%.2fs)', model, num_ctx, load_s, eval_s)
+        return data.get('response', '')
 
 
 def _chunks(lines) -> list[list[str]]:

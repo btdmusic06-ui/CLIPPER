@@ -5,6 +5,8 @@ import type {
   Capabilities,
   Clip,
   ExportResolution,
+  FacelessJob,
+  FacelessOptions,
   OpenMotionJob,
   OpenMotionPlatform,
   OpenMotionReferenceProfile,
@@ -343,8 +345,14 @@ export function downloadBlob(blob: Blob, filename: string): void {
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
+  link.rel = 'noopener';
+  link.style.display = 'none';
+  document.body.appendChild(link);
   link.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => {
+    if (link.parentNode) link.parentNode.removeChild(link);
+    URL.revokeObjectURL(url);
+  }, 60_000);
 }
 
 /* ── Wave A & Wave B API Client Methods ─────────────────────────── */
@@ -727,4 +735,42 @@ export function openMotionMediaUrl(jobId: string, download = false): string {
 
 export function openMotionPackageUrl(jobId: string): string {
   return `/api/openmotion/jobs/${encodeURIComponent(jobId)}/package`;
+}
+
+
+// Faceless Script-to-Video Generator
+export async function getFacelessOptions(): Promise<FacelessOptions> {
+  return request('/api/faceless/options');
+}
+
+export async function listFacelessJobs(): Promise<FacelessJob[]> {
+  const res = await request<{ jobs: FacelessJob[] }>('/api/faceless/jobs');
+  return res.jobs || [];
+}
+
+export async function createFacelessJob(payload: {
+  hook?: string;
+  script: string;
+  theme: string;
+  voice: string;
+  caption_style: string;
+  highlight_color?: string;
+  aspect_ratio: '9:16' | '16:9' | '1:1';
+  ambient_music: boolean;
+}): Promise<FacelessJob> {
+  return jsonRequest('/api/faceless/jobs', 'POST', payload);
+}
+
+export async function getFacelessJob(jobId: string): Promise<FacelessJob> {
+  return request("/api/faceless/jobs/" + encodeURIComponent(jobId));
+}
+
+export async function deleteFacelessJob(jobId: string): Promise<{ deleted: boolean; id: string }> {
+  return request("/api/faceless/jobs/" + encodeURIComponent(jobId), { method: 'DELETE' });
+}
+
+export function facelessMediaUrl(jobId: string, kind: 'video' | 'poster' = 'video', download = false): string {
+  const params = new URLSearchParams({ kind });
+  if (download && kind === 'video') params.set('download', '1');
+  return "/api/faceless/jobs/" + encodeURIComponent(jobId) + "/media?" + params.toString();
 }

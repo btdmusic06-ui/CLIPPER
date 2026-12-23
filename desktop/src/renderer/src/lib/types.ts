@@ -29,6 +29,10 @@ export interface ProjectSummary {
   id: string;
   status: string;
   error: string | null;
+  progress_pct?: number;
+  current_step?: string;
+  eta_seconds?: number | null;
+  status_message?: string | null;
   title?: string;
   query?: string;
   target_length?: string;
@@ -589,4 +593,63 @@ export interface OpenMotionJob {
   result: OpenMotionJobResult | null;
   created_at: string;
   updated_at: string;
+}
+
+
+export interface FacelessTheme {
+  id: string;
+  label: string;
+  description: string;
+  accent_hex: string;
+  orb_a: number[];
+  orb_b: number[];
+}
+
+export interface FacelessVoice {
+  id: string;
+  label: string;
+  gender: string;
+  locale: string;
+}
+
+export interface FacelessOptions {
+  available: boolean;
+  tts_primary: string | null;
+  tts_fallback: string | null;
+  nvenc: boolean;
+  themes: FacelessTheme[];
+  voices: FacelessVoice[];
+  caption_styles: string[];
+  highlight_colors: Array<{ id: string; label: string }>;
+  aspect_ratios: Array<{ id: '9:16' | '16:9' | '1:1'; width: number; height: number }>;
+}
+
+export interface FacelessJob {
+  id: string;
+  status: 'queued' | 'processing' | 'complete' | 'failed';
+  stage: string;
+  progress: number;
+  message: string;
+  error: string | null;
+  hook: string;
+  script: string;
+  theme: string;
+  voice: string;
+  caption_style: string;
+  highlight_color: string;
+  aspect_ratio: '9:16' | '16:9' | '1:1';
+  ambient_music: boolean;
+  width?: number | null;
+  height?: number | null;
+  duration_s?: number | null;
+  word_count?: number | null;
+  beat_count?: number | null;
+  tts_engine?: string | null;
+  encoder?: string | null;
+  file_size?: number | null;
+  elapsed_s?: number | null;
+  has_output: boolean;
+  has_poster: boolean;
+  created_at: number;
+  updated_at: number;
 }

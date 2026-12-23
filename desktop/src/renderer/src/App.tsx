@@ -3,14 +3,19 @@ import {
   Activity,
   Bell,
   BookOpen,
+  Clapperboard,
   Crown,
   FlaskConical,
+  FolderKanban,
   Headphones,
   HelpCircle,
+  Home,
   Menu,
+  MoreHorizontal,
   RefreshCw,
   Search,
   Sparkles,
+  Wand2,
   X,
   Zap,
 } from 'lucide-react';
@@ -38,6 +43,7 @@ const LabsHubView = lazy(() => import('./views/StudioExtras').then((m) => ({ def
 const SocialAccountsView = lazy(() => import('./views/StudioExtras').then((m) => ({ default: m.SocialAccountsView })));
 const TeamsView = lazy(() => import('./views/TeamsView').then((m) => ({ default: m.TeamsView })));
 const VideoGenView = lazy(() => import('./views/VideoGenView').then((m) => ({ default: m.VideoGenView })));
+const FacelessView = lazy(() => import('./views/FacelessView').then((m) => ({ default: m.FacelessView })));
 const OpenMotionView = lazy(() => import('./views/OpenMotionView').then((m) => ({ default: m.OpenMotionView })));
 
 const viewFallback = (
@@ -49,6 +55,8 @@ const viewFallback = (
 const TOOL_VIEW: Record<string, StudioView> = {
   'video-gen': 'videogen',
   'ai-video': 'videogen',
+  faceless: 'faceless',
+  'faceless-video': 'faceless',
   openmotion: 'openmotion',
   'auto-edit': 'openmotion',
   'ai-producer': 'producer',
@@ -109,6 +117,7 @@ const VIEW_TITLE: Record<StudioView, string> = {
   labs: 'CLIPPER Labs',
   producer: 'AI Producer',
   videogen: 'AI Video Generation',
+  faceless: 'Faceless video',
   openmotion: 'OpenMotion Auto-Edit',
   teams: 'Team Workspaces',
   gallery: 'Inspiration Gallery',
@@ -498,12 +507,12 @@ export default function App() {
       >
         {/* Minimal obsidian top bar matching reference video */}
         {!isEditor ? (
-          <header className="sticky top-0 z-20 flex h-14 min-w-0 items-center justify-between gap-3 bg-[#0e0e10]/90 px-4 sm:px-6 backdrop-blur-md">
-            <div className="flex shrink-0 items-center gap-2">
+          <header className="sticky top-0 z-20 flex min-h-14 min-w-0 items-center justify-between gap-2 bg-[#0e0e10]/92 px-3.5 pt-[env(safe-area-inset-top)] sm:gap-3 sm:px-6 backdrop-blur-md border-b border-white/[0.05] lg:border-b-0">
+            <div className="flex min-w-0 shrink items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-[#1a1a1e] text-zinc-300 hover:bg-[#242429] lg:hidden"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-[#1a1a1e] text-zinc-300 hover:bg-[#242429] sm:h-8 sm:w-8 sm:rounded-lg lg:hidden"
                 aria-label="Open navigation"
               >
                 <Menu className="h-4 w-4" />
@@ -513,11 +522,13 @@ export default function App() {
                 onClick={() => setSearchOpen(true)}
                 title="Search projects & tools (⌘K)"
                 aria-label="Search"
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-white"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-white sm:h-8 sm:w-8 sm:rounded-lg"
               >
                 <Search className="h-4 w-4" />
               </button>
-              <span className="sr-only">{VIEW_TITLE[view]}</span>
+              <span className="truncate text-sm font-semibold text-white lg:sr-only">
+                {VIEW_TITLE[view]}
+              </span>
             </div>
 
             {/* Centered Upgrade Pill */}
@@ -582,9 +593,10 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setUpgradeOpen(true)}
-                className="rounded-lg border border-white/[0.08] bg-[#232328] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#2e2e35]"
+                className="rounded-lg border border-white/[0.08] bg-[#232328] px-2.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#2e2e35] sm:px-3.5 sm:py-1.5"
               >
-                Add credits
+                <span className="hidden sm:inline">Add credits</span>
+                <span className="sm:hidden">Credits</span>
               </button>
 
               {/* Notifications & Engine Status Popover */}
@@ -668,7 +680,9 @@ export default function App() {
 
         <main
           className={`min-w-0 flex-1 overflow-x-hidden ${
-            isEditor ? 'overflow-hidden p-2' : 'overflow-y-auto px-4 py-5 sm:px-6'
+            isEditor
+              ? 'overflow-y-auto p-2 pb-[calc(1rem+env(safe-area-inset-bottom))] lg:overflow-hidden'
+              : 'overflow-y-auto px-3.5 py-4 pb-[calc(5.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-5 lg:pb-8'
           }`}
         >
           {offline && !bannerDismissed && !isEditor ? (
@@ -836,6 +850,14 @@ export default function App() {
             />
           ) : null}
 
+          {view === 'faceless' ? (
+            <FacelessView
+              key={account?.email || 'signed-out'}
+              offline={offline}
+              onNotify={notify}
+            />
+          ) : null}
+
           {view === 'videogen' ? (
             <VideoGenView
               key={account?.email || 'signed-out'}
@@ -875,9 +897,46 @@ export default function App() {
         </main>
       </div>
 
+      {/* Sticky Mobile Bottom Tab Bar (iPhone / Android full parity) */}
+      {!isEditor && (account || offline) ? (
+        <nav
+          aria-label="Mobile Studio Navigation"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.09] bg-[#0e0e12]/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] lg:hidden"
+        >
+          <div className="mx-auto grid max-w-md grid-cols-5 px-1 py-1">
+            {(
+              [
+                { id: 'home', label: 'Home', icon: Home, active: view === 'home', action: () => navigate('home') },
+                { id: 'projects', label: 'Projects', icon: FolderKanban, active: view === 'projects' || view === 'results', action: () => navigate('projects') },
+                { id: 'faceless', label: 'Faceless', icon: Clapperboard, active: view === 'faceless', action: () => navigate('faceless') },
+                { id: 'producer', label: 'AI Tools', icon: Wand2, active: view === 'producer' || view === 'openmotion' || view === 'videogen', action: () => navigate('producer') },
+                { id: 'more', label: 'More', icon: MoreHorizontal, active: mobileMenuOpen, action: () => setMobileMenuOpen(true) },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={item.action}
+                  className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10.5px] font-medium transition-colors ${
+                    item.active ? 'text-sky-300' : 'text-zinc-400 active:text-white'
+                  }`}
+                >
+                  <span className={`grid h-7 w-10 place-items-center rounded-full transition-colors ${item.active ? 'bg-gradient-to-r from-sky-500/20 via-violet-500/20 to-orange-500/20 text-sky-300' : ''}`}>
+                    <Icon className="h-[18px] w-[18px]" />
+                  </span>
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      ) : null}
+
       {/* Floating Bottom-Right Help / Support Button */}
       {!isEditor ? (
-        <div className="fixed bottom-5 right-5 z-30">
+        <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-30 lg:bottom-5 lg:right-5">
           {supportOpen ? (
             <div className="mb-3 w-64 rounded-2xl border border-white/12 bg-[#16161a] p-3.5 shadow-2xl space-y-2">
               <div className="flex items-center justify-between">

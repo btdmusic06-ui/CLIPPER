@@ -27,6 +27,7 @@ import { QuickScheduleModal } from '../components/QuickScheduleModal';
 import type { ProducerTabId } from '../components/StudioSidebar';
 import { UpgradeResolutionModal } from '../components/UpgradeResolutionModal';
 import * as api from '../lib/api';
+import { shareOrSaveVideoBlob } from '../lib/files';
 import {
   clipHookTitle,
   computeScoreBreakdown,
@@ -212,8 +213,19 @@ export function ProjectResults({
     }
     try {
       const blob = await api.downloadClipAtResolution(projectId, clipNumber, res);
-      api.downloadBlob(blob, `clipper-${shortId(projectId)}-clip-${clipNumber}-${res}.mp4`);
-      onNotify?.(`Downloaded Clip #${clipNumber} in ${meta?.label || res}.`, 'success');
+      const outcome = await shareOrSaveVideoBlob(
+        blob,
+        `clipper-${shortId(projectId)}-clip-${clipNumber}-${res}.mp4`,
+        `CLIPPER Clip #${clipNumber}`,
+      );
+      if (outcome !== 'cancelled') {
+        onNotify?.(
+          outcome === 'shared'
+            ? `Ready to save Clip #${clipNumber} (${meta?.label || res}).`
+            : `Downloaded Clip #${clipNumber} in ${meta?.label || res}.`,
+          'success',
+        );
+      }
     } catch (err) {
       if (err instanceof api.ApiError && err.code === 'upgrade_required') {
         const reqPlan = err.requiredPlan === 'starter' ? 'starter' : 'pro';
@@ -228,8 +240,8 @@ export function ProjectResults({
 
   const videoRefs = useRef<Record<number, HTMLVideoElement | null>>({});
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (background = false) => {
+    if (!background) setLoading(true);
     setError('');
     try {
       const info = await api.getProject(projectId);
@@ -244,20 +256,27 @@ export function ProjectResults({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load project.');
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }, [projectId]);
 
   useEffect(() => {
-    void load();
+    void load(false);
   }, [load]);
 
-  // Poll while processing
+  // Poll while processing with faster refresh and clean stop on terminal states
   useEffect(() => {
-    if (!project || project.status === 'complete' || project.status === 'failed') return;
+    if (
+      !project ||
+      project.status === 'complete' ||
+      project.status === 'failed' ||
+      project.status === 'canceled'
+    ) {
+      return;
+    }
     const timer = window.setInterval(() => {
-      void load();
-    }, 3500);
+      void load(true);
+    }, 2000);
     return () => window.clearInterval(timer);
   }, [project, load]);
 
@@ -412,41 +431,92 @@ export function ProjectResults({
 
   if (project.status !== 'complete') {
     const isFailed = project.status === 'failed';
+    const isCanceled = project.status === 'canceled';
     const stages = ['Ingest footage', 'Transcribe speech', 'Score & rank hooks', 'Render vertical clips'];
+    const step = (project.current_step || '').toLowerCase();
+    const pct = Math.max(0, Math.min(100, Number(project.progress_pct ?? 0)));
+    let activeStage = 0;
+    if (step === 'rendering_clips' || step === 'auto_editing' || step === 'saving' || pct >= 55) {
+      activeStage = 3;
+    } else if (step === 'analyzing_highlights' || step === 'picking_moments' || pct >= 35) {
+      activeStage = 2;
+    } else if (step === 'transcribing' || step === 'diarizing' || pct >= 12) {
+      activeStage = 1;
+    } else {
+      activeStage = 0;
+    }
+    const statusLabel = isFailed
+      ? 'Processing failed'
+      : isCanceled
+        ? 'Processing canceled'
+        : project.status_message || `Status: ${project.status} — auto-refreshing`;
     return (
-      <div className="mx-auto max-w-3xl space-y-6 pt-4">
-        <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white">
+      <div className="mx-auto max-w-3xl space-y-6 py-10">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white"
+        >
           <ArrowLeft className="h-3.5 w-3.5" /> All Projects
         </button>
         <div className="studio-hero-glow rounded-3xl border border-white/10 p-8 space-y-6 text-center">
           <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-violet-500/35 bg-violet-500/15">
-            <Sparkles className={`h-6 w-6 ${isFailed ? 'text-rose-400' : 'text-violet-300 animate-pulse'}`} />
+            <Sparkles className={`h-6 w-6 ${isFailed || isCanceled ? 'text-rose-400' : 'text-sky-300 animate-pulse'}`} />
           </div>
           <div>
             <h2 className="text-2xl font-bold text-white">
               {project.title || `Project ${shortId(project.id)}`}
             </h2>
-            <p className="mt-1 text-sm text-zinc-400 capitalize">
-              {isFailed ? 'Processing failed' : `Status: ${project.status} — auto-refreshing`}
-            </p>
+            <p className="mt-1 text-sm text-zinc-300">{statusLabel}</p>
           </div>
-          {isFailed ? (
+          {isFailed || isCanceled ? (
             <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-left text-xs text-rose-200">
-              {project.error || 'An error occurred while processing this video.'}
+              {project.error || (isCanceled ? 'This project was canceled before completion.' : 'An error occurred while processing this video.')}
             </div>
           ) : (
-            <div className="grid sm:grid-cols-4 gap-2 text-left">
-              {stages.map((stage, i) => (
-                <div
-                  key={stage}
-                  className={`rounded-xl border p-3 text-xs ${
-                    i === 0 ? 'border-orange-400/40 bg-orange-400/10 text-orange-100' : 'border-white/[0.08] bg-black/40 text-zinc-400'
-                  }`}
-                >
-                  <p className="font-mono text-[10px] text-zinc-500">0{i + 1}</p>
-                  <p className="mt-1 font-medium">{stage}</p>
+            <div className="space-y-4">
+              <div className="space-y-1.5 text-left">
+                <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
+                  <span>{step ? step.replace(/_/g, ' ') : project.status}</span>
+                  <span>{pct}%</span>
                 </div>
-              ))}
+                <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full transition-all duration-500"
+                    style={{
+                      width: `${Math.max(4, pct)}%`,
+                      background: 'linear-gradient(90deg, #38bdf8 0%, #a855f7 55%, #ff6b2b 100%)',
+                    }}
+                  />
+                </div>
+              </div>
+              <div className="grid sm:grid-cols-4 gap-2 text-left">
+                {stages.map((stage, i) => {
+                  const done = i < activeStage;
+                  const active = i === activeStage;
+                  return (
+                    <div
+                      key={stage}
+                      className={`rounded-xl border p-3 text-xs transition-colors ${
+                        active
+                          ? 'border-orange-400/50 bg-orange-500/15 text-orange-100'
+                          : done
+                            ? 'border-sky-400/40 bg-sky-500/10 text-sky-100'
+                            : 'border-white/[0.08] bg-black/40 text-zinc-400'
+                      }`}
+                    >
+                      <p className="flex items-center justify-between font-mono text-[10px]">
+                        <span className={done ? 'text-sky-300' : active ? 'text-orange-300' : 'text-zinc-500'}>
+                          0{i + 1}
+                        </span>
+                        {done ? <Check className="h-3.5 w-3.5 text-sky-300" /> : null}
+                        {active ? <Loader2 className="h-3 w-3 animate-spin text-orange-300" /> : null}
+                      </p>
+                      <p className="mt-1 font-medium">{stage}</p>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
@@ -854,7 +924,7 @@ export function ProjectResults({
                         </button>
                         {downloadMenuClip === clipNumber ? (
                           <div
-                            className="absolute left-0 bottom-11 z-40 w-60 rounded-2xl border border-white/12 bg-[#17171f] p-1.5 shadow-2xl text-xs"
+                            className="absolute left-0 bottom-11 z-40 w-60 max-w-[calc(100vw-2.5rem)] rounded-2xl border border-white/12 bg-[#17171f] p-1.5 shadow-2xl text-xs"
                             onMouseLeave={() => setDownloadMenuClip(null)}
                           >
                             <p className="px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">

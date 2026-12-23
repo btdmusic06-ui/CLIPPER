@@ -41,7 +41,7 @@ import { CaptionStylePreview } from '../components/CaptionStylePreview';
 import { QuickScheduleModal } from '../components/QuickScheduleModal';
 import { UpgradeResolutionModal } from '../components/UpgradeResolutionModal';
 import * as api from '../lib/api';
-import { pickLocalFile } from '../lib/files';
+import { pickLocalFile, shareOrSaveVideoBlob } from '../lib/files';
 import {
   CAPTION_PRESET_META,
   clipHookTitle,
@@ -147,6 +147,7 @@ export function Editor({
 
   const [tool, setTool] = useState<Tool>('caption');
   const [leftTab, setLeftTab] = useState<LeftTab>('transcript');
+  const [mobilePane, setMobilePane] = useState<'tools' | 'transcript'>('tools');
   const [timelineOpen, setTimelineOpen] = useState(true);
   const [exportOpen, setExportOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -578,8 +579,19 @@ export function Editor({
     }
     try {
       const blob = await api.downloadUrlAsBlob(dlUrl);
-      api.downloadBlob(blob, `clipper-${shortId(projectId)}-clip-${clipIndex}-${targetRes}.mp4`);
-      onNotify?.(`Exported Clip #${clipIndex} (${targetRes === '4k' ? '4K UHD' : targetRes}).`, 'success');
+      const outcome = await shareOrSaveVideoBlob(
+        blob,
+        `clipper-${shortId(projectId)}-clip-${clipIndex}-${targetRes}.mp4`,
+        `CLIPPER Clip #${clipIndex}`,
+      );
+      if (outcome !== 'cancelled') {
+        onNotify?.(
+          outcome === 'shared'
+            ? `Ready to save Clip #${clipIndex} (${targetRes === '4k' ? '4K UHD' : targetRes}).`
+            : `Exported Clip #${clipIndex} (${targetRes === '4k' ? '4K UHD' : targetRes}).`,
+          'success',
+        );
+      }
     } catch (err) {
       if (err instanceof api.ApiError && err.code === 'upgrade_required') {
         setUpgradePrompt({
@@ -666,9 +678,9 @@ export function Editor({
   const totalClipSpan = Math.max(0.1, (clip?.end ?? 1) - (clip?.start ?? 0));
 
   return (
-    <div className="flex h-[calc(100vh-1rem)] flex-col gap-2.5 overflow-hidden">
+    <div className="flex min-h-[calc(100dvh-1rem)] flex-col gap-2.5 lg:h-[calc(100dvh-1rem)] lg:overflow-hidden">
       {/* TOP STUDIO BAR */}
-      <header className="flex flex-nowrap items-center justify-between gap-2 overflow-x-auto rounded-2xl border border-white/[0.08] bg-[#111115] px-2.5 py-1.5">
+      <header className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 rounded-2xl border border-white/[0.08] bg-[#111115] px-2.5 py-2 lg:py-1.5">
         <div className="flex shrink-0 min-w-0 items-center gap-1.5">
           <button
             type="button"
@@ -924,10 +936,85 @@ export function Editor({
         </div>
       </header>
 
+      {/* MOBILE FRAMING & UNDO BAR (< lg) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/[0.08] bg-[#111115] px-2.5 py-2 lg:hidden">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex rounded-xl border border-white/[0.08] bg-black/50 p-0.5 text-[11px]">
+            {RATIOS.map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRatio(r)}
+                className={`rounded-lg px-2 py-1 font-mono ${ratio === r ? 'bg-violet-500 text-white' : 'text-zinc-400 hover:text-zinc-200'}`}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+          <select
+            value={layout}
+            onChange={(e) => setLayout(e.target.value as typeof layout)}
+            aria-label="Frame layout"
+            className="rounded-xl border border-white/10 bg-black/60 px-2 py-1 text-xs text-white outline-none"
+          >
+            <option value="Fill">Fill</option>
+            <option value="Split">Split</option>
+            <option value="Fit">Fit</option>
+          </select>
+          <button
+            type="button"
+            onClick={() => setTrackOn((v) => !v)}
+            className={`rounded-xl border px-2 py-1 text-[11px] font-medium ${trackOn ? 'border-orange-400/45 bg-orange-400/15 text-orange-200' : 'border-white/10 text-zinc-400'}`}
+          >
+            Track {trackOn ? 'ON' : 'OFF'}
+          </button>
+        </div>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            disabled={!past.length}
+            onClick={undo}
+            title="Undo"
+            aria-label="Undo"
+            className="grid h-8 w-8 place-items-center rounded-lg border border-white/10 text-zinc-300 hover:bg-white/[0.06] disabled:opacity-35"
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            disabled={!future.length}
+            onClick={redo}
+            title="Redo"
+            aria-label="Redo"
+            className="grid h-8 w-8 place-items-center rounded-lg border border-white/10 text-zinc-300 hover:bg-white/[0.06] disabled:opacity-35"
+          >
+            <Redo2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
       {/* MAIN 3-PANE WORKSPACE */}
       <div className="grid flex-1 min-h-0 gap-2.5 lg:grid-cols-[296px_minmax(0,1fr)_336px] xl:grid-cols-[316px_minmax(0,1fr)_356px]">
+        {/* MOBILE PANE SWITCHER (keeps Video Preview always on top on iPhone) */}
+        <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/[0.08] bg-[#111115] p-1 text-xs font-medium lg:hidden">
+          <button
+            type="button"
+            onClick={() => setMobilePane('tools')}
+            className={`min-h-[40px] rounded-xl transition-colors ${mobilePane === 'tools' ? 'bg-gradient-to-r from-sky-500/20 via-violet-500/25 to-orange-500/20 text-white border border-sky-400/35' : 'text-zinc-400'}`}
+          >
+            Style &amp; Tools
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobilePane('transcript')}
+            className={`min-h-[40px] rounded-xl transition-colors ${mobilePane === 'transcript' ? 'bg-gradient-to-r from-sky-500/20 via-violet-500/25 to-orange-500/20 text-white border border-sky-400/35' : 'text-zinc-400'}`}
+          >
+            Transcript &amp; Notes
+          </button>
+        </div>
+
         {/* LEFT PANE: Transcript / Comments / Insights */}
-        <aside className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111115]">
+        <aside className={`${mobilePane === 'transcript' ? 'flex max-h-[520px]' : 'hidden'} lg:flex lg:max-h-none min-h-0 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111115]`}>
           <div className="grid grid-cols-3 border-b border-white/[0.07] p-1 text-[11px] font-medium">
             {([
               ['transcript', 'Transcript'],
@@ -1252,7 +1339,7 @@ export function Editor({
         </aside>
 
         {/* CENTER STAGE: Video Canvas + Transport */}
-        <section className="flex min-h-0 flex-col gap-2">
+        <section className="order-first lg:order-none flex min-h-[360px] lg:min-h-0 flex-col gap-2">
           <div className="studio-stage-bg relative flex flex-1 min-h-0 items-center justify-center overflow-hidden rounded-2xl border border-white/[0.08] p-3 sm:p-4">
             <div
               ref={stageRef}
@@ -1297,6 +1384,7 @@ export function Editor({
                   key={preview}
                   src={preview}
                   muted={audio.mute}
+                  playsInline
                   onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
                   onPlay={() => setPlaying(true)}
                   onPause={() => setPlaying(false)}
@@ -1481,7 +1569,7 @@ export function Editor({
         </section>
 
         {/* RIGHT PANE: Tool Rail + Inspector */}
-        <aside className="flex min-h-0 gap-2 overflow-hidden">
+        <aside className={`${mobilePane === 'tools' ? 'flex max-h-[560px]' : 'hidden'} lg:flex lg:max-h-none min-h-0 gap-2 overflow-hidden`}>
           <div className="flex w-[60px] shrink-0 flex-col items-center gap-1 overflow-y-auto rounded-2xl border border-white/[0.08] bg-[#111115] py-2">
             {TOOLS.map((item) => {
               const Icon = item.icon;

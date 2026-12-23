@@ -19,3 +19,5 @@ web/tsconfig.tsbuildinfo
 *.log
 .DS_Store
 node_modules
+.vercel
+.env*
