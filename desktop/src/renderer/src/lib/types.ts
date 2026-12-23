@@ -1,3 +1,5 @@
+import type { CaptionStyleId } from './format';
+
 export type ExportResolution = '720p' | '1080p' | '1440p' | '4k';
 
 export interface AccountEntitlements {
@@ -119,7 +121,7 @@ export interface Capabilities {
 }
 
 export interface Brand {
-  style: 'karaoke' | 'clean' | 'bold' | 'pop' | 'bounce' | 'box-highlight';
+  style: CaptionStyleId;
   accent: string;
   watermark: string;
   watermark_logo: boolean;
@@ -178,7 +180,7 @@ export interface PublishingPlan {
 
 export interface BrandKit {
   name: string;
-  caption_style: 'karaoke' | 'clean' | 'bold' | 'pop' | 'bounce' | 'box-highlight';
+  caption_style: CaptionStyleId;
   accent: string;
   highlight: string;
   font: string;
@@ -240,7 +242,8 @@ export const DEFAULT_AUDIO: AudioOptions = {
 };
 
 export const LANGUAGES = [
-  ['', 'Auto-detect'],
+  ['', 'Default (English)'],
+  ['auto', 'Auto-detect (less reliable)'],
   ['en', 'English'],
   ['es', 'Spanish'],
   ['fr', 'French'],

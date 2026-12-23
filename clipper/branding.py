@@ -128,14 +128,29 @@ def ffmpeg_export_args(
     return base + ['-vf', video_vf] + dur_args + fps_args + v_enc + a_args + [out.name]
 
 
-CAPTION_PRESETS = ('karaoke', 'clean', 'bold', 'pop', 'bounce', 'box-highlight')
+CAPTION_PRESETS = (
+    'karaoke',
+    'clean',
+    'bold',
+    'pop',
+    'bounce',
+    'box-highlight',
+    'neon-glow',
+    'cinema',
+    'viral-punch',
+    'glass-pill',
+    'editorial-serif',
+    'retro-vhs',
+    'brutalist',
+    'underline-accent',
+)
 
 
 def branded_captions(clip, brand):
     if brand.style not in CAPTION_PRESETS:
         raise ValueError('Unknown style')
     source_color = brand.accent
-    if brand.style in ('karaoke', 'pop', 'bounce', 'box-highlight') and brand.highlight.upper() != '#A855F7':
+    if brand.style != 'clean' and brand.highlight.upper() != '#A855F7':
         source_color = brand.highlight
     color = source_color[5:7] + source_color[3:5] + source_color[1:3]
     ass = captions(clip).replace('DejaVu Sans,68,', 'DejaVu Sans,' + str(brand.font_size) + ',')
@@ -154,6 +169,70 @@ def branded_captions(clip, brand):
         ass = ass.replace(
             r'{\c&H00FFFF&}',
             r'{\bord10\3c&H' + color + r'&\4c&H000000&\c&HFFFFFF&}',
+        )
+    elif brand.style == 'neon-glow':
+        ass = ass.replace(',1,5,0,2,', ',1,3,0,2,')
+        ass = ass.replace(
+            r'{\c&HFFFFFF&}',
+            r'{\blur0\bord3\3c&H000000&\c&HFFFFFF&}',
+        )
+        ass = ass.replace(
+            r'{\c&H00FFFF&}',
+            r'{\blur6\bord4\3c&H' + color + r'&\c&HFFFFFF&}',
+        )
+    elif brand.style == 'cinema':
+        ass = ass.replace(',100,100,0,0,', ',100,100,1.5,0,')
+        ass = ass.replace(',1,5,0,2,', ',1,2,4,2,')
+        ass = ass.replace(r'\c&H00FFFF&', r'\c&H' + color + '&')
+    elif brand.style == 'viral-punch':
+        ass = ass.replace(',1,5,0,2,', ',1,8,5,2,')
+        ass = ass.replace(
+            r'{\c&HFFFFFF&}',
+            r'{\fscx100\fscy100\c&HFFFFFF&}',
+        )
+        ass = ass.replace(
+            r'{\c&H00FFFF&}',
+            r'{\fscx132\fscy132\t(0,110,\fscx108\fscy108)\c&H' + color + '&}',
+        )
+    elif brand.style == 'glass-pill':
+        ass = ass.replace('&H00000000,&H00000000,', '&H6618181B,&H6618181B,')
+        ass = ass.replace(',1,5,0,2,', ',3,12,0,2,')
+        ass = ass.replace(r'\c&H00FFFF&', r'\c&H' + color + '&')
+    elif brand.style == 'editorial-serif':
+        ass = ass.replace('DejaVu Sans,', 'Georgia,')
+        ass = ass.replace(',1,5,0,2,', ',1,3,3,2,')
+        ass = ass.replace(
+            r'{\c&HFFFFFF&}',
+            r'{\i0\c&HFFFFFF&}',
+        )
+        ass = ass.replace(
+            r'{\c&H00FFFF&}',
+            r'{\i1\c&H' + color + '&}',
+        )
+    elif brand.style == 'retro-vhs':
+        ass = ass.replace('DejaVu Sans,', 'Consolas,')
+        ass = ass.replace(',100,100,0,0,', ',100,100,2,0,')
+        ass = ass.replace(',1,5,0,2,', ',3,8,0,2,')
+        ass = ass.replace(r'\c&H00FFFF&', r'\c&H' + color + '&')
+    elif brand.style == 'brutalist':
+        ass = ass.replace(',1,5,0,2,', ',3,10,4,2,')
+        ass = ass.replace(
+            r'{\c&HFFFFFF&}',
+            r'{\bord10\3c&H000000&\4c&H000000&\c&HFFFFFF&}',
+        )
+        ass = ass.replace(
+            r'{\c&H00FFFF&}',
+            r'{\bord10\3c&H' + color + r'&\4c&H000000&\c&H09090B&}',
+        )
+    elif brand.style == 'underline-accent':
+        ass = ass.replace(',1,5,0,2,', ',1,5,2,2,')
+        ass = ass.replace(
+            r'{\c&HFFFFFF&}',
+            r'{\u0\c&HFFFFFF&}',
+        )
+        ass = ass.replace(
+            r'{\c&H00FFFF&}',
+            r'{\u1\c&H' + color + '&}',
         )
     else:
         ass = ass.replace(r'\c&H00FFFF&', r'\c&H' + color + '&')

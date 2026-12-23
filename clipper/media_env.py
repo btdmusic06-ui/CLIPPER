@@ -467,7 +467,11 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'aspect_ratios': ['9:16', '1:1', '4:5', '16:9'],
                 'resolutions': ['720p', '1080p', '1440p', '4k'],
                 'fps_options': [24, 30, 60],
-                'caption_presets': ['karaoke', 'clean', 'bold', 'pop', 'bounce', 'box-highlight'],
+                'caption_presets': [
+                    'karaoke', 'clean', 'bold', 'pop', 'bounce', 'box-highlight',
+                    'neon-glow', 'cinema', 'viral-punch', 'glass-pill',
+                    'editorial-serif', 'retro-vhs', 'brutalist', 'underline-accent',
+                ],
                 'api_keys': True,
                 'webhooks': True,
                 'thumbnail_generator': bool(ff.get('available') and cv.get('available') and pil.get('available')),

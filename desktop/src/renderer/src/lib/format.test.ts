@@ -37,7 +37,7 @@ describe('format helpers', () => {
     expect(splitSegment([{ start: 0, end: 10 }], 0.2)).toBeNull();
   });
 
-  it('exposes all six caption preset definitions', () => {
+  it('exposes all fourteen caption preset definitions', () => {
     expect(CAPTION_PRESET_META.map((p) => p.id)).toEqual([
       'karaoke',
       'pop',
@@ -45,6 +45,14 @@ describe('format helpers', () => {
       'box-highlight',
       'bold',
       'clean',
+      'neon-glow',
+      'cinema',
+      'viral-punch',
+      'glass-pill',
+      'editorial-serif',
+      'retro-vhs',
+      'brutalist',
+      'underline-accent',
     ]);
   });
 

@@ -45,7 +45,21 @@ export function splitSegment(segments: Array<{ start: number; end: number }>, pl
   return next;
 }
 
-export type CaptionStyleId = 'karaoke' | 'clean' | 'bold' | 'pop' | 'bounce' | 'box-highlight';
+export type CaptionStyleId =
+  | 'karaoke'
+  | 'clean'
+  | 'bold'
+  | 'pop'
+  | 'bounce'
+  | 'box-highlight'
+  | 'neon-glow'
+  | 'cinema'
+  | 'viral-punch'
+  | 'glass-pill'
+  | 'editorial-serif'
+  | 'retro-vhs'
+  | 'brutalist'
+  | 'underline-accent';
 
 export interface CaptionPresetMeta {
   id: CaptionStyleId;
@@ -97,6 +111,62 @@ export const CAPTION_PRESET_META: CaptionPresetMeta[] = [
     tagline: 'Crisp studio subtitle line',
     sampleWords: ['Clear', 'story', 'zero', 'clutter'],
     defaultAccent: '#E4E4E7',
+  },
+  {
+    id: 'neon-glow',
+    name: 'Neon Glow',
+    tagline: 'Electric bloom around active word',
+    sampleWords: ['LIGHT', 'UP', 'THE', 'FEED'],
+    defaultAccent: '#00F0FF',
+  },
+  {
+    id: 'cinema',
+    name: 'Cinema',
+    tagline: 'Netflix-style clean drop shadow',
+    sampleWords: ['Every', 'frame', 'tells', 'more'],
+    defaultAccent: '#FEF08A',
+  },
+  {
+    id: 'viral-punch',
+    name: 'Viral Punch',
+    tagline: 'Creator slam with hard offset shadow',
+    sampleWords: ['WAIT', 'FOR', 'THIS', 'PART'],
+    defaultAccent: '#22C55E',
+  },
+  {
+    id: 'glass-pill',
+    name: 'Glass Pill',
+    tagline: 'Frosted translucent caption bar',
+    sampleWords: ['Clean', 'vibes', 'only', 'here'],
+    defaultAccent: '#F472B6',
+  },
+  {
+    id: 'editorial-serif',
+    name: 'Editorial Serif',
+    tagline: 'Magazine italic serif poise',
+    sampleWords: ['The', 'quiet', 'art', 'wins'],
+    defaultAccent: '#FDE68A',
+  },
+  {
+    id: 'retro-vhs',
+    name: 'Retro Broadcast',
+    tagline: 'Monospace VHS tape & CRT bar',
+    sampleWords: ['REC', '00:14', 'LIVE', 'TAPE'],
+    defaultAccent: '#FACC15',
+  },
+  {
+    id: 'brutalist',
+    name: 'Brutalist Block',
+    tagline: 'High-contrast inverted sticker',
+    sampleWords: ['NO', 'FLUFF', 'JUST', 'PROOF'],
+    defaultAccent: '#FACC15',
+  },
+  {
+    id: 'underline-accent',
+    name: 'Underline Focus',
+    tagline: 'Crisp caps with active underline bar',
+    sampleWords: ['READ', 'THIS', 'ONE', 'LINE'],
+    defaultAccent: '#F97316',
   },
 ];
 

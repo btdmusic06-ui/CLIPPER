@@ -20,7 +20,7 @@ import httpx
 
 from clipper import brandkit, compose, editor, media_env
 from clipper.audio_ops import AudioOptions, build_audio_filter, compute_keep_segments, detect_silence_intervals
-from clipper.branding import Brand, branded_captions, resolve_logo_asset, logo_overlay_geom
+from clipper.branding import Brand, CAPTION_PRESETS, branded_captions, resolve_logo_asset, logo_overlay_geom
 
 SOCIAL_FORMATS: dict[str, dict[str, Any]] = {
     'tiktok': {
@@ -179,7 +179,7 @@ def _try_ollama_refine(prompt: str, base_plan: dict[str, Any]) -> dict[str, Any]
         sys_msg = (
             'Return ONLY valid JSON with optional keys: '
             'color_grade (clean|cinematic|vibrant|warm|bw|moody), '
-            'caption_style (pop|bounce|box-highlight|karaoke), '
+            'caption_style (pop|bounce|box-highlight|karaoke|bold|clean|neon-glow|cinema|viral-punch|glass-pill|editorial-serif|retro-vhs|brutalist|underline-accent), '
             'transition (cut|fade|zoom), '
             'dynamic_zoom (bool), '
             'progress_bar (bool), '
@@ -204,7 +204,7 @@ def _try_ollama_refine(prompt: str, base_plan: dict[str, Any]) -> dict[str, Any]
         parsed = json.loads(content)
         if parsed.get('color_grade') in COLOR_GRADE_FILTERS:
             base_plan['color_grade'] = parsed['color_grade']
-        if parsed.get('caption_style') in ('pop', 'bounce', 'box-highlight', 'karaoke'):
+        if parsed.get('caption_style') in CAPTION_PRESETS:
             base_plan['caption_style'] = parsed['caption_style']
         if parsed.get('transition') in ('cut', 'fade', 'zoom'):
             base_plan['transition'] = parsed['transition']

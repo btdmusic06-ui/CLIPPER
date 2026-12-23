@@ -126,7 +126,11 @@ def test_capabilities_reports_wave_a_ready(env):
     wave_a = data['wave_a']
     for key in ('api', 'thumbnail_generator', 'ai_broll', 'animated_captions', 'enhance_speech', 'clipanything', 'catalog_search'):
         assert wave_a[key] == 'ready', f'{key} not ready: {wave_a}'
-    assert set(data['features']['caption_presets']) == {'karaoke', 'clean', 'bold', 'pop', 'bounce', 'box-highlight'}
+    assert set(data['features']['caption_presets']) == {
+        'karaoke', 'clean', 'bold', 'pop', 'bounce', 'box-highlight',
+        'neon-glow', 'cinema', 'viral-punch', 'glass-pill',
+        'editorial-serif', 'retro-vhs', 'brutalist', 'underline-accent',
+    }
 
 
 def test_api_keys_bearer_scopes_ratelimit_and_webhooks(env, monkeypatch):
@@ -329,7 +333,7 @@ def test_thumbnails_broll_captions_enhance_search_and_catalog(env):
     assert len(client_a.get('/api/brand-kit/broll').json()['assets']) == 1
 
     # --- Feature 4: Animated Captions Presets + SRT/VTT + Override ---
-    for preset in ('karaoke', 'clean', 'bold', 'pop', 'bounce', 'box-highlight'):
+    for preset in branding.CAPTION_PRESETS:
         ass_out = branding.branded_captions(c1, branding.Brand(style=preset))
         assert '[Events]' in ass_out
         if preset in ('pop', 'bounce'):

@@ -51,3 +51,29 @@ class BrandingTests(unittest.TestCase):
   self.assertGreater(cmd_logo.index('-t'),max(i for i,a in enumerate(cmd_logo) if a=='-i'))
   fc=cmd_logo[cmd_logo.index('-filter_complex')+1]
   self.assertIn('overlay=',fc);self.assertIn('ass=out.ass',fc)
+
+ def test_all_caption_presets_render_ass(self):
+  from clipper.branding import CAPTION_PRESETS
+  from clipper.brandkit import BrandKit
+  c={'start':0,'end':4,'words':[{'text':'wait','start':0,'end':1},{'text':'for','start':1,'end':2},{'text':'this','start':2,'end':3},{'text':'part','start':3,'end':4}]}
+  self.assertEqual(len(CAPTION_PRESETS), 14)
+  expected_markers = {
+   'neon-glow': r'\blur6\bord4',
+   'cinema': ',1,2,4,2,',
+   'viral-punch': r'\fscx132\fscy132',
+   'glass-pill': '&H6618181B,&H6618181B,',
+   'editorial-serif': 'Georgia,',
+   'retro-vhs': 'Consolas,',
+   'brutalist': r'\c&H09090B&',
+   'underline-accent': r'\u1\c&H',
+  }
+  for preset in CAPTION_PRESETS:
+   ass = branded_captions(c, Brand(style=preset, accent='#FF5E1A', highlight='#22C55E'))
+   self.assertIn('[Script Info]', ass, preset)
+   self.assertIn('[V4+ Styles]', ass, preset)
+   self.assertIn('[Events]', ass, preset)
+   self.assertIn('Dialogue: 0,', ass, preset)
+   if preset in expected_markers:
+    self.assertIn(expected_markers[preset], ass, preset)
+   kit = BrandKit(caption_style=preset)
+   self.assertEqual(kit.caption_style, preset)

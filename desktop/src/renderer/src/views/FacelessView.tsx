@@ -92,7 +92,11 @@ const FALLBACK_OPTIONS: FacelessOptions = {
     { id: 'en-GB-OliverNeural', label: 'Oliver (UK · Editorial)', gender: 'Male', locale: 'en-GB' },
     { id: 'en-GB-HollieNeural', label: 'Hollie (UK · Studio)', gender: 'Female', locale: 'en-GB' },
   ],
-  caption_styles: ['karaoke', 'pop', 'bounce', 'box-highlight', 'bold', 'clean'],
+  caption_styles: [
+    'karaoke', 'pop', 'bounce', 'box-highlight', 'bold', 'clean',
+    'neon-glow', 'cinema', 'viral-punch', 'glass-pill',
+    'editorial-serif', 'retro-vhs', 'brutalist', 'underline-accent',
+  ],
   highlight_colors: [
     { id: '#38BDF8', label: 'Electric Blue' },
     { id: '#FF6B2B', label: 'Fiery Orange' },

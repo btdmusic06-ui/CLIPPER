@@ -25,7 +25,11 @@ SAFE_NAME = re.compile(r'^[A-Za-z0-9._-]{1,80}$')
 
 class BrandKit(BaseModel):
     name: str = Field(default='Default', max_length=80)
-    caption_style: Literal['karaoke', 'clean', 'bold', 'pop', 'bounce', 'box-highlight'] = 'karaoke'
+    caption_style: Literal[
+        'karaoke', 'clean', 'bold', 'pop', 'bounce', 'box-highlight',
+        'neon-glow', 'cinema', 'viral-punch', 'glass-pill',
+        'editorial-serif', 'retro-vhs', 'brutalist', 'underline-accent',
+    ] = 'karaoke'
     accent: str = Field(default='#A3E635', pattern=r'^#[0-9a-fA-F]{6}$')
     highlight: str = Field(default='#A3E635', pattern=r'^#[0-9a-fA-F]{6}$')
     font: str = Field(default='Inter', max_length=40)

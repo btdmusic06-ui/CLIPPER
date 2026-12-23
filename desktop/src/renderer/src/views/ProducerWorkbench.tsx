@@ -31,7 +31,11 @@ import type {
 
 type Tab = 'produce' | 'comments' | 'thumbnails' | 'captions' | 'dubbing' | 'search';
 
-const CAPTION_PRESETS = ['karaoke', 'clean', 'bold', 'pop', 'bounce', 'box-highlight'] as const;
+const CAPTION_PRESETS = [
+  'karaoke', 'clean', 'bold', 'pop', 'bounce', 'box-highlight',
+  'neon-glow', 'cinema', 'viral-punch', 'glass-pill',
+  'editorial-serif', 'retro-vhs', 'brutalist', 'underline-accent',
+] as const;
 
 function parseVttTime(raw: string): number {
   const parts = raw.trim().split(':');

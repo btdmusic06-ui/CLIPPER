@@ -400,7 +400,11 @@ def parse_comment_instructions(
                 applied.append('ratio=9:16')
 
         # Caption preset
-        for preset in ('box-highlight', 'bounce', 'pop', 'bold', 'clean', 'karaoke'):
+        for preset in (
+            'underline-accent', 'editorial-serif', 'box-highlight', 'viral-punch',
+            'glass-pill', 'neon-glow', 'retro-vhs', 'brutalist', 'cinema',
+            'bounce', 'pop', 'bold', 'clean', 'karaoke',
+        ):
             if preset in low:
                 brand['style'] = preset
                 applied.append(f'caption_style={preset}')
