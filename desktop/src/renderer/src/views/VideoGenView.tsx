@@ -318,7 +318,7 @@ export function VideoGenView({
     setOpeningId(jobId);
     try {
       const res = await api.openVideoGenInEditor(jobId);
-      onNotify('Imported generated clip into Clippa Editor.', 'success');
+      onNotify('Imported generated clip into CLIPEX Editor.', 'success');
       onOpenInEditor(res.project_id);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Could not open clip in Editor.', 'error');
@@ -351,7 +351,7 @@ export function VideoGenView({
               <Sparkles className="h-5 w-5 text-violet-400" /> AI Video Generation
             </h2>
             <p className="text-sm text-zinc-400 max-w-2xl">
-              {hostedGpu ? 'Approved accounts can generate while LILCHASER is online. Uploads and results are stored on that PC. Maximum combined upload size is 4 MB.' : 'Transform live footage into stylized animated worlds and bring the generated clip straight into Clippa Editor — running locally on your GPU.'}
+              {hostedGpu ? 'Approved accounts can generate while LILCHASER is online. Uploads and results are stored on that PC. Maximum combined upload size is 4 MB.' : 'Transform live footage into stylized animated worlds and bring the generated clip straight into CLIPEX Editor — running locally on your GPU.'}
             </p>
           </div>
           <div className="flex items-center gap-2">

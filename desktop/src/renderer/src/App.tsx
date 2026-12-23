@@ -436,8 +436,8 @@ export default function App() {
     return (
       <div className="grid min-h-screen place-items-center bg-[#0e0e10] text-zinc-400">
         <div className="space-y-3 text-center">
-          <img src="/brand/clipper-mark.png" alt="Clippa" className="mx-auto h-11 w-11" />
-          <p className="font-mono text-[11px] uppercase tracking-[0.22em]">Loading Clippa Studio</p>
+          <img src="/brand/clipper-mark.png" alt="CLIPEX" className="mx-auto h-11 w-11" />
+          <p className="font-mono text-[11px] uppercase tracking-[0.22em]">Loading CLIPEX Studio</p>
         </div>
       </div>
     );

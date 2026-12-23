@@ -178,11 +178,11 @@ export function StudioSidebar({
               if (isMobile) onCloseMobile();
             }}
             className="flex min-w-0 items-center gap-2.5 focus:outline-none"
-            title="Clippa Studio"
+            title="CLIPEX Studio"
           >
-            <img src="/brand/clipper-mark.png" alt="Clippa" className="h-7 w-7 shrink-0" />
+            <img src="/brand/clipper-mark.png" alt="CLIPEX" className="h-7 w-7 shrink-0" />
             {showFull ? (
-              <span className="truncate text-[15px] font-bold tracking-tight text-white">Clippa</span>
+              <span className="truncate text-[15px] font-bold tracking-tight text-white">CLIPEX</span>
             ) : null}
           </button>
 
