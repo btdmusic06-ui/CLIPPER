@@ -1,16 +1,20 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { StartSplash } from '@studio/components/StartSplash';
 
 const StudioApp = dynamic(() => import('@studio/App'), {
   ssr: false,
   loading: () => (
-    <div className="min-h-screen grid place-items-center bg-[#050505] text-zinc-400">
-      <p className="font-mono text-xs tracking-[0.2em] uppercase">Loading CLIPEX Studio</p>
-    </div>
+    <StartSplash hold />
   ),
 });
 
 export default function StudioPage() {
-  return <StudioApp />;
+  return (
+    <>
+      <StudioApp />
+      <StartSplash />
+    </>
+  );
 }

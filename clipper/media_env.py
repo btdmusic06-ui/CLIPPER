@@ -407,6 +407,11 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
             vgen = _video_gen.probe_video_gen(refresh=refresh)
         except Exception as _vg_exc:
             vgen = {'available': False, 'ready': False, 'reason': str(_vg_exc)[:200]}
+        try:
+            from clipper import render_engines as _render_engines
+            reng = _render_engines.probe_render_engines(refresh=refresh)
+        except Exception as _re_exc:
+            reng = {'default': 'ffmpeg', 'engines': {}, 'reason': str(_re_exc)[:200]}
 
         result = {
             'ffmpeg': ff,
@@ -431,6 +436,7 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
             'onnxruntime': optional['onnxruntime'],
             'av': optional['av'],
             'video_gen': vgen,
+            'render_engines': reng,
             'engines': {
                 'whisper': {
                     'installed': bool(fw.get('available')),

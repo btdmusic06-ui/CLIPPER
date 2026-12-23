@@ -21,3 +21,6 @@ web/tsconfig.tsbuildinfo
 node_modules
 .vercel
 .env*
+
+render-workers/node_modules/
+render-workers/.hyperframes/

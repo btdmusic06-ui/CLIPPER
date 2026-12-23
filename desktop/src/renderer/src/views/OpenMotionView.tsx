@@ -25,6 +25,8 @@ import type {
   OpenMotionStatus,
   OpenMotionStyle,
   OpenMotionStyleId,
+  RenderEngineId,
+  RenderEnginesStatus,
   ProjectSummary,
 } from '../lib/types';
 
@@ -183,6 +185,9 @@ export function OpenMotionView({
   const [captionsEnabled, setCaptionsEnabled] = useState(true);
   const [backgroundMusic, setBackgroundMusic] = useState(true);
   const [saveBrandKit, setSaveBrandKit] = useState(false);
+  const [renderEnginesStatus, setRenderEnginesStatus] = useState<RenderEnginesStatus | null>(null);
+  const [renderEngine, setRenderEngine] = useState<RenderEngineId>('ffmpeg');
+  const [renderTemplate, setRenderTemplate] = useState<string>('');
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoSavedName, setLogoSavedName] = useState<string | null>(null);
   const [colorsCustomized, setColorsCustomized] = useState(false);
@@ -220,6 +225,12 @@ export function OpenMotionView({
       .getOpenMotionStatus()
       .then((s) => {
         if (!cancelled) setStatus(s);
+      })
+      .catch(() => undefined);
+    void api
+      .getRenderEngines()
+      .then((res) => {
+        if (!cancelled && res?.engines) setRenderEnginesStatus(res);
       })
       .catch(() => undefined);
     void api
@@ -412,6 +423,10 @@ export function OpenMotionView({
       form.append('captions_enabled', String(captionsEnabled));
       form.append('background_music', String(backgroundMusic));
       form.append('save_brand_kit', String(saveBrandKit));
+      form.append('engine', renderEngine);
+      if (renderEngine !== 'ffmpeg' && renderTemplate) {
+        form.append('template', renderTemplate);
+      }
       if (refProfile) {
         form.append('reference_profile_json', JSON.stringify(refProfile));
       }
@@ -812,6 +827,78 @@ export function OpenMotionView({
                 Save to Brand Kit
               </label>
             </div>
+
+            {(() => {
+              const engineMap = renderEnginesStatus?.engines;
+              const availableEngines = engineMap
+                ? (['ffmpeg', 'remotion', 'hyperframes'] as RenderEngineId[])
+                    .map((id) => engineMap[id])
+                    .filter((e): e is NonNullable<typeof e> => Boolean(e && e.available))
+                : [
+                    {
+                      id: 'ffmpeg' as RenderEngineId,
+                      label: 'FFmpeg (Default)',
+                      available: true,
+                      templates: [],
+                    },
+                  ];
+              const activeMeta = availableEngines.find((e) => e.id === renderEngine) ?? availableEngines[0];
+              const templates = (activeMeta?.templates || []).filter((t) => t.available !== false);
+
+              return (
+                <div className="space-y-2 border-t border-white/[0.06] pt-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-medium text-zinc-300">Motion Card Render Engine</span>
+                    <span className="font-mono text-[10px] text-zinc-500">FFmpeg final muxer</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {availableEngines.map((eng) => {
+                      const active = renderEngine === eng.id;
+                      return (
+                        <button
+                          key={eng.id}
+                          type="button"
+                          onClick={() => {
+                            setRenderEngine(eng.id);
+                            const firstTpl = (eng.templates || []).find((t) => t.available !== false)?.id || '';
+                            setRenderTemplate(eng.id === 'ffmpeg' ? '' : firstTpl);
+                          }}
+                          className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                            active
+                              ? 'border-sky-400/70 bg-sky-500/15 text-white'
+                              : 'border-white/[0.08] bg-[#0e0e10] text-zinc-300 hover:border-white/20'
+                          }`}
+                        >
+                          {eng.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {renderEngine !== 'ffmpeg' && templates.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {templates.map((tpl) => {
+                        const active = (renderTemplate || templates[0]?.id) === tpl.id;
+                        return (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            onClick={() => setRenderTemplate(tpl.id)}
+                            title={tpl.description}
+                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                              active
+                                ? 'border-purple-400/70 bg-purple-500/15 text-white'
+                                : 'border-white/[0.08] bg-[#0e0e10] text-zinc-300 hover:border-white/20'
+                            }`}
+                          >
+                            {tpl.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </section>
 
           {/* 4. Reference Video Style Inspiration */}

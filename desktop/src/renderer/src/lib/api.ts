@@ -7,6 +7,9 @@ import type {
   ExportResolution,
   FacelessJob,
   FacelessOptions,
+  RenderEngineId,
+  RenderEnginesStatus,
+  RenderTemplateInfo,
   OpenMotionJob,
   OpenMotionPlatform,
   OpenMotionReferenceProfile,
@@ -739,6 +742,16 @@ export function openMotionPackageUrl(jobId: string): string {
 
 
 // Faceless Script-to-Video Generator
+export async function getRenderEngines(refresh = false): Promise<RenderEnginesStatus> {
+  return request('/api/render/engines' + (refresh ? '?refresh=1' : ''));
+}
+
+export async function getRenderTemplates(engine?: RenderEngineId): Promise<RenderTemplateInfo[]> {
+  const qs = engine ? '?engine=' + encodeURIComponent(engine) : '';
+  const res = await request<{ templates: RenderTemplateInfo[] }>('/api/render/templates' + qs);
+  return res.templates || [];
+}
+
 export async function getFacelessOptions(): Promise<FacelessOptions> {
   return request('/api/faceless/options');
 }
@@ -758,6 +771,8 @@ export async function createFacelessJob(payload: {
   aspect_ratio: '9:16' | '16:9' | '1:1';
   ambient_music: boolean;
   visual_mode?: 'ai_scenes' | 'ai_motion';
+  engine?: RenderEngineId;
+  template?: string;
 }): Promise<FacelessJob> {
   return jsonRequest('/api/faceless/jobs', 'POST', payload);
 }

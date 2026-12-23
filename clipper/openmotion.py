@@ -28,7 +28,7 @@ import httpx
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from clipper import auto_edit, branding, brandkit, editor, media_env, producer
+from clipper import auto_edit, branding, brandkit, editor, media_env, producer, render_engines
 
 OPENMOTION_SPEC_VERSION = '0.2'
 HEX_COLOR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
@@ -601,6 +601,8 @@ def compile_motion_plan(
     brand_kit: dict[str, Any] | None = None,
     has_logo: bool = False,
     reference_profile: dict[str, Any] | None = None,
+    engine: str = 'ffmpeg',
+    template: str = '',
 ) -> dict[str, Any]:
     """Compile an OpenMotion editing plan combining style preset, brand kit, prompt & reference analysis."""
     sid = style_id if style_id in OPENMOTION_STYLES else DEFAULT_STYLE_ID
@@ -731,6 +733,8 @@ def compile_motion_plan(
         'serif': bool(style['serif']),
         'prompt': (prompt or '').strip()[:1000],
         'planner': 'openmotion-deterministic',
+        'render_engine': render_engines.validate_engine(engine),
+        'render_template': (template or '').strip(),
         'reference_applied': bool(ref),
         'reference_summary': (
             {
@@ -1385,15 +1389,43 @@ def render_openmotion(
         _prog(50, 'rendering_motion_cards', 'Rendering animated OpenMotion title & brand cards')
         intro_path: Path | None = None
         outro_path: Path | None = None
+        card_engine = str(plan.get('render_engine') or 'ffmpeg').lower()
+        card_template = str(plan.get('render_template') or '').strip()
+
+        def _render_card(dest_path: Path, dur_s: float, kind: str) -> None:
+            if card_engine in ('remotion', 'hyperframes'):
+                tpl = card_template or render_engines.default_template_for_engine(card_engine, context='title')
+                props = {
+                    'title': plan['headline'] if kind == 'intro' else plan['outro_cta'],
+                    'subtitle': plan['subtitle'] if kind == 'intro' else (plan.get('brand_name') or 'CLIPEX'),
+                    'badge': plan.get('brand_name') or 'CLIPEX',
+                    'accent': plan.get('accent_color') or '#38BDF8',
+                    'secondaryAccent': plan.get('primary_color') or '#A855F7',
+                }
+                render_engines.render_with_engine(
+                    card_engine,
+                    tpl,
+                    props,
+                    dest_path,
+                    width=w,
+                    height=h,
+                    fps=fps,
+                    duration_s=dur_s,
+                    quality='draft' if plan.get('mode') == 'preview' else 'looks',
+                    on_progress=lambda pct, st, msg: _prog(50 + int(pct * 0.1), f'{card_engine}_{st}', msg),
+                )
+            else:
+                _render_motion_card_mp4(dest_path, w, h, dur_s, fps, kind, plan, eff_logo)
+
         if plan.get('include_intro'):
             intro_path = tmp_dir / 'intro.mp4'
-            _render_motion_card_mp4(intro_path, w, h, float(plan['intro_duration_s']), fps, 'intro', plan, eff_logo)
-            effects_applied.append('branded_intro_card')
+            _render_card(intro_path, float(plan['intro_duration_s']), 'intro')
+            effects_applied.append(f'branded_intro_card({card_engine})' if card_engine != 'ffmpeg' else 'branded_intro_card')
         _check_cancel()
         if plan.get('include_outro'):
             outro_path = tmp_dir / 'outro.mp4'
-            _render_motion_card_mp4(outro_path, w, h, float(plan['outro_duration_s']), fps, 'outro', plan, eff_logo)
-            effects_applied.append('branded_outro_cta')
+            _render_card(outro_path, float(plan['outro_duration_s']), 'outro')
+            effects_applied.append(f'branded_outro_cta({card_engine})' if card_engine != 'ffmpeg' else 'branded_outro_cta')
 
         banner_path, bug_path = _render_overlay_pngs(tmp_dir, w, h, plan, eff_logo)
         _check_cancel()

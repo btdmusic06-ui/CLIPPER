@@ -12,7 +12,7 @@ from clipper import media_env
 from clipper import ingestion
 from clipper import vision
 from clipper import faceless
-from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index
+from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index
 from clipper.engine import candidates
 from clipper.advanced import rank, render
 from clipper.intelligence import ollama_embed, score_candidate
@@ -915,6 +915,8 @@ def _sanitize_capabilities_for_public(caps: dict) -> dict:
             'max_video_mb', 'max_video_duration_s',
         )
         out['video_gen'] = {k: vg[k] for k in safe_vg_keys if k in vg}
+    if isinstance(caps.get('render_engines'), dict):
+        out['render_engines'] = render_engines.sanitize_render_engines_for_public(caps['render_engines'])
     return out
 
 
@@ -2660,6 +2662,8 @@ class FacelessJobRequest(BaseModel):
     aspect_ratio: Literal['9:16', '16:9', '1:1'] = '9:16'
     ambient_music: bool = True
     visual_mode: Literal['ai_scenes', 'ai_motion'] = 'ai_scenes'
+    engine: str = Field(default='ffmpeg', max_length=24)
+    template: str = Field(default='', max_length=64)
 
 
 @app.get('/api/faceless/options')
@@ -2688,6 +2692,8 @@ def api_faceless_create(body: FacelessJobRequest, account: dict = Depends(curren
             aspect_ratio=body.aspect_ratio,
             ambient_music=body.ambient_music,
             visual_mode=body.visual_mode,
+            engine=body.engine,
+            template=body.template,
             run_async=True,
         )
     except ValueError as exc:
@@ -3625,6 +3631,8 @@ def _run_openmotion_job(
             brand_kit=bk,
             has_logo=eff_logo is not None,
             reference_profile=ref_profile,
+            engine=str(params.get('engine') or 'ffmpeg'),
+            template=str(params.get('template') or ''),
         )
 
         # Persist portable Motion Package v0.2 files
@@ -3830,6 +3838,8 @@ def api_openmotion_create_job(
     background_music: str = Form(''),
     save_brand_kit: str = Form('false'),
     reference_profile_json: str = Form(''),
+    engine: str = Form('ffmpeg'),
+    template: str = Form(''),
     video: UploadFile | None = File(None),
     logo: UploadFile | None = File(None),
     reference_video: UploadFile | None = File(None),
@@ -3947,6 +3957,8 @@ def api_openmotion_create_job(
         'captions_enabled': bool(_om_bool(captions_enabled, True)),
         'background_music': _om_bool(background_music, None),
         'reference_profile': ref_profile,
+        'engine': render_engines.validate_engine(engine),
+        'template': template.strip()[:64],
     }
 
     queued = queue_worker.enqueue_job(
@@ -4045,3 +4057,79 @@ def api_openmotion_package(job_id: str, account: dict = Depends(current_account)
         media_type='application/zip',
         headers={'Content-Disposition': f'attachment; filename="{filename}"'},
     )
+
+
+# ── Pluggable Render Engines (FFmpeg / Remotion / HyperFrames) ───────────────
+
+class EngineClipRequest(BaseModel):
+    engine: Literal['remotion', 'hyperframes']
+    template: str = Field(default='', max_length=64)
+    props: dict[str, object] = Field(default_factory=dict)
+    width: int = Field(default=1080, ge=320, le=3840)
+    height: int = Field(default=1920, ge=320, le=3840)
+    fps: int = Field(default=30, ge=12, le=60)
+    duration_s: float = Field(default=3.0, ge=0.5, le=30.0)
+    quality: Literal['draft', 'looks', 'delivery', 'standard', 'high'] = 'looks'
+
+
+@app.get('/api/render/engines')
+def api_render_engines(request: Request, refresh: int = 0):
+    info = render_engines.probe_render_engines(refresh=bool(refresh))
+    acct = _optional_account(request)
+    if acct and acct.get('role') == 'admin':
+        return info
+    return render_engines.sanitize_render_engines_for_public(info)
+
+
+@app.get('/api/render/templates')
+def api_render_templates(engine: str | None = None, refresh: int = 0):
+    try:
+        templates = render_engines.list_render_templates(engine=engine, refresh=bool(refresh))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return {'templates': templates}
+
+
+@app.post('/api/render/engine-clip')
+def api_render_engine_clip(body: EngineClipRequest, account: dict = Depends(current_account)):
+    clip_id = uuid.uuid4().hex
+    out_dir = ROOT / 'render-clips' / account['id']
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / f'{clip_id}.mp4'
+    try:
+        result = render_engines.render_with_engine(
+            body.engine,
+            body.template,
+            body.props,
+            out_path,
+            width=body.width,
+            height=body.height,
+            fps=body.fps,
+            duration_s=body.duration_s,
+            quality=body.quality,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc))
+    return {
+        'id': clip_id,
+        'engine': result['engine'],
+        'template': result['template'],
+        'width': result['width'],
+        'height': result['height'],
+        'fps': result['fps'],
+        'duration_s': result['duration_s'],
+        'file_size': result['file_size'],
+        'media_url': f'/api/render/engine-clip/{clip_id}/media',
+    }
+
+
+@app.get('/api/render/engine-clip/{clip_id}/media')
+def api_render_engine_clip_media(clip_id: str, account: dict = Depends(current_account)):
+    if not re.fullmatch(r'[a-f0-9]{32}', clip_id):
+        raise HTTPException(400, 'Invalid clip id')
+    target = ROOT / 'render-clips' / account['id'] / f'{clip_id}.mp4'
+    if not target.is_file():
+        raise HTTPException(404, 'Rendered clip not found')
+    return FileResponse(target, media_type='video/mp4', filename=f'clipex-{clip_id[:8]}.mp4')

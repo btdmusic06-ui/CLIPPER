@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import * as api from '../lib/api';
 import { shareOrSaveMediaUrl } from '../lib/files';
-import type { FacelessJob, FacelessOptions, FacelessVisualModeId } from '../lib/types';
+import type { FacelessJob, FacelessOptions, FacelessVisualModeId, RenderEngineId } from '../lib/types';
 
 const STARTER_SCRIPTS: Array<{ label: string; hook: string; script: string; theme: string }> = [
   {
@@ -155,6 +155,8 @@ export function FacelessView({
   const [aspectRatio, setAspectRatio] = useState<'9:16' | '16:9' | '1:1'>('9:16');
   const [ambientMusic, setAmbientMusic] = useState(true);
   const [visualMode, setVisualMode] = useState<FacelessVisualModeId>('ai_scenes');
+  const [renderEngine, setRenderEngine] = useState<RenderEngineId>('ffmpeg');
+  const [renderTemplate, setRenderTemplate] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
   const [savingVideo, setSavingVideo] = useState(false);
   const [error, setError] = useState('');
@@ -237,6 +239,8 @@ export function FacelessView({
         aspect_ratio: aspectRatio,
         ambient_music: ambientMusic,
         visual_mode: visualMode,
+        engine: renderEngine,
+        template: renderEngine === 'ffmpeg' ? '' : renderTemplate,
       });
       setJobs((prev) => [created, ...prev.filter((j) => j.id !== created.id)]);
       setSelectedId(created.id);
@@ -487,6 +491,82 @@ export function FacelessView({
               })}
             </div>
           </div>
+
+          {/* Pluggable Render Engine (FFmpeg / Remotion / HyperFrames) */}
+          {(() => {
+            const engineMap = options.render_engines?.engines;
+            const availableEngines = engineMap
+              ? (['ffmpeg', 'remotion', 'hyperframes'] as RenderEngineId[])
+                  .map((id) => engineMap[id])
+                  .filter((e): e is NonNullable<typeof e> => Boolean(e && e.available))
+              : [
+                  {
+                    id: 'ffmpeg' as RenderEngineId,
+                    label: 'FFmpeg (Default)',
+                    available: true,
+                    templates: [],
+                  },
+                ];
+            const activeMeta = availableEngines.find((e) => e.id === renderEngine) ?? availableEngines[0];
+            const templates = (activeMeta?.templates || []).filter((t) => t.available !== false);
+
+            return (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="block text-xs font-medium text-zinc-200">Render Engine</span>
+                  <span className="font-mono text-[10px] text-zinc-400">FFmpeg default &amp; final muxer</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {availableEngines.map((eng) => {
+                    const active = renderEngine === eng.id;
+                    return (
+                      <button
+                        key={eng.id}
+                        type="button"
+                        onClick={() => {
+                          setRenderEngine(eng.id);
+                          const firstTpl = (eng.templates || []).find((t) => t.available !== false)?.id || '';
+                          setRenderTemplate(eng.id === 'ffmpeg' ? '' : firstTpl);
+                        }}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                          active
+                            ? 'border-sky-400/70 bg-sky-500/15 text-white'
+                            : 'border-white/[0.08] bg-[#1b1b21] text-zinc-300 hover:border-white/20'
+                        }`}
+                      >
+                        {eng.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {renderEngine !== 'ffmpeg' && templates.length > 0 && (
+                  <div className="space-y-1">
+                    <span className="block text-[11px] font-medium text-zinc-400">Motion Template</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {templates.map((tpl) => {
+                        const active = (renderTemplate || templates[0]?.id) === tpl.id;
+                        return (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            onClick={() => setRenderTemplate(tpl.id)}
+                            title={tpl.description}
+                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                              active
+                                ? 'border-purple-400/70 bg-purple-500/15 text-white'
+                                : 'border-white/[0.08] bg-[#1b1b21] text-zinc-300 hover:border-white/20'
+                            }`}
+                          >
+                            {tpl.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Caption Style + Highlight Color */}
           <div className="grid gap-4 sm:grid-cols-[1.2fr_0.8fr]">
