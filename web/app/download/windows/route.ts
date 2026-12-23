@@ -3,7 +3,7 @@
 const RELEASES = 'https://github.com/btdmusic06-ui/CLIPPER-download/releases';
 const LATEST_API = 'https://api.github.com/repos/btdmusic06-ui/CLIPPER-download/releases/latest';
 // Served when GitHub's API cannot be asked, so the click still downloads a file.
-const KNOWN_INSTALLER = `${RELEASES}/download/v1.0.2/CLIPPER-Setup-1.0.2.exe`;
+const KNOWN_INSTALLER = `${RELEASES}/download/v1.0.3/CLIPPER-Setup-1.0.3.exe`;
 
 export const dynamic = 'force-dynamic';
 

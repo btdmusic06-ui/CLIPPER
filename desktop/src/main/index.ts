@@ -133,9 +133,30 @@ async function main(): Promise<void> {
     logger.error('engine failed to start', error);
   });
 
-  autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.logger = logger;
+
+  if (app.isPackaged) {
+    autoUpdater.on('error', (error: unknown) => {
+      logger.warn('auto-update check failed', error);
+    });
+    autoUpdater.on('update-available', (updateInfo) => {
+      logger.info('update available', updateInfo.version);
+    });
+    autoUpdater.on('update-downloaded', (updateInfo) => {
+      logger.info('update downloaded; will install on quit', updateInfo.version);
+    });
+    setTimeout(() => {
+      try {
+        void autoUpdater.checkForUpdates().catch((error: unknown) => {
+          logger.warn('auto-update check failed', error);
+        });
+      } catch (error: unknown) {
+        logger.warn('auto-update check failed', error);
+      }
+    }, 10_000);
+  }
 
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', () => {

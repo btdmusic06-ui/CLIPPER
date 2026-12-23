@@ -47,4 +47,7 @@ nsis:
 portable:
   artifactName: CLIPPER-${version}-portable.${ext}
 
-publish: null
+publish:
+  - provider: github
+    owner: btdmusic06-ui
+    repo: CLIPPER-download
