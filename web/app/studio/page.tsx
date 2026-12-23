@@ -1,20 +1,10 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { StartSplash } from '@studio/components/StartSplash';
+import { StudioLaunch } from '@studio/components/StartSplash';
 
-const StudioApp = dynamic(() => import('@studio/App'), {
-  ssr: false,
-  loading: () => (
-    <StartSplash hold />
-  ),
-});
+const StudioApp = dynamic(() => import('@studio/App'), { ssr: false });
 
 export default function StudioPage() {
-  return (
-    <>
-      <StudioApp />
-      <StartSplash />
-    </>
-  );
+  return <StudioLaunch Studio={StudioApp} />;
 }

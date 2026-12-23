@@ -23,7 +23,6 @@ import { CommandSearchModal } from './components/CommandSearchModal';
 import { SoftAuthCard } from './components/SoftAuthCard';
 import { StudioSidebar, type ProducerTabId, type StudioView } from './components/StudioSidebar';
 import { ToastBar, type ToastItem, type ToastTone } from './components/ToastBar';
-import { StartSplash } from './components/StartSplash';
 import { UpgradeResolutionModal } from './components/UpgradeResolutionModal';
 import * as api from './lib/api';
 import { shortId } from './lib/format';
@@ -142,7 +141,7 @@ const LABS_SUBNAV: Array<{
   { id: 'engines', label: 'Local Engines', view: 'engines' },
 ];
 
-export default function App() {
+export default function App({ onReady }: { onReady?: () => void }) {
   const [booting, setBooting] = useState(true);
   const [account, setAccount] = useState<Account | null>(null);
   const [health, setHealth] = useState('Checking local engine…');
@@ -433,9 +432,11 @@ export default function App() {
     setNotificationsOpen(false);
   }
 
-  if (booting) {
-    return <StartSplash hold />;
-  }
+  useEffect(() => {
+    if (!booting) onReady?.();
+  }, [booting, onReady]);
+
+  if (booting) return null;
 
   const offline = health === 'Local engine offline';
   const signInCard = (
@@ -477,7 +478,6 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen w-full max-w-full overflow-x-hidden bg-[#0e0e10] text-[#f4f4f5]">
-      {desktopApp ? <StartSplash /> : null}
       <StudioSidebar
         activeView={view}
         activeProducerTab={producerTab}

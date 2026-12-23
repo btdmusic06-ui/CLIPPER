@@ -1,82 +1,104 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
+import { createClippaMotion, HOLD_FRAME, INTRO_SECONDS } from './clippaMotion';
 import './StartSplash.css';
 
-const SPLASH_MS = 1500;
-const FADE_MS = 450;
-
-type Phase = 'show' | 'fade' | 'done';
-
-// Module state, shared by every StartSplash instance on the page, so the splash carries
-// on when the Studio swaps its boot screen for the main screen (a remount) without
-// restarting or being skipped. Decided once per page load.
-let decided: boolean | null = null;
-let shownAt = 0;
-let current: Phase | null = null;
-
-function shouldShow(): boolean {
-  if (decided !== null) return decided;
-  let show = false;
+function shouldPlay() {
+  const override = new URLSearchParams(location.search).get('splash');
   try {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('splash') === '1') show = true;
-    else if (!sessionStorage.getItem('clipex.splashShown')) show = true;
-    sessionStorage.setItem('clipex.splashShown', '1');
+    const key = 'clippa.intro.v1';
+    const first = !sessionStorage.getItem(key);
+    sessionStorage.setItem(key, '1');
+    return override === '1' || (override !== '0' && first);
   } catch {
-    show = true;
+    return override !== '0';
   }
-  decided = show;
-  if (show) {
-    shownAt = Date.now();
-    current = 'show';
-  } else {
-    current = 'done';
-  }
-  return show;
 }
 
-/**
- * CLIPEX start splash, in the style of the TwistClip opening: a near-black screen
- * with the CLIPEX mark inside a white rounded square that scales in, then fades out.
- * Shown on the first Studio load of a browser tab, and on every load when the
- * "Start CLIPEX" launcher opens the Studio with ?splash=1. While the Studio is still
- * booting (hold), the splash stays up.
- */
-export function StartSplash({ hold = false }: { hold?: boolean }) {
-  const [phase, setPhase] = useState<Phase>(() => {
-    // Same on the server and on the first client render (no hydration mismatch);
-    // the effect below decides whether to show it.
-    return 'done';
-  });
+// Keep one timeline alive while the web bundle loads and the app checks sign-in.
+export function StudioLaunch({ Studio }: { Studio: ComponentType<{ onReady?: () => void }> }) {
+  const [ready, setReady] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const onReady = useCallback(() => setReady(true), []);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const play = useRef<boolean | null>(null);
+  const fading = ready && finished;
 
   useEffect(() => {
-    shouldShow();
-    if (current !== 'done') setPhase(current ?? 'done');
-    if (!decided || current === 'done') return;
-    const timers: number[] = [];
-    const tick = () => {
-      if (current === 'show') {
-        if (!hold && Date.now() - shownAt >= SPLASH_MS) {
-          current = 'fade';
-          setPhase('fade');
-          timers.push(window.setTimeout(tick, FADE_MS));
-        } else {
-          timers.push(window.setTimeout(tick, 100));
-        }
-      } else if (current === 'fade') {
-        current = 'done';
-        setPhase('done');
-      }
-    };
-    tick();
-    return () => timers.forEach((t) => window.clearTimeout(t));
-  }, [hold]);
+    if (hidden) return;
+    play.current ??= shouldPlay();
+    const surface = canvas.current;
+    if (!play.current || !surface) {
+      setHidden(true);
+      return;
+    }
+    const draw = createClippaMotion(surface);
+    if (!draw) {
+      setHidden(true);
+      return;
+    }
 
-  if (phase === 'done') return null;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const start = performance.now();
+    let frame = 0;
+    let elapsed = reduced ? HOLD_FRAME : 0;
+    const resize = () => {
+      const width = Math.min(2000, Math.round(surface.clientWidth * window.devicePixelRatio));
+      surface.width = width;
+      surface.height = Math.round(width * 0.6);
+      draw(elapsed);
+    };
+    const tick = (now: number) => {
+      elapsed = Math.max(0, now - start) / 1000;
+      draw(elapsed);
+      if (elapsed < HOLD_FRAME) frame = requestAnimationFrame(tick);
+    };
+    resize();
+    if (!reduced) frame = requestAnimationFrame(tick);
+    const timer = window.setTimeout(() => setFinished(true), reduced ? 350 : INTRO_SECONDS * 1000);
+    window.addEventListener('resize', resize);
+    return () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', resize);
+    };
+  }, [hidden]);
+
+  useEffect(() => {
+    if (hidden) return;
+    function skip(event: KeyboardEvent) {
+      if (['Escape', 'Enter', ' '].includes(event.key)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setHidden(true);
+      }
+    }
+    window.addEventListener('keydown', skip, true);
+    const timer = fading ? window.setTimeout(() => setHidden(true), 450) : undefined;
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('keydown', skip, true);
+    };
+  }, [fading, hidden]);
+
   return (
-    <div className={`clipex-splash${phase === 'fade' ? ' clipex-splash-fade' : ''}`} aria-hidden="true" data-testid="clipex-start-splash">
-      <div className="clipex-splash-mark">
-        <img src="/brand/clipper-mark.png" alt="" draggable={false} />
+    <>
+      <div style={{ display: 'contents' }} inert={!hidden}>
+        <Studio onReady={onReady} />
       </div>
-    </div>
+      {!hidden && (
+        <button
+          type="button"
+          className="clippa-intro"
+          data-testid="clipex-start-splash"
+          data-fading={fading}
+          aria-label="Clippa — skip intro"
+          onClick={() => setHidden(true)}
+        >
+          <canvas ref={canvas} aria-hidden="true" />
+        </button>
+      )}
+      {hidden && !ready && <div role="status" className="clippa-intro">Loading Studio…</div>}
+    </>
   );
 }

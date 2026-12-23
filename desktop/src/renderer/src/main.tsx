@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
+import { StudioLaunch } from './components/StartSplash';
 
 const root = document.getElementById('root');
 if (!root) {
@@ -10,6 +11,6 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <StudioLaunch Studio={App} />
   </StrictMode>,
 );
