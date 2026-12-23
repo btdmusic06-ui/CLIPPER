@@ -141,16 +141,20 @@ def _export_with_cuts(source, clip, out, w, h, keep_segments, remapped_words, au
     has_audio = media_env.has_audio_stream(source)
     af = build_audio_filter(audio_opts) if has_audio else None
     fps = clip.get('fps')
-    base_start = float(clip['start'])
+    # Seek the input to the clip start (and stop after the last kept segment) so FFmpeg
+    # decodes only the clip, not everything from 0:00. Without -copyts the seeked input's
+    # timestamps start at 0, so the trims below use clip-relative times.
+    seek_start = round(float(clip['start']), 4)
+    decode_dur = round(max(ke for _, ke in keep_segments), 4)
 
     fc_lines: list[str] = []
     concat_inputs: list[str] = []
     for idx, (ks, ke) in enumerate(keep_segments):
-        abs_s = round(base_start + ks, 4)
-        abs_e = round(base_start + ke, 4)
-        fc_lines.append(f'[0:v]trim=start={abs_s}:end={abs_e},setpts=PTS-STARTPTS[v{idx}]')
+        rel_s = round(ks, 4)
+        rel_e = round(ke, 4)
+        fc_lines.append(f'[0:v]trim=start={rel_s}:end={rel_e},setpts=PTS-STARTPTS[v{idx}]')
         if has_audio:
-            fc_lines.append(f'[0:a]atrim=start={abs_s}:end={abs_e},asetpts=PTS-STARTPTS[a{idx}]')
+            fc_lines.append(f'[0:a]atrim=start={rel_s}:end={rel_e},asetpts=PTS-STARTPTS[a{idx}]')
             concat_inputs.append(f'[v{idx}][a{idx}]')
         else:
             concat_inputs.append(f'[v{idx}]')
@@ -189,7 +193,11 @@ def _export_with_cuts(source, clip, out, w, h, keep_segments, remapped_words, au
     fc = ';'.join(fc_lines)
 
     def build_cmd(use_gpu: bool) -> list[str]:
-        cmd = [ff, '-v', 'error', '-y', '-i', str(Path(source).resolve())] + extra_inputs
+        cmd = [
+            ff, '-v', 'error', '-y',
+            '-ss', str(seek_start), '-t', str(decode_dur),
+            '-i', str(Path(source).resolve()),
+        ] + extra_inputs
         cmd += ['-filter_complex', fc, '-map', v_out]
         if a_out:
             cmd += ['-map', a_out]
