@@ -145,6 +145,7 @@ export function Editor({
   const [layout, setLayout] = useState<'Fill' | 'Split' | 'Fit'>('Fill');
   const [trackOn, setTrackOn] = useState(true);
   const [safeZoneOn, setSafeZoneOn] = useState(false);
+  const [liveCaptionPreview, setLiveCaptionPreview] = useState(false);
   const [brand, setBrand] = useState<Brand>(DEFAULT_BRAND);
   const [reframe, setReframe] = useState<Reframe>(DEFAULT_REFRAME);
   const [audio, setAudio] = useState<AudioOptions>(DEFAULT_AUDIO);
@@ -382,50 +383,74 @@ export function Editor({
     };
   }, [preview]);
 
-  // Capture filmstrip thumbnails
+  // Capture filmstrip thumbnails using an off-screen video so playback/playhead is never hijacked
   useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !preview) return;
+    if (!preview) return;
     let cancelled = false;
+    const probe = document.createElement('video');
+    probe.muted = true;
+    probe.playsInline = true;
+    probe.preload = 'auto';
+    probe.crossOrigin = 'anonymous';
+    probe.src = preview;
+
     const capture = async () => {
       const canvas = document.createElement('canvas');
       canvas.width = 80;
       canvas.height = 46;
       const ctx = canvas.getContext('2d');
-      if (!ctx || !video.duration) return;
+      if (!ctx || !probe.duration) return;
       const shots: string[] = [];
       const count = 12;
       for (let i = 0; i < count; i += 1) {
         if (cancelled) return;
-        video.currentTime = (video.duration * i) / count;
+        probe.currentTime = (probe.duration * i) / count;
         await new Promise((resolve) => {
           const done = () => {
-            video.removeEventListener('seeked', done);
+            probe.removeEventListener('seeked', done);
             resolve(null);
           };
-          video.addEventListener('seeked', done);
+          probe.addEventListener('seeked', done);
         });
         if (cancelled) return;
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        shots.push(canvas.toDataURL('image/jpeg', 0.6));
+        try {
+          ctx.drawImage(probe, 0, 0, canvas.width, canvas.height);
+          shots.push(canvas.toDataURL('image/jpeg', 0.6));
+        } catch {
+          return;
+        }
       }
-      if (!cancelled) {
-        setFrames(shots);
-        video.currentTime = 0;
-      }
+      if (!cancelled) setFrames(shots);
     };
     const onMeta = () => {
       if (cancelled) return;
-      setDuration(video.duration || 0);
-      setBrollEnd((prev) => Math.min(video.duration || 2, prev > 0 ? prev : 2));
+      setDuration((prev) => (prev > 0 ? prev : probe.duration || 0));
+      setBrollEnd((prev) => Math.min(probe.duration || 2, prev > 0 ? prev : 2));
       void capture();
     };
-    video.addEventListener('loadedmetadata', onMeta);
+    probe.addEventListener('loadedmetadata', onMeta);
     return () => {
       cancelled = true;
-      video.removeEventListener('loadedmetadata', onMeta);
+      probe.removeEventListener('loadedmetadata', onMeta);
+      probe.removeAttribute('src');
+      probe.load();
     };
   }, [preview]);
+
+  // Smooth 60fps playhead sync while video is playing
+  useEffect(() => {
+    if (!playing) return;
+    let rafId = 0;
+    const tick = () => {
+      const video = videoRef.current;
+      if (video && !scrubbingRef.current) {
+        setCurrent(video.currentTime);
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [playing]);
 
   const splitAtPlayhead = useCallback(() => {
     const playhead = (clip?.start ?? 0) + (videoRef.current?.currentTime ?? current);
@@ -479,11 +504,25 @@ export function Editor({
 
   const captionWindow = useMemo(() => {
     if (!words.length) return { slice: [] as string[], activePos: 0 };
-    const center = activeWordIdx >= 0 ? activeWordIdx : 0;
+    const abs = (clip?.start ?? 0) + current;
+    let center = activeWordIdx;
+    if (center < 0) {
+      let lastIdx = -1;
+      for (let i = 0; i < words.length; i += 1) {
+        const w = words[i];
+        if (w && w.start <= abs) lastIdx = i;
+        else break;
+      }
+      const lastWord = lastIdx >= 0 ? words[lastIdx] : undefined;
+      if (!lastWord || abs - lastWord.end > 1.5) {
+        return { slice: [] as string[], activePos: 0 };
+      }
+      center = lastIdx;
+    }
     const start = Math.max(0, center - 1);
     const slice = words.slice(start, start + 4).map((w) => w.text);
     return { slice, activePos: Math.max(0, center - start) };
-  }, [words, activeWordIdx]);
+  }, [words, activeWordIdx, clip, current]);
 
   function seekByClientX(clientX: number) {
     const bar = timelineRef.current;
@@ -552,6 +591,7 @@ export function Editor({
     try {
       const result = await api.saveEdit(projectId, clipIndex, body, timeline);
       setPreview(result.download);
+      setLiveCaptionPreview(false);
       setResolution(targetRes);
       setRenderedResolution(targetRes);
       setRevisions(await api.getRevisions(projectId));
@@ -1649,6 +1689,18 @@ export function Editor({
               </button>
               <button
                 type="button"
+                onClick={() => setLiveCaptionPreview((v) => !v)}
+                title="Preview live caption overlay over video (off by default — rendered clips already include burned-in captions)"
+                className={`rounded-lg border px-2 py-1 text-[10px] font-medium ${
+                  liveCaptionPreview
+                    ? 'border-sky-400/45 bg-sky-400/15 text-sky-200'
+                    : 'border-white/10 text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                CC {liveCaptionPreview ? 'Preview' : 'Off'}
+              </button>
+              <button
+                type="button"
                 onClick={() => setSafeZoneOn((v) => !v)}
                 title="Toggle Reels/Shorts safe-zone guides"
                 className={`rounded-lg border px-1.5 py-1 text-[10px] ${
@@ -1706,9 +1758,16 @@ export function Editor({
                   src={preview}
                   muted={audio.mute}
                   playsInline
+                  onLoadedMetadata={(e) => {
+                    const dur = e.currentTarget.duration || 0;
+                    setDuration(dur);
+                    setBrollEnd((prev) => Math.min(dur || 2, prev > 0 ? prev : 2));
+                  }}
                   onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
+                  onSeeked={(e) => setCurrent(e.currentTarget.currentTime)}
                   onPlay={() => setPlaying(true)}
                   onPause={() => setPlaying(false)}
+                  onEnded={() => setPlaying(false)}
                   onClick={() => {
                     const v = videoRef.current;
                     if (!v) return;
@@ -1757,8 +1816,8 @@ export function Editor({
                 </div>
               ) : null}
 
-              {/* Live Animated Caption Overlay */}
-              {captionWindow.slice.length > 0 ? (
+              {/* Live Animated Caption Overlay (opt-in preview — rendered clip MP4 already has burned-in captions) */}
+              {liveCaptionPreview && captionWindow.slice.length > 0 ? (
                 <div
                   className={`pointer-events-none absolute inset-x-3 flex justify-center ${
                     brand.position === 'top'
@@ -1859,7 +1918,7 @@ export function Editor({
               </span>
             </div>
 
-            <p className="hidden xl:block truncate text-[11px] text-zinc-500">
+            <p className="hidden xl:block min-w-0 max-w-[280px] truncate text-[11px] text-zinc-500">
               {status}
               {tracking ? ` · ${tracking.detector || 'track'} ${tracking.tracking_confidence ?? ''}` : ''}
             </p>
@@ -2354,17 +2413,17 @@ export function Editor({
         </div>
 
         {timelineOpen ? (
-          <div className="max-h-[260px] overflow-x-auto overflow-y-hidden bg-[#0f1117] px-2 py-2">
+          <div className="max-h-[260px] overflow-x-auto overflow-y-hidden bg-[#0f1117] py-2 pr-2">
             <div className="flex gap-2" style={{ width: `${zoom * 100}%`, minWidth: '100%' }}>
               {/* Track headers */}
-              <div className="sticky left-0 z-10 w-12 shrink-0 space-y-1.5 bg-[#0f1117] pt-5 font-mono text-[9px] uppercase text-zinc-500">
+              <div className="sticky left-0 z-30 w-14 shrink-0 space-y-1.5 border-r border-white/[0.08] bg-[#0f1117] pl-2 pr-2 pt-5 shadow-[4px_0_12px_rgba(0,0,0,0.55)] font-mono text-[9px] uppercase text-zinc-400">
                 <div className="flex h-7 items-center gap-1"><Type className="h-3 w-3 text-violet-300" />T1</div>
                 <div className="flex h-12 items-center gap-1"><Film className="h-3 w-3 text-sky-300" />V1</div>
                 <div className="flex h-9 items-center gap-1"><AudioLines className="h-3 w-3 text-orange-300" />A1</div>
               </div>
 
               {/* Scrubbable tracks */}
-              <div ref={timelineRef} onMouseDown={handleTimelineMouseDown} className="relative flex-1 cursor-ew-resize select-none space-y-1.5">
+              <div ref={timelineRef} onMouseDown={handleTimelineMouseDown} className="relative min-w-0 flex-1 cursor-ew-resize select-none space-y-1.5">
                 {/* Ruler */}
                 <div className="flex h-4 justify-between border-b border-white/[0.06] font-mono text-[9px] text-zinc-500">
                   {Array.from({ length: 9 }, (_, i) => (
@@ -2374,18 +2433,18 @@ export function Editor({
 
                 {/* T1 Captions / B-Roll overlay track */}
                 <div className="relative h-7 overflow-hidden rounded-md bg-white/[0.02]">
-                  <div className="absolute inset-y-1 left-0.5 right-0.5 flex items-center rounded-md border border-violet-400/40 bg-gradient-to-r from-violet-500/35 to-sky-500/30 px-2">
-                    <span className="truncate font-mono text-[9px] uppercase text-violet-100">Captions · {brand.style}</span>
+                  <div className="absolute inset-y-1 left-0.5 right-0.5 flex min-w-0 items-center overflow-hidden rounded-md border border-violet-400/40 bg-gradient-to-r from-violet-500/35 to-sky-500/30 px-2">
+                    <span className="block min-w-0 truncate whitespace-nowrap font-mono text-[9px] uppercase text-violet-100">Captions · {brand.style}</span>
                   </div>
                   {brollOn && duration > 0 ? (
                     <div
-                      className="absolute inset-y-0.5 flex items-center rounded-md border border-orange-300/60 bg-orange-500/45 px-1"
+                      className="absolute inset-y-0.5 flex min-w-0 items-center overflow-hidden rounded-md border border-orange-300/60 bg-orange-500/45 px-1.5"
                       style={{
                         left: `${Math.max(0, (brollStart / duration) * 100)}%`,
                         width: `${Math.max(4, ((brollEnd - brollStart) / duration) * 100)}%`,
                       }}
                     >
-                      <span className="truncate font-mono text-[8px] uppercase text-white">B-Roll</span>
+                      <span className="block min-w-0 truncate whitespace-nowrap font-mono text-[8px] uppercase text-white">B-Roll</span>
                     </div>
                   ) : null}
                 </div>
@@ -2405,7 +2464,7 @@ export function Editor({
                         className="absolute inset-y-0 w-0.5 bg-violet-400 shadow-[0_0_8px_#a855f7]"
                         style={{ left: `${pct}%` }}
                       >
-                        <span className="absolute top-0.5 -translate-x-1/2 rounded bg-violet-500 px-1 font-mono text-[8px] uppercase text-white">
+                        <span className="absolute top-0.5 -translate-x-1/2 max-w-[72px] truncate whitespace-nowrap rounded bg-violet-500 px-1.5 font-mono text-[8px] uppercase text-white">
                           {transition}
                         </span>
                       </div>
