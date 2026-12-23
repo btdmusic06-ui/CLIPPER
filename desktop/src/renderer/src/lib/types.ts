@@ -63,6 +63,10 @@ export interface Clip {
   hook_window?: [number, number] | number[];
   tracking?: Tracking;
   scoring_mode?: string;
+  /** Hook title; may just be the clip's opening words when no model wrote one. */
+  title?: string;
+  /** 'ai' when a local model wrote the title. */
+  title_source?: string;
 }
 
 export interface Tracking {

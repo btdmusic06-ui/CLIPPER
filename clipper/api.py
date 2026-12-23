@@ -16,7 +16,7 @@ from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billi
 from clipper.engine import candidates
 from clipper.advanced import rank, render
 from clipper.intelligence import ollama_embed, score_candidate
-from clipper.moments import pick_moments
+from clipper.moments import pick_moments, suggest_titles
 
 ROOT = media_env.default_data_dir()
 ROOT.mkdir(parents=True, exist_ok=True)
@@ -685,6 +685,11 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         timings['pick_s'] = round(time.perf_counter() - t_pick, 3)
         if not clips:
             raise ValueError('No eligible clips')
+        if os.environ.get('CLIPPER_OLLAMA') == '1':
+            queue_worker.update_progress(qdb, qid, progress_pct=50, step='titling_clips', message='AI is writing clip titles')
+            t_titles = time.perf_counter()
+            suggest_titles(clips)
+            timings['titles_s'] = round(time.perf_counter() - t_titles, 3)
 
         # Engine 3: Real face & active-speaker tracking when OpenCV is available
         caps = media_env.capabilities()

@@ -67,6 +67,15 @@ describe('format helpers', () => {
     expect(longTitle.length).toBeLessThanOrEqual(118);
   });
 
+  it('uses a written clip title over the opening words', () => {
+    const words = ['do', 'you', 'make', 'sure', 'you', 'keep', 'it', 'like', 'healthy'].map((text) => ({ text }));
+    expect(clipHookTitle({ words, title: 'Why Healthy Rivalry Wins', title_source: 'ai' })).toBe('Why Healthy Rivalry Wins');
+    expect(clipHookTitle({ words, title: 'My own title' })).toBe('My own title');
+    // Older clips store their opening words as the title: not a real title.
+    expect(clipHookTitle({ words, title: 'do you make sure you keep it…' })).toBe('do you make sure you keep it like healthy');
+    expect(clipHookTitle({ words, title: '   ' })).toBe('do you make sure you keep it like healthy');
+  });
+
   it('computes clamped deterministic virality score breakdowns', () => {
     const breakdown = computeScoreBreakdown({
       score: 91,

@@ -170,13 +170,33 @@ export const CAPTION_PRESET_META: CaptionPresetMeta[] = [
   },
 ];
 
-export function clipHookTitle(clip: { words?: Array<{ text: string }> } | undefined | null): string {
-  const text = (clip?.words ?? [])
-    .slice(0, 9)
-    .map((word) => word.text.trim())
-    .filter(Boolean)
-    .join(' ')
-    .trim();
+function titleKey(text: string): string {
+  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+/** The clip's title, unless it is only the opening words of the transcript (older clips). */
+function writtenTitle(
+  clip: { words?: Array<{ text: string }>; title?: string; title_source?: string },
+): string {
+  const title = (clip.title ?? '').trim();
+  if (!title) return '';
+  if (clip.title_source === 'ai') return title;
+  const opening = titleKey((clip.words ?? []).map((word) => word.text).join(' '));
+  const key = titleKey(title.replace(/…$/, ''));
+  return key && opening.startsWith(key) ? '' : title;
+}
+
+export function clipHookTitle(
+  clip: { words?: Array<{ text: string }>; title?: string; title_source?: string } | undefined | null,
+): string {
+  const text =
+    (clip && writtenTitle(clip)) ||
+    (clip?.words ?? [])
+      .slice(0, 9)
+      .map((word) => word.text.trim())
+      .filter(Boolean)
+      .join(' ')
+      .trim();
   if (!text) return 'Untitled clip';
   return text.length > 118 ? text.slice(0, 117).trimEnd() + '…' : text;
 }

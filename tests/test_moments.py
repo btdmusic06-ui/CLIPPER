@@ -31,6 +31,51 @@ class PickMomentsTests(unittest.TestCase):
         self.assertEqual(moments.pick_moments(_words(100), ask=lambda _: 'not json'), [])
 
 
+def _clip(text):
+    return {'start': 0.0, 'end': 20.0, 'words': [{'text': t} for t in text.split()]}
+
+
+class SuggestTitlesTests(unittest.TestCase):
+    def test_model_titles_replace_first_words_and_are_marked_ai(self):
+        clips = [_clip('do you make sure you keep it like healthy'), _clip('my brother wins i win')]
+        prompts = []
+        reply = {'titles': [
+            {'clip': 1, 'title': '"Why Healthy Rivalry Wins."'},
+            {'clip': 2, 'title': 'When My Brother Wins, I Win'},
+        ]}
+
+        def ask(prompt):
+            prompts.append(prompt)
+            return json.dumps(reply)
+
+        self.assertEqual(moments.suggest_titles(clips, ask=ask), 2)
+        self.assertEqual(len(prompts), 1)  # one request for every clip
+        self.assertIn('Clip 2: my brother wins i win', prompts[0])
+        self.assertEqual(clips[0]['title'], 'Why Healthy Rivalry Wins')
+        self.assertEqual(clips[1]['title'], 'When My Brother Wins, I Win')
+        self.assertEqual({c['title_source'] for c in clips}, {'ai'})
+
+    def test_bad_reply_or_unusable_titles_leave_clips_for_the_fallback(self):
+        clips = [_clip('one two three'), _clip('four five six')]
+        self.assertEqual(moments.suggest_titles(clips, ask=lambda _: 'not json'), 0)
+        reply = {'titles': [
+            {'clip': 1, 'title': '   '},
+            {'clip': 2, 'title': ' '.join(['word'] * 20)},  # a sentence, not a title
+            {'clip': 9, 'title': 'No such clip'},
+        ]}
+        self.assertEqual(moments.suggest_titles(clips, ask=lambda _: json.dumps(reply)), 0)
+        self.assertTrue(all('title' not in c for c in clips))
+
+    def test_clips_without_words_are_not_sent(self):
+        self.assertEqual(moments.suggest_titles([{'words': []}], ask=lambda _: self.fail('asked')), 0)
+
+    def test_long_titles_are_cut_at_a_word(self):
+        title = moments.clean_title('Title: The surprisingly simple reason everyone brother-wins together forever')
+        self.assertLessEqual(len(title), moments.TITLE_MAX_CHARS)
+        self.assertFalse(title.lower().startswith('title'))
+        self.assertTrue('The surprisingly simple reason everyone brother-wins together forever'.startswith(title))
+
+
 class SearchVideosTests(unittest.TestCase):
     def test_rejects_a_twitch_query_that_is_not_a_channel(self):
         with self.assertRaises(ValueError):
