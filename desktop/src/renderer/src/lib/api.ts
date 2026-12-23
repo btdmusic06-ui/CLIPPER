@@ -757,6 +757,7 @@ export async function createFacelessJob(payload: {
   highlight_color?: string;
   aspect_ratio: '9:16' | '16:9' | '1:1';
   ambient_music: boolean;
+  visual_mode?: 'ai_scenes' | 'ai_motion';
 }): Promise<FacelessJob> {
   return jsonRequest('/api/faceless/jobs', 'POST', payload);
 }

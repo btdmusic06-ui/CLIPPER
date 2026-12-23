@@ -2646,13 +2646,14 @@ def api_video_gen_delete(job_id: str, account: dict = Depends(current_account)):
 
 class FacelessJobRequest(BaseModel):
     hook: str = Field(default='', max_length=180)
-    script: str = Field(default='', max_length=2400)
+    script: str = Field(default='', max_length=4000)
     theme: str = Field(default='electric_cyber', max_length=40)
     voice: str = Field(default='en-US-AndrewNeural', max_length=64)
     caption_style: str = Field(default='karaoke', max_length=32)
     highlight_color: str = Field(default='', max_length=16)
     aspect_ratio: Literal['9:16', '16:9', '1:1'] = '9:16'
     ambient_music: bool = True
+    visual_mode: Literal['ai_scenes', 'ai_motion'] = 'ai_scenes'
 
 
 @app.get('/api/faceless/options')
@@ -2680,6 +2681,7 @@ def api_faceless_create(body: FacelessJobRequest, account: dict = Depends(curren
             highlight_color=body.highlight_color,
             aspect_ratio=body.aspect_ratio,
             ambient_music=body.ambient_music,
+            visual_mode=body.visual_mode,
             run_async=True,
         )
     except ValueError as exc:

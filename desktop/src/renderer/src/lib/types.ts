@@ -615,11 +615,24 @@ export interface FacelessVoice {
   locale: string;
 }
 
+export type FacelessVisualModeId = 'ai_scenes' | 'ai_motion';
+
+export interface FacelessVisualMode {
+  id: FacelessVisualModeId;
+  label: string;
+  engine: string;
+  description: string;
+  speed_badge: string;
+  available: boolean;
+}
+
 export interface FacelessOptions {
   available: boolean;
   tts_primary: string | null;
   tts_fallback: string | null;
   nvenc: boolean;
+  visual_modes?: FacelessVisualMode[];
+  default_visual_mode?: FacelessVisualModeId;
   themes: FacelessTheme[];
   voices: FacelessVoice[];
   caption_styles: string[];
@@ -642,6 +655,8 @@ export interface FacelessJob {
   highlight_color: string;
   aspect_ratio: '9:16' | '16:9' | '1:1';
   ambient_music: boolean;
+  visual_mode?: FacelessVisualModeId;
+  visual_engine?: string | null;
   width?: number | null;
   height?: number | null;
   duration_s?: number | null;

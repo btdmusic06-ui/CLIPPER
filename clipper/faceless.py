@@ -1,14 +1,21 @@
-"""Generate real faceless script-to-video MP4s with neural TTS, audio-reactive visuals, and synced captions.
+"""CLIPPER Faceless Script-to-Video Generator.
 
-Uses edge-tts (with exact WordBoundary timestamps) and falls back cleanly to local espeak-ng
-when offline. Visuals are rendered procedurally via numpy + Pillow (no presenter face) and
-composited with CLIPPER's branding.branded_captions ASS generator + FFmpeg h264_nvenc
-(with libx264 fallback).
+End-to-end faceless video creation without needing a source URL:
+1. Smart script & prompt parser: separates metadata/headers/editing instructions from
+   spoken narration and extracts Style + Visual scene cues.
+2. Chunked & retried Microsoft neural voiceover via edge-tts (with neural voice fallback
+   before ever degrading to espeak-ng) + word-level timestamps.
+3. Real AI scene visuals rendered on CUDA GPU via the isolated ChaserClip-VideoGen worker:
+   - ai_scenes (default): local SDXL-Turbo fp16 artwork + smooth Ken Burns pan/zoom + crossfades
+   - ai_motion (opt-in): local LTX-Video 2B v0.9.5 animated video clips per scene
+4. NVENC/x264 FFmpeg compositing with 0.35s crossfades, subtle bottom readability vignette,
+   word-synced ASS captions (all 14 CLIPPER caption presets), and optional ambient bed.
 """
 from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import os
 import re
@@ -17,6 +24,7 @@ import sqlite3
 import subprocess
 import threading
 import time
+import urllib.request
 import uuid
 import wave
 from concurrent.futures import ThreadPoolExecutor
@@ -25,14 +33,16 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageOps
 
 from clipper import branding, media_env
+
+logger = logging.getLogger(__name__)
 
 _POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix='clipper-faceless')
 _DB_LOCK = threading.Lock()
 
-# Strict brand palette: electric blue, fiery orange, iridescent violet (no lime-green or yellow)
+# Strict brand palette: electric blue, fiery orange, iridescent violet
 HIGHLIGHT_COLORS: dict[str, dict[str, str]] = {
     '#38BDF8': {'id': '#38BDF8', 'label': 'Electric Blue'},
     '#FF6B2B': {'id': '#FF6B2B', 'label': 'Fiery Orange'},
@@ -43,53 +53,75 @@ THEMES: list[dict[str, Any]] = [
     {
         'id': 'electric_cyber',
         'label': 'Electric Horizon',
-        'description': 'Deep obsidian canvas with electric blue plasma waves, kinetic grid, and violet bloom.',
+        'description': 'Cinematic neo-noir cyberpunk with electric blue & violet atmospheric lighting.',
         'bg_top': [6, 10, 26],
         'bg_bot': [10, 6, 28],
-        'orb_a': [56, 189, 248],   # electric blue
-        'orb_b': [168, 85, 247],   # iridescent violet
-        'orb_c': [37, 99, 235],    # royal electric blue
+        'orb_a': [56, 189, 248],
+        'orb_b': [168, 85, 247],
+        'orb_c': [37, 99, 235],
         'accent_hex': '#38BDF8',
         'grid_rgb': [56, 189, 248],
+        'visual_style': 'cinematic neo-noir cyberpunk film still, volumetric electric blue and violet rim lighting, moody atmosphere, ultra detailed, 8k',
     },
     {
         'id': 'fiery_pulse',
         'label': 'Fiery Pulse',
-        'description': 'Midnight ember backdrop with fiery orange light streaks, violet halo, and rising sparks.',
+        'description': 'High-contrast dramatic cinema with fiery orange light streaks and deep shadows.',
         'bg_top': [18, 8, 16],
         'bg_bot': [10, 6, 20],
-        'orb_a': [255, 107, 43],   # fiery orange
-        'orb_b': [168, 85, 247],   # iridescent violet
-        'orb_c': [234, 88, 12],    # deep orange
+        'orb_a': [255, 107, 43],
+        'orb_b': [168, 85, 247],
+        'orb_c': [234, 88, 12],
         'accent_hex': '#FF6B2B',
         'grid_rgb': [255, 107, 43],
+        'visual_style': 'dramatic cinematic action movie still, fiery orange and deep violet volumetric lighting, glowing embers, high contrast, ultra detailed, 8k',
     },
     {
         'id': 'iridescent_nebula',
         'label': 'Iridescent Nebula',
-        'description': 'Iridescent violet nebula gradients with electric blue starlight and glowing waveform rings.',
+        'description': 'Ethereal dark-fantasy and sci-fi visuals with iridescent violet & blue glow.',
         'bg_top': [14, 7, 28],
         'bg_bot': [6, 12, 26],
-        'orb_a': [168, 85, 247],   # iridescent violet
-        'orb_b': [56, 189, 248],   # electric blue
-        'orb_c': [255, 107, 43],   # subtle fiery orange accent
+        'orb_a': [168, 85, 247],
+        'orb_b': [56, 189, 248],
+        'orb_c': [255, 107, 43],
         'accent_hex': '#A855F7',
         'grid_rgb': [168, 85, 247],
+        'visual_style': 'cinematic dark sci-fi fantasy concept art, iridescent violet and electric blue luminescence, dramatic shadows, ultra detailed, 8k',
     },
     {
         'id': 'midnight_noir',
         'label': 'Midnight Editorial',
-        'description': 'Minimal obsidian slate with crisp blue-orange rim light and clean kinetic telemetry.',
+        'description': 'Moody midnight documentary & noir cinematography with crisp rim lighting.',
         'bg_top': [8, 9, 14],
         'bg_bot': [12, 10, 18],
-        'orb_a': [59, 130, 246],   # electric blue
-        'orb_b': [255, 107, 43],   # fiery orange
-        'orb_c': [124, 58, 237],   # deep violet
+        'orb_a': [59, 130, 246],
+        'orb_b': [255, 107, 43],
+        'orb_c': [124, 58, 237],
         'accent_hex': '#38BDF8',
         'grid_rgb': [124, 58, 237],
+        'visual_style': 'moody midnight noir cinematography, deep obsidian shadows, crisp blue and amber rim light, shallow depth of field, 35mm film grain, ultra detailed',
     },
 ]
 _THEME_MAP = {t['id']: t for t in THEMES}
+
+VISUAL_MODES: list[dict[str, Any]] = [
+    {
+        'id': 'ai_scenes',
+        'label': 'AI Scenes (Fast)',
+        'engine': 'sdxl-turbo',
+        'description': 'Local SDXL-Turbo scene artwork with smooth Ken Burns camera motion & crossfades (~30–45s).',
+        'speed_badge': '~35s · SDXL-Turbo',
+    },
+    {
+        'id': 'ai_motion',
+        'label': 'AI Motion Video (LTX)',
+        'engine': 'ltx-video-0.9.5',
+        'description': 'Local LTX-Video 2B animated video clips per scene stitched with crossfades (~3–5m).',
+        'speed_badge': '~4m · LTX-Video 2B',
+    },
+]
+_VISUAL_MODE_IDS = {m['id'] for m in VISUAL_MODES}
 
 # Verified edge-tts neural voice IDs
 VOICES: list[dict[str, str]] = [
@@ -102,6 +134,12 @@ VOICES: list[dict[str, str]] = [
     {'id': 'en-GB-HollieNeural', 'label': 'Hollie (UK · Studio)', 'gender': 'Female', 'locale': 'en-GB'},
 ]
 _VOICE_IDS = {v['id'] for v in VOICES}
+_FALLBACK_NEURAL_VOICES = [
+    'en-US-AndrewNeural',
+    'en-US-ChristopherNeural',
+    'en-US-GuyNeural',
+    'en-US-AriaNeural',
+]
 
 ASPECT_RATIOS: dict[str, tuple[int, int]] = {
     '9:16': (1080, 1920),
@@ -112,15 +150,46 @@ ASPECT_RATIOS: dict[str, tuple[int, int]] = {
 CAPTION_STYLES = list(branding.CAPTION_PRESETS)
 
 FPS = 24
-MAX_SCRIPT_CHARS = 2400
+CROSSFADE_S = 0.35
+MAX_SCRIPT_CHARS = 4000
 MAX_HOOK_CHARS = 180
+
+DEFAULT_WORKER_PY = Path(r'G:\AI\ChaserClip-VideoGen\.venv\Scripts\python.exe')
+LEGACY_WORKER_PY = Path(r'E:\AI\ChaserClip-VideoGen\.venv\Scripts\python.exe')
+DEFAULT_HF_HOME = Path(r'G:\AI\Models\VideoGen\hf')
+LEGACY_HF_HOME = Path(r'E:\AI-Models\VideoGen\hf')
+
+
+def _resolve_worker_python() -> Path | None:
+    env_py = os.environ.get('CLIPPER_VIDEOGEN_PYTHON', '').strip()
+    if env_py and Path(env_py).is_file():
+        return Path(env_py)
+    for cand in (DEFAULT_WORKER_PY, LEGACY_WORKER_PY):
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _resolve_hf_home() -> Path:
+    env_hf = os.environ.get('CLIPPER_VIDEOGEN_HF_HOME', '').strip()
+    if env_hf:
+        return Path(env_hf)
+    for cand in (DEFAULT_HF_HOME, LEGACY_HF_HOME):
+        if cand.exists():
+            return cand
+    return DEFAULT_HF_HOME
+
+
+def _has_ltx_cache(hf_home: Path) -> bool:
+    ltx_dir = hf_home / 'hub' / 'models--Lightricks--LTX-Video-0.9.5'
+    return ltx_dir.is_dir() and any(ltx_dir.rglob('*.safetensors'))
 
 
 def _connect(db_path: Path | str) -> sqlite3.Connection:
-    conn = sqlite3.connect(str(db_path), timeout=30.0)
-    conn.row_factory = sqlite3.Row
-    conn.execute('PRAGMA journal_mode=WAL')
-    return conn
+    con = sqlite3.connect(str(db_path), timeout=30.0)
+    con.row_factory = sqlite3.Row
+    con.execute('PRAGMA journal_mode=WAL')
+    return con
 
 
 def init_db(db_path: Path | str) -> None:
@@ -143,6 +212,8 @@ def init_db(db_path: Path | str) -> None:
                 highlight_color TEXT NOT NULL,
                 aspect_ratio TEXT NOT NULL,
                 ambient_music INTEGER NOT NULL DEFAULT 1,
+                visual_mode TEXT NOT NULL DEFAULT 'ai_scenes',
+                visual_engine TEXT,
                 width INTEGER,
                 height INTEGER,
                 duration_s REAL,
@@ -159,12 +230,20 @@ def init_db(db_path: Path | str) -> None:
             )
             '''
         )
-        c.execute('CREATE INDEX IF NOT EXISTS idx_faceless_owner ON faceless_jobs(owner, created_at DESC)')
+        cols = {row[1] for row in c.execute('PRAGMA table_info(faceless_jobs)').fetchall()}
+        if 'visual_mode' not in cols:
+            c.execute("ALTER TABLE faceless_jobs ADD COLUMN visual_mode TEXT NOT NULL DEFAULT 'ai_scenes'")
+        if 'visual_engine' not in cols:
+            c.execute('ALTER TABLE faceless_jobs ADD COLUMN visual_engine TEXT')
+        c.execute(
+            'CREATE INDEX IF NOT EXISTS idx_faceless_owner_created ON faceless_jobs (owner, created_at DESC)'
+        )
 
 
 def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
     d = dict(row)
-    d['ambient_music'] = bool(d.get('ambient_music'))
+    d['ambient_music'] = bool(d.get('ambient_music', 1))
+    d['visual_mode'] = d.get('visual_mode') or 'ai_scenes'
     d['has_output'] = bool(d.get('output_rel'))
     d['has_poster'] = bool(d.get('poster_rel'))
     d.pop('output_rel', None)
@@ -173,6 +252,8 @@ def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
 
 
 def _update_job(db_path: Path | str, job_id: str, **fields: Any) -> None:
+    if not fields:
+        return
     fields['updated_at'] = time.time()
     cols = ', '.join(f'{k}=?' for k in fields)
     vals = list(fields.values()) + [job_id]
@@ -181,19 +262,33 @@ def _update_job(db_path: Path | str, job_id: str, **fields: Any) -> None:
 
 
 def get_options() -> dict[str, Any]:
-    edge_ok = False
+    has_edge = True
     try:
         import edge_tts  # noqa: F401
-        edge_ok = True
-    except ImportError:
-        pass
-    espeak_ok = bool(shutil.which('espeak-ng') or shutil.which('espeak'))
+    except Exception:
+        has_edge = False
+    has_espeak = bool(shutil.which('espeak-ng') or shutil.which('espeak'))
     caps = media_env.capabilities()
+    worker_py = _resolve_worker_python()
+    hf_home = _resolve_hf_home()
+    has_cuda_worker = worker_py is not None
+    has_ltx = has_cuda_worker and _has_ltx_cache(hf_home)
+
+    visual_modes = [
+        {
+            **m,
+            'available': has_cuda_worker if m['id'] == 'ai_scenes' else has_ltx,
+        }
+        for m in VISUAL_MODES
+    ]
+
     return {
-        'available': edge_ok or espeak_ok,
-        'tts_primary': 'edge-tts' if edge_ok else ('espeak-ng' if espeak_ok else None),
-        'tts_fallback': 'espeak-ng' if (edge_ok and espeak_ok) else None,
+        'available': bool(has_edge or has_espeak),
+        'tts_primary': 'edge-tts' if has_edge else ('espeak-ng' if has_espeak else None),
+        'tts_fallback': 'espeak-ng' if has_espeak else None,
         'nvenc': bool(caps.get('nvenc', {}).get('available')),
+        'visual_modes': visual_modes,
+        'default_visual_mode': 'ai_scenes',
         'themes': [
             {
                 'id': t['id'],
@@ -206,7 +301,7 @@ def get_options() -> dict[str, Any]:
             for t in THEMES
         ],
         'voices': VOICES,
-        'caption_styles': CAPTION_STYLES,
+        'caption_styles': list(branding.CAPTION_PRESETS),
         'highlight_colors': list(HIGHLIGHT_COLORS.values()),
         'aspect_ratios': [
             {'id': k, 'width': v[0], 'height': v[1]} for k, v in ASPECT_RATIOS.items()
@@ -219,7 +314,7 @@ def list_jobs(db_path: Path | str, owner: str, limit: int = 20) -> list[dict[str
     with closing(_connect(db_path)) as c:
         rows = c.execute(
             'SELECT * FROM faceless_jobs WHERE owner=? ORDER BY created_at DESC LIMIT ?',
-            (owner, min(max(1, limit), 100)),
+            (owner, max(1, min(100, int(limit)))),
         ).fetchall()
     return [_row_to_dict(r) for r in rows]
 
@@ -237,13 +332,13 @@ def get_job(db_path: Path | str, job_id: str, owner: str) -> dict[str, Any] | No
 def delete_job(db_path: Path | str, data_root: Path, job_id: str, owner: str) -> bool:
     init_db(db_path)
     with _DB_LOCK, closing(_connect(db_path)) as c, c:
-        row = c.execute('SELECT id FROM faceless_jobs WHERE id=? AND owner=?', (job_id, owner)).fetchone()
-        if not row:
-            return False
-        c.execute('DELETE FROM faceless_jobs WHERE id=? AND owner=?', (job_id, owner))
-    job_dir = data_root / 'faceless' / job_id
-    shutil.rmtree(job_dir, ignore_errors=True)
-    return True
+        cur = c.execute('DELETE FROM faceless_jobs WHERE id=? AND owner=?', (job_id, owner))
+        deleted = cur.rowcount > 0
+    if deleted:
+        job_dir = data_root / 'faceless' / job_id
+        if job_dir.is_dir():
+            shutil.rmtree(job_dir, ignore_errors=True)
+    return deleted
 
 
 def resolve_job_media(
@@ -251,7 +346,6 @@ def resolve_job_media(
     data_root: Path,
     job_id: str,
     owner: str,
-    *,
     kind: str = 'video',
 ) -> Path | None:
     init_db(db_path)
@@ -265,27 +359,246 @@ def resolve_job_media(
     rel = row['poster_rel'] if kind == 'poster' else row['output_rel']
     if not rel:
         return None
-    base = (data_root / 'faceless' / job_id).resolve()
-    target = (base / rel).resolve()
-    if not str(target).startswith(str(base)) or not target.is_file():
+    job_dir = (data_root / 'faceless' / job_id).resolve()
+    target = (job_dir / rel).resolve()
+    if not str(target).startswith(str(job_dir)) or not target.is_file():
         return None
     return target
+
+
+# =============================================================================
+# Smart Script & Prompt Parser
+# =============================================================================
+
+_META_KEY_RE = re.compile(
+    r'^(?:format|duration|style|aspect\s*ratio|tone|voice|sound|music|sfx|audio|'
+    r'mood|pacing|target\s*audience|platform|title|theme|resolution|fps|length|'
+    r'genre|narrator\s*voice|voice\s*style|sound\s*design|background\s*music)\s*:\s*(.+)$',
+    re.IGNORECASE,
+)
+
+_SPOKEN_HEADER_RE = re.compile(
+    r'^(?:voiceover\s*script|voice\s*over\s*script|spoken\s*script|narration\s*script|'
+    r'audio\s*script|voiceover|voice\s*over|narration|script|dialogue)\s*:?\s*(.*)$',
+    re.IGNORECASE,
+)
+
+_VISUAL_HEADER_RE = re.compile(
+    r'^(?:video\s*editing\s*instructions|editing\s*instructions|visual\s*instructions|'
+    r'visual\s*cues|visual\s*prompts|visual\s*plan|visual\s*breakdown|scene\s*breakdown|'
+    r'scene\s*list|storyboard|shot\s*list|b-?roll(?:\s*notes)?|production\s*notes|'
+    r'audio\s*notes|sound\s*design|music\s*(?:&|and)\s*sfx|visuals)\s*:?\s*(.*)$',
+    re.IGNORECASE,
+)
+
+_INLINE_BREAK_RE = re.compile(
+    r'(?<!\n)\s+(?=(?:'
+    r'(?:Format|Duration|Style|Aspect\s*ratio|Tone|Voice|Sound|Music|SFX|Audio|Mood|'
+    r'Pacing|Target\s*audience|Platform|Title|Theme|Resolution|FPS|Length|Genre)\s*:'
+    r'|(?:Voiceover\s*script|Voice\s*over\s*script|Spoken\s*script|Narration\s*script|'
+    r'Video\s*editing\s*instructions|Editing\s*instructions|Visual\s*instructions|'
+    r'Visual\s*cues|Scene\s*breakdown|Shot\s*list|Production\s*notes)\b'
+    r'))',
+    re.IGNORECASE,
+)
+
+_TIMED_CUE_RE = re.compile(
+    r'(?:^|(?<=\s)|(?<=\|))(\d{1,3})\s*[–—-]\s*(\d{1,3})\s*s\b\s*[:|–—-]?\s*'
+    r'(.+?)(?=(?:\s+\d{1,3}\s*[–—-]\s*\d{1,3}\s*s\b)|\s*\|\s*$|$)',
+    re.IGNORECASE,
+)
+
+_SCENE_CUE_RE = re.compile(
+    r'^(?:scene|shot|clip|visual)\s*\d+\s*[:–—-]\s*(.+)$',
+    re.IGNORECASE,
+)
+
+_SPEAKER_PREFIX_RE = re.compile(r'^(?:narrator|voiceover|vo|host|speaker\s*\d*)\s*:\s*', re.IGNORECASE)
+_STAGE_DIR_RE = re.compile(
+    r'\[[^\]]{1,80}\]|\((?:pause|beat|sfx[^)]*|music[^)]*|whisper(?:ing)?|silence|thunder|fade[^)]*|cut[^)]*)\)',
+    re.IGNORECASE,
+)
 
 
 def _clean_text(text: str) -> str:
     return re.sub(r'\s+', ' ', (text or '').strip())
 
 
-def _split_beats(script: str, words: list[dict[str, Any]], total_duration: float) -> list[dict[str, Any]]:
-    """Split spoken script into visual beats aligned to actual word timestamps."""
-    raw_sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+|\n+', script.strip()) if s.strip()]
-    if not raw_sentences:
-        raw_sentences = [script.strip()]
+def _normalize_raw_script(text: str) -> str:
+    """Preserve newlines while trimming outer whitespace and normalizing CRLF."""
+    t = (text or '').replace('\r\n', '\n').replace('\r', '\n').strip()
+    t = re.sub(r'[ \t]+\n', '\n', t)
+    t = re.sub(r'\n{3,}', '\n\n', t)
+    return t
 
+
+def _strip_md(line: str) -> str:
+    s = line.strip()
+    s = re.sub(r'^#{1,6}\s*', '', s)
+    s = re.sub(r'^[-*•]\s+', '', s)
+    s = re.sub(r'\*\*([^*]+)\*\*', r'\1', s)
+    s = re.sub(r'__([^_]+)__', r'\1', s)
+    s = re.sub(r'\x60([^\x60]+)\x60', r'\1', s)
+    return s.strip()
+
+
+def _parse_visual_cues_from_lines(lines: list[str]) -> list[dict[str, Any]]:
+    cues: list[dict[str, Any]] = []
+    for raw in lines:
+        line = _strip_md(raw)
+        if not line:
+            continue
+        if re.match(r'^[\s|:-]+$', line):
+            continue
+        if re.match(r'^(?:time|timestamp|seconds?)\s*[\s|]+\s*(?:visuals?|scene|description|prompt|action)$', line, re.IGNORECASE):
+            continue
+        clean_line = re.sub(r'^\|\s*|\s*\|$', '', line).strip()
+        clean_line = re.sub(r'\s*\|\s*', ' ', clean_line)
+        clean_line = re.sub(r'\s+(?:Voice|Sound|Music|SFX|Audio)\s*:.*$', '', clean_line, flags=re.IGNORECASE).strip()
+        if not clean_line:
+            continue
+
+        timed = list(_TIMED_CUE_RE.finditer(clean_line))
+        if timed:
+            for m in timed:
+                st = float(m.group(1))
+                en = float(m.group(2))
+                desc = re.sub(r'^[\s|–—:-]+|[\s|]+$', '', m.group(3)).strip()
+                if desc and len(desc) >= 4:
+                    cues.append({'start_s': st, 'end_s': max(st + 1.0, en), 'visual': desc})
+            continue
+
+        sm = _SCENE_CUE_RE.match(clean_line)
+        if sm:
+            desc = sm.group(1).strip()
+            if desc and len(desc) >= 4:
+                cues.append({'start_s': None, 'end_s': None, 'visual': desc})
+            continue
+
+        if _META_KEY_RE.match(clean_line):
+            continue
+    return cues
+
+
+def parse_faceless_input(
+    raw_script: str,
+    hook: str = '',
+    theme_id: str = 'electric_cyber',
+) -> dict[str, Any]:
+    """Separate structured prompt metadata/editing instructions from spoken narration."""
+    theme = _THEME_MAP.get(theme_id, THEMES[0])
+    default_style = str(theme.get('visual_style') or 'cinematic atmospheric film still, dramatic lighting, ultra detailed')
+
+    text = _normalize_raw_script(raw_script)
+    expanded = _INLINE_BREAK_RE.sub('\n', text)
+    raw_lines = expanded.split('\n')
+
+    metadata: dict[str, str] = {}
+    spoken_lines: list[str] = []
+    preamble_lines: list[str] = []
+    visual_lines: list[str] = []
+
+    section = 'preamble'
+    saw_spoken_header = False
+    saw_meta_or_visual = False
+
+    for raw_line in raw_lines:
+        stripped = _strip_md(raw_line)
+        if not stripped:
+            continue
+
+        mm = _META_KEY_RE.match(stripped)
+        if mm:
+            key = stripped.split(':', 1)[0].strip().lower()
+            val = mm.group(1).strip()
+            metadata[key] = val
+            saw_meta_or_visual = True
+            continue
+
+        vm = _VISUAL_HEADER_RE.match(stripped)
+        if vm:
+            section = 'visuals'
+            saw_meta_or_visual = True
+            rest = vm.group(1).strip()
+            if rest:
+                visual_lines.append(rest)
+            continue
+
+        sm = _SPOKEN_HEADER_RE.match(stripped)
+        if sm:
+            section = 'spoken'
+            saw_spoken_header = True
+            saw_meta_or_visual = True
+            rest = sm.group(1).strip()
+            if rest:
+                spoken_lines.append(rest)
+            continue
+
+        if section == 'visuals':
+            visual_lines.append(stripped)
+        elif section == 'spoken':
+            if re.match(r'^(?:time|timestamp)\s+visuals?\b', stripped, re.IGNORECASE):
+                section = 'visuals'
+                saw_meta_or_visual = True
+                visual_lines.append(stripped)
+            else:
+                spoken_lines.append(stripped)
+        else:
+            if _TIMED_CUE_RE.match(stripped):
+                section = 'visuals'
+                saw_meta_or_visual = True
+                visual_lines.append(stripped)
+            else:
+                preamble_lines.append(stripped)
+
+    chosen_lines = spoken_lines if saw_spoken_header and spoken_lines else (spoken_lines or preamble_lines)
+
+    cleaned_spoken_parts: list[str] = []
+    for line in chosen_lines:
+        s = _SPEAKER_PREFIX_RE.sub('', line)
+        s = _STAGE_DIR_RE.sub('', s)
+        s = re.sub(r'\s+', ' ', s).strip()
+        if s:
+            cleaned_spoken_parts.append(s)
+
+    spoken_script = ' '.join(cleaned_spoken_parts).strip()
+    if not spoken_script:
+        spoken_script = _clean_text(_STAGE_DIR_RE.sub('', text))
+
+    clean_hook = _clean_text(hook)
+    if clean_hook and not spoken_script.lower().startswith(clean_hook.lower()[:24]):
+        sep = ' ' if clean_hook[-1] in '.!?' else '. '
+        spoken_script = f'{clean_hook}{sep}{spoken_script}'
+
+    style_from_meta = metadata.get('style', '').strip()
+    if style_from_meta:
+        style_prompt = f'{style_from_meta}, cinematic lighting, ultra detailed, dramatic composition, no text, no watermark'
+    else:
+        style_prompt = f'{default_style}, no text, no watermark'
+
+    visual_cues = _parse_visual_cues_from_lines(visual_lines)
+
+    return {
+        'spoken_script': spoken_script,
+        'style_prompt': style_prompt,
+        'visual_cues': visual_cues,
+        'metadata': metadata,
+        'stripped_metadata': bool(saw_meta_or_visual),
+    }
+
+
+def _split_sentences(text: str) -> list[str]:
+    parts = [s.strip() for s in re.split(r'(?<=[.!?…])\s+|\n+', text.strip()) if s.strip()]
+    return parts or [text.strip()]
+
+
+def _split_beats(script: str, words: list[dict[str, Any]], total_duration: float) -> list[dict[str, Any]]:
+    """Split spoken script into sentence beats aligned to actual word timestamps."""
+    raw_sentences = _split_sentences(script)
     if not words:
         per = max(1.0, total_duration / len(raw_sentences))
         return [
-            {'index': i + 1, 'text': s[:140], 'start': i * per, 'end': min(total_duration, (i + 1) * per)}
+            {'index': i + 1, 'text': s[:180], 'start': round(i * per, 3), 'end': round(min(total_duration, (i + 1) * per), 3)}
             for i, s in enumerate(raw_sentences)
         ]
 
@@ -305,7 +618,7 @@ def _split_beats(script: str, words: list[dict[str, Any]], total_duration: float
             end_t = max(end_t, total_duration)
         beats.append({
             'index': s_idx + 1,
-            'text': sent[:140],
+            'text': sent[:180],
             'start': round(start_t, 3),
             'end': round(max(start_t + 0.4, end_t), 3),
         })
@@ -315,7 +628,180 @@ def _split_beats(script: str, words: list[dict[str, Any]], total_duration: float
     return beats
 
 
-def _synthesize_edge_tts(text: str, out_mp3: Path, voice: str) -> tuple[list[dict[str, Any]], float]:
+def _ollama_enrich_scene_prompts(
+    scene_texts: list[str],
+    style_prompt: str,
+) -> list[str] | None:
+    """Best-effort fast local Ollama pass to turn narration beats into vivid visual prompts."""
+    if not scene_texts or os.environ.get('CLIPPER_FACELESS_NO_OLLAMA') == '1':
+        return None
+    try:
+        numbered = '\n'.join(f'{i + 1}. {t[:180]}' for i, t in enumerate(scene_texts))
+        prompt = (
+            'Convert each narration line into a concise, vivid cinematic visual scene description '
+            '(10-22 words each, concrete imagery, lighting, subject, environment; NO text/words in image). '
+            f'Visual style: {style_prompt[:140]}.\n'
+            'Return ONLY a JSON array of strings with the exact same length.\n'
+            f'Lines:\n{numbered}'
+        )
+        body = json.dumps({
+            'model': 'qwen3.5:4b',
+            'prompt': prompt,
+            'stream': False,
+            'think': False,
+            'format': 'json',
+            'options': {'temperature': 0.4, 'num_predict': 512},
+        }).encode('utf-8')
+        req = urllib.request.Request(
+            'http://127.0.0.1:11434/api/generate',
+            data=body,
+            headers={'Content-Type': 'application/json'},
+            method='POST',
+        )
+        with urllib.request.urlopen(req, timeout=8.0) as resp:
+            data = json.loads(resp.read().decode('utf-8'))
+        raw = str(data.get('response') or '').strip()
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            for v in parsed.values():
+                if isinstance(v, list):
+                    parsed = v
+                    break
+        if isinstance(parsed, list) and len(parsed) == len(scene_texts) and all(isinstance(x, str) and x.strip() for x in parsed):
+            return [x.strip() for x in parsed]
+    except Exception:
+        return None
+    return None
+
+
+def plan_visual_scenes(
+    spoken_script: str,
+    beats: list[dict[str, Any]],
+    duration_s: float,
+    style_prompt: str,
+    visual_cues: list[dict[str, Any]],
+    visual_mode: str = 'ai_scenes',
+    seed_base: int = 42,
+) -> list[dict[str, Any]]:
+    """Build cohesive visual scenes (6-12 for ai_scenes, 1-6 for ai_motion) covering 0..duration_s."""
+    max_scenes = 6 if visual_mode == 'ai_motion' else 12
+    scenes: list[dict[str, Any]] = []
+
+    if visual_cues:
+        cues = visual_cues[:max_scenes]
+        has_times = all(c.get('start_s') is not None and c.get('end_s') is not None for c in cues)
+        if has_times:
+            cue_max = max(float(c['end_s']) for c in cues)
+            scale = duration_s / max(1.0, cue_max)
+            prev_end = 0.0
+            for idx, c in enumerate(cues):
+                st = prev_end
+                en = duration_s if idx == len(cues) - 1 else min(duration_s, max(st + 1.5, float(c['end_s']) * scale))
+                prev_end = en
+                visual = str(c['visual']).strip()
+                scenes.append({
+                    'index': idx,
+                    'start': round(st, 3),
+                    'end': round(en, 3),
+                    'duration_s': round(max(1.2, en - st), 3),
+                    'visual_desc': visual,
+                    'prompt': f'{visual}, {style_prompt}',
+                    'seed': seed_base + idx * 97,
+                })
+        else:
+            per = duration_s / len(cues)
+            for idx, c in enumerate(cues):
+                st = idx * per
+                en = duration_s if idx == len(cues) - 1 else (idx + 1) * per
+                visual = str(c['visual']).strip()
+                scenes.append({
+                    'index': idx,
+                    'start': round(st, 3),
+                    'end': round(en, 3),
+                    'duration_s': round(max(1.2, en - st), 3),
+                    'visual_desc': visual,
+                    'prompt': f'{visual}, {style_prompt}',
+                    'seed': seed_base + idx * 97,
+                })
+        return scenes
+
+    target_scene_s = 8.0 if visual_mode == 'ai_motion' else 6.5
+    desired_n = max(1, min(max_scenes, int(round(duration_s / target_scene_s))))
+    if not beats:
+        beats = [{'index': 1, 'text': spoken_script[:180], 'start': 0.0, 'end': duration_s}]
+
+    desired_n = min(desired_n, len(beats))
+    groups: list[list[dict[str, Any]]] = []
+    for i in range(desired_n):
+        lo = int(round(i * len(beats) / desired_n))
+        hi = int(round((i + 1) * len(beats) / desired_n))
+        if hi <= lo:
+            hi = min(len(beats), lo + 1)
+        grp = beats[lo:hi]
+        if grp:
+            groups.append(grp)
+
+    raw_texts = [' '.join(b['text'] for b in g) for g in groups]
+    enriched = _ollama_enrich_scene_prompts(raw_texts, style_prompt)
+
+    for idx, grp in enumerate(groups):
+        st = 0.0 if idx == 0 else float(grp[0]['start'])
+        en = duration_s if idx == len(groups) - 1 else float(grp[-1]['end'])
+        if idx > 0 and scenes:
+            st = scenes[-1]['end']
+        en = max(st + 1.2, en)
+        if idx == len(groups) - 1:
+            en = max(en, duration_s)
+        visual = enriched[idx] if enriched else raw_texts[idx][:180]
+        scenes.append({
+            'index': idx,
+            'start': round(st, 3),
+            'end': round(en, 3),
+            'duration_s': round(max(1.2, en - st), 3),
+            'visual_desc': visual,
+            'prompt': f'{visual}, {style_prompt}',
+            'seed': seed_base + idx * 97,
+        })
+    return scenes
+
+
+# =============================================================================
+# Neural TTS (Chunked + Retried edge-tts with Neural Voice Fallback)
+# =============================================================================
+
+def _chunk_tts_text(text: str, max_chars: int = 420) -> list[str]:
+    sentences = _split_sentences(text)
+    chunks: list[str] = []
+    buf = ''
+    for sent in sentences:
+        if len(sent) > max_chars:
+            if buf:
+                chunks.append(buf.strip())
+                buf = ''
+            sub = re.split(r'(?<=[,;:])\s+', sent)
+            sub_buf = ''
+            for part in sub:
+                if len(sub_buf) + len(part) + 1 <= max_chars:
+                    sub_buf = f'{sub_buf} {part}'.strip()
+                else:
+                    if sub_buf:
+                        chunks.append(sub_buf)
+                    sub_buf = part[:max_chars]
+            if sub_buf:
+                chunks.append(sub_buf)
+            continue
+        if len(buf) + len(sent) + 1 <= max_chars:
+            buf = f'{buf} {sent}'.strip()
+        else:
+            if buf:
+                chunks.append(buf.strip())
+            buf = sent
+    if buf:
+        chunks.append(buf.strip())
+    return chunks or [text[:max_chars]]
+
+
+def _synthesize_edge_chunk(text: str, out_mp3: Path, voice: str) -> tuple[list[dict[str, Any]], float]:
     import edge_tts
 
     async def _run() -> list[dict[str, Any]]:
@@ -343,7 +829,7 @@ def _synthesize_edge_tts(text: str, out_mp3: Path, voice: str) -> tuple[list[dic
         raise RuntimeError('edge-tts returned empty audio')
 
     probe = media_env.probe_media(out_mp3)
-    duration = float(probe.get('duration') or (words[-1]['end'] + 0.25 if words else 0.0))
+    duration = float(probe.get('duration') or (words[-1]['end'] + 0.2 if words else 0.0))
     if not words and duration > 0:
         tokens = text.split()
         step = duration / max(1, len(tokens))
@@ -351,125 +837,151 @@ def _synthesize_edge_tts(text: str, out_mp3: Path, voice: str) -> tuple[list[dic
             {'start': round(i * step, 3), 'end': round((i + 1) * step, 3), 'text': t}
             for i, t in enumerate(tokens)
         ]
-    return words, max(0.8, duration)
+    return words, max(0.3, duration)
+
+
+def _synthesize_edge_tts(text: str, out_mp3: Path, voice: str) -> tuple[list[dict[str, Any]], float, str]:
+    """Synthesize neural speech via edge-tts with sentence chunking, retries, and neural voice fallback."""
+    chunks = _chunk_tts_text(text, max_chars=420)
+    candidate_voices = [voice] + [v for v in _FALLBACK_NEURAL_VOICES if v != voice]
+    last_err: Exception | None = None
+
+    for active_voice in candidate_voices:
+        chunk_paths: list[Path] = []
+        all_words: list[dict[str, Any]] = []
+        offset_s = 0.0
+        voice_failed = False
+
+        for ci, chunk_text in enumerate(chunks):
+            cpath = out_mp3.parent / f'_tts_chunk_{ci:03d}.mp3'
+            chunk_ok = False
+            for attempt in range(3):
+                try:
+                    cwords, cdur = _synthesize_edge_chunk(chunk_text, cpath, active_voice)
+                    for w in cwords:
+                        all_words.append({
+                            'start': round(w['start'] + offset_s, 3),
+                            'end': round(w['end'] + offset_s, 3),
+                            'text': w['text'],
+                        })
+                    offset_s += cdur
+                    chunk_paths.append(cpath)
+                    chunk_ok = True
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    logger.warning(
+                        'edge-tts chunk %d/%d failed (voice=%s, attempt=%d/3): %s',
+                        ci + 1, len(chunks), active_voice, attempt + 1, exc,
+                    )
+                    time.sleep(0.6 * (2 ** attempt))
+            if not chunk_ok:
+                voice_failed = True
+                break
+
+        if not voice_failed and chunk_paths:
+            if len(chunk_paths) == 1:
+                shutil.move(str(chunk_paths[0]), str(out_mp3))
+            else:
+                concat_list = out_mp3.parent / '_tts_concat.txt'
+                concat_list.write_text(
+                    '\n'.join(f"file '{p.name}'" for p in chunk_paths) + '\n',
+                    encoding='utf-8',
+                )
+                ff = media_env.ffmpeg_bin()
+                subprocess.run(
+                    [ff, '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', str(concat_list), '-c', 'copy', str(out_mp3)],
+                    check=True,
+                    timeout=60,
+                    cwd=str(out_mp3.parent),
+                )
+                for p in chunk_paths:
+                    p.unlink(missing_ok=True)
+                concat_list.unlink(missing_ok=True)
+
+            probe = media_env.probe_media(out_mp3)
+            total_dur = float(probe.get('duration') or offset_s)
+            return all_words, max(0.8, total_dur), f'edge-tts:{active_voice}'
+
+        for p in chunk_paths:
+            p.unlink(missing_ok=True)
+
+    raise RuntimeError(f'edge-tts failed across neural voices: {last_err}')
 
 
 def _synthesize_espeak(text: str, out_wav: Path) -> tuple[list[dict[str, Any]], float]:
     exe = shutil.which('espeak-ng') or shutil.which('espeak')
     if not exe:
-        raise RuntimeError('No TTS engine available (install edge-tts or espeak-ng)')
-    proc = subprocess.run(
-        [exe, '-v', 'en-us', '-s', '165', '-w', str(out_wav), text],
-        capture_output=True, text=True, timeout=60,
-    )
-    if proc.returncode != 0 or not out_wav.is_file() or out_wav.stat().st_size == 0:
-        raise RuntimeError(f'espeak-ng failed: {(proc.stderr or "").strip()[:200]}')
+        raise RuntimeError('Neither edge-tts nor espeak-ng is available for TTS.')
+    subprocess.run([exe, '-v', 'en-us', '-s', '158', '-w', str(out_wav), text], check=True, timeout=60)
     probe = media_env.probe_media(out_wav)
-    duration = float(probe.get('duration') or 1.0)
-    tokens = [t for t in text.split() if t.strip()]
+    duration = float(probe.get('duration') or 0.0)
+    if duration <= 0:
+        with wave.open(str(out_wav), 'rb') as wf:
+            duration = wf.getnframes() / float(wf.getframerate() or 22050)
+    tokens = text.split()
     step = duration / max(1, len(tokens))
     words = [
-        {'start': round(i * step, 3), 'end': round(min(duration, (i + 1) * step), 3), 'text': t}
+        {'start': round(i * step, 3), 'end': round((i + 1) * step, 3), 'text': t}
         for i, t in enumerate(tokens)
     ]
     return words, max(0.8, duration)
 
 
 def _synthesize_voiceover(text: str, job_dir: Path, voice: str) -> tuple[Path, list[dict[str, Any]], float, str]:
-    out_mp3 = job_dir / 'narration.mp3'
+    mp3_path = job_dir / 'narration.mp3'
     try:
-        words, duration = _synthesize_edge_tts(text, out_mp3, voice)
-        return out_mp3, words, duration, f'edge-tts:{voice}'
-    except Exception:
-        out_wav = job_dir / 'narration.wav'
-        words, duration = _synthesize_espeak(text, out_wav)
-        return out_wav, words, duration, 'espeak-ng:en-us'
+        words, duration, engine_label = _synthesize_edge_tts(text, mp3_path, voice)
+        return mp3_path, words, duration, engine_label
+    except Exception as exc:
+        logger.error('edge-tts failed after retries, falling back to espeak-ng: %s', exc)
+        wav_path = job_dir / 'narration.wav'
+        words, duration = _synthesize_espeak(text, wav_path)
+        return wav_path, words, duration, 'espeak-ng:en-us'
 
 
-def _compute_audio_envelope(audio_path: Path, duration_s: float, fps: int) -> np.ndarray:
-    """Decode narration to 8 kHz mono and compute normalized RMS energy per video frame."""
-    total_frames = max(1, int(math.ceil(duration_s * fps)))
-    ff = media_env.ffmpeg_bin()
-    proc = subprocess.run(
-        [
-            ff, '-hide_banner', '-loglevel', 'error',
-            '-i', str(audio_path),
-            '-vn', '-ac', '1', '-ar', '8000',
-            '-f', 's16le', '-acodec', 'pcm_s16le', 'pipe:1',
-        ],
-        capture_output=True, timeout=60,
-    )
-    if proc.returncode != 0 or not proc.stdout:
-        return np.full(total_frames, 0.25, dtype=np.float32)
-
-    samples = np.frombuffer(proc.stdout, dtype=np.int16).astype(np.float32) / 32768.0
-    spf = max(1, int(round(8000.0 / fps)))
-    env = np.zeros(total_frames, dtype=np.float32)
-    for i in range(total_frames):
-        s0 = i * spf
-        s1 = min(len(samples), s0 + spf)
-        if s1 > s0:
-            env[i] = float(np.sqrt(np.mean(samples[s0:s1] ** 2)))
-    peak = float(np.percentile(env, 98)) if env.size else 1.0
-    if peak > 1e-4:
-        env = np.clip(env / peak, 0.0, 1.0)
-    # Light exponential smoothing so bars feel fluid
-    smoothed = np.zeros_like(env)
-    val = 0.0
-    for i in range(total_frames):
-        alpha = 0.55 if env[i] > val else 0.25
-        val = val + alpha * (env[i] - val)
-        smoothed[i] = val
-    return smoothed
-
+# =============================================================================
+# Ambient Bed & Captions
+# =============================================================================
 
 def _generate_ambient_bed(out_wav: Path, duration_s: float, sample_rate: int = 24000) -> None:
-    """Create a subtle atmospheric stereo harmonic pad synced to the video length."""
-    n = max(sample_rate, int((duration_s + 0.3) * sample_rate))
-    t = np.linspace(0.0, n / sample_rate, n, dtype=np.float32)
-    # Soft warm minor-add9 drone (A2, E3, B3, C4) — subtle cinema bed
-    freqs = (110.0, 164.81, 246.94, 261.63)
-    left = np.zeros(n, dtype=np.float32)
-    right = np.zeros(n, dtype=np.float32)
-    for idx, f in enumerate(freqs):
-        lfo_l = 0.65 + 0.35 * np.sin(2.0 * np.pi * (0.09 + idx * 0.03) * t + idx)
-        lfo_r = 0.65 + 0.35 * np.sin(2.0 * np.pi * (0.09 + idx * 0.03) * t + idx + 0.9)
-        gain = 0.032 / (1.0 + idx * 0.35)
-        left += gain * lfo_l * np.sin(2.0 * np.pi * f * t)
-        right += gain * lfo_r * np.sin(2.0 * np.pi * (f * 1.002) * t)
+    """Synthesize a warm, non-intrusive cinematic synth pad bed using pure numpy."""
+    n = max(sample_rate, int((duration_s + 0.5) * sample_rate))
+    t = np.linspace(0.0, n / sample_rate, n, endpoint=False, dtype=np.float32)
 
-    # Smooth fade-in and fade-out
-    fade_in = min(n // 2, int(0.9 * sample_rate))
-    fade_out = min(n // 2, int(1.2 * sample_rate))
-    env = np.ones(n, dtype=np.float32)
-    if fade_in > 0:
-        env[:fade_in] = np.linspace(0.0, 1.0, fade_in, dtype=np.float32)
-    if fade_out > 0:
-        env[-fade_out:] = np.linspace(1.0, 0.0, fade_out, dtype=np.float32)
+    chords = [
+        (110.0, 164.81, 220.0, 261.63),
+        (87.31, 130.81, 174.61, 220.0),
+        (130.81, 196.0, 261.63, 329.63),
+        (98.0, 146.83, 196.0, 246.94),
+    ]
+    seg_s = 4.0
+    sig = np.zeros(n, dtype=np.float32)
+    for idx, freqs in enumerate(chords):
+        phase_pos = ((t / seg_s) - idx) % len(chords)
+        dist = np.minimum(phase_pos, len(chords) - phase_pos)
+        weight = np.clip(1.0 - dist / 1.15, 0.0, 1.0).astype(np.float32)
+        if not np.any(weight > 0.001):
+            continue
+        chord_wave = np.zeros(n, dtype=np.float32)
+        for fi, freq in enumerate(freqs):
+            detune = 1.0 + (0.002 if fi % 2 == 0 else -0.002)
+            chord_wave += np.sin(2.0 * math.pi * freq * t) * (0.28 / (fi + 1))
+            chord_wave += np.sin(2.0 * math.pi * freq * detune * t + 0.6) * (0.14 / (fi + 1))
+        sig += chord_wave * weight
 
-    stereo = np.stack([left * env, right * env], axis=1)
-    pcm = np.clip(stereo * 32767.0, -32767, 32767).astype(np.int16)
+    lfo = 0.72 + 0.28 * np.sin(2.0 * math.pi * 0.14 * t)
+    sig *= lfo.astype(np.float32)
+    fade_in = np.minimum(1.0, t / 0.8)
+    fade_out = np.minimum(1.0, np.maximum(0.0, (n / sample_rate) - t) / 1.0)
+    sig *= (fade_in * fade_out * 0.22).astype(np.float32)
+
+    pcm = np.clip(sig * 32767.0, -32767, 32767).astype(np.int16)
     with wave.open(str(out_wav), 'wb') as wf:
-        wf.setnchannels(2)
+        wf.setnchannels(1)
         wf.setsampwidth(2)
         wf.setframerate(sample_rate)
         wf.writeframes(pcm.tobytes())
-
-
-def _load_font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    candidates = [
-        r'C:\Windows\Fonts\segoeuib.ttf' if bold else r'C:\Windows\Fonts\segoeui.ttf',
-        r'C:\Windows\Fonts\arialbd.ttf' if bold else r'C:\Windows\Fonts\arial.ttf',
-        r'C:\Windows\Fonts\bahnschrift.ttf',
-        '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
-    ]
-    for fp in candidates:
-        if Path(fp).is_file():
-            try:
-                return ImageFont.truetype(fp, size=size)
-            except Exception:
-                pass
-    return ImageFont.load_default()
 
 
 def _build_ass_captions(
@@ -480,16 +992,16 @@ def _build_ass_captions(
     caption_style: str,
     highlight_color: str,
 ) -> str:
-    """Reuse CLIPPER's branding.branded_captions and rescale PlayRes for any aspect ratio."""
+    """Reuse CLIPPER's branding.branded_captions (all 14 presets) rescaled for any aspect ratio."""
     style = caption_style if caption_style in branding.CAPTION_PRESETS else 'karaoke'
     accent = highlight_color if highlight_color.upper() in HIGHLIGHT_COLORS else '#38BDF8'
-    if width > height:  # 16:9
+    if width > height:
         font_size = 54
         margin_v = 95
-    elif width == height:  # 1:1
+    elif width == height:
         font_size = 58
         margin_v = 120
-    else:  # 9:16
+    else:
         font_size = 72
         margin_v = 260
 
@@ -510,232 +1022,261 @@ def _build_ass_captions(
     ass = ass.replace('PlayResX: 1080', f'PlayResX: {width}')
     ass = ass.replace('PlayResY: 1920', f'PlayResY: {height}')
     ass = ass.replace(',2,70,70,280,1\n', f',2,80,80,{margin_v},1\n')
-    # Ensure no leftover yellow primary colour from base captions() style header
     bgr = accent[5:7] + accent[3:5] + accent[1:3]
     ass = ass.replace('&H0000FFFF,', f'&H00{bgr.upper()},')
     return ass
 
 
-def _render_background_frame(
-    bw: int,
-    bh: int,
-    xx: np.ndarray,
-    yy: np.ndarray,
-    t: float,
-    beat_idx: int,
-    theme: dict[str, Any],
-    energy: float,
-) -> np.ndarray:
-    """Vectorized low-res aurora mesh gradient (fast on CPU, silky when upscaled)."""
-    bg_top = np.array(theme['bg_top'], dtype=np.float32)
-    bg_bot = np.array(theme['bg_bot'], dtype=np.float32)
-    orb_a = np.array(theme['orb_a'], dtype=np.float32)
-    orb_b = np.array(theme['orb_b'], dtype=np.float32)
-    orb_c = np.array(theme['orb_c'], dtype=np.float32)
+# =============================================================================
+# CUDA Visual Generation & FFmpeg Compositing
+# =============================================================================
 
-    img = bg_top[None, None, :] * (1.0 - yy[:, :, None]) + bg_bot[None, None, :] * yy[:, :, None]
-
-    phase = t * 0.65 + beat_idx * 1.15
-    cx1, cy1 = 0.50 + 0.24 * math.sin(phase), 0.34 + 0.14 * math.cos(phase * 0.8)
-    cx2, cy2 = 0.50 + 0.28 * math.cos(phase * 0.9 + 1.4), 0.66 + 0.14 * math.sin(phase * 0.7)
-    cx3, cy3 = 0.50 + 0.18 * math.sin(phase * 0.55 + 2.7), 0.48 + 0.20 * math.cos(phase * 0.65 + 0.6)
-
-    boost = 0.52 + 0.38 * energy
-    g1 = np.exp(-((xx - cx1) ** 2 + (yy - cy1) ** 2) / 0.13) * boost
-    g2 = np.exp(-((xx - cx2) ** 2 + (yy - cy2) ** 2) / 0.16) * (0.44 + 0.28 * energy)
-    g3 = np.exp(-((xx - cx3) ** 2 + (yy - cy3) ** 2) / 0.22) * 0.24
-
-    img += g1[:, :, None] * orb_a[None, None, :]
-    img += g2[:, :, None] * orb_b[None, None, :]
-    img += g3[:, :, None] * orb_c[None, None, :]
-
-    # Subtle vignette for high caption contrast
-    dist2 = (xx - 0.5) ** 2 + (yy - 0.5) ** 2
-    vig = np.clip(1.0 - 0.78 * dist2, 0.42, 1.0)
-    img *= vig[:, :, None]
-    return np.clip(img, 0, 255).astype(np.uint8)
-
-
-def _draw_overlays(
-    canvas: Image.Image,
-    t: float,
-    duration_s: float,
-    beat_idx: int,
-    beat_count: int,
-    energy: float,
-    theme: dict[str, Any],
-    accent_rgb: tuple[int, int, int],
-    particles: list[tuple[float, float, float, float, int]],
-    hook_text: str,
-    hook_font: ImageFont.FreeTypeFont | ImageFont.ImageFont,
-    pill_font: ImageFont.FreeTypeFont | ImageFont.ImageFont,
-) -> None:
-    w, h = canvas.size
-    overlay = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(overlay)
-
-    orb_a = tuple(theme['orb_a'])
-    orb_b = tuple(theme['orb_b'])
-    grid_rgb = tuple(theme['grid_rgb'])
-
-    # 1. Subtle kinetic horizon grid (faceless motion-graphics depth)
-    grid_alpha = int(22 + 16 * energy)
-    horizon_y = int(h * (0.60 if h >= w else 0.64))
-    vp_x = w // 2
-    for i in range(-8, 9):
-        bx = vp_x + int(i * (w * 0.16))
-        draw.line([(vp_x + int(i * w * 0.015), horizon_y), (bx, h)], fill=(*grid_rgb, grid_alpha), width=2)
-    scroll = (t * 0.45) % 1.0
-    for j in range(1, 9):
-        p = ((j - 1 + scroll) / 8.0) ** 1.85
-        gy = int(horizon_y + (h - horizon_y) * p)
-        draw.line([(0, gy), (w, gy)], fill=(*grid_rgb, int(grid_alpha * (0.35 + 0.65 * p))), width=2)
-
-    # 2. Floating bokeh particles
-    for px0, py0, speed, radius, col_idx in particles:
-        py = ((py0 - t * speed) % 1.08) - 0.04
-        px = px0 + 0.025 * math.sin(t * 0.9 + px0 * 14.0)
-        x = int(px * w)
-        y = int(py * h)
-        r = max(2, int(radius * (min(w, h) / 1080.0)))
-        col = orb_a if col_idx == 0 else orb_b
-        alpha = int(38 + 45 * energy)
-        draw.ellipse([x - r * 2, y - r * 2, x + r * 2, y + r * 2], fill=(*col, alpha // 3))
-        draw.ellipse([x - r, y - r, x + r, y + r], fill=(*col, alpha))
-
-    # 3. Centerpiece audio-reactive circular rings (abstract, no face)
-    cx = w // 2
-    cy = int(h * (0.40 if h > w else 0.42))
-    base_r = int(min(w, h) * (0.19 if h > w else 0.21))
-    pulse_r = int(base_r * (1.0 + 0.14 * energy))
-
-    for ring_i, mult in enumerate((1.36, 1.16, 1.0)):
-        rr = int(pulse_r * mult)
-        a = int((28 + 38 * energy) * (1.0 - ring_i * 0.18))
-        col = orb_b if ring_i == 0 else (orb_a if ring_i == 1 else accent_rgb)
-        draw.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], outline=(*col, a), width=3)
-
-    # Rotating arc segments on outer halo
-    ang_deg = (t * 36.0) % 360.0
-    arc_r = int(pulse_r * 1.24)
-    draw.arc([cx - arc_r, cy - arc_r, cx + arc_r, cy + arc_r], start=ang_deg, end=ang_deg + 72, fill=(*accent_rgb, 165), width=5)
-    draw.arc([cx - arc_r, cy - arc_r, cx + arc_r, cy + arc_r], start=ang_deg + 180, end=ang_deg + 245, fill=(*orb_b, 145), width=4)
-
-    # 4. Audio-reactive equalizer bars inside the halo
-    num_bars = 28
-    bar_span = int(pulse_r * 1.45)
-    bar_w = max(5, int(bar_span / (num_bars * 1.75)))
-    gap = max(3, int((bar_span - num_bars * bar_w) / max(1, num_bars - 1)))
-    start_x = cx - ((num_bars * bar_w + (num_bars - 1) * gap) // 2)
-    max_bh = int(base_r * 0.88)
-    for b in range(num_bars):
-        norm = abs((b / (num_bars - 1)) * 2.0 - 1.0)
-        shape = max(0.18, 1.0 - norm * norm * 0.72)
-        wave_mod = 0.55 + 0.45 * math.sin(t * 7.5 + b * 0.65)
-        bh = int(max(12, max_bh * shape * (0.18 + 0.82 * energy) * wave_mod))
-        bx = start_x + b * (bar_w + gap)
-        ratio = b / max(1, num_bars - 1)
-        rc = int(orb_a[0] * (1 - ratio) + orb_b[0] * ratio)
-        gc = int(orb_a[1] * (1 - ratio) + orb_b[1] * ratio)
-        bc = int(orb_a[2] * (1 - ratio) + orb_b[2] * ratio)
-        draw.rounded_rectangle(
-            [bx, cy - bh // 2, bx + bar_w, cy + bh // 2],
-            radius=bar_w // 2,
-            fill=(rc, gc, bc, int(195 + 50 * energy)),
+def _run_visual_worker(
+    db_path: Path | str,
+    job_id: str,
+    job_dir: Path,
+    visual_mode: str,
+    aspect_ratio: str,
+    scenes: list[dict[str, Any]],
+) -> dict[str, Any]:
+    worker_py = _resolve_worker_python()
+    if worker_py is None:
+        raise RuntimeError(
+            r'ChaserClip-VideoGen CUDA environment not found (expected G:\AI\ChaserClip-VideoGen\.venv).'
         )
+    hf_home = _resolve_hf_home()
+    hf_home.mkdir(parents=True, exist_ok=True)
+    worker_script = Path(__file__).resolve().parent / 'faceless_visual_worker.py'
+    scenes_dir = job_dir / 'scenes'
+    scenes_dir.mkdir(parents=True, exist_ok=True)
 
-    # 5. Subtle top playback progress bar
-    prog = max(0.0, min(1.0, t / max(0.1, duration_s)))
-    bar_h = 8 if min(w, h) >= 1080 else 6
-    draw.rectangle([0, 0, w, bar_h], fill=(255, 255, 255, 28))
-    draw.rectangle([0, 0, int(w * prog), bar_h], fill=(*accent_rgb, 235))
+    cfg = {
+        'mode': visual_mode,
+        'aspect_ratio': aspect_ratio,
+        'scenes': scenes,
+        'out_dir': str(scenes_dir),
+        'ffmpeg_bin': media_env.ffmpeg_bin(),
+        'fps': FPS,
+        'model_id': 'Lightricks/LTX-Video-0.9.5' if visual_mode == 'ai_motion' else 'stabilityai/sdxl-turbo',
+        'local_files_only': visual_mode == 'ai_motion',
+    }
+    cfg_path = job_dir / 'visual_config.json'
+    cfg_path.write_text(json.dumps(cfg, indent=2), encoding='utf-8')
 
-    # 6. Top scene / beat indicator pill
-    pill_text = f'SCENE {beat_idx + 1:02d} / {max(1, beat_count):02d}'
-    pad_x, pad_y = 26, 12
-    bbox = draw.textbbox((0, 0), pill_text, font=pill_font)
-    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    px1 = (w - tw) // 2 - pad_x
-    py1 = int(h * 0.055)
-    px2 = px1 + tw + pad_x * 2
-    py2 = py1 + th + pad_y * 2
-    draw.rounded_rectangle([px1, py1, px2, py2], radius=(py2 - py1) // 2, fill=(10, 12, 22, 160), outline=(*accent_rgb, 140), width=2)
-    draw.text((px1 + pad_x, py1 + pad_y - bbox[1]), pill_text, font=pill_font, fill=(244, 246, 255, 235))
+    env = os.environ.copy()
+    env['HF_HOME'] = str(hf_home)
+    env['PYTHONIOENCODING'] = 'utf-8'
+    env['HF_HUB_DISABLE_PROGRESS_BARS'] = '1'
+    env['TQDM_DISABLE'] = '1'
 
-    # 7. Optional hook badge during opening 2.8 seconds
-    if hook_text and t <= 2.8:
-        alpha_f = 1.0 if t < 2.2 else max(0.0, (2.8 - t) / 0.6)
-        ha = int(240 * alpha_f)
-        if ha > 12:
-            short_hook = hook_text[:72]
-            hb = draw.textbbox((0, 0), short_hook, font=hook_font)
-            hw, hh = hb[2] - hb[0], hb[3] - hb[1]
-            # Wrap to 2 lines if wider than 82% of canvas
-            max_tw = int(w * 0.80)
-            lines = [short_hook]
-            if hw > max_tw and ' ' in short_hook:
-                words_h = short_hook.split()
-                mid = len(words_h) // 2
-                lines = [' '.join(words_h[:mid]), ' '.join(words_h[mid:])]
-            line_h = int(hook_font.size * 1.25) if hasattr(hook_font, 'size') else hh + 10
-            box_w = min(max_tw + 56, max((draw.textbbox((0, 0), ln, font=hook_font)[2] for ln in lines), default=200) + 56)
-            box_h = line_h * len(lines) + 34
-            bx1 = (w - box_w) // 2
-            by1 = int(h * (0.12 if h > w else 0.14))
-            draw.rounded_rectangle(
-                [bx1, by1, bx1 + box_w, by1 + box_h],
-                radius=22,
-                fill=(12, 12, 24, int(205 * alpha_f)),
-                outline=(*accent_rgb, int(210 * alpha_f)),
-                width=3,
-            )
-            for li, ln in enumerate(lines):
-                lb = draw.textbbox((0, 0), ln, font=hook_font)
-                lw = lb[2] - lb[0]
-                draw.text(((w - lw) // 2, by1 + 16 + li * line_h - lb[1]), ln, font=hook_font, fill=(255, 255, 255, ha))
+    proc = subprocess.Popen(
+        [str(worker_py), '-u', str(worker_script), '--config', str(cfg_path)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding='utf-8',
+        errors='replace',
+        env=env,
+    )
+    assert proc.stdout is not None
 
-    canvas.alpha_composite(overlay)
+    done_payload: dict[str, Any] | None = None
+    last_err: str | None = None
+    tail_lines: list[str] = []
+
+    for raw_line in proc.stdout:
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.startswith('{'):
+            try:
+                evt = json.loads(line)
+            except Exception:
+                tail_lines.append(line)
+                continue
+            etype = evt.get('type')
+            if etype == 'progress':
+                _update_job(
+                    db_path, job_id,
+                    stage=str(evt.get('stage') or 'generating_visuals'),
+                    progress=int(evt.get('progress') or 45),
+                    message=str(evt.get('message') or 'Rendering AI visuals…'),
+                )
+            elif etype == 'done':
+                done_payload = evt
+            elif etype == 'error':
+                last_err = str(evt.get('message') or 'Visual worker failed')
+        else:
+            tail_lines.append(line)
+            if len(tail_lines) > 30:
+                tail_lines.pop(0)
+
+    rc = proc.wait(timeout=60)
+    if rc != 0 or done_payload is None:
+        tail = ' | '.join(tail_lines[-6:])
+        raise RuntimeError(last_err or f'Visual worker exited with rc={rc}: {tail[-400:]}')
+    return done_payload
 
 
-def _run_ffmpeg_pipe(
+def _build_readability_gradient(out_png: Path, width: int, height: int) -> Path:
+    """Create a subtle bottom dark vignette PNG so burned-in captions stay crisp over any artwork."""
+    arr = np.zeros((height, width, 4), dtype=np.uint8)
+    start_y = int(height * 0.64)
+    span = max(1, height - start_y)
+    ys = np.linspace(0.0, 1.0, span, dtype=np.float32)
+    alpha = np.clip((ys ** 1.45) * 175.0, 0, 175).astype(np.uint8)
+    arr[start_y:, :, 3] = alpha[:, None]
+    Image.fromarray(arr, mode='RGBA').save(out_png, format='PNG')
+    return out_png
+
+
+def _render_ken_burns_clip(
     ff: str,
+    src_png: Path,
+    out_mp4: Path,
+    duration_s: float,
     width: int,
     height: int,
-    fps: int,
-    total_frames: int,
+    motion_idx: int,
+    use_nvenc: bool,
+) -> None:
+    """Render a smooth Ken Burns pan/zoom MP4 clip from a single scene PNG."""
+    n_frames = max(FPS, int(math.ceil(duration_s * FPS)))
+    sw = int(round(width * 1.18))
+    sh = int(round(height * 1.18))
+    sw += sw % 2
+    sh += sh % 2
+    m = motion_idx % 4
+    if m == 0:
+        z_expr = f"1.0+0.12*on/{n_frames}"
+        x_expr = "iw/2-(iw/zoom/2)"
+        y_expr = "ih/2-(ih/zoom/2)"
+    elif m == 1:
+        z_expr = f"1.12-0.12*on/{n_frames}"
+        x_expr = "iw/2-(iw/zoom/2)"
+        y_expr = "ih/2-(ih/zoom/2)"
+    elif m == 2:
+        z_expr = "1.10"
+        x_expr = f"(iw-iw/zoom)*on/{n_frames}"
+        y_expr = "ih/2-(ih/zoom/2)"
+    else:
+        z_expr = "1.10"
+        x_expr = f"(iw-iw/zoom)*(1-on/{n_frames})"
+        y_expr = "ih/2-(ih/zoom/2)"
+
+    vf = (
+        f"scale={sw}:{sh}:force_original_aspect_ratio=increase:flags=lanczos,"
+        f"crop={sw}:{sh},"
+        f"zoompan=z='{z_expr}':x='{x_expr}':y='{y_expr}':d={n_frames}:s={width}x{height}:fps={FPS},"
+        f"setsar=1,format=yuv420p"
+    )
+    cmd = [ff, '-v', 'error', '-y', '-i', str(src_png), '-vf', vf, '-t', f'{duration_s:.3f}', '-an']
+    if use_nvenc:
+        cmd += ['-c:v', 'h264_nvenc', '-preset', 'p4', '-cq', '20', '-b:v', '0']
+    else:
+        cmd += ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20']
+    cmd += ['-pix_fmt', 'yuv420p', str(out_mp4)]
+    subprocess.run(cmd, check=True, timeout=120)
+
+
+def _normalize_motion_clip(
+    ff: str,
+    src_mp4: Path,
+    out_mp4: Path,
+    target_duration_s: float,
+    width: int,
+    height: int,
+    use_nvenc: bool,
+) -> None:
+    """Scale/crop an LTX-Video clip to target dimensions and smoothly fit target_duration_s."""
+    probe = media_env.probe_media(src_mp4)
+    src_dur = max(0.5, float(probe.get('duration') or 3.0))
+    loops = max(0, int(math.ceil(target_duration_s / src_dur)) - 1)
+    vf = (
+        f'scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos,'
+        f'crop={width}:{height},fps={FPS},setsar=1,format=yuv420p'
+    )
+    cmd = [ff, '-v', 'error', '-y']
+    if loops > 0:
+        cmd += ['-stream_loop', str(loops)]
+    cmd += ['-i', str(src_mp4), '-t', f'{target_duration_s:.3f}', '-an', '-vf', vf]
+    if use_nvenc:
+        cmd += ['-c:v', 'h264_nvenc', '-preset', 'p4', '-cq', '20', '-b:v', '0']
+    else:
+        cmd += ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20']
+    cmd += ['-pix_fmt', 'yuv420p', str(out_mp4)]
+    subprocess.run(cmd, check=True, timeout=120)
+
+
+def _compose_faceless_video(
+    ff: str,
+    scene_clips: list[tuple[Path, float]],
+    width: int,
+    height: int,
     narration_path: Path,
     ambient_wav: Path | None,
     ass_path: Path,
+    grad_png: Path,
     out_mp4: Path,
     job_dir: Path,
-    frame_iter,
     use_nvenc: bool,
 ) -> str:
-    cmd = [
-        ff, '-hide_banner', '-loglevel', 'error', '-y',
-        '-f', 'rawvideo', '-vcodec', 'rawvideo',
-        '-pix_fmt', 'rgb24', '-s', f'{width}x{height}', '-r', str(fps),
-        '-i', 'pipe:0',
-        '-i', str(narration_path.resolve()),
-    ]
-    if ambient_wav and ambient_wav.is_file():
+    """Stitch scene clips with 0.35s crossfades, readability gradient, ASS captions, and audio mix."""
+    cmd = [ff, '-v', 'error', '-y']
+    for clip_path, _ in scene_clips:
+        cmd += ['-i', str(clip_path.resolve())]
+
+    grad_idx = len(scene_clips)
+    cmd += ['-i', str(grad_png.resolve())]
+    narr_idx = grad_idx + 1
+    cmd += ['-i', str(narration_path.resolve())]
+    amb_idx: int | None = None
+    if ambient_wav is not None and ambient_wav.is_file():
+        amb_idx = narr_idx + 1
         cmd += ['-i', str(ambient_wav.resolve())]
-        cmd += [
-            '-filter_complex',
-            f"[0:v]ass={ass_path.name}[vout];[1:a]aresample=48000,volume=1.0[va];[2:a]aresample=48000,volume=0.35[vb];[va][vb]amix=inputs=2:duration=first:dropout_transition=2[aout]",
-            '-map', '[vout]', '-map', '[aout]',
-        ]
+
+    fc_parts: list[str] = []
+    if len(scene_clips) == 1:
+        v_chain = '[0:v]'
     else:
-        cmd += [
-            '-vf', f'ass={ass_path.name}',
-            '-map', '0:v', '-map', '1:a',
-        ]
+        cur_label = '[0:v]'
+        cum_dur = scene_clips[0][1]
+        for i in range(1, len(scene_clips)):
+            next_label = f'[{i}:v]'
+            out_label = f'[xf{i}]'
+            xf_dur = min(CROSSFADE_S, max(0.15, scene_clips[i - 1][1] * 0.25), max(0.15, scene_clips[i][1] * 0.25))
+            offset = max(0.0, cum_dur - xf_dur)
+            fc_parts.append(
+                f'{cur_label}{next_label}xfade=transition=fade:duration={xf_dur:.3f}:offset={offset:.3f}{out_label}'
+            )
+            cur_label = out_label
+            cum_dur = offset + scene_clips[i][1]
+        v_chain = cur_label
+
+    fc_parts.append(f'{v_chain}[{grad_idx}:v]overlay=0:0[vg]')
+    fc_parts.append(f'[vg]ass={ass_path.name}[vout]')
+
+    if amb_idx is not None:
+        fc_parts.append(
+            f'[{narr_idx}:a]aresample=48000,volume=1.0[va];'
+            f'[{amb_idx}:a]aresample=48000,volume=0.14[ba];'
+            f'[va][ba]amix=inputs=2:duration=first:dropout_transition=1.5[aout]'
+        )
+        audio_map = '[aout]'
+    else:
+        audio_map = f'{narr_idx}:a'
+
+    cmd += [
+        '-filter_complex', ';'.join(fc_parts),
+        '-map', '[vout]',
+        '-map', audio_map,
+    ]
 
     if use_nvenc:
-        cmd += ['-c:v', 'h264_nvenc', '-preset', 'p4', '-cq', '22', '-b:v', '0']
+        cmd += ['-c:v', 'h264_nvenc', '-preset', 'p4', '-cq', '21', '-b:v', '0']
         encoder_used = 'h264_nvenc'
     else:
-        cmd += ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22']
+        cmd += ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21']
         encoder_used = 'libx264'
 
     cmd += [
@@ -745,25 +1286,32 @@ def _run_ffmpeg_pipe(
         '-movflags', '+faststart',
         str(out_mp4.resolve()),
     ]
-
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(job_dir))
-    assert proc.stdin is not None
-    try:
-        for raw_rgb in frame_iter:
-            proc.stdin.write(raw_rgb)
-    except BrokenPipeError:
-        pass
-    finally:
-        try:
-            proc.stdin.close()
-        except Exception:
-            pass
-    stderr = proc.stderr.read().decode('utf-8', errors='replace') if proc.stderr else ''
-    rc = proc.wait(timeout=180)
-    if rc != 0:
-        raise RuntimeError(f'FFmpeg {encoder_used} failed (rc={rc}): {stderr[:300]}')
+    proc = subprocess.run(cmd, cwd=str(job_dir), capture_output=True, text=True, timeout=240)
+    if proc.returncode != 0:
+        raise RuntimeError(f'FFmpeg {encoder_used} compose failed (rc={proc.returncode}): {proc.stderr[-400:]}')
     return encoder_used
 
+
+def _save_poster_from_scene(first_file: Path, poster_path: Path, width: int, height: int, ff: str) -> None:
+    if first_file.suffix.lower() in {'.png', '.jpg', '.jpeg', '.webp'}:
+        im = ImageOps.fit(Image.open(first_file).convert('RGB'), (width, height), method=Image.Resampling.LANCZOS)
+        im.save(poster_path, format='JPEG', quality=88)
+    else:
+        tmp_png = poster_path.with_suffix('.tmp.png')
+        subprocess.run(
+            [ff, '-v', 'error', '-y', '-i', str(first_file), '-frames:v', '1', str(tmp_png)],
+            check=True,
+            timeout=30,
+        )
+        if tmp_png.is_file():
+            im = ImageOps.fit(Image.open(tmp_png).convert('RGB'), (width, height), method=Image.Resampling.LANCZOS)
+            im.save(poster_path, format='JPEG', quality=88)
+            tmp_png.unlink(missing_ok=True)
+
+
+# =============================================================================
+# Main Render Pipeline
+# =============================================================================
 
 def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
     t0 = time.perf_counter()
@@ -775,30 +1323,60 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
         if not row:
             return
         job = dict(row)
-        hook = _clean_text(job['hook'])
-        script = _clean_text(job['script'])
-        spoken = f'{hook}. {script}' if (hook and not script.lower().startswith(hook.lower()[:24])) else script
+        raw_hook = _clean_text(job['hook'])
+        raw_script = _normalize_raw_script(job['script'])
         theme = _THEME_MAP.get(job['theme'], THEMES[0])
         voice = job['voice'] if job['voice'] in _VOICE_IDS else VOICES[0]['id']
         caption_style = job['caption_style'] if job['caption_style'] in branding.CAPTION_PRESETS else 'karaoke'
         highlight_color = job['highlight_color'].upper() if str(job['highlight_color']).upper() in HIGHLIGHT_COLORS else theme['accent_hex']
-        accent_rgb = tuple(int(highlight_color[i:i + 2], 16) for i in (1, 3, 5))
-        width, height = ASPECT_RATIOS.get(job['aspect_ratio'], (1080, 1920))
+        aspect_ratio = job['aspect_ratio'] if job['aspect_ratio'] in ASPECT_RATIOS else '9:16'
+        width, height = ASPECT_RATIOS[aspect_ratio]
         ambient_music = bool(job['ambient_music'])
+        visual_mode = job.get('visual_mode') if job.get('visual_mode') in _VISUAL_MODE_IDS else 'ai_scenes'
 
-        _update_job(db_path, job_id, status='processing', stage='voiceover', progress=15, message='Synthesizing neural voiceover')
+        _update_job(db_path, job_id, status='processing', stage='parsing_script', progress=8, message='Parsing narration & visual scene cues…')
+        parsed = parse_faceless_input(raw_script, hook=raw_hook, theme_id=theme['id'])
+        spoken = parsed['spoken_script']
+
+        _update_job(db_path, job_id, stage='voiceover', progress=16, message='Generating neural voiceover…')
         narration_path, words, duration_s, tts_engine = _synthesize_voiceover(spoken, job_dir, voice)
-        duration_s = max(1.0, duration_s + 0.35)
+        duration_s = max(1.5, duration_s + 0.35)
         beats = _split_beats(spoken, words, duration_s)
 
         _update_job(
             db_path, job_id,
-            stage='planning_visuals', progress=32,
-            message=f'Building {len(beats)} audio-reactive scene beat(s)',
-            word_count=len(words), beat_count=len(beats), tts_engine=tts_engine,
+            stage='planning_visuals', progress=30,
+            message='Planning AI visual scenes…',
+            word_count=len(words), tts_engine=tts_engine,
             duration_s=round(duration_s, 3), width=width, height=height,
         )
-        envelope = _compute_audio_envelope(narration_path, duration_s, FPS)
+        seed_base = int(job_id[:8], 16) % 100000
+        scenes = plan_visual_scenes(
+            spoken_script=spoken,
+            beats=beats,
+            duration_s=duration_s,
+            style_prompt=parsed['style_prompt'],
+            visual_cues=parsed['visual_cues'],
+            visual_mode=visual_mode,
+            seed_base=seed_base,
+        )
+        _update_job(
+            db_path, job_id,
+            beat_count=len(scenes),
+            message=f'Generating {len(scenes)} AI visual scene(s) ({visual_mode})…',
+        )
+
+        visual_res = _run_visual_worker(db_path, job_id, job_dir, visual_mode, aspect_ratio, scenes)
+        visual_files = [Path(p) for p in (visual_res.get('files') or [])]
+        visual_engine = str(visual_res.get('engine') or visual_mode)
+        if not visual_files:
+            raise RuntimeError('Visual worker returned no scene files.')
+
+        _update_job(db_path, job_id, stage='compositing', progress=84, message='Animating scenes & compositing captions…', visual_engine=visual_engine)
+        ff = media_env.ffmpeg_bin()
+        caps = media_env.capabilities()
+        prefer_nvenc = bool(caps.get('nvenc', {}).get('available'))
+
         ambient_wav: Path | None = None
         if ambient_music:
             ambient_wav = job_dir / 'ambient.wav'
@@ -808,75 +1386,47 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
         ass_path = job_dir / 'captions.ass'
         ass_path.write_text(ass_text, encoding='utf-8')
 
-        # Precompute low-res mesh grid and deterministic particle field
-        bw = 180 if width >= height else 120
-        bh = max(90, int(round(bw * (height / width))))
-        xs = np.linspace(0.0, 1.0, bw, dtype=np.float32)
-        ys = np.linspace(0.0, 1.0, bh, dtype=np.float32)
-        xx, yy = np.meshgrid(xs, ys)
-
-        rng = np.random.default_rng(int(job_id[:8], 16))
-        particles = [
-            (
-                float(rng.uniform(0.04, 0.96)),
-                float(rng.uniform(0.0, 1.0)),
-                float(rng.uniform(0.03, 0.11)),
-                float(rng.uniform(3.0, 9.0)),
-                int(rng.integers(0, 2)),
-            )
-            for _ in range(30)
-        ]
-
-        hook_font = _load_font(42 if width >= height else 46, bold=True)
-        pill_font = _load_font(22 if width >= height else 24, bold=True)
-        total_frames = max(FPS, int(math.ceil(duration_s * FPS)))
-
-        _update_job(db_path, job_id, stage='rendering', progress=48, message='Rendering faceless visuals & synced captions')
+        grad_png = _build_readability_gradient(job_dir / 'readability_grad.png', width, height)
         poster_path = job_dir / 'poster.jpg'
-        poster_frame_idx = min(total_frames - 1, max(0, int(FPS * 0.8)))
+        _save_poster_from_scene(visual_files[0], poster_path, width, height, ff)
 
-        def gen_frames():
-            for fi in range(total_frames):
-                t = fi / FPS
-                energy = float(envelope[fi]) if fi < len(envelope) else 0.15
-                beat_idx = 0
-                for bi, b in enumerate(beats):
-                    if b['start'] <= t <= b['end']:
-                        beat_idx = bi
-                        break
-                    if t > b['end']:
-                        beat_idx = bi
-                bg_small = _render_background_frame(bw, bh, xx, yy, t, beat_idx, theme, energy)
-                canvas = Image.fromarray(bg_small, mode='RGB').resize((width, height), Image.Resampling.BILINEAR).convert('RGBA')
-                _draw_overlays(
-                    canvas, t, duration_s, beat_idx, len(beats), energy,
-                    theme, accent_rgb, particles, hook, hook_font, pill_font,
-                )
-                rgb = canvas.convert('RGB')
-                if fi == poster_frame_idx and not poster_path.exists():
-                    rgb.save(poster_path, format='JPEG', quality=88)
-                if fi > 0 and fi % max(1, total_frames // 6) == 0:
-                    pct = min(94, 48 + int(46 * (fi / total_frames)))
-                    _update_job(db_path, job_id, progress=pct, message=f'Rendering frame {fi}/{total_frames}')
-                yield rgb.tobytes()
+        clips_dir = job_dir / 'clips'
+        clips_dir.mkdir(parents=True, exist_ok=True)
+        scene_clips: list[tuple[Path, float]] = []
+        n_scenes = len(visual_files)
 
-        ff = media_env.ffmpeg_bin()
-        caps = media_env.capabilities()
-        prefer_nvenc = bool(caps.get('nvenc', {}).get('available'))
+        for idx, vf_path in enumerate(visual_files):
+            sc = scenes[idx] if idx < len(scenes) else {'duration_s': max(2.0, duration_s / n_scenes)}
+            clip_dur = float(sc['duration_s']) + (CROSSFADE_S if idx < n_scenes - 1 else 0.25)
+            clip_mp4 = clips_dir / f'clip_{idx:03d}.mp4'
+            if visual_mode == 'ai_motion':
+                try:
+                    _normalize_motion_clip(ff, vf_path, clip_mp4, clip_dur, width, height, use_nvenc=prefer_nvenc)
+                except Exception:
+                    _normalize_motion_clip(ff, vf_path, clip_mp4, clip_dur, width, height, use_nvenc=False)
+            else:
+                try:
+                    _render_ken_burns_clip(ff, vf_path, clip_mp4, clip_dur, width, height, idx, use_nvenc=prefer_nvenc)
+                except Exception:
+                    _render_ken_burns_clip(ff, vf_path, clip_mp4, clip_dur, width, height, idx, use_nvenc=False)
+            scene_clips.append((clip_mp4, clip_dur))
+
+        _update_job(db_path, job_id, stage='encoding', progress=92, message='Encoding final faceless MP4…')
         out_mp4 = job_dir / 'output.mp4'
-
         try:
-            encoder_used = _run_ffmpeg_pipe(
-                ff, width, height, FPS, total_frames, narration_path, ambient_wav,
-                ass_path, out_mp4, job_dir, gen_frames(), use_nvenc=prefer_nvenc,
+            encoder_used = _compose_faceless_video(
+                ff, scene_clips, width, height, narration_path, ambient_wav,
+                ass_path, grad_png, out_mp4, job_dir, use_nvenc=prefer_nvenc,
             )
         except Exception:
             if not prefer_nvenc:
                 raise
-            encoder_used = _run_ffmpeg_pipe(
-                ff, width, height, FPS, total_frames, narration_path, ambient_wav,
-                ass_path, out_mp4, job_dir, gen_frames(), use_nvenc=False,
+            encoder_used = _compose_faceless_video(
+                ff, scene_clips, width, height, narration_path, ambient_wav,
+                ass_path, grad_png, out_mp4, job_dir, use_nvenc=False,
             )
+
+        shutil.rmtree(clips_dir, ignore_errors=True)
 
         probe = media_env.probe_media(out_mp4)
         final_dur = float(probe.get('duration') or duration_s)
@@ -886,33 +1436,39 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
         meta = {
             'id': job_id,
             'theme': theme['id'],
+            'visual_mode': visual_mode,
+            'visual_engine': visual_engine,
             'voice': voice,
             'tts_engine': tts_engine,
             'caption_style': caption_style,
             'highlight_color': highlight_color,
-            'aspect_ratio': job['aspect_ratio'],
+            'aspect_ratio': aspect_ratio,
             'width': probe.get('width') or width,
             'height': probe.get('height') or height,
             'duration_s': round(final_dur, 3),
             'word_count': len(words),
-            'beats': beats,
+            'spoken_script': spoken,
+            'stripped_metadata': parsed['stripped_metadata'],
+            'style_prompt': parsed['style_prompt'],
+            'scenes': scenes,
             'encoder': encoder_used,
             'file_size': file_size,
             'elapsed_s': elapsed,
             'has_audio': bool(probe.get('has_audio', True)),
         }
-        (job_dir / 'meta.json').write_text(json.dumps(meta, indent=2), encoding='utf-8')
+        (job_dir / 'meta.json').write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding='utf-8')
 
         _update_job(
             db_path, job_id,
             status='complete', stage='complete', progress=100,
-            message=f'Faceless video ready ({meta["width"]}x{meta["height"]}, {final_dur:.1f}s via {encoder_used})',
+            message=f'Faceless video ready ({meta["width"]}x{meta["height"]}, {final_dur:.1f}s via {visual_engine} + {encoder_used})',
             width=meta['width'], height=meta['height'], duration_s=meta['duration_s'],
-            encoder=encoder_used, file_size=file_size, elapsed_s=elapsed,
+            encoder=encoder_used, visual_engine=visual_engine, file_size=file_size, elapsed_s=elapsed,
             output_rel='output.mp4', poster_rel='poster.jpg' if poster_path.is_file() else None,
             error=None,
         )
     except Exception as exc:
+        logger.exception('Faceless job %s failed', job_id)
         _update_job(
             db_path, job_id,
             status='failed', stage='failed', progress=100,
@@ -934,11 +1490,12 @@ def create_job(
     highlight_color: str = '',
     aspect_ratio: str = '9:16',
     ambient_music: bool = True,
+    visual_mode: str = 'ai_scenes',
     run_async: bool = True,
 ) -> dict[str, Any]:
     init_db(db_path)
     clean_hook = _clean_text(hook)[:MAX_HOOK_CHARS]
-    clean_script = _clean_text(script)
+    clean_script = _normalize_raw_script(script)
     if not clean_script and clean_hook:
         clean_script = clean_hook
     if len(clean_script) < 8:
@@ -951,6 +1508,7 @@ def create_job(
     cap_style = caption_style if caption_style in branding.CAPTION_PRESETS else 'karaoke'
     ar = aspect_ratio if aspect_ratio in ASPECT_RATIOS else '9:16'
     hl = highlight_color.upper() if highlight_color and highlight_color.upper() in HIGHLIGHT_COLORS else _THEME_MAP[theme_id]['accent_hex']
+    vmode = visual_mode if visual_mode in _VISUAL_MODE_IDS else 'ai_scenes'
     now = time.time()
     job_id = uuid.uuid4().hex
 
@@ -960,11 +1518,11 @@ def create_job(
             INSERT INTO faceless_jobs (
                 id, owner, status, stage, progress, message, error,
                 hook, script, theme, voice, caption_style, highlight_color,
-                aspect_ratio, ambient_music, created_at, updated_at
+                aspect_ratio, ambient_music, visual_mode, created_at, updated_at
             ) VALUES (?, ?, 'queued', 'queued', 0, 'Queued for faceless generation', NULL,
-                      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''',
-            (job_id, owner, clean_hook, clean_script, theme_id, voice_id, cap_style, hl, ar, 1 if ambient_music else 0, now, now),
+            (job_id, owner, clean_hook, clean_script, theme_id, voice_id, cap_style, hl, ar, 1 if ambient_music else 0, vmode, now, now),
         )
 
     if run_async:
