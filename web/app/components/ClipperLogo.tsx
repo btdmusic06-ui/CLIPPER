@@ -14,11 +14,11 @@ export function ClipperMark({ size = 22 }: { size?: number }) {
   );
 }
 
-function Letters({ className }: { className?: string }) {
+function Letters() {
   return (
     <>
       {NAME.split('').map((ch, i) => (
-        <span key={i} className={className} style={{ '--i': i } as CSSProperties}>
+        <span key={i} className={styles.letter} style={{ '--i': i } as CSSProperties}>
           {ch}
         </span>
       ))}
@@ -26,7 +26,7 @@ function Letters({ className }: { className?: string }) {
   );
 }
 
-/** `animated` plays the load-in, a playhead scrub every 10 s, and a hover spin (see ClipperLogo.module.css). */
+/** `animated` plays the load-in, a cut through the name every 8 s, and a hover state (see ClipperLogo.module.css). */
 export function ClipperLogo({ size = 22, className = '', animated = false }: Props) {
   const fontSize = size * 0.8;
   if (!animated) {
@@ -42,14 +42,18 @@ export function ClipperLogo({ size = 22, className = '', animated = false }: Pro
   return (
     <span role="img" aria-label={NAME} className={`${styles.logo} inline-flex items-center gap-1.5 text-white ${className}`}>
       <span className={styles.mark}>
-        <ClipperMark size={size} />
+        <span className={styles.reel}>
+          <ClipperMark size={size} />
+        </span>
       </span>
       <span aria-hidden="true" className={`${styles.word} font-extrabold tracking-tight leading-none`} style={{ fontSize }}>
-        <Letters className={styles.letter} />
-        <span className={styles.sheen}>
+        <span className={`${styles.half} ${styles.top}`}>
           <Letters />
         </span>
-        <span className={styles.playhead} />
+        <span className={`${styles.half} ${styles.bottom}`}>
+          <Letters />
+        </span>
+        <span className={styles.slash} />
       </span>
     </span>
   );

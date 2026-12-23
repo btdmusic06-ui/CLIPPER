@@ -1,25 +1,33 @@
 /*
- * Header logo motion, themed on a video timeline:
- * on load the C winds in like a reel, the letters are cut in one by one, then a
- * playhead scrubs across the name leaving a sheen in the mark's own colours.
- * The scrub repeats every 10 s; hover or keyboard focus spins the reel and lifts the letters.
+ * Header logo motion, themed on clipping a video:
+ * on load the C spins in and the letters are pulled out from behind it like tape off a reel.
+ * Then a slash cuts through the name: its top and bottom halves jump apart in the mark's
+ * colours while the C spins once, and snap back. The cut plays right after the load-in and
+ * every 8 s; hover or keyboard focus holds the halves open and turns the C.
  */
 .logo {
   --mint: #5eead4;
   --sky: #38bdf8;
   --violet: #c084fc;
+  --cut-start: 1150ms;
 }
 
+/* Load-in uses `transform`; hover uses `rotate`, so the two never fight. */
 .mark {
   display: block;
-  animation: mark-in 760ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
-  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: mark-in 700ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  transition: rotate 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reel {
+  display: block;
+  animation: reel-spin 8s cubic-bezier(0.65, 0, 0.35, 1) var(--cut-start) infinite;
 }
 
 @keyframes mark-in {
   from {
     opacity: 0;
-    transform: rotate(-150deg) scale(0.55);
+    transform: rotate(-200deg) scale(0.4);
   }
   to {
     opacity: 1;
@@ -27,31 +35,93 @@
   }
 }
 
-/* Clips the letters while they rise in; the padding keeps glyph edges from being cut. */
-.word {
-  position: relative;
-  display: inline-flex;
-  overflow: hidden;
-  padding: 0.12em 0.06em;
-  margin: -0.12em -0.06em;
+@keyframes reel-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  9%,
+  100% {
+    transform: rotate(360deg);
+  }
 }
 
-.letter,
-.sheen > span {
-  display: inline-block;
-  transition: transform 340ms cubic-bezier(0.34, 1.56, 0.64, 1);
-  transition-delay: calc(var(--i) * 30ms);
+/* Clips at its left edge, so the letters seem to come out of the C. Padding keeps glyph edges whole. */
+.word {
+  position: relative;
+  display: inline-grid;
+  overflow: hidden;
+  padding: 0.14em 0.22em;
+  margin: -0.14em -0.22em;
+}
+
+/* Two copies of the name stacked in one grid cell: one shows the top half, one the bottom. */
+.half {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  color: #fff;
+  transition: translate 380ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.top {
+  clip-path: inset(0 0 50% 0);
+  animation: cut-top 8s cubic-bezier(0.22, 1, 0.36, 1) var(--cut-start) infinite;
+}
+
+.bottom {
+  clip-path: inset(calc(50% - 0.5px) 0 0 0);
+  animation: cut-bottom 8s cubic-bezier(0.22, 1, 0.36, 1) var(--cut-start) infinite;
+}
+
+@keyframes cut-top {
+  0% {
+    transform: none;
+    color: #fff;
+  }
+  2.5% {
+    transform: translateX(-0.18em);
+    color: var(--mint);
+  }
+  6% {
+    transform: translateX(0.03em);
+    color: var(--sky);
+  }
+  9%,
+  100% {
+    transform: none;
+    color: #fff;
+  }
+}
+
+@keyframes cut-bottom {
+  0% {
+    transform: none;
+    color: #fff;
+  }
+  2.5% {
+    transform: translateX(0.18em);
+    color: var(--violet);
+  }
+  6% {
+    transform: translateX(-0.03em);
+    color: var(--sky);
+  }
+  9%,
+  100% {
+    transform: none;
+    color: #fff;
+  }
 }
 
 .letter {
-  animation: letter-in 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  animation-delay: calc(220ms + var(--i) * 50ms);
+  display: inline-block;
+  animation: pull-out 560ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(180ms + var(--i) * 55ms);
 }
 
-@keyframes letter-in {
+@keyframes pull-out {
   from {
     opacity: 0;
-    transform: translateY(115%);
+    transform: translateX(-140%);
   }
   to {
     opacity: 1;
@@ -59,97 +129,79 @@
   }
 }
 
-/* A copy of the letters that only shows where the colour band passes. */
-.sheen {
+/* The blade: a slanted line in the mark's colours that sweeps across the name at the cut. */
+.slash {
   position: absolute;
-  inset: 0;
-  display: inline-flex;
-  padding: inherit;
-  pointer-events: none;
-  color: transparent;
-  background: linear-gradient(100deg, transparent 30%, var(--mint) 42%, var(--sky) 50%, var(--violet) 58%, transparent 70%)
-    no-repeat;
-  background-size: 300% 100%;
-  background-position: 100% 0;
-  -webkit-background-clip: text;
-  background-clip: text;
-  animation: sheen 10s linear 700ms infinite;
-}
-
-@keyframes sheen {
-  0% {
-    background-position: 100% 0;
-  }
-  8%,
-  100% {
-    background-position: 0% 0;
-  }
-}
-
-/* Moves across the letters while the band's centre does (2%-6% of the cycle). */
-.playhead {
-  position: absolute;
-  top: 0;
-  bottom: 0;
+  top: -10%;
+  bottom: -10%;
   left: 0;
   width: 2px;
   border-radius: 1px;
-  background: linear-gradient(var(--mint), var(--violet));
-  box-shadow: 0 0 8px var(--sky);
+  background: linear-gradient(var(--mint), var(--sky), var(--violet));
+  box-shadow:
+    0 0 6px var(--sky),
+    0 0 14px rgba(192, 132, 252, 0.7);
   opacity: 0;
+  transform: skewX(-24deg);
   pointer-events: none;
-  animation: playhead 10s linear 700ms infinite;
+  animation: slash 8s cubic-bezier(0.4, 0, 0.2, 1) var(--cut-start) infinite;
 }
 
-@keyframes playhead {
+@keyframes slash {
   0% {
-    left: 0;
+    left: -6%;
     opacity: 0;
   }
-  2% {
-    left: 0;
+  0.5% {
     opacity: 1;
   }
-  6% {
-    left: calc(100% - 2px);
+  3% {
+    left: 104%;
     opacity: 1;
   }
-  7.5%,
+  4%,
   100% {
-    left: calc(100% - 2px);
+    left: 104%;
     opacity: 0;
   }
 }
 
 .logo:hover .mark,
 a:focus-visible .logo .mark {
-  transform: rotate(360deg);
+  rotate: -90deg;
 }
 
-.logo:hover .letter,
-.logo:hover .sheen > span,
-a:focus-visible .logo .letter,
-a:focus-visible .logo .sheen > span {
-  transform: translateY(-0.12em);
+.logo:hover .top,
+a:focus-visible .logo .top {
+  translate: -0.09em 0;
+}
+
+.logo:hover .bottom,
+a:focus-visible .logo .bottom {
+  translate: 0.09em 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .mark,
-  .letter,
-  .sheen > span {
+  .reel,
+  .top,
+  .bottom,
+  .letter {
     animation: none;
     transition: none;
   }
 
   .logo:hover .mark,
-  .logo:hover .letter,
+  .logo:hover .top,
+  .logo:hover .bottom,
   a:focus-visible .logo .mark,
-  a:focus-visible .logo .letter {
-    transform: none;
+  a:focus-visible .logo .top,
+  a:focus-visible .logo .bottom {
+    rotate: none;
+    translate: none;
   }
 
-  .sheen,
-  .playhead {
+  .slash {
     display: none;
   }
 }
