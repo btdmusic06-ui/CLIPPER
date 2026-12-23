@@ -10,26 +10,32 @@ import {
   Copy,
   Crop,
   Download,
+  FileText,
   Film,
   ImageIcon,
   Languages,
   Layers,
   Loader2,
   Lock,
+  Minus,
+  Monitor,
   MessageSquare,
   Music,
   Palette,
   Pause,
   Play,
+  Plus,
   Redo2,
   RotateCcw,
   Save,
   Scissors,
   Search,
   Shield,
+  SlidersHorizontal,
   SkipBack,
   SkipForward,
   Sparkles,
+  StickyNote,
   Trash2,
   Type,
   Undo2,
@@ -78,18 +84,22 @@ import {
   type Tracking,
 } from '../lib/types';
 
-type Tool = 'templates' | 'caption' | 'reframe' | 'broll' | 'enhance' | 'text' | 'transitions' | 'aitools';
-type LeftTab = 'transcript' | 'comments' | 'insights';
+type Tool = 'style' | 'framing' | 'notes';
+type LeftTab = 'transcript' | 'captions' | 'broll' | 'audio' | 'brand' | 'ai';
 
-const TOOLS: Array<{ id: Tool; label: string; short: string; icon: typeof Sparkles }> = [
-  { id: 'templates', label: 'Templates', short: 'Style', icon: Palette },
-  { id: 'caption', label: 'Captions', short: 'Captions', icon: Captions },
-  { id: 'reframe', label: 'Reframe', short: 'Reframe', icon: Crop },
+const LEFT_TABS: Array<{ id: LeftTab; label: string; short: string; icon: typeof Sparkles }> = [
+  { id: 'transcript', label: 'Transcript', short: 'Transcript', icon: FileText },
+  { id: 'captions', label: 'Caption templates', short: 'Captions', icon: Captions },
   { id: 'broll', label: 'B-Roll', short: 'B-Roll', icon: Clapperboard },
-  { id: 'enhance', label: 'Audio', short: 'Audio', icon: AudioLines },
-  { id: 'text', label: 'Brand & Text', short: 'Brand', icon: Type },
-  { id: 'transitions', label: 'Transitions', short: 'Fade', icon: Film },
-  { id: 'aitools', label: 'Thumbnails & Dub', short: 'AI Tools', icon: Sparkles },
+  { id: 'audio', label: 'Audio', short: 'Audio', icon: AudioLines },
+  { id: 'brand', label: 'Brand & Text', short: 'Brand', icon: Palette },
+  { id: 'ai', label: 'Thumbnails & Dub', short: 'AI', icon: Sparkles },
+];
+
+const INSPECTOR_TABS: Array<{ id: Tool; label: string; short: string; icon: typeof Sparkles }> = [
+  { id: 'style', label: 'Caption style', short: 'Style', icon: SlidersHorizontal },
+  { id: 'framing', label: 'Framing & reframe', short: 'Framing', icon: Crop },
+  { id: 'notes', label: 'Notes & AI insights', short: 'Notes', icon: StickyNote },
 ];
 
 const COLOR_SWATCHES = ['#ff5e1a', '#A855F7', '#F59E0B', '#38BDF8', '#F43F5E', '#FFFFFF'];
@@ -145,9 +155,9 @@ export function Editor({
   const [status, setStatus] = useState('Loading studio…');
   const [rendering, setRendering] = useState(false);
 
-  const [tool, setTool] = useState<Tool>('caption');
+  const [tool, setTool] = useState<Tool>('style');
   const [leftTab, setLeftTab] = useState<LeftTab>('transcript');
-  const [mobilePane, setMobilePane] = useState<'tools' | 'transcript'>('tools');
+  const [notesView, setNotesView] = useState<'comments' | 'insights'>('comments');
   const [timelineOpen, setTimelineOpen] = useState(true);
   const [exportOpen, setExportOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -328,10 +338,10 @@ export function Editor({
   }, [clip, clipIndex, projectId, ratio]);
 
   useEffect(() => {
-    if (tool !== 'aitools') return;
+    if (leftTab !== 'ai') return;
     void api.listThumbnails(projectId, clipIndex).then(setThumbs).catch(() => undefined);
     void api.listClipDubs(projectId, clipIndex).then(setDubs).catch(() => undefined);
-  }, [tool, projectId, clipIndex]);
+  }, [leftTab, projectId, clipIndex]);
 
   useEffect(() => {
     const mode = layout === 'Split' ? 'split' : layout === 'Fit' ? 'fit' : trackOn ? 'auto' : 'manual';
@@ -678,9 +688,9 @@ export function Editor({
   const totalClipSpan = Math.max(0.1, (clip?.end ?? 1) - (clip?.start ?? 0));
 
   return (
-    <div className="flex min-h-[calc(100dvh-1rem)] flex-col gap-2.5 lg:h-[calc(100dvh-1rem)] lg:overflow-hidden">
+    <div className="flex min-h-[calc(100dvh-1rem)] flex-col gap-1.5 lg:h-[calc(100dvh-1rem)] lg:overflow-hidden">
       {/* TOP STUDIO BAR */}
-      <header className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 rounded-2xl border border-white/[0.08] bg-[#111115] px-2.5 py-2 lg:py-1.5">
+      <header className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 min-h-[48px] rounded-xl border border-white/[0.07] bg-[#13151c] px-2 py-1.5">
         <div className="flex shrink-0 min-w-0 items-center gap-1.5">
           <button
             type="button"
@@ -728,7 +738,7 @@ export function Editor({
             ))}
           </select>
 
-          <div className="hidden md:flex items-center gap-1 pl-1">
+          <div className="flex items-center gap-1 pl-1">
             <button
               type="button"
               disabled={!past.length}
@@ -750,54 +760,10 @@ export function Editor({
           </div>
         </div>
 
-        {/* Center framing controls */}
-        <div className="hidden lg:flex items-center gap-1.5">
-          <div className="flex rounded-xl border border-white/[0.08] bg-black/50 p-0.5 text-[11px]">
-            {RATIOS.map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => setRatio(r)}
-                className={`rounded-lg px-2 py-1 font-mono ${
-                  ratio === r ? 'bg-violet-500 text-white' : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
-          <select
-            value={layout}
-            onChange={(e) => setLayout(e.target.value as typeof layout)}
-            className="rounded-xl border border-white/10 bg-black/60 px-2.5 py-1.5 text-[11px] text-white outline-none"
-          >
-            <option value="Fill">Fill</option>
-            <option value="Split">Split</option>
-            <option value="Fit">Fit</option>
-          </select>
-          <button
-            type="button"
-            onClick={() => setTrackOn((v) => !v)}
-            className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-medium ${
-              trackOn
-                ? 'border-orange-400/45 bg-orange-400/15 text-orange-200'
-                : 'border-white/10 text-zinc-400'
-            }`}
-          >
-            Track {trackOn ? 'ON' : 'OFF'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setSafeZoneOn((v) => !v)}
-            title="Toggle Reels/Shorts safe-zone guides"
-            className={`rounded-xl border px-2 py-1.5 text-[11px] ${
-              safeZoneOn
-                ? 'border-violet-400/45 bg-violet-500/20 text-violet-100'
-                : 'border-white/10 text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            <Shield className="h-3.5 w-3.5" />
-          </button>
+        {/* Center: clip title */}
+        <div className="hidden lg:flex min-w-0 flex-1 items-center justify-center gap-2 px-3 text-[11px]">
+          <span className="truncate font-medium text-zinc-200">{clip ? clipHookTitle(clip) : 'Untitled clip'}</span>
+          {clip?.score != null ? <span className="shrink-0 rounded-full bg-orange-500/15 px-2 py-0.5 font-mono text-[10px] text-orange-200">Score {clip.score}</span> : null}
         </div>
 
         {/* Right Export & Save */}
@@ -936,104 +902,26 @@ export function Editor({
         </div>
       </header>
 
-      {/* MOBILE FRAMING & UNDO BAR (< lg) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/[0.08] bg-[#111115] px-2.5 py-2 lg:hidden">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="flex rounded-xl border border-white/[0.08] bg-black/50 p-0.5 text-[11px]">
-            {RATIOS.map((r) => (
+      {/* MAIN 3-PANE WORKSPACE (CapCut-style) */}
+      <div className="grid flex-1 min-h-0 gap-1.5 lg:grid-cols-[300px_minmax(0,1fr)_292px] xl:grid-cols-[336px_minmax(0,1fr)_316px]">
+        {/* LEFT PANE: Media & Content (CapCut top-left panel) */}
+        <aside className="flex max-h-[560px] lg:max-h-none min-h-0 flex-col overflow-hidden rounded-xl border border-white/[0.07] bg-[#13151c]">
+          <div className="flex gap-0.5 border-b border-white/[0.07] p-1">
+            {LEFT_TABS.map((item) => (
               <button
-                key={r}
+                key={item.id}
                 type="button"
-                onClick={() => setRatio(r)}
-                className={`rounded-lg px-2 py-1 font-mono ${ratio === r ? 'bg-violet-500 text-white' : 'text-zinc-400 hover:text-zinc-200'}`}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
-          <select
-            value={layout}
-            onChange={(e) => setLayout(e.target.value as typeof layout)}
-            aria-label="Frame layout"
-            className="rounded-xl border border-white/10 bg-black/60 px-2 py-1 text-xs text-white outline-none"
-          >
-            <option value="Fill">Fill</option>
-            <option value="Split">Split</option>
-            <option value="Fit">Fit</option>
-          </select>
-          <button
-            type="button"
-            onClick={() => setTrackOn((v) => !v)}
-            className={`rounded-xl border px-2 py-1 text-[11px] font-medium ${trackOn ? 'border-orange-400/45 bg-orange-400/15 text-orange-200' : 'border-white/10 text-zinc-400'}`}
-          >
-            Track {trackOn ? 'ON' : 'OFF'}
-          </button>
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            disabled={!past.length}
-            onClick={undo}
-            title="Undo"
-            aria-label="Undo"
-            className="grid h-8 w-8 place-items-center rounded-lg border border-white/10 text-zinc-300 hover:bg-white/[0.06] disabled:opacity-35"
-          >
-            <Undo2 className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            disabled={!future.length}
-            onClick={redo}
-            title="Redo"
-            aria-label="Redo"
-            className="grid h-8 w-8 place-items-center rounded-lg border border-white/10 text-zinc-300 hover:bg-white/[0.06] disabled:opacity-35"
-          >
-            <Redo2 className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
-
-      {/* MAIN 3-PANE WORKSPACE */}
-      <div className="grid flex-1 min-h-0 gap-2.5 lg:grid-cols-[296px_minmax(0,1fr)_336px] xl:grid-cols-[316px_minmax(0,1fr)_356px]">
-        {/* MOBILE PANE SWITCHER (keeps Video Preview always on top on iPhone) */}
-        <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/[0.08] bg-[#111115] p-1 text-xs font-medium lg:hidden">
-          <button
-            type="button"
-            onClick={() => setMobilePane('tools')}
-            className={`min-h-[40px] rounded-xl transition-colors ${mobilePane === 'tools' ? 'bg-gradient-to-r from-sky-500/20 via-violet-500/25 to-orange-500/20 text-white border border-sky-400/35' : 'text-zinc-400'}`}
-          >
-            Style &amp; Tools
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobilePane('transcript')}
-            className={`min-h-[40px] rounded-xl transition-colors ${mobilePane === 'transcript' ? 'bg-gradient-to-r from-sky-500/20 via-violet-500/25 to-orange-500/20 text-white border border-sky-400/35' : 'text-zinc-400'}`}
-          >
-            Transcript &amp; Notes
-          </button>
-        </div>
-
-        {/* LEFT PANE: Transcript / Comments / Insights */}
-        <aside className={`${mobilePane === 'transcript' ? 'flex max-h-[520px]' : 'hidden'} lg:flex lg:max-h-none min-h-0 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111115]`}>
-          <div className="grid grid-cols-3 border-b border-white/[0.07] p-1 text-[11px] font-medium">
-            {([
-              ['transcript', 'Transcript'],
-              ['comments', `Notes (${comments.length})`],
-              ['insights', 'Insights'],
-            ] as const).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setLeftTab(id)}
-                className={`rounded-lg py-1.5 transition-colors ${
-                  leftTab === id ? 'bg-violet-500/20 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                title={item.label}
+                onClick={() => setLeftTab(item.id)}
+                className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-md px-1 py-1.5 text-[10px] font-medium transition-colors ${
+                  leftTab === item.id ? 'bg-white/[0.08] text-white shadow-[inset_0_-2px_0_#38bdf8]' : 'text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-200'
                 }`}
               >
-                {label}
+                <item.icon className={`h-4 w-4 ${leftTab === item.id ? 'text-sky-300' : ''}`} />
+                <span className="truncate">{item.short}</span>
               </button>
             ))}
           </div>
-
           {leftTab === 'transcript' ? (
             <div className="flex flex-1 min-h-0 flex-col p-3 gap-2.5">
               <div className="relative">
@@ -1162,185 +1050,618 @@ export function Editor({
               )}
             </div>
           ) : null}
+          {leftTab === 'captions' ? (
+            <div className="flex-1 overflow-y-auto p-3 text-xs space-y-4">
+                            <div className="space-y-3">
+                              <div className="flex items-center justify-between">
+                                <p className="text-sm font-semibold text-white">Templates</p>
+                                {kit ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      pushHistory();
+                                      setBrand((prev) => ({
+                                        ...prev,
+                                        style: kit.caption_style,
+                                        accent: kit.accent,
+                                        highlight: kit.highlight,
+                                        font_size: kit.font_size,
+                                        weight: kit.weight,
+                                        position: kit.position,
+                                      }));
+                                      onNotify?.(`Applied Brand Kit "${kit.name}".`, 'success');
+                                    }}
+                                    className="rounded-lg bg-violet-500/20 px-2 py-1 text-[10px] font-medium text-violet-200 hover:bg-violet-500/30"
+                                  >
+                                    Apply Brand Kit
+                                  </button>
+                                ) : null}
+                              </div>
+                              <div className="grid grid-cols-2 gap-2">
+                                {CAPTION_PRESET_META.map((preset) => (
+                                  <button
+                                    key={preset.id}
+                                    type="button"
+                                    onClick={() => {
+                                      pushHistory();
+                                      setBrand((prev) => ({
+                                        ...prev,
+                                        style: preset.id,
+                                        accent: preset.defaultAccent,
+                                        highlight: preset.defaultAccent,
+                                      }));
+                                    }}
+                                    className={`rounded-xl border p-2 text-left transition-all ${
+                                      brand.style === preset.id
+                                        ? 'border-violet-400/70 bg-violet-500/15'
+                                        : 'border-white/[0.08] bg-black/45 hover:border-white/20'
+                                    }`}
+                                  >
+                                    <div className="grid h-12 place-items-center overflow-hidden rounded-lg bg-black/80 px-1">
+                                      <CaptionStylePreview
+                                        style={preset.id}
+                                        accent={preset.defaultAccent}
+                                        words={preset.sampleWords.slice(0, 2)}
+                                        activeIndex={1}
+                                        fontSize={10}
+                                        compact
+                                      />
+                                    </div>
+                                    <p className="mt-1.5 text-[11px] font-semibold text-white">{preset.name}</p>
+                                    <p className="truncate text-[10px] text-zinc-500">{preset.tagline}</p>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+              <div className="space-y-3.5">
+                              <div className="flex items-center justify-between">
+                                <p className="text-sm font-semibold text-white">Animated Captions</p>
+                                <span className="flex gap-2 font-mono text-[10px]">
+                                  <a href={api.captionsSrtUrl(projectId, clipIndex)} download className="text-orange-300 hover:underline">
+                                    SRT
+                                  </a>
+                                  <a href={api.captionsVttUrl(projectId, clipIndex)} download className="text-orange-300 hover:underline">
+                                    VTT
+                                  </a>
+                                </span>
+                              </div>
 
-          {leftTab === 'comments' ? (
-            <div className="flex flex-1 min-h-0 flex-col p-3 gap-2.5">
-              <div className="flex gap-1.5">
-                <input
-                  value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
-                  placeholder={`Note at ${current.toFixed(1)}s…`}
-                  className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/55 px-2.5 py-1.5 text-xs text-white placeholder:text-zinc-500 outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if (!commentText.trim()) return;
-                    try {
-                      await api.createClipComment(projectId, clipIndex, {
-                        timestamp_sec: Number(current.toFixed(1)),
-                        x: 0.5,
-                        y: 0.5,
-                        instruction: commentText.trim(),
-                      });
-                      setCommentText('');
-                      setComments(await api.listClipComments(projectId, clipIndex));
-                      onNotify?.('Pinned note to playhead.', 'success');
-                    } catch (err) {
-                      onNotify?.(err instanceof Error ? err.message : 'Could not pin note', 'error');
-                    }
-                  }}
-                  className="rounded-xl bg-violet-500 px-3 py-1.5 text-xs font-semibold text-white"
-                >
-                  Pin
-                </button>
-              </div>
-
-              <button
-                type="button"
-                disabled={!comments.some((c) => c.status === 'open')}
-                onClick={async () => {
-                  try {
-                    const openIds = comments.filter((c) => c.status === 'open').map((c) => c.id);
-                    await api.applyClipComments(projectId, clipIndex, openIds);
-                    setComments(await api.listClipComments(projectId, clipIndex));
-                    setRevisions(await api.getRevisions(projectId));
-                    onNotify?.('Applied open notes into a new revision.', 'success');
-                  } catch (err) {
-                    onNotify?.(err instanceof Error ? err.message : 'Apply notes failed', 'error');
-                  }
-                }}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-orange-400/35 bg-orange-400/15 py-1.5 text-[11px] font-semibold text-orange-200 hover:bg-orange-400/20 disabled:opacity-40"
-              >
-                <Sparkles className="h-3 w-3" /> Apply open notes → revision
-              </button>
-
-              <div className="flex-1 overflow-y-auto space-y-2">
-                {comments.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-white/10 py-8 text-center text-xs text-zinc-500">
-                    <MessageSquare className="mx-auto mb-1.5 h-5 w-5 opacity-50" />
-                    No pinned notes yet.
-                  </div>
-                ) : (
-                  comments.map((c) => (
-                    <div key={c.id} className="rounded-xl border border-white/[0.07] bg-black/45 p-2.5 space-y-1.5 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (videoRef.current) videoRef.current.currentTime = Math.max(0, c.timestamp_sec);
-                          }}
-                          className="font-mono text-[10px] text-orange-300 hover:underline"
-                        >
-                          @{c.timestamp_sec.toFixed(1)}s
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await api.patchClipComment(projectId, clipIndex, c.id, {
-                              status: c.status === 'open' ? 'resolved' : 'open',
-                            });
-                            setComments(await api.listClipComments(projectId, clipIndex));
-                          }}
-                          className={`rounded-full px-2 py-0.5 font-mono text-[9px] uppercase ${
-                            c.status === 'open'
-                              ? 'bg-violet-500/20 text-violet-200'
-                              : 'bg-white/[0.06] text-zinc-400'
-                          }`}
-                        >
-                          {c.status}
-                        </button>
-                      </div>
-                      <p className="text-zinc-200 leading-relaxed">{c.instruction}</p>
-                    </div>
-                  ))
-                )}
+                              <div className="grid grid-cols-2 gap-1.5">
+                                {CAPTION_PRESET_META.map((preset) => (
+                                  <button
+                                    key={preset.id}
+                                    type="button"
+                                    onClick={() => {
+                                      pushHistory();
+                                      setBrand((prev) => ({ ...prev, style: preset.id }));
+                                    }}
+                                    className={`rounded-xl border p-1.5 text-center transition-colors ${
+                                      brand.style === preset.id
+                                        ? 'border-violet-400/70 bg-violet-500/15'
+                                        : 'border-white/[0.08] bg-black/50 hover:border-white/20'
+                                    }`}
+                                  >
+                                    <div className="grid h-9 place-items-center overflow-hidden rounded-lg bg-black/80 px-1">
+                                      <CaptionStylePreview
+                                        style={preset.id}
+                                        accent={brand.highlight}
+                                        words={preset.sampleWords.slice(0, 2)}
+                                        activeIndex={1}
+                                        fontSize={10}
+                                        compact
+                                      />
+                                    </div>
+                                    <span className="mt-1 block text-[10px] font-medium text-zinc-200">{preset.name}</span>
+                                  </button>
+                                ))}
+                              </div>
               </div>
             </div>
           ) : null}
+          {leftTab === 'broll' ? (
+            <div className="flex-1 overflow-y-auto p-3 text-xs space-y-4">
+              <div className="space-y-3">
+                <p className="text-sm font-semibold text-white">B-Roll Cutaways</p>
+                <label className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-black/45 px-3 py-2">
+                  <span className="text-zinc-200">Insert B-Roll overlay</span>
+                  <input
+                    type="checkbox"
+                    checked={brollOn}
+                    onChange={(e) => setBrollOn(e.target.checked)}
+                    disabled={!kit?.assets.broll && !brollAssets.length}
+                  />
+                </label>
+                {brollAssets.length > 0 ? (
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-zinc-400">Library asset</span>
+                    <select
+                      value={selectedBroll}
+                      onChange={(e) => setSelectedBroll(e.target.value)}
+                      className="w-full rounded-xl border border-white/10 bg-black px-2.5 py-1.5 text-white"
+                    >
+                      {kit?.assets.broll ? <option value={kit.assets.broll}>Brand Kit: {kit.assets.broll}</option> : null}
+                      {brollAssets.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.filename}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : !kit?.assets.broll ? (
+                  <p className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-2.5 text-[11px] text-amber-200">
+                    No B-Roll clips uploaded yet. Upload a cutaway clip below.
+                  </p>
+                ) : null}
 
-          {leftTab === 'insights' && breakdown ? (
-            <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
-              <div className="rounded-xl border border-violet-500/30 bg-violet-500/10 p-3 flex items-center justify-between">
-                <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-violet-200">AI Engagement Estimate</p>
-                  <p className="mt-0.5 text-[11px] text-zinc-300">{clip?.scoring_mode || 'Estimate only — not a guarantee'}</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-zinc-400">Start {brollStart.toFixed(1)}s</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={Math.max(1, duration)}
+                      step={0.1}
+                      value={brollStart}
+                      onChange={(e) => setBrollStart(Number(e.target.value))}
+                      className="w-full"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-zinc-400">End {brollEnd.toFixed(1)}s</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={Math.max(1, duration)}
+                      step={0.1}
+                      value={brollEnd}
+                      onChange={(e) => setBrollEnd(Number(e.target.value))}
+                      className="w-full"
+                    />
+                  </label>
                 </div>
-                <span className="font-mono text-3xl font-extrabold text-orange-300">{breakdown.overall}</span>
-              </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                {([
-                  ['Hook', breakdown.hook],
-                  ['Flow', breakdown.flow],
-                  ['Engagement', breakdown.engagement],
-                  ['Trend', breakdown.trend],
-                ] as const).map(([label, val]) => (
-                  <div key={label} className="rounded-xl border border-white/[0.07] bg-black/45 p-2.5">
-                    <div className="flex justify-between text-[11px]">
-                      <span className="text-zinc-400">{label}</span>
-                      <span className="font-mono text-white font-semibold">{val}</span>
-                    </div>
-                    <div className="mt-1.5 h-1 rounded-full bg-white/[0.08] overflow-hidden">
-                      <div className="h-full rounded-full bg-gradient-to-r from-violet-400 to-orange-400" style={{ width: `${val}%` }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {clip?.reasons?.length ? (
-                <div className="space-y-1.5">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">Why this clip works</p>
-                  <div className="space-y-1">
-                    {clip.reasons.map((r, i) => (
-                      <p key={i} className="rounded-lg border border-white/[0.06] bg-black/40 px-2.5 py-1.5 text-[11px] text-zinc-200">
-                        {r}
-                      </p>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              <div className="rounded-xl border border-white/[0.07] bg-black/45 p-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">Social Copy</span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void uploadAsset('broll')}
+                    className="flex-1 rounded-xl border border-white/12 py-2 text-[11px] text-white hover:bg-white/[0.06]"
+                  >
+                    Upload B-Roll
+                  </button>
                   <button
                     type="button"
                     onClick={async () => {
-                      if (!social) return;
                       try {
-                        await navigator.clipboard.writeText(`${social.caption}\n\n${social.hashtags.join(' ')}`);
-                        setCopiedSocial(true);
-                        window.setTimeout(() => setCopiedSocial(false), 1800);
-                      } catch {
-                        /* ignore */
+                        setBrollSugs(await api.getBrollSuggestions(projectId, clipIndex));
+                        onNotify?.('Fetched B-Roll cue suggestions.', 'info');
+                      } catch (err) {
+                        onNotify?.(err instanceof Error ? err.message : 'Suggestions failed', 'error');
                       }
                     }}
-                    className="inline-flex items-center gap-1 text-[10px] text-violet-300 hover:text-violet-200"
+                    className="rounded-xl bg-violet-500/20 border border-violet-500/35 px-3 py-2 text-[11px] text-violet-200 hover:bg-violet-500/30"
                   >
-                    {copiedSocial ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                    {copiedSocial ? 'Copied' : 'Copy'}
+                    Suggest
                   </button>
                 </div>
-                <p className="text-[11px] text-zinc-200 leading-relaxed">{social?.caption || 'No generated copy yet.'}</p>
-                {social?.hashtags?.length ? (
-                  <p className="font-mono text-[10px] text-orange-300">{social.hashtags.join(' ')}</p>
+
+                {brollSugs.length > 0 ? (
+                  <div className="space-y-1.5">
+                    <p className="font-mono text-[10px] uppercase text-zinc-500">AI Suggestions</p>
+                    {brollSugs.map((s, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          setBrollOn(true);
+                          setBrollStart(s.start);
+                          setBrollEnd(s.end);
+                        }}
+                        className="w-full rounded-xl border border-white/[0.08] bg-black/45 p-2 text-left hover:border-violet-400/50"
+                      >
+                        <p className="font-mono text-[10px] text-orange-300">
+                          {s.start.toFixed(1)}s – {s.end.toFixed(1)}s
+                        </p>
+                        {s.reason ? <p className="mt-0.5 text-[11px] text-zinc-300">{s.reason}</p> : null}
+                      </button>
+                    ))}
+                  </div>
                 ) : null}
+              </div>
+            </div>
+          ) : null}
+          {leftTab === 'audio' ? (
+            <div className="flex-1 overflow-y-auto p-3 text-xs space-y-4">
+              <div className="space-y-3.5">
+                <p className="text-sm font-semibold text-white">Enhance Speech &amp; Audio</p>
                 <button
                   type="button"
-                  onClick={() => clip && setBrand((b) => ({ ...b, hook_text: clipHookTitle(clip) }))}
-                  className="w-full rounded-lg border border-white/12 py-1.5 text-[11px] text-zinc-200 hover:bg-white/[0.06]"
+                  disabled={enhancing}
+                  onClick={() => void runEnhanceSpeech()}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 py-2 text-xs font-semibold text-white disabled:opacity-60"
                 >
-                  Use hook as video banner
+                  {enhancing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
+                  {enhancing ? 'Enhancing speech…' : 'One-Click Enhance Speech'}
                 </button>
+                {speechRes ? (
+                  <div className="rounded-xl border border-orange-400/25 bg-orange-400/[0.06] p-2.5 space-y-1.5 text-[11px]">
+                    <div className="flex justify-between font-mono text-zinc-300">
+                      <span>Before: {speechRes.before?.integrated_lufs ?? speechRes.before?.lufs ?? '—'} LUFS</span>
+                      <span className="text-orange-300">After: {speechRes.after?.integrated_lufs ?? speechRes.after?.lufs ?? '—'} LUFS</span>
+                    </div>
+                    <a
+                      href={api.enhancedSpeechDownloadUrl(projectId, clipIndex)}
+                      download
+                      className="inline-flex items-center gap-1 text-orange-300 hover:underline"
+                    >
+                      <Download className="h-3 w-3" /> Download enhanced file
+                    </a>
+                  </div>
+                ) : null}
+
+                <div className="space-y-1.5 border-t border-white/[0.07] pt-3">
+                  <p className="font-mono text-[10px] uppercase text-zinc-500">Render filters</p>
+                  <label className="flex items-center gap-2 text-zinc-200">
+                    <input
+                      type="checkbox"
+                      checked={audio.denoise}
+                      onChange={(e) => setAudio({ ...audio, denoise: e.target.checked })}
+                      disabled={!caps?.ffmpeg.afftdn}
+                    />
+                    Speech denoise
+                  </label>
+                  <label className="flex items-center gap-2 text-zinc-200">
+                    <input
+                      type="checkbox"
+                      checked={audio.loudnorm}
+                      onChange={(e) => setAudio({ ...audio, loudnorm: e.target.checked })}
+                      disabled={!caps?.ffmpeg.loudnorm}
+                    />
+                    Normalize -14 LUFS
+                  </label>
+                  <label className="flex items-center gap-2 text-zinc-200">
+                    <input
+                      type="checkbox"
+                      checked={audio.remove_silence}
+                      onChange={(e) => setAudio({ ...audio, remove_silence: e.target.checked })}
+                    />
+                    Remove silent pauses
+                  </label>
+                  <label className="flex items-center gap-2 text-zinc-200">
+                    <input
+                      type="checkbox"
+                      checked={audio.remove_fillers}
+                      onChange={(e) => setAudio({ ...audio, remove_fillers: e.target.checked })}
+                    />
+                    Remove filler words
+                  </label>
+                </div>
+
+                <div className="space-y-2 border-t border-white/[0.07] pt-3">
+                  <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-zinc-500">
+                    <Music className="h-3 w-3" /> Background music
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void uploadAsset('music')}
+                    className="w-full rounded-xl border border-white/12 py-1.5 text-[11px] text-white hover:bg-white/[0.06]"
+                  >
+                    {kit?.assets.music ? `Replace (${kit.assets.music})` : 'Upload music track'}
+                  </button>
+                  <label className="flex items-center gap-2 text-zinc-200">
+                    <input
+                      type="checkbox"
+                      checked={audio.music}
+                      onChange={(e) => setAudio({ ...audio, music: e.target.checked })}
+                      disabled={!kit?.assets.music}
+                    />
+                    Mix into export
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-zinc-400">Volume {audio.music_volume.toFixed(2)}</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      value={audio.music_volume}
+                      onChange={(e) => setAudio({ ...audio, music_volume: Number(e.target.value) })}
+                      className="w-full"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 text-zinc-200">
+                    <input
+                      type="checkbox"
+                      checked={audio.music_duck}
+                      onChange={(e) => setAudio({ ...audio, music_duck: e.target.checked })}
+                    />
+                    Duck under speech
+                  </label>
+                </div>
+              </div>
+            </div>
+          ) : null}
+          {leftTab === 'brand' ? (
+            <div className="flex-1 overflow-y-auto p-3 text-xs space-y-4">
+              <div className="space-y-3">
+                <p className="text-sm font-semibold text-white">Brand &amp; Text Overlays</p>
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-zinc-400">Hook banner</span>
+                  <input
+                    value={brand.hook_text}
+                    maxLength={120}
+                    onChange={(e) => setBrand({ ...brand, hook_text: e.target.value })}
+                    className="w-full rounded-xl border border-white/10 bg-black px-2.5 py-2 text-white outline-none"
+                  />
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(['top', 'middle', 'bottom'] as const).map((pos) => (
+                    <button
+                      key={pos}
+                      type="button"
+                      onClick={() => setBrand({ ...brand, hook_position: pos })}
+                      className={`rounded-lg border py-1.5 capitalize ${
+                        brand.hook_position === pos
+                          ? 'border-violet-400/60 bg-violet-500/20 text-white'
+                          : 'border-white/10 text-zinc-400'
+                      }`}
+                    >
+                      {pos}
+                    </button>
+                  ))}
+                </div>
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-zinc-400">Watermark text</span>
+                  <input
+                    value={brand.watermark}
+                    maxLength={60}
+                    onChange={(e) => setBrand({ ...brand, watermark: e.target.value })}
+                    placeholder="@yourchannel"
+                    className="w-full rounded-xl border border-white/10 bg-black px-2.5 py-2 text-white outline-none"
+                  />
+                </label>
+                <div className="space-y-2 border-t border-white/[0.07] pt-3">
+                  <button
+                    type="button"
+                    onClick={() => void uploadAsset('logo')}
+                    className="w-full rounded-xl border border-white/12 py-1.5 text-white hover:bg-white/[0.06]"
+                  >
+                    Upload brand logo PNG
+                  </button>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void uploadAsset('intro')}
+                      className="rounded-xl border border-white/12 py-1.5 text-zinc-200 hover:bg-white/[0.06]"
+                    >
+                      Upload intro
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void uploadAsset('outro')}
+                      className="rounded-xl border border-white/12 py-1.5 text-zinc-200 hover:bg-white/[0.06]"
+                    >
+                      Upload outro
+                    </button>
+                  </div>
+                  <label className="flex items-center gap-2 text-zinc-200">
+                    <input
+                      type="checkbox"
+                      checked={brand.custom_logo}
+                      onChange={(e) => setBrand({ ...brand, custom_logo: e.target.checked })}
+                      disabled={!kit?.assets.logo}
+                    />
+                    Show custom logo
+                  </label>
+                  <label className="flex items-center gap-2 text-zinc-200">
+                    <input
+                      type="checkbox"
+                      checked={brand.watermark_logo}
+                      onChange={(e) => setBrand({ ...brand, watermark_logo: e.target.checked })}
+                    />
+                    CLIPPER mark badge
+                  </label>
+                  <label className="flex items-center gap-2 text-zinc-200">
+                    <input
+                      type="checkbox"
+                      checked={useIntro}
+                      onChange={(e) => setUseIntro(e.target.checked)}
+                      disabled={!kit?.assets.intro}
+                    />
+                    Attach intro
+                  </label>
+                  <label className="flex items-center gap-2 text-zinc-200">
+                    <input
+                      type="checkbox"
+                      checked={useOutro}
+                      onChange={(e) => setUseOutro(e.target.checked)}
+                      disabled={!kit?.assets.outro}
+                    />
+                    Attach outro
+                  </label>
+                </div>
+              </div>
+            </div>
+          ) : null}
+          {leftTab === 'ai' ? (
+            <div className="flex-1 overflow-y-auto p-3 text-xs space-y-4">
+              <div className="space-y-4">
+                <div className="space-y-2.5">
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-white">
+                    <ImageIcon className="h-4 w-4 text-amber-300" /> AI Thumbnails
+                  </p>
+                  <input
+                    value={thumbHeadline}
+                    onChange={(e) => setThumbHeadline(e.target.value)}
+                    placeholder="Cover headline…"
+                    className="w-full rounded-xl border border-white/10 bg-black px-2.5 py-1.5 text-white outline-none"
+                  />
+                  <div className="flex gap-1.5">
+                    <select
+                      value={thumbRatio}
+                      onChange={(e) => setThumbRatio(e.target.value as '16:9' | '9:16' | '1:1')}
+                      className="rounded-xl border border-white/10 bg-black px-2 py-1.5 text-white"
+                    >
+                      <option value="9:16">9:16</option>
+                      <option value="16:9">16:9</option>
+                      <option value="1:1">1:1</option>
+                    </select>
+                    <button
+                      type="button"
+                      disabled={aiBusy}
+                      onClick={async () => {
+                        setAiBusy(true);
+                        try {
+                          const list = await api.generateThumbnails(projectId, clipIndex, {
+                            headline: thumbHeadline,
+                            aspect_ratio: thumbRatio,
+                            count: 3,
+                            use_brand_kit: true,
+                          });
+                          setThumbs(list);
+                          onNotify?.(`Generated ${list.length} cover thumbnails.`, 'success');
+                        } catch (err) {
+                          onNotify?.(err instanceof Error ? err.message : 'Thumbnails failed', 'error');
+                        } finally {
+                          setAiBusy(false);
+                        }
+                      }}
+                      className="flex-1 rounded-xl bg-violet-500 py-1.5 font-semibold text-white disabled:opacity-50"
+                    >
+                      Generate
+                    </button>
+                  </div>
+                  {thumbs.length > 0 ? (
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {thumbs.map((th) => {
+                        const url = api.thumbnailUrl(projectId, th.id);
+                        return (
+                          <a
+                            key={th.id}
+                            href={url}
+                            download={`thumb-${th.id}.png`}
+                            className="overflow-hidden rounded-lg border border-white/10 bg-black hover:border-orange-400/50"
+                          >
+                            <img src={url} alt="" className="aspect-video w-full object-cover" />
+                          </a>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="space-y-2.5 border-t border-white/[0.08] pt-3">
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-white">
+                    <Languages className="h-4 w-4 text-sky-300" /> AI Video Dubbing
+                  </p>
+                  <select
+                    value={dubLang}
+                    onChange={(e) => setDubLang(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-black px-2.5 py-1.5 text-white"
+                  >
+                    <option value="es">Spanish (es)</option>
+                    <option value="fr">French (fr)</option>
+                    <option value="de">German (de)</option>
+                    <option value="pt">Portuguese (pt)</option>
+                    <option value="it">Italian (it)</option>
+                  </select>
+                  <textarea
+                    rows={2}
+                    value={dubText}
+                    onChange={(e) => setDubText(e.target.value)}
+                    placeholder="Optional translated script…"
+                    className="w-full rounded-xl border border-white/10 bg-black px-2.5 py-1.5 text-white placeholder:text-zinc-500 outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={aiBusy}
+                    onClick={async () => {
+                      setAiBusy(true);
+                      try {
+                        await api.dubClip(projectId, clipIndex, {
+                          target_language: dubLang,
+                          translated_text: dubText.trim() || null,
+                          burn_captions: true,
+                        });
+                        setDubs(await api.listClipDubs(projectId, clipIndex));
+                        onNotify?.(`Generated ${dubLang.toUpperCase()} dub.`, 'success');
+                      } catch (err) {
+                        onNotify?.(err instanceof Error ? err.message : 'Dubbing failed', 'error');
+                      } finally {
+                        setAiBusy(false);
+                      }
+                    }}
+                    className="w-full rounded-xl border border-sky-400/35 bg-sky-500/15 py-1.5 font-semibold text-sky-100 hover:bg-sky-500/25 disabled:opacity-50"
+                  >
+                    Generate Dub MP4
+                  </button>
+                  {dubs.map((d) => (
+                    <div key={d.id} className="flex items-center justify-between rounded-lg border border-white/[0.08] bg-black/45 px-2.5 py-1.5 font-mono text-[10px]">
+                      <span className="text-sky-300 uppercase">{d.target_language}</span>
+                      <a href={api.dubDownloadUrl(projectId, d.id)} download className="text-orange-300 hover:underline">
+                        Download MP4
+                      </a>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           ) : null}
         </aside>
 
-        {/* CENTER STAGE: Video Canvas + Transport */}
-        <section className="order-first lg:order-none flex min-h-[360px] lg:min-h-0 flex-col gap-2">
-          <div className="studio-stage-bg relative flex flex-1 min-h-0 items-center justify-center overflow-hidden rounded-2xl border border-white/[0.08] p-3 sm:p-4">
+        {/* CENTER: Player monitor */}
+        <section className="order-first lg:order-none flex min-h-[380px] lg:min-h-0 flex-col overflow-hidden rounded-xl border border-white/[0.07] bg-[#13151c]">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-white/[0.06] px-2.5 py-1.5">
+            <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400"><Monitor className="h-3.5 w-3.5 text-sky-300" /> Player</span>
+            <div className="flex flex-wrap items-center gap-1">
+              <div className="flex rounded-lg border border-white/[0.08] bg-black/50 p-0.5 text-[10px]">
+                {RATIOS.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setRatio(r)}
+                    className={`rounded-md px-1.5 py-0.5 font-mono ${
+                      ratio === r ? 'bg-violet-500 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+              <select
+                value={layout}
+                onChange={(e) => setLayout(e.target.value as typeof layout)}
+                className="rounded-lg border border-white/10 bg-black/60 px-1.5 py-1 text-[10px] text-white outline-none"
+              >
+                <option value="Fill">Fill</option>
+                <option value="Split">Split</option>
+                <option value="Fit">Fit</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => setTrackOn((v) => !v)}
+                className={`rounded-lg border px-2 py-1 text-[10px] font-medium ${
+                  trackOn
+                    ? 'border-orange-400/45 bg-orange-400/15 text-orange-200'
+                    : 'border-white/10 text-zinc-400'
+                }`}
+              >
+                Track {trackOn ? 'ON' : 'OFF'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSafeZoneOn((v) => !v)}
+                title="Toggle Reels/Shorts safe-zone guides"
+                className={`rounded-lg border px-1.5 py-1 text-[10px] ${
+                  safeZoneOn
+                    ? 'border-violet-400/45 bg-violet-500/20 text-violet-100'
+                    : 'border-white/10 text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Shield className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+          <div className="studio-stage-bg relative flex flex-1 min-h-0 items-center justify-center overflow-hidden bg-[#0b0c10] p-3 sm:p-4">
             <div
               ref={stageRef}
               className="relative overflow-hidden rounded-2xl bg-black shadow-[0_24px_80px_rgba(0,0,0,0.8)] border border-white/10"
@@ -1498,7 +1819,7 @@ export function Editor({
           </div>
 
           {/* Transport Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/[0.08] bg-[#111115] px-3 py-1.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 border-t border-white/[0.06] bg-[#13151c] px-3 py-1.5 text-xs">
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -1568,853 +1889,509 @@ export function Editor({
           </div>
         </section>
 
-        {/* RIGHT PANE: Tool Rail + Inspector */}
-        <aside className={`${mobilePane === 'tools' ? 'flex max-h-[560px]' : 'hidden'} lg:flex lg:max-h-none min-h-0 gap-2 overflow-hidden`}>
-          <div className="flex w-[60px] shrink-0 flex-col items-center gap-1 overflow-y-auto rounded-2xl border border-white/[0.08] bg-[#111115] py-2">
-            {TOOLS.map((item) => {
-              const Icon = item.icon;
-              const active = tool === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  title={item.label}
-                  onClick={() => setTool(item.id)}
-                  className={`flex w-12 flex-col items-center gap-0.5 rounded-xl py-2 text-[9px] font-medium transition-colors ${
-                    active
-                      ? 'bg-violet-500/25 text-white shadow-[inset_0_0_0_1px_rgba(139,92,246,0.45)]'
-                      : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200'
-                  }`}
-                >
-                  <Icon className={`h-4 w-4 ${active ? 'text-violet-300' : ''}`} />
-                  <span>{item.short}</span>
-                </button>
-              );
-            })}
+        {/* RIGHT PANE: Inspector (CapCut details panel) */}
+        <aside className="flex max-h-[560px] lg:max-h-none min-h-0 flex-col overflow-hidden rounded-xl border border-white/[0.07] bg-[#13151c]">
+          <div className="flex gap-0.5 border-b border-white/[0.07] p-1">
+            {INSPECTOR_TABS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                title={item.label}
+                onClick={() => setTool(item.id)}
+                className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-md px-1 py-1.5 text-[10px] font-medium transition-colors ${
+                  tool === item.id ? 'bg-white/[0.08] text-white shadow-[inset_0_-2px_0_#38bdf8]' : 'text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-200'
+                }`}
+              >
+                <item.icon className={`h-4 w-4 ${tool === item.id ? 'text-sky-300' : ''}`} />
+                <span className="truncate">{item.id === 'notes' ? `Notes (${comments.length})` : item.short}</span>
+              </button>
+            ))}
           </div>
-
-          <div className="flex-1 overflow-y-auto rounded-2xl border border-white/[0.08] bg-[#111115] p-3.5 text-xs space-y-4">
-            {tool === 'templates' ? (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-semibold text-white">Templates</p>
-                  {kit ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        pushHistory();
-                        setBrand((prev) => ({
-                          ...prev,
-                          style: kit.caption_style,
-                          accent: kit.accent,
-                          highlight: kit.highlight,
-                          font_size: kit.font_size,
-                          weight: kit.weight,
-                          position: kit.position,
-                        }));
-                        onNotify?.(`Applied Brand Kit "${kit.name}".`, 'success');
-                      }}
-                      className="rounded-lg bg-violet-500/20 px-2 py-1 text-[10px] font-medium text-violet-200 hover:bg-violet-500/30"
-                    >
-                      Apply Brand Kit
-                    </button>
-                  ) : null}
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {CAPTION_PRESET_META.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => {
-                        pushHistory();
-                        setBrand((prev) => ({
-                          ...prev,
-                          style: preset.id,
-                          accent: preset.defaultAccent,
-                          highlight: preset.defaultAccent,
-                        }));
-                      }}
-                      className={`rounded-xl border p-2 text-left transition-all ${
-                        brand.style === preset.id
-                          ? 'border-violet-400/70 bg-violet-500/15'
-                          : 'border-white/[0.08] bg-black/45 hover:border-white/20'
-                      }`}
-                    >
-                      <div className="grid h-12 place-items-center overflow-hidden rounded-lg bg-black/80 px-1">
-                        <CaptionStylePreview
-                          style={preset.id}
-                          accent={preset.defaultAccent}
-                          words={preset.sampleWords.slice(0, 2)}
-                          activeIndex={1}
-                          fontSize={10}
-                          compact
-                        />
-                      </div>
-                      <p className="mt-1.5 text-[11px] font-semibold text-white">{preset.name}</p>
-                      <p className="truncate text-[10px] text-zinc-500">{preset.tagline}</p>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            {tool === 'caption' ? (
+          {tool === 'style' ? (
+            <div className="flex-1 overflow-y-auto p-3 text-xs space-y-4">
               <div className="space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-semibold text-white">Animated Captions</p>
-                  <span className="flex gap-2 font-mono text-[10px]">
-                    <a href={api.captionsSrtUrl(projectId, clipIndex)} download className="text-orange-300 hover:underline">
-                      SRT
-                    </a>
-                    <a href={api.captionsVttUrl(projectId, clipIndex)} download className="text-orange-300 hover:underline">
-                      VTT
-                    </a>
-                  </span>
-                </div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Caption style</p>
+                              <div className="space-y-1.5">
+                                <span className="text-[11px] text-zinc-400">Highlight color</span>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {COLOR_SWATCHES.map((hex) => (
+                                    <button
+                                      key={hex}
+                                      type="button"
+                                      onClick={() => setBrand({ ...brand, highlight: hex, accent: hex })}
+                                      style={{ backgroundColor: hex }}
+                                      className={`h-6 w-6 rounded-full border-2 ${
+                                        brand.highlight.toUpperCase() === hex ? 'border-white scale-110' : 'border-transparent'
+                                      }`}
+                                      title={hex}
+                                    />
+                                  ))}
+                                  <input
+                                    type="color"
+                                    value={brand.highlight}
+                                    onChange={(e) =>
+                                      setBrand({ ...brand, highlight: e.target.value.toUpperCase(), accent: e.target.value.toUpperCase() })
+                                    }
+                                    className="h-6 w-8 cursor-pointer rounded border border-white/10 bg-transparent"
+                                  />
+                                </div>
+                              </div>
 
-                <div className="grid grid-cols-2 gap-1.5">
-                  {CAPTION_PRESET_META.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => {
-                        pushHistory();
-                        setBrand((prev) => ({ ...prev, style: preset.id }));
-                      }}
-                      className={`rounded-xl border p-1.5 text-center transition-colors ${
-                        brand.style === preset.id
-                          ? 'border-violet-400/70 bg-violet-500/15'
-                          : 'border-white/[0.08] bg-black/50 hover:border-white/20'
-                      }`}
-                    >
-                      <div className="grid h-9 place-items-center overflow-hidden rounded-lg bg-black/80 px-1">
-                        <CaptionStylePreview
-                          style={preset.id}
-                          accent={brand.highlight}
-                          words={preset.sampleWords.slice(0, 2)}
-                          activeIndex={1}
-                          fontSize={10}
-                          compact
-                        />
-                      </div>
-                      <span className="mt-1 block text-[10px] font-medium text-zinc-200">{preset.name}</span>
-                    </button>
-                  ))}
-                </div>
+                              <label className="block space-y-1">
+                                <span className="flex justify-between text-[11px] text-zinc-400">
+                                  <span>Font size</span>
+                                  <span className="font-mono text-white">{brand.font_size}px</span>
+                                </span>
+                                <input
+                                  type="range"
+                                  min={24}
+                                  max={120}
+                                  value={brand.font_size}
+                                  onChange={(e) => setBrand({ ...brand, font_size: Number(e.target.value) })}
+                                  className="w-full"
+                                />
+                              </label>
 
-                <div className="space-y-1.5">
-                  <span className="text-[11px] text-zinc-400">Highlight color</span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {COLOR_SWATCHES.map((hex) => (
-                      <button
-                        key={hex}
-                        type="button"
-                        onClick={() => setBrand({ ...brand, highlight: hex, accent: hex })}
-                        style={{ backgroundColor: hex }}
-                        className={`h-6 w-6 rounded-full border-2 ${
-                          brand.highlight.toUpperCase() === hex ? 'border-white scale-110' : 'border-transparent'
-                        }`}
-                        title={hex}
-                      />
-                    ))}
-                    <input
-                      type="color"
-                      value={brand.highlight}
-                      onChange={(e) =>
-                        setBrand({ ...brand, highlight: e.target.value.toUpperCase(), accent: e.target.value.toUpperCase() })
-                      }
-                      className="h-6 w-8 cursor-pointer rounded border border-white/10 bg-transparent"
-                    />
-                  </div>
-                </div>
+                              <div className="space-y-1.5">
+                                <span className="text-[11px] text-zinc-400">Position</span>
+                                <div className="grid grid-cols-3 gap-1.5">
+                                  {(['top', 'middle', 'bottom'] as const).map((pos) => (
+                                    <button
+                                      key={pos}
+                                      type="button"
+                                      onClick={() => setBrand({ ...brand, position: pos })}
+                                      className={`rounded-lg border py-1.5 capitalize ${
+                                        brand.position === pos
+                                          ? 'border-violet-400/60 bg-violet-500/20 text-white'
+                                          : 'border-white/10 text-zinc-400 hover:text-zinc-200'
+                                      }`}
+                                    >
+                                      {pos}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
 
-                <label className="block space-y-1">
-                  <span className="flex justify-between text-[11px] text-zinc-400">
-                    <span>Font size</span>
-                    <span className="font-mono text-white">{brand.font_size}px</span>
-                  </span>
-                  <input
-                    type="range"
-                    min={24}
-                    max={120}
-                    value={brand.font_size}
-                    onChange={(e) => setBrand({ ...brand, font_size: Number(e.target.value) })}
-                    className="w-full"
-                  />
-                </label>
-
-                <div className="space-y-1.5">
-                  <span className="text-[11px] text-zinc-400">Position</span>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(['top', 'middle', 'bottom'] as const).map((pos) => (
-                      <button
-                        key={pos}
-                        type="button"
-                        onClick={() => setBrand({ ...brand, position: pos })}
-                        className={`rounded-lg border py-1.5 capitalize ${
-                          brand.position === pos
-                            ? 'border-violet-400/60 bg-violet-500/20 text-white'
-                            : 'border-white/10 text-zinc-400 hover:text-zinc-200'
-                        }`}
-                      >
-                        {pos}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(['bold', 'regular'] as const).map((w) => (
-                    <button
-                      key={w}
-                      type="button"
-                      onClick={() => setBrand({ ...brand, weight: w })}
-                      className={`rounded-lg border py-1.5 capitalize ${
-                        brand.weight === w
-                          ? 'border-violet-400/60 bg-violet-500/20 text-white'
-                          : 'border-white/10 text-zinc-400'
-                      }`}
-                    >
-                      {w}
-                    </button>
-                  ))}
-                </div>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                {(['bold', 'regular'] as const).map((w) => (
+                                  <button
+                                    key={w}
+                                    type="button"
+                                    onClick={() => setBrand({ ...brand, weight: w })}
+                                    className={`rounded-lg border py-1.5 capitalize ${
+                                      brand.weight === w
+                                        ? 'border-violet-400/60 bg-violet-500/20 text-white'
+                                        : 'border-white/10 text-zinc-400'
+                                    }`}
+                                  >
+                                    {w}
+                                  </button>
+                                ))}
+                              </div>
               </div>
-            ) : null}
-
-            {tool === 'reframe' ? (
-              <div className="space-y-3.5">
-                <p className="text-sm font-semibold text-white">AI Reframe &amp; Layout</p>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(['Fill', 'Split', 'Fit'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setLayout(mode)}
-                      className={`rounded-xl border py-2.5 text-[11px] font-medium ${
-                        layout === mode
-                          ? 'border-violet-400/60 bg-violet-500/20 text-white'
-                          : 'border-white/10 bg-black/45 text-zinc-400'
-                      }`}
-                    >
-                      {mode}
-                    </button>
-                  ))}
-                </div>
-                <label className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-black/45 px-3 py-2">
-                  <span className="text-zinc-200">Active speaker tracking</span>
-                  <input type="checkbox" checked={trackOn} onChange={(e) => setTrackOn(e.target.checked)} />
-                </label>
-                <label className="block space-y-1">
-                  <span className="flex justify-between text-[11px] text-zinc-400">
-                    <span>Zoom</span>
-                    <span className="font-mono text-white">{reframe.zoom.toFixed(2)}x</span>
-                  </span>
-                  <input
-                    type="range"
-                    min={1}
-                    max={2}
-                    step={0.05}
-                    value={reframe.zoom}
-                    onChange={(e) => setReframe({ ...reframe, zoom: Number(e.target.value) })}
-                    className="w-full"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="flex justify-between text-[11px] text-zinc-400">
-                    <span>Offset X</span>
-                    <span className="font-mono text-white">{reframe.offset_x.toFixed(2)}</span>
-                  </span>
-                  <input
-                    type="range"
-                    min={-1}
-                    max={1}
-                    step={0.05}
-                    value={reframe.offset_x}
-                    onChange={(e) => setReframe({ ...reframe, offset_x: Number(e.target.value) })}
-                    className="w-full"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="flex justify-between text-[11px] text-zinc-400">
-                    <span>Offset Y</span>
-                    <span className="font-mono text-white">{reframe.offset_y.toFixed(2)}</span>
-                  </span>
-                  <input
-                    type="range"
-                    min={-1}
-                    max={1}
-                    step={0.05}
-                    value={reframe.offset_y}
-                    onChange={(e) => setReframe({ ...reframe, offset_y: Number(e.target.value) })}
-                    className="w-full"
-                  />
-                </label>
-                {tracking ? (
-                  <div className="rounded-xl border border-orange-400/25 bg-orange-400/[0.06] px-3 py-2 font-mono text-[10px] text-orange-200">
-                    Detector: {tracking.detector || 'auto'} · Confidence {tracking.tracking_confidence ?? '—'}
-                  </div>
-                ) : null}
+            </div>
+          ) : null}
+          {tool === 'framing' ? (
+            <div className="flex-1 overflow-y-auto p-3 text-xs space-y-4">
+                            <div className="space-y-3.5">
+                              <p className="text-sm font-semibold text-white">AI Reframe &amp; Layout</p>
+                              <div className="grid grid-cols-3 gap-1.5">
+                                {(['Fill', 'Split', 'Fit'] as const).map((mode) => (
+                                  <button
+                                    key={mode}
+                                    type="button"
+                                    onClick={() => setLayout(mode)}
+                                    className={`rounded-xl border py-2.5 text-[11px] font-medium ${
+                                      layout === mode
+                                        ? 'border-violet-400/60 bg-violet-500/20 text-white'
+                                        : 'border-white/10 bg-black/45 text-zinc-400'
+                                    }`}
+                                  >
+                                    {mode}
+                                  </button>
+                                ))}
+                              </div>
+                              <label className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-black/45 px-3 py-2">
+                                <span className="text-zinc-200">Active speaker tracking</span>
+                                <input type="checkbox" checked={trackOn} onChange={(e) => setTrackOn(e.target.checked)} />
+                              </label>
+                              <label className="block space-y-1">
+                                <span className="flex justify-between text-[11px] text-zinc-400">
+                                  <span>Zoom</span>
+                                  <span className="font-mono text-white">{reframe.zoom.toFixed(2)}x</span>
+                                </span>
+                                <input
+                                  type="range"
+                                  min={1}
+                                  max={2}
+                                  step={0.05}
+                                  value={reframe.zoom}
+                                  onChange={(e) => setReframe({ ...reframe, zoom: Number(e.target.value) })}
+                                  className="w-full"
+                                />
+                              </label>
+                              <label className="block space-y-1">
+                                <span className="flex justify-between text-[11px] text-zinc-400">
+                                  <span>Offset X</span>
+                                  <span className="font-mono text-white">{reframe.offset_x.toFixed(2)}</span>
+                                </span>
+                                <input
+                                  type="range"
+                                  min={-1}
+                                  max={1}
+                                  step={0.05}
+                                  value={reframe.offset_x}
+                                  onChange={(e) => setReframe({ ...reframe, offset_x: Number(e.target.value) })}
+                                  className="w-full"
+                                />
+                              </label>
+                              <label className="block space-y-1">
+                                <span className="flex justify-between text-[11px] text-zinc-400">
+                                  <span>Offset Y</span>
+                                  <span className="font-mono text-white">{reframe.offset_y.toFixed(2)}</span>
+                                </span>
+                                <input
+                                  type="range"
+                                  min={-1}
+                                  max={1}
+                                  step={0.05}
+                                  value={reframe.offset_y}
+                                  onChange={(e) => setReframe({ ...reframe, offset_y: Number(e.target.value) })}
+                                  className="w-full"
+                                />
+                              </label>
+                              {tracking ? (
+                                <div className="rounded-xl border border-orange-400/25 bg-orange-400/[0.06] px-3 py-2 font-mono text-[10px] text-orange-200">
+                                  Detector: {tracking.detector || 'auto'} · Confidence {tracking.tracking_confidence ?? '—'}
+                                </div>
+                              ) : null}
+                            </div>
+              <div className="border-t border-white/[0.06] pt-3.5">
+                            <div className="space-y-3">
+                              <p className="text-sm font-semibold text-white">Segment Transitions</p>
+                              <div className="space-y-2">
+                                {([
+                                  ['cut', 'Hard Cut', 'Instant snap between segments'],
+                                  ['fade', 'Cross Fade', 'Smooth opacity dissolve'],
+                                  ['zoom', 'Punch Zoom', 'Dynamic motion interrupt'],
+                                ] as const).map(([id, label, desc]) => (
+                                  <button
+                                    key={id}
+                                    type="button"
+                                    onClick={() => setTransition(id)}
+                                    className={`w-full rounded-xl border p-3 text-left transition-colors ${
+                                      transition === id
+                                        ? 'border-violet-400/60 bg-violet-500/20 text-white'
+                                        : 'border-white/[0.08] bg-black/45 text-zinc-300 hover:border-white/20'
+                                    }`}
+                                  >
+                                    <p className="font-semibold">{label}</p>
+                                    <p className="mt-0.5 text-[11px] text-zinc-400">{desc}</p>
+                                  </button>
+                                ))}
+                              </div>
+                              {segments.length < 2 ? (
+                                <p className="rounded-xl border border-white/[0.08] bg-black/40 p-2.5 text-[11px] text-zinc-400">
+                                  Split the clip on the timeline (press <kbd className="rounded bg-white/10 px-1 font-mono">S</kbd>) to preview transitions between segments.
+                                </p>
+                              ) : null}
+                            </div>
               </div>
-            ) : null}
-
-            {tool === 'broll' ? (
-              <div className="space-y-3">
-                <p className="text-sm font-semibold text-white">B-Roll Cutaways</p>
-                <label className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-black/45 px-3 py-2">
-                  <span className="text-zinc-200">Insert B-Roll overlay</span>
-                  <input
-                    type="checkbox"
-                    checked={brollOn}
-                    onChange={(e) => setBrollOn(e.target.checked)}
-                    disabled={!kit?.assets.broll && !brollAssets.length}
-                  />
-                </label>
-                {brollAssets.length > 0 ? (
-                  <label className="block space-y-1">
-                    <span className="text-[11px] text-zinc-400">Library asset</span>
-                    <select
-                      value={selectedBroll}
-                      onChange={(e) => setSelectedBroll(e.target.value)}
-                      className="w-full rounded-xl border border-white/10 bg-black px-2.5 py-1.5 text-white"
-                    >
-                      {kit?.assets.broll ? <option value={kit.assets.broll}>Brand Kit: {kit.assets.broll}</option> : null}
-                      {brollAssets.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.filename}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : !kit?.assets.broll ? (
-                  <p className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-2.5 text-[11px] text-amber-200">
-                    No B-Roll clips uploaded yet. Upload a cutaway clip below.
-                  </p>
-                ) : null}
-
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="space-y-1">
-                    <span className="text-[11px] text-zinc-400">Start {brollStart.toFixed(1)}s</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={Math.max(1, duration)}
-                      step={0.1}
-                      value={brollStart}
-                      onChange={(e) => setBrollStart(Number(e.target.value))}
-                      className="w-full"
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span className="text-[11px] text-zinc-400">End {brollEnd.toFixed(1)}s</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={Math.max(1, duration)}
-                      step={0.1}
-                      value={brollEnd}
-                      onChange={(e) => setBrollEnd(Number(e.target.value))}
-                      className="w-full"
-                    />
-                  </label>
-                </div>
-
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void uploadAsset('broll')}
-                    className="flex-1 rounded-xl border border-white/12 py-2 text-[11px] text-white hover:bg-white/[0.06]"
-                  >
-                    Upload B-Roll
+            </div>
+          ) : null}
+          {tool === 'notes' ? (
+            <div className="flex flex-1 min-h-0 flex-col overflow-y-auto">
+              <div className="flex shrink-0 gap-1 border-b border-white/[0.06] p-1.5 text-[11px]">
+                {([['comments', `Notes (${comments.length})`], ['insights', 'AI Insights']] as const).map(([id, label]) => (
+                  <button key={id} type="button" onClick={() => setNotesView(id)} className={`flex-1 rounded-md py-1 ${notesView === id ? 'bg-violet-500/20 text-white' : 'text-zinc-400 hover:text-zinc-200'}`}>
+                    {label}
                   </button>
+                ))}
+              </div>
+              {notesView === 'comments' ? (
+            <div className="flex flex-1 min-h-0 flex-col p-3 gap-2.5">
+              <div className="flex gap-1.5">
+                <input
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  placeholder={`Note at ${current.toFixed(1)}s…`}
+                  className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/55 px-2.5 py-1.5 text-xs text-white placeholder:text-zinc-500 outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!commentText.trim()) return;
+                    try {
+                      await api.createClipComment(projectId, clipIndex, {
+                        timestamp_sec: Number(current.toFixed(1)),
+                        x: 0.5,
+                        y: 0.5,
+                        instruction: commentText.trim(),
+                      });
+                      setCommentText('');
+                      setComments(await api.listClipComments(projectId, clipIndex));
+                      onNotify?.('Pinned note to playhead.', 'success');
+                    } catch (err) {
+                      onNotify?.(err instanceof Error ? err.message : 'Could not pin note', 'error');
+                    }
+                  }}
+                  className="rounded-xl bg-violet-500 px-3 py-1.5 text-xs font-semibold text-white"
+                >
+                  Pin
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={!comments.some((c) => c.status === 'open')}
+                onClick={async () => {
+                  try {
+                    const openIds = comments.filter((c) => c.status === 'open').map((c) => c.id);
+                    await api.applyClipComments(projectId, clipIndex, openIds);
+                    setComments(await api.listClipComments(projectId, clipIndex));
+                    setRevisions(await api.getRevisions(projectId));
+                    onNotify?.('Applied open notes into a new revision.', 'success');
+                  } catch (err) {
+                    onNotify?.(err instanceof Error ? err.message : 'Apply notes failed', 'error');
+                  }
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-orange-400/35 bg-orange-400/15 py-1.5 text-[11px] font-semibold text-orange-200 hover:bg-orange-400/20 disabled:opacity-40"
+              >
+                <Sparkles className="h-3 w-3" /> Apply open notes → revision
+              </button>
+
+              <div className="flex-1 overflow-y-auto space-y-2">
+                {comments.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-white/10 py-8 text-center text-xs text-zinc-500">
+                    <MessageSquare className="mx-auto mb-1.5 h-5 w-5 opacity-50" />
+                    No pinned notes yet.
+                  </div>
+                ) : (
+                  comments.map((c) => (
+                    <div key={c.id} className="rounded-xl border border-white/[0.07] bg-black/45 p-2.5 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (videoRef.current) videoRef.current.currentTime = Math.max(0, c.timestamp_sec);
+                          }}
+                          className="font-mono text-[10px] text-orange-300 hover:underline"
+                        >
+                          @{c.timestamp_sec.toFixed(1)}s
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await api.patchClipComment(projectId, clipIndex, c.id, {
+                              status: c.status === 'open' ? 'resolved' : 'open',
+                            });
+                            setComments(await api.listClipComments(projectId, clipIndex));
+                          }}
+                          className={`rounded-full px-2 py-0.5 font-mono text-[9px] uppercase ${
+                            c.status === 'open'
+                              ? 'bg-violet-500/20 text-violet-200'
+                              : 'bg-white/[0.06] text-zinc-400'
+                          }`}
+                        >
+                          {c.status}
+                        </button>
+                      </div>
+                      <p className="text-zinc-200 leading-relaxed">{c.instruction}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+              ) : null}
+              {notesView === 'insights' ? (
+                breakdown ? (
+            <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
+              <div className="rounded-xl border border-violet-500/30 bg-violet-500/10 p-3 flex items-center justify-between">
+                <div>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-violet-200">AI Engagement Estimate</p>
+                  <p className="mt-0.5 text-[11px] text-zinc-300">{clip?.scoring_mode || 'Estimate only — not a guarantee'}</p>
+                </div>
+                <span className="font-mono text-3xl font-extrabold text-orange-300">{breakdown.overall}</span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {([
+                  ['Hook', breakdown.hook],
+                  ['Flow', breakdown.flow],
+                  ['Engagement', breakdown.engagement],
+                  ['Trend', breakdown.trend],
+                ] as const).map(([label, val]) => (
+                  <div key={label} className="rounded-xl border border-white/[0.07] bg-black/45 p-2.5">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-zinc-400">{label}</span>
+                      <span className="font-mono text-white font-semibold">{val}</span>
+                    </div>
+                    <div className="mt-1.5 h-1 rounded-full bg-white/[0.08] overflow-hidden">
+                      <div className="h-full rounded-full bg-gradient-to-r from-violet-400 to-orange-400" style={{ width: `${val}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {clip?.reasons?.length ? (
+                <div className="space-y-1.5">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">Why this clip works</p>
+                  <div className="space-y-1">
+                    {clip.reasons.map((r, i) => (
+                      <p key={i} className="rounded-lg border border-white/[0.06] bg-black/40 px-2.5 py-1.5 text-[11px] text-zinc-200">
+                        {r}
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="rounded-xl border border-white/[0.07] bg-black/45 p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">Social Copy</span>
                   <button
                     type="button"
                     onClick={async () => {
+                      if (!social) return;
                       try {
-                        setBrollSugs(await api.getBrollSuggestions(projectId, clipIndex));
-                        onNotify?.('Fetched B-Roll cue suggestions.', 'info');
-                      } catch (err) {
-                        onNotify?.(err instanceof Error ? err.message : 'Suggestions failed', 'error');
+                        await navigator.clipboard.writeText(`${social.caption}\n\n${social.hashtags.join(' ')}`);
+                        setCopiedSocial(true);
+                        window.setTimeout(() => setCopiedSocial(false), 1800);
+                      } catch {
+                        /* ignore */
                       }
                     }}
-                    className="rounded-xl bg-violet-500/20 border border-violet-500/35 px-3 py-2 text-[11px] text-violet-200 hover:bg-violet-500/30"
+                    className="inline-flex items-center gap-1 text-[10px] text-violet-300 hover:text-violet-200"
                   >
-                    Suggest
+                    {copiedSocial ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                    {copiedSocial ? 'Copied' : 'Copy'}
                   </button>
                 </div>
-
-                {brollSugs.length > 0 ? (
-                  <div className="space-y-1.5">
-                    <p className="font-mono text-[10px] uppercase text-zinc-500">AI Suggestions</p>
-                    {brollSugs.map((s, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => {
-                          setBrollOn(true);
-                          setBrollStart(s.start);
-                          setBrollEnd(s.end);
-                        }}
-                        className="w-full rounded-xl border border-white/[0.08] bg-black/45 p-2 text-left hover:border-violet-400/50"
-                      >
-                        <p className="font-mono text-[10px] text-orange-300">
-                          {s.start.toFixed(1)}s – {s.end.toFixed(1)}s
-                        </p>
-                        {s.reason ? <p className="mt-0.5 text-[11px] text-zinc-300">{s.reason}</p> : null}
-                      </button>
-                    ))}
-                  </div>
+                <p className="text-[11px] text-zinc-200 leading-relaxed">{social?.caption || 'No generated copy yet.'}</p>
+                {social?.hashtags?.length ? (
+                  <p className="font-mono text-[10px] text-orange-300">{social.hashtags.join(' ')}</p>
                 ) : null}
-              </div>
-            ) : null}
-
-            {tool === 'enhance' ? (
-              <div className="space-y-3.5">
-                <p className="text-sm font-semibold text-white">Enhance Speech &amp; Audio</p>
                 <button
                   type="button"
-                  disabled={enhancing}
-                  onClick={() => void runEnhanceSpeech()}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 py-2 text-xs font-semibold text-white disabled:opacity-60"
+                  onClick={() => clip && setBrand((b) => ({ ...b, hook_text: clipHookTitle(clip) }))}
+                  className="w-full rounded-lg border border-white/12 py-1.5 text-[11px] text-zinc-200 hover:bg-white/[0.06]"
                 >
-                  {enhancing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
-                  {enhancing ? 'Enhancing speech…' : 'One-Click Enhance Speech'}
+                  Use hook as video banner
                 </button>
-                {speechRes ? (
-                  <div className="rounded-xl border border-orange-400/25 bg-orange-400/[0.06] p-2.5 space-y-1.5 text-[11px]">
-                    <div className="flex justify-between font-mono text-zinc-300">
-                      <span>Before: {speechRes.before?.integrated_lufs ?? speechRes.before?.lufs ?? '—'} LUFS</span>
-                      <span className="text-orange-300">After: {speechRes.after?.integrated_lufs ?? speechRes.after?.lufs ?? '—'} LUFS</span>
-                    </div>
-                    <a
-                      href={api.enhancedSpeechDownloadUrl(projectId, clipIndex)}
-                      download
-                      className="inline-flex items-center gap-1 text-orange-300 hover:underline"
-                    >
-                      <Download className="h-3 w-3" /> Download enhanced file
-                    </a>
-                  </div>
-                ) : null}
-
-                <div className="space-y-1.5 border-t border-white/[0.07] pt-3">
-                  <p className="font-mono text-[10px] uppercase text-zinc-500">Render filters</p>
-                  <label className="flex items-center gap-2 text-zinc-200">
-                    <input
-                      type="checkbox"
-                      checked={audio.denoise}
-                      onChange={(e) => setAudio({ ...audio, denoise: e.target.checked })}
-                      disabled={!caps?.ffmpeg.afftdn}
-                    />
-                    Speech denoise
-                  </label>
-                  <label className="flex items-center gap-2 text-zinc-200">
-                    <input
-                      type="checkbox"
-                      checked={audio.loudnorm}
-                      onChange={(e) => setAudio({ ...audio, loudnorm: e.target.checked })}
-                      disabled={!caps?.ffmpeg.loudnorm}
-                    />
-                    Normalize -14 LUFS
-                  </label>
-                  <label className="flex items-center gap-2 text-zinc-200">
-                    <input
-                      type="checkbox"
-                      checked={audio.remove_silence}
-                      onChange={(e) => setAudio({ ...audio, remove_silence: e.target.checked })}
-                    />
-                    Remove silent pauses
-                  </label>
-                  <label className="flex items-center gap-2 text-zinc-200">
-                    <input
-                      type="checkbox"
-                      checked={audio.remove_fillers}
-                      onChange={(e) => setAudio({ ...audio, remove_fillers: e.target.checked })}
-                    />
-                    Remove filler words
-                  </label>
-                </div>
-
-                <div className="space-y-2 border-t border-white/[0.07] pt-3">
-                  <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-zinc-500">
-                    <Music className="h-3 w-3" /> Background music
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => void uploadAsset('music')}
-                    className="w-full rounded-xl border border-white/12 py-1.5 text-[11px] text-white hover:bg-white/[0.06]"
-                  >
-                    {kit?.assets.music ? `Replace (${kit.assets.music})` : 'Upload music track'}
-                  </button>
-                  <label className="flex items-center gap-2 text-zinc-200">
-                    <input
-                      type="checkbox"
-                      checked={audio.music}
-                      onChange={(e) => setAudio({ ...audio, music: e.target.checked })}
-                      disabled={!kit?.assets.music}
-                    />
-                    Mix into export
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="text-[11px] text-zinc-400">Volume {audio.music_volume.toFixed(2)}</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.01}
-                      value={audio.music_volume}
-                      onChange={(e) => setAudio({ ...audio, music_volume: Number(e.target.value) })}
-                      className="w-full"
-                    />
-                  </label>
-                  <label className="flex items-center gap-2 text-zinc-200">
-                    <input
-                      type="checkbox"
-                      checked={audio.music_duck}
-                      onChange={(e) => setAudio({ ...audio, music_duck: e.target.checked })}
-                    />
-                    Duck under speech
-                  </label>
-                </div>
               </div>
-            ) : null}
-
-            {tool === 'text' ? (
-              <div className="space-y-3">
-                <p className="text-sm font-semibold text-white">Brand &amp; Text Overlays</p>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-zinc-400">Hook banner</span>
-                  <input
-                    value={brand.hook_text}
-                    maxLength={120}
-                    onChange={(e) => setBrand({ ...brand, hook_text: e.target.value })}
-                    className="w-full rounded-xl border border-white/10 bg-black px-2.5 py-2 text-white outline-none"
-                  />
-                </label>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(['top', 'middle', 'bottom'] as const).map((pos) => (
-                    <button
-                      key={pos}
-                      type="button"
-                      onClick={() => setBrand({ ...brand, hook_position: pos })}
-                      className={`rounded-lg border py-1.5 capitalize ${
-                        brand.hook_position === pos
-                          ? 'border-violet-400/60 bg-violet-500/20 text-white'
-                          : 'border-white/10 text-zinc-400'
-                      }`}
-                    >
-                      {pos}
-                    </button>
-                  ))}
-                </div>
-                <label className="block space-y-1">
-                  <span className="text-[11px] text-zinc-400">Watermark text</span>
-                  <input
-                    value={brand.watermark}
-                    maxLength={60}
-                    onChange={(e) => setBrand({ ...brand, watermark: e.target.value })}
-                    placeholder="@yourchannel"
-                    className="w-full rounded-xl border border-white/10 bg-black px-2.5 py-2 text-white outline-none"
-                  />
-                </label>
-                <div className="space-y-2 border-t border-white/[0.07] pt-3">
-                  <button
-                    type="button"
-                    onClick={() => void uploadAsset('logo')}
-                    className="w-full rounded-xl border border-white/12 py-1.5 text-white hover:bg-white/[0.06]"
-                  >
-                    Upload brand logo PNG
-                  </button>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void uploadAsset('intro')}
-                      className="rounded-xl border border-white/12 py-1.5 text-zinc-200 hover:bg-white/[0.06]"
-                    >
-                      Upload intro
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void uploadAsset('outro')}
-                      className="rounded-xl border border-white/12 py-1.5 text-zinc-200 hover:bg-white/[0.06]"
-                    >
-                      Upload outro
-                    </button>
-                  </div>
-                  <label className="flex items-center gap-2 text-zinc-200">
-                    <input
-                      type="checkbox"
-                      checked={brand.custom_logo}
-                      onChange={(e) => setBrand({ ...brand, custom_logo: e.target.checked })}
-                      disabled={!kit?.assets.logo}
-                    />
-                    Show custom logo
-                  </label>
-                  <label className="flex items-center gap-2 text-zinc-200">
-                    <input
-                      type="checkbox"
-                      checked={brand.watermark_logo}
-                      onChange={(e) => setBrand({ ...brand, watermark_logo: e.target.checked })}
-                    />
-                    CLIPPER mark badge
-                  </label>
-                  <label className="flex items-center gap-2 text-zinc-200">
-                    <input
-                      type="checkbox"
-                      checked={useIntro}
-                      onChange={(e) => setUseIntro(e.target.checked)}
-                      disabled={!kit?.assets.intro}
-                    />
-                    Attach intro
-                  </label>
-                  <label className="flex items-center gap-2 text-zinc-200">
-                    <input
-                      type="checkbox"
-                      checked={useOutro}
-                      onChange={(e) => setUseOutro(e.target.checked)}
-                      disabled={!kit?.assets.outro}
-                    />
-                    Attach outro
-                  </label>
-                </div>
-              </div>
-            ) : null}
-
-            {tool === 'transitions' ? (
-              <div className="space-y-3">
-                <p className="text-sm font-semibold text-white">Segment Transitions</p>
-                <div className="space-y-2">
-                  {([
-                    ['cut', 'Hard Cut', 'Instant snap between segments'],
-                    ['fade', 'Cross Fade', 'Smooth opacity dissolve'],
-                    ['zoom', 'Punch Zoom', 'Dynamic motion interrupt'],
-                  ] as const).map(([id, label, desc]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => setTransition(id)}
-                      className={`w-full rounded-xl border p-3 text-left transition-colors ${
-                        transition === id
-                          ? 'border-violet-400/60 bg-violet-500/20 text-white'
-                          : 'border-white/[0.08] bg-black/45 text-zinc-300 hover:border-white/20'
-                      }`}
-                    >
-                      <p className="font-semibold">{label}</p>
-                      <p className="mt-0.5 text-[11px] text-zinc-400">{desc}</p>
-                    </button>
-                  ))}
-                </div>
-                {segments.length < 2 ? (
-                  <p className="rounded-xl border border-white/[0.08] bg-black/40 p-2.5 text-[11px] text-zinc-400">
-                    Split the clip on the timeline (press <kbd className="rounded bg-white/10 px-1 font-mono">S</kbd>) to preview transitions between segments.
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
-
-            {tool === 'aitools' ? (
-              <div className="space-y-4">
-                <div className="space-y-2.5">
-                  <p className="flex items-center gap-1.5 text-sm font-semibold text-white">
-                    <ImageIcon className="h-4 w-4 text-amber-300" /> AI Thumbnails
-                  </p>
-                  <input
-                    value={thumbHeadline}
-                    onChange={(e) => setThumbHeadline(e.target.value)}
-                    placeholder="Cover headline…"
-                    className="w-full rounded-xl border border-white/10 bg-black px-2.5 py-1.5 text-white outline-none"
-                  />
-                  <div className="flex gap-1.5">
-                    <select
-                      value={thumbRatio}
-                      onChange={(e) => setThumbRatio(e.target.value as '16:9' | '9:16' | '1:1')}
-                      className="rounded-xl border border-white/10 bg-black px-2 py-1.5 text-white"
-                    >
-                      <option value="9:16">9:16</option>
-                      <option value="16:9">16:9</option>
-                      <option value="1:1">1:1</option>
-                    </select>
-                    <button
-                      type="button"
-                      disabled={aiBusy}
-                      onClick={async () => {
-                        setAiBusy(true);
-                        try {
-                          const list = await api.generateThumbnails(projectId, clipIndex, {
-                            headline: thumbHeadline,
-                            aspect_ratio: thumbRatio,
-                            count: 3,
-                            use_brand_kit: true,
-                          });
-                          setThumbs(list);
-                          onNotify?.(`Generated ${list.length} cover thumbnails.`, 'success');
-                        } catch (err) {
-                          onNotify?.(err instanceof Error ? err.message : 'Thumbnails failed', 'error');
-                        } finally {
-                          setAiBusy(false);
-                        }
-                      }}
-                      className="flex-1 rounded-xl bg-violet-500 py-1.5 font-semibold text-white disabled:opacity-50"
-                    >
-                      Generate
-                    </button>
-                  </div>
-                  {thumbs.length > 0 ? (
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {thumbs.map((th) => {
-                        const url = api.thumbnailUrl(projectId, th.id);
-                        return (
-                          <a
-                            key={th.id}
-                            href={url}
-                            download={`thumb-${th.id}.png`}
-                            className="overflow-hidden rounded-lg border border-white/10 bg-black hover:border-orange-400/50"
-                          >
-                            <img src={url} alt="" className="aspect-video w-full object-cover" />
-                          </a>
-                        );
-                      })}
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="space-y-2.5 border-t border-white/[0.08] pt-3">
-                  <p className="flex items-center gap-1.5 text-sm font-semibold text-white">
-                    <Languages className="h-4 w-4 text-sky-300" /> AI Video Dubbing
-                  </p>
-                  <select
-                    value={dubLang}
-                    onChange={(e) => setDubLang(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-black px-2.5 py-1.5 text-white"
-                  >
-                    <option value="es">Spanish (es)</option>
-                    <option value="fr">French (fr)</option>
-                    <option value="de">German (de)</option>
-                    <option value="pt">Portuguese (pt)</option>
-                    <option value="it">Italian (it)</option>
-                  </select>
-                  <textarea
-                    rows={2}
-                    value={dubText}
-                    onChange={(e) => setDubText(e.target.value)}
-                    placeholder="Optional translated script…"
-                    className="w-full rounded-xl border border-white/10 bg-black px-2.5 py-1.5 text-white placeholder:text-zinc-500 outline-none"
-                  />
-                  <button
-                    type="button"
-                    disabled={aiBusy}
-                    onClick={async () => {
-                      setAiBusy(true);
-                      try {
-                        await api.dubClip(projectId, clipIndex, {
-                          target_language: dubLang,
-                          translated_text: dubText.trim() || null,
-                          burn_captions: true,
-                        });
-                        setDubs(await api.listClipDubs(projectId, clipIndex));
-                        onNotify?.(`Generated ${dubLang.toUpperCase()} dub.`, 'success');
-                      } catch (err) {
-                        onNotify?.(err instanceof Error ? err.message : 'Dubbing failed', 'error');
-                      } finally {
-                        setAiBusy(false);
-                      }
-                    }}
-                    className="w-full rounded-xl border border-sky-400/35 bg-sky-500/15 py-1.5 font-semibold text-sky-100 hover:bg-sky-500/25 disabled:opacity-50"
-                  >
-                    Generate Dub MP4
-                  </button>
-                  {dubs.map((d) => (
-                    <div key={d.id} className="flex items-center justify-between rounded-lg border border-white/[0.08] bg-black/45 px-2.5 py-1.5 font-mono text-[10px]">
-                      <span className="text-sky-300 uppercase">{d.target_language}</span>
-                      <a href={api.dubDownloadUrl(projectId, d.id)} download className="text-orange-300 hover:underline">
-                        Download MP4
-                      </a>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-          </div>
+            </div>
+                ) : (
+                  <p className="p-3 text-[11px] text-zinc-500">No AI insights for this clip yet.</p>
+                )
+              ) : null}
+            </div>
+          ) : null}
         </aside>
       </div>
 
       {/* BOTTOM MULTI-TRACK TIMELINE */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[#111115]">
-        <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-3 py-1.5 text-xs">
+      {/* BOTTOM MULTI-TRACK TIMELINE (CapCut-style) */}
+      <section className="shrink-0 overflow-hidden rounded-xl border border-white/[0.07] bg-[#13151c]">
+        <div className="flex flex-wrap items-center gap-1 border-b border-white/[0.06] px-2 py-1 text-xs">
+          <button type="button" disabled={!past.length} onClick={undo} title="Undo (Ctrl+Z)" className="grid h-7 w-7 place-items-center rounded-md text-zinc-300 hover:bg-white/[0.06] disabled:opacity-30">
+            <Undo2 className="h-3.5 w-3.5" />
+          </button>
+          <button type="button" disabled={!future.length} onClick={redo} title="Redo" className="grid h-7 w-7 place-items-center rounded-md text-zinc-300 hover:bg-white/[0.06] disabled:opacity-30">
+            <Redo2 className="h-3.5 w-3.5" />
+          </button>
+          <div className="mx-1 h-4 w-px bg-white/10" />
+          <button type="button" onClick={splitAtPlayhead} title="Split at playhead (S)" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-100 hover:bg-white/[0.07]">
+            <Scissors className="h-3.5 w-3.5 text-sky-300" /> <span className="hidden sm:inline">Split</span>
+          </button>
           <button
             type="button"
-            onClick={() => setTimelineOpen((v) => !v)}
-            className="inline-flex items-center gap-1 text-zinc-400 hover:text-white"
+            disabled={segments.length < 2}
+            title="Delete last segment"
+            onClick={() => {
+              pushHistory();
+              setSegments((prev) => prev.slice(0, -1));
+            }}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-200 hover:bg-white/[0.07] disabled:opacity-30"
           >
-            <Layers className="h-3.5 w-3.5" />
-            <span>{timelineOpen ? 'Hide timeline' : 'Show timeline'}</span>
+            <Trash2 className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Delete</span>
           </button>
-
-          {timelineOpen ? (
-            <>
-              <div className="mx-1 h-4 w-px bg-white/10" />
-              <button
-                type="button"
-                onClick={splitAtPlayhead}
-                className="inline-flex items-center gap-1 rounded-lg border border-white/12 px-2.5 py-1 text-[11px] text-zinc-100 hover:bg-white/[0.07]"
-              >
-                <Scissors className="h-3 w-3 text-violet-300" /> Split (S)
-              </button>
-              <button
-                type="button"
-                disabled={segments.length < 2}
-                onClick={() => {
-                  pushHistory();
-                  setSegments((prev) => prev.slice(0, -1));
-                }}
-                className="inline-flex items-center gap-1 rounded-lg border border-white/12 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/[0.07] disabled:opacity-35"
-              >
-                <Trash2 className="h-3 w-3" /> Delete last
-              </button>
-              <span className="rounded-full bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] text-zinc-400">
-                {segments.length} seg{segments.length === 1 ? '' : 's'}
-                {segments.length > 1 ? ` · ${transition}` : ''}
-              </span>
-              <div className="ml-auto flex items-center gap-2">
-                <span className="font-mono text-[10px] text-zinc-500">Zoom {zoom.toFixed(1)}x</span>
-                <input
-                  type="range"
-                  min={1}
-                  max={4}
-                  step={0.1}
-                  value={zoom}
-                  onChange={(e) => setZoom(Number(e.target.value))}
-                  className="w-24 sm:w-32"
-                />
+          <button
+            type="button"
+            onClick={() => setAudio((a) => ({ ...a, remove_silence: !a.remove_silence }))}
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px]  ${audio.remove_silence ? 'bg-orange-400/15 text-orange-200' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}
+          >
+            Cut pauses
+          </button>
+          <button
+            type="button"
+            onClick={() => setAudio((a) => ({ ...a, remove_fillers: !a.remove_fillers }))}
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px]  ${audio.remove_fillers ? 'bg-orange-400/15 text-orange-200' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}
+          >
+            Cut fillers
+          </button>
+          <span className="hidden sm:inline rounded-full bg-white/[0.05] px-2 py-0.5 font-mono text-[10px] text-zinc-500">
+            {segments.length} seg{segments.length === 1 ? '' : 's'}
+            {segments.length > 1 ? ` · ${transition}` : ''}
+          </span>
+          <div className="ml-auto flex items-center gap-1">
+            <button type="button" onClick={() => setTimelineOpen((v) => !v)} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-400 hover:bg-white/[0.06] hover:text-white">
+              <Layers className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{timelineOpen ? 'Hide' : 'Expand'}</span>
+            </button>
+            {timelineOpen ? (
+              <div className="flex items-center gap-1">
+                <button type="button" onClick={() => setZoom((z) => Math.max(1, +(z - 0.5).toFixed(1)))} className="grid h-6 w-6 place-items-center rounded-md text-zinc-400 hover:bg-white/[0.06] hover:text-white" title="Zoom out">
+                  <Minus className="h-3 w-3" />
+                </button>
+                <input type="range" min={1} max={4} step={0.1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="w-16 sm:w-28" />
+                <button type="button" onClick={() => setZoom((z) => Math.min(4, +(z + 0.5).toFixed(1)))} className="grid h-6 w-6 place-items-center rounded-md text-zinc-400 hover:bg-white/[0.06] hover:text-white" title="Zoom in">
+                  <Plus className="h-3 w-3" />
+                </button>
+                <span className="w-9 text-right font-mono text-[10px] text-zinc-500">{zoom.toFixed(1)}x</span>
               </div>
-            </>
-          ) : null}
+            ) : null}
+          </div>
         </div>
 
         {timelineOpen ? (
-          <div className="overflow-x-auto px-3 py-2.5">
+          <div className="max-h-[260px] overflow-x-auto overflow-y-hidden bg-[#0f1117] px-2 py-2">
             <div className="flex gap-2" style={{ width: `${zoom * 100}%`, minWidth: '100%' }}>
               {/* Track headers */}
-              <div className="w-14 shrink-0 space-y-1.5 pt-5 font-mono text-[9px] uppercase text-zinc-500">
-                <div className="flex h-10 items-center">V1 Video</div>
-                <div className="flex h-6 items-center">T1 Layer</div>
-                <div className="flex h-8 items-center">A1 Audio</div>
+              <div className="sticky left-0 z-10 w-12 shrink-0 space-y-1.5 bg-[#0f1117] pt-5 font-mono text-[9px] uppercase text-zinc-500">
+                <div className="flex h-7 items-center gap-1"><Type className="h-3 w-3 text-violet-300" />T1</div>
+                <div className="flex h-12 items-center gap-1"><Film className="h-3 w-3 text-sky-300" />V1</div>
+                <div className="flex h-9 items-center gap-1"><AudioLines className="h-3 w-3 text-orange-300" />A1</div>
               </div>
 
               {/* Scrubbable tracks */}
-              <div
-                ref={timelineRef}
-                onMouseDown={handleTimelineMouseDown}
-                className="relative flex-1 cursor-ew-resize select-none space-y-1.5"
-              >
+              <div ref={timelineRef} onMouseDown={handleTimelineMouseDown} className="relative flex-1 cursor-ew-resize select-none space-y-1.5">
                 {/* Ruler */}
-                <div className="flex h-4 justify-between font-mono text-[9px] text-zinc-500">
+                <div className="flex h-4 justify-between border-b border-white/[0.06] font-mono text-[9px] text-zinc-500">
                   {Array.from({ length: 9 }, (_, i) => (
                     <span key={i}>{formatDuration(0, (duration * i) / 8).replace('s', '')}s</span>
                   ))}
                 </div>
 
+                {/* T1 Captions / B-Roll overlay track */}
+                <div className="relative h-7 overflow-hidden rounded-md bg-white/[0.02]">
+                  <div className="absolute inset-y-1 left-0.5 right-0.5 flex items-center rounded-md border border-violet-400/40 bg-gradient-to-r from-violet-500/35 to-sky-500/30 px-2">
+                    <span className="truncate font-mono text-[9px] uppercase text-violet-100">Captions · {brand.style}</span>
+                  </div>
+                  {brollOn && duration > 0 ? (
+                    <div
+                      className="absolute inset-y-0.5 flex items-center rounded-md border border-orange-300/60 bg-orange-500/45 px-1"
+                      style={{
+                        left: `${Math.max(0, (brollStart / duration) * 100)}%`,
+                        width: `${Math.max(4, ((brollEnd - brollStart) / duration) * 100)}%`,
+                      }}
+                    >
+                      <span className="truncate font-mono text-[8px] uppercase text-white">B-Roll</span>
+                    </div>
+                  ) : null}
+                </div>
+
                 {/* V1 Video Track */}
-                <div className="relative flex h-10 overflow-hidden rounded-lg border border-white/10 bg-black">
+                <div className="relative flex h-12 overflow-hidden rounded-md border border-sky-400/25 bg-black">
                   {(frames.length ? frames : Array.from({ length: 12 }, () => '')).map((src, index) => (
                     <div key={index} className="relative flex-1 border-r border-black/40 last:border-r-0">
                       {src ? <img src={src} alt="" className="h-full w-full object-cover opacity-85" /> : null}
@@ -2436,28 +2413,8 @@ export function Editor({
                   })}
                 </div>
 
-                {/* T1 Caption / B-Roll Overlay Track */}
-                <div className="relative h-6 overflow-hidden rounded-md border border-white/[0.06] bg-white/[0.02]">
-                  <div className="absolute inset-y-1 left-1 right-1 rounded bg-orange-400/15 border border-orange-400/25 px-1.5 flex items-center">
-                    <span className="font-mono text-[8px] uppercase text-orange-200 truncate">
-                      Captions · {brand.style}
-                    </span>
-                  </div>
-                  {brollOn && duration > 0 ? (
-                    <div
-                      className="absolute inset-y-0.5 rounded bg-violet-500/45 border border-violet-300/60 px-1 flex items-center"
-                      style={{
-                        left: `${Math.max(0, (brollStart / duration) * 100)}%`,
-                        width: `${Math.max(4, ((brollEnd - brollStart) / duration) * 100)}%`,
-                      }}
-                    >
-                      <span className="font-mono text-[8px] uppercase text-white truncate">B-Roll</span>
-                    </div>
-                  ) : null}
-                </div>
-
                 {/* A1 Audio Track */}
-                <div className="relative flex h-8 items-end gap-px overflow-hidden rounded-md border border-white/[0.06] bg-black/50 px-1 py-1">
+                <div className="relative flex h-9 items-end gap-px overflow-hidden rounded-md bg-black/50 px-1 py-1">
                   {(peaks.length ? peaks : Array.from({ length: 80 }, () => 0.08)).map((peak, index) => (
                     <div
                       key={index}
@@ -2470,12 +2427,12 @@ export function Editor({
                   ) : null}
                 </div>
 
-                {/* Playhead line */}
+                {/* Playhead needle */}
                 <div
-                  className="pointer-events-none absolute bottom-0 top-0 w-0.5 bg-white shadow-[0_0_10px_rgba(255,255,255,0.85)]"
+                  className="pointer-events-none absolute -top-0.5 bottom-0 z-20 w-px bg-cyan-300 shadow-[0_0_8px_rgba(103,232,249,0.9)]"
                   style={{ left: `${playheadPct}%` }}
                 >
-                  <span className="block h-2.5 w-2.5 -translate-x-[4px] rounded-full bg-violet-400 ring-2 ring-white" />
+                  <span className="absolute -top-0.5 left-1/2 block h-3 w-2.5 -translate-x-1/2 rounded-b-[3px] rounded-t-sm bg-cyan-300" />
                 </div>
               </div>
             </div>
@@ -2504,3 +2461,4 @@ export function Editor({
     </div>
   );
 }
+

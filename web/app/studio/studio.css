@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "../../../desktop/src/renderer/src";
 
 @theme {
   --color-obsidian: #050505;
