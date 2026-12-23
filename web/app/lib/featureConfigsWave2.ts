@@ -574,7 +574,7 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     liveCapabilities: [
       'Hosted MCP server at https://clipper.chaseros.eu/mcp: sign in with your CLIPEX account, no API key needed',
       'Local stdio server (python -m clipper.mcp_server) for any MCP client, using a Bearer API key',
-      '12 tools: search_videos, import_video, get_project, list_projects, get_clips, search_catalog, edit_clip, produce_clips, render_edit, export_xml, generate_thumbnail, dub_clip',
+      '28 tools: 12 CLIPEX tools (search_videos, import_video, get_project, list_projects, get_clips, search_catalog, edit_clip, produce_clips, render_edit, export_xml, generate_thumbnail, dub_clip) and 16 twistclip_ tools for TwistClip projects, clips, renders, auto-edits, packaging and jobs',
       'API keys and AI app connections you can revoke at any time in Studio → MCP & API',
     ],
     plannedCapabilities: [],
