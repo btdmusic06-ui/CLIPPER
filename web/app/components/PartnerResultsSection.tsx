@@ -292,7 +292,7 @@ export function PartnerResultsSection() {
                   Find the workflow that fits your footage.
                 </h2>
                 <p className="mt-3.5 text-sm sm:text-[15px] text-white/70 max-w-xl mx-auto leading-relaxed">
-                  Switch between creator examples and local capabilities to see how Clippa handles the work you do.
+                  Switch between creator examples and local capabilities to see how CLIPEX handles the work you do.
                 </p>
 
                 <div

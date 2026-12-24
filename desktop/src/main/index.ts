@@ -27,7 +27,7 @@ function createWindow(): BrowserWindow {
     minWidth: 1100,
     minHeight: 720,
     backgroundColor: '#000000',
-    title: 'Clippa Studio',
+    title: 'CLIPEX Studio',
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),

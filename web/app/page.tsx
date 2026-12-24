@@ -17,7 +17,7 @@ import styles from './components/homepage-motion.module.css';
 
 const HOME_FAQS: FaqItem[] = [
   {
-    q: 'Where does Clippa process my footage?',
+    q: 'Where does CLIPEX process my footage?',
     a: 'The desktop studio processes footage on your Windows PC. The web Studio connects to a configured processing engine.',
   },
   {
@@ -100,7 +100,7 @@ export default function HomePage() {
           <div className="story-inner faq-layout">
             <MotionReveal>
               <div className="story-heading story-heading-left">
-                <p className="story-kicker">Clippa FAQ</p>
+                <p className="story-kicker">CLIPEX FAQ</p>
                 <h2>Before your first edit.</h2>
                 <p>What runs on your PC, what you can export, and how to get a finished clip onto your feed.</p>
               </div>

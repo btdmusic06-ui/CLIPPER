@@ -923,7 +923,7 @@ Compatible with OpenMotion Motion Package v{OPENMOTION_SPEC_VERSION} (`nexu-io/o
         'specVersion': OPENMOTION_SPEC_VERSION,
         'name': package_name,
         'version': '1.0.0',
-        'description': 'Clippa motion graphics package',
+        'description': 'CLIPEX motion graphics package',
         'license': 'LicenseRef-All-Rights-Reserved',
         'licenseFile': 'LICENSE.txt',
         'motion': 'MOTION.md',

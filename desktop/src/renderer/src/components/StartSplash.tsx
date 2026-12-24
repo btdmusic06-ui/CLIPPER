@@ -92,7 +92,7 @@ export function StudioLaunch({ Studio }: { Studio: ComponentType<{ onReady?: () 
           className="clippa-intro"
           data-testid="clipex-start-splash"
           data-fading={fading}
-          aria-label="Clippa — skip intro"
+          aria-label="CLIPEX — skip intro"
           onClick={() => setHidden(true)}
         >
           <canvas ref={canvas} aria-hidden="true" />

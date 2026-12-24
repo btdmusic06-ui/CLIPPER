@@ -130,11 +130,11 @@ STYLE_MAP = {s['id']: s for s in STYLE_PRESETS}
 
 MODEL_LIMITATIONS = [
     'Short generated clips only: 2s to 5s (49–121 frames at 24 fps) on 12 GB VRAM.',
-    'Native working resolution is 480×832 (9:16), 832×480 (16:9), or 640×640 (1:1); you can upscale/export higher inside Clippa Editor.',
-    '2B single-shot generation cannot replicate a full 49-second multi-shot commercial film in one pass — generate short beats and assemble them in Clippa Editor.',
+    'Native working resolution is 480×832 (9:16), 832×480 (16:9), or 640×640 (1:1); you can upscale/export higher inside CLIPEX Editor.',
+    '2B single-shot generation cannot replicate a full 49-second multi-shot commercial film in one pass — generate short beats and assemble them in CLIPEX Editor.',
     'Character likeness and outfit details may drift across heavy style changes, especially during fast action motion.',
     'Reference image is anchored as a keyframe condition rather than a dedicated face/ID adapter.',
-    'Generated clips are silent; pair or layer audio inside Clippa Editor.',
+    'Generated clips are silent; pair or layer audio inside CLIPEX Editor.',
     'CPU T5 prompt encoding + GPU model offload reduces VRAM usage to fit 12 GB RTX 5070, but adds ~20–45s setup overhead per job.',
 ]
 

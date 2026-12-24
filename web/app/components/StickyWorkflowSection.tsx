@@ -15,7 +15,7 @@ const WORKFLOW_STEPS = [
   {
     id: 'clip',
     label: 'Clip',
-    description: 'Import a file or paste a video link. Clippa finds moments worth turning into shorts.',
+    description: 'Import a file or paste a video link. CLIPEX finds moments worth turning into shorts.',
     icon: Clapperboard,
   },
   {
