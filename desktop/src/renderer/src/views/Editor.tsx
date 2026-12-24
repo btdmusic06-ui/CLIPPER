@@ -730,7 +730,7 @@ export function Editor({
   return (
     <div className="flex min-h-[calc(100dvh-1rem)] flex-col gap-1.5 lg:h-[calc(100dvh-1rem)] lg:overflow-hidden">
       {/* TOP STUDIO BAR */}
-      <header className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 min-h-[48px] rounded-xl border border-white/[0.07] bg-[#13151c] px-2 py-1.5">
+      <header className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 min-h-[48px] rounded-[20px] border border-white/[0.07] bg-[#13151c] p-2">
         <div className="flex shrink-0 min-w-0 items-center gap-1.5">
           <button
             type="button"
@@ -841,7 +841,7 @@ export function Editor({
             </button>
             {exportOpen ? (
               <div
-                className="absolute right-0 top-10 z-40 w-52 rounded-2xl border border-white/12 bg-[#1a1a22] p-1.5 shadow-2xl text-xs"
+                className="studio-menu absolute right-0 top-10 z-40 w-52 origin-[calc(100%-45px)_0] rounded-[20px] border border-white/12 bg-[#1a1a22] p-2 shadow-2xl text-xs"
                 onMouseLeave={() => setExportOpen(false)}
               >
                 <button
@@ -934,7 +934,7 @@ export function Editor({
             type="button"
             disabled={rendering}
             onClick={() => void saveRevision()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-md hover:opacity-95 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-1.5 text-xs font-semibold text-white shadow-md hover:opacity-95 disabled:opacity-60"
           >
             {rendering ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
             <span>{rendering ? 'Rendering…' : 'Save & Render'}</span>
@@ -963,7 +963,7 @@ export function Editor({
             ))}
           </div>
           {leftTab === 'transcript' ? (
-            <div className="flex flex-1 min-h-0 flex-col p-3 gap-2.5">
+            <div className="flex flex-1 min-h-0 flex-col p-3 gap-2">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
                 <input
@@ -1011,7 +1011,7 @@ export function Editor({
                 ) : null}
               </div>
 
-              <div className="flex-1 overflow-y-auto rounded-xl border border-white/[0.05] bg-black/35 p-2.5">
+              <div className="flex-1 overflow-y-auto rounded-xl border border-white/[0.05] bg-black/35 p-3">
                 <div className="flex flex-wrap gap-1">
                   {words.map((word, index) => {
                     const match =
@@ -1054,7 +1054,7 @@ export function Editor({
               </div>
 
               {editWord ? (
-                <div className="rounded-xl border border-violet-500/35 bg-[#181622] p-2.5 space-y-2">
+                <div className="rounded-xl border border-violet-500/35 bg-[#181622] p-3 space-y-2">
                   <input
                     className="w-full rounded-lg border border-white/10 bg-black px-2.5 py-1.5 text-xs text-white outline-none"
                     value={editWord.text}
@@ -1153,7 +1153,7 @@ export function Editor({
                                 ))}
                               </div>
                             </div>
-              <div className="space-y-3.5">
+              <div className="space-y-4">
                               <div className="flex items-center justify-between">
                                 <p className="text-sm font-semibold text-white">Animated Captions</p>
                                 <span className="flex gap-2 font-mono text-[10px]">
@@ -1228,7 +1228,7 @@ export function Editor({
                     </select>
                   </label>
                 ) : !kit?.assets.broll ? (
-                  <p className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-2.5 text-[11px] text-amber-200">
+                  <p className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-[11px] text-amber-200">
                     No B-Roll clips uploaded yet. Upload a cutaway clip below.
                   </p>
                 ) : null}
@@ -1311,19 +1311,19 @@ export function Editor({
           ) : null}
           {leftTab === 'audio' ? (
             <div className="flex-1 overflow-y-auto p-3 text-xs space-y-4">
-              <div className="space-y-3.5">
+              <div className="space-y-4">
                 <p className="text-sm font-semibold text-white">Enhance Speech &amp; Audio</p>
                 <button
                   type="button"
                   disabled={enhancing}
                   onClick={() => void runEnhanceSpeech()}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 py-2 text-xs font-semibold text-white disabled:opacity-60"
+                  className="studio-cta inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 py-2 text-xs font-semibold text-white disabled:opacity-60"
                 >
                   {enhancing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
                   {enhancing ? 'Enhancing speech…' : 'One-Click Enhance Speech'}
                 </button>
                 {speechRes ? (
-                  <div className="rounded-xl border border-orange-400/25 bg-orange-400/[0.06] p-2.5 space-y-1.5 text-[11px]">
+                  <div className="rounded-xl border border-orange-400/25 bg-orange-400/[0.06] p-3 space-y-1.5 text-[11px]">
                     <div className="flex justify-between font-mono text-zinc-300">
                       <span>Before: {speechRes.before?.integrated_lufs ?? speechRes.before?.lufs ?? '—'} LUFS</span>
                       <span className="text-orange-300">After: {speechRes.after?.integrated_lufs ?? speechRes.after?.lufs ?? '—'} LUFS</span>
@@ -1525,7 +1525,7 @@ export function Editor({
           {leftTab === 'ai' ? (
             <div className="flex-1 overflow-y-auto p-3 text-xs space-y-4">
               <div className="space-y-4">
-                <div className="space-y-2.5">
+                <div className="space-y-2">
                   <p className="flex items-center gap-1.5 text-sm font-semibold text-white">
                     <ImageIcon className="h-4 w-4 text-amber-300" /> AI Thumbnails
                   </p>
@@ -1589,7 +1589,7 @@ export function Editor({
                   ) : null}
                 </div>
 
-                <div className="space-y-2.5 border-t border-white/[0.08] pt-3">
+                <div className="space-y-2 border-t border-white/[0.08] pt-3">
                   <p className="flex items-center gap-1.5 text-sm font-semibold text-white">
                     <Languages className="h-4 w-4 text-sky-300" /> AI Video Dubbing
                   </p>
@@ -1716,7 +1716,8 @@ export function Editor({
           <div className="studio-stage-bg relative flex flex-1 min-h-0 items-center justify-center overflow-hidden bg-[#0b0c10] p-3 sm:p-4">
             <div
               ref={stageRef}
-              className="relative overflow-hidden rounded-2xl bg-black shadow-[0_24px_80px_rgba(0,0,0,0.8)] border border-white/10"
+              data-true-color
+              className="relative overflow-hidden rounded-2xl bg-black shadow-[0_24px_80px_rgba(4,7,24,0.32)] border border-white/10"
               style={{
                 aspectRatio: aspectCss,
                 height: '100%',
@@ -1968,7 +1969,7 @@ export function Editor({
           </div>
           {tool === 'style' ? (
             <div className="flex-1 overflow-y-auto p-3 text-xs space-y-4">
-              <div className="space-y-3.5">
+              <div className="space-y-4">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Caption style</p>
                               <div className="space-y-1.5">
                                 <span className="text-[11px] text-zinc-400">Highlight color</span>
@@ -1978,6 +1979,7 @@ export function Editor({
                                       key={hex}
                                       type="button"
                                       onClick={() => setBrand({ ...brand, highlight: hex, accent: hex })}
+                                      data-swatch
                                       style={{ backgroundColor: hex }}
                                       className={`h-6 w-6 rounded-full border-2 ${
                                         brand.highlight.toUpperCase() === hex ? 'border-white scale-110' : 'border-transparent'
@@ -2052,7 +2054,7 @@ export function Editor({
           ) : null}
           {tool === 'framing' ? (
             <div className="flex-1 overflow-y-auto p-3 text-xs space-y-4">
-                            <div className="space-y-3.5">
+                            <div className="space-y-4">
                               <p className="text-sm font-semibold text-white">AI Reframe &amp; Layout</p>
                               <div className="grid grid-cols-3 gap-1.5">
                                 {(['Fill', 'Split', 'Fit'] as const).map((mode) => (
@@ -2120,7 +2122,7 @@ export function Editor({
                                 />
                               </label>
                               {tracking ? (
-                                <div className="rounded-xl border border-orange-400/25 bg-orange-400/[0.06] px-3 py-2 font-mono text-[10px] text-orange-200">
+                                <div className="rounded-xl border border-orange-400/25 bg-orange-400/[0.06] p-3 font-mono text-[10px] text-orange-200">
                                   Detector: {tracking.detector || 'auto'} · Confidence {tracking.tracking_confidence ?? '—'}
                                 </div>
                               ) : null}
@@ -2150,7 +2152,7 @@ export function Editor({
                                 ))}
                               </div>
                               {segments.length < 2 ? (
-                                <p className="rounded-xl border border-white/[0.08] bg-black/40 p-2.5 text-[11px] text-zinc-400">
+                                <p className="rounded-xl border border-white/[0.08] bg-black/40 p-3 text-[11px] text-zinc-400">
                                   Split the clip on the timeline (press <kbd className="rounded bg-white/10 px-1 font-mono">S</kbd>) to preview transitions between segments.
                                 </p>
                               ) : null}
@@ -2168,7 +2170,7 @@ export function Editor({
                 ))}
               </div>
               {notesView === 'comments' ? (
-            <div className="flex flex-1 min-h-0 flex-col p-3 gap-2.5">
+            <div className="flex flex-1 min-h-0 flex-col p-3 gap-2">
               <div className="flex gap-1.5">
                 <input
                   value={commentText}
@@ -2227,7 +2229,7 @@ export function Editor({
                   </div>
                 ) : (
                   comments.map((c) => (
-                    <div key={c.id} className="rounded-xl border border-white/[0.07] bg-black/45 p-2.5 space-y-1.5 text-xs">
+                    <div key={c.id} className="rounded-xl border border-white/[0.07] bg-black/45 p-3 space-y-1.5 text-xs">
                       <div className="flex items-center justify-between gap-2">
                         <button
                           type="button"
@@ -2280,7 +2282,7 @@ export function Editor({
                   ['Engagement', breakdown.engagement],
                   ['Trend', breakdown.trend],
                 ] as const).map(([label, val]) => (
-                  <div key={label} className="rounded-xl border border-white/[0.07] bg-black/45 p-2.5">
+                  <div key={label} className="rounded-xl border border-white/[0.07] bg-black/45 p-3">
                     <div className="flex justify-between text-[11px]">
                       <span className="text-zinc-400">{label}</span>
                       <span className="font-mono text-white font-semibold">{val}</span>

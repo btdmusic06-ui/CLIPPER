@@ -39,14 +39,14 @@ export function EnginesView({ caps, onRefresh }: { caps: Capabilities | null; on
         <button
           type="button"
           onClick={() => void onRefresh()}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
+          className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
         >
           <RefreshCw className="h-3.5 w-3.5" /> Refresh Status
         </button>
       </div>
 
       {/* Hardware Summary Banner */}
-      <div className="studio-hero-glow grid gap-3 rounded-2xl border border-white/[0.08] p-4 sm:grid-cols-3 text-xs">
+      <div className="studio-hero-glow grid gap-4 rounded-2xl border border-white/[0.08] p-4 sm:grid-cols-3 text-xs">
         <div>
           <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">GPU Acceleration</p>
           <p className="mt-1 font-semibold text-white">{caps?.cuda.gpu_name || 'CPU mode'}</p>
@@ -65,7 +65,7 @@ export function EnginesView({ caps, onRefresh }: { caps: Capabilities | null; on
         </div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {engines.map(([name, flag, role]) => {
           const isReady = Boolean(flag?.active || flag?.available);
           return (
@@ -73,10 +73,10 @@ export function EnginesView({ caps, onRefresh }: { caps: Capabilities | null; on
               key={name}
               className="rounded-2xl border border-white/[0.08] bg-[#111115] p-4 space-y-2 transition-colors hover:border-white/18"
             >
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-white">{name}</h3>
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase ${
+                  className={`inline-flex items-center gap-2 rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase ${
                     isReady
                       ? 'border-orange-400/35 bg-orange-400/12 text-orange-200'
                       : 'border-white/10 bg-white/[0.04] text-zinc-400'

@@ -97,13 +97,13 @@ export function QuickScheduleModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4 backdrop-blur-sm" onClick={onClose}>
+    <div className="studio-overlay fixed inset-0 z-50 grid place-items-center bg-black/70 px-4 backdrop-blur-sm" onClick={onClose}>
       <form
         onSubmit={(e) => void submit(e)}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-2xl border border-white/12 bg-[#14141a] p-5 shadow-2xl space-y-4"
+        className="studio-dialog w-full max-w-lg rounded-2xl border border-white/12 bg-[#14141a] p-6 shadow-2xl space-y-4"
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start justify-between gap-2">
           <div>
             <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-violet-300">
               Social Queue · Clip #{clipIndex}

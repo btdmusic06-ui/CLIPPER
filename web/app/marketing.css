@@ -1,8 +1,95 @@
+/*
+ * The public site's shared feel: colours, spacing, presses and menus.
+ * The Studio is outside .site-ui and keeps its own.
+ */
+.site-ui {
+  --page-max: 72rem;
+  --page-gutter: 1rem;
+  --section-space: 4rem;
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --default-transition-timing-function: var(--ease-obsidian);
+
+  /* No pure black or white; greys lean blue, and the blues are calmer. */
+  --color-black: #07080d;
+  --color-white: #f7f8fd;
+  --color-zinc-200: #e2e6f0;
+  --color-zinc-300: #cdd3e1;
+  --color-zinc-400: #a2aabf;
+  --color-zinc-500: #7d869c;
+  --color-sky-300: #9bd0f0;
+  --color-sky-400: #6db8e8;
+  --color-cyan-300: #93dbe8;
+  --color-blue-500: #4f7fe0;
+}
+
+@media (min-width: 40rem) { .site-ui { --page-gutter: 1.5rem; --section-space: 6rem; } }
+@media (min-width: 64rem) { .site-ui { --section-space: 7rem; } }
+
+/* Everything starts on the same line as the header bar. */
+.page-width {
+  width: min(100% - 2 * var(--page-gutter), var(--page-max));
+  margin-inline: auto;
+}
+
+/* Buttons give under the finger, then spring back. */
+.site-ui :is(button, [role='button'], a[class*='inline-flex'], a[class*='Cta']) {
+  transition:
+    color 160ms var(--ease-obsidian),
+    background-color 160ms var(--ease-obsidian),
+    border-color 160ms var(--ease-obsidian),
+    box-shadow 200ms var(--ease-obsidian),
+    opacity 160ms var(--ease-obsidian),
+    scale 280ms var(--ease-spring);
+}
+
+.site-ui :is(button, [role='button'], a[class*='inline-flex'], a[class*='Cta']):active:not(:disabled) {
+  scale: 0.96;
+  /* Down at once, so even the quickest tap shows; only the way back is animated. */
+  transition-duration: 0s;
+}
+
+/* Small controls keep their size but accept a 48px touch. */
+.tap { position: relative; }
+.tap::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 3rem);
+  height: 3rem;
+  translate: -50% -50%;
+  content: '';
+}
+
+/* Menus grow out of the button that opened them; their rows follow one by one. */
+.menu-pop { animation: menuPop 220ms var(--ease-obsidian) backwards; }
+.menu-pop a { animation: menuRow 220ms var(--ease-obsidian) backwards; }
+.menu-pop a:nth-child(2) { animation-delay: 25ms; }
+.menu-pop a:nth-child(3) { animation-delay: 50ms; }
+.menu-pop a:nth-child(4) { animation-delay: 75ms; }
+.menu-pop a:nth-child(5) { animation-delay: 100ms; }
+.menu-pop a:nth-child(n + 6) { animation-delay: 125ms; }
+
+@keyframes menuPop { from { opacity: 0; scale: 0.94; } }
+@keyframes menuRow { from { opacity: 0; translate: 0 6px; } }
+
+@media (max-width: 48rem), (pointer: coarse) {
+  .site-ui [class*='modeButtons'] { gap: 0.5rem; }
+  .site-ui :is([class*='modeButtons'], [class*='workflowSteps'], [data-reel-controls], #editor, [role='tablist']) button { min-width: 3rem; min-height: 3rem; }
+  .site-ui.cookie-bar button { min-height: 3rem; padding-inline: 1rem; }
+  .site-footer nav a { display: inline-flex; min-height: 3rem; align-items: center; }
+  .site-footer nav { row-gap: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-pop, .menu-pop a { animation: none; }
+  .site-ui :is(button, [role='button'], a):active { scale: none; }
+}
+
 /* Shared typography for the public site. Studio controls keep their own scale. */
 .marketing-main {
   --marketing-accent: #9dc9ff;
   --marketing-muted: #bec9de;
-  --marketing-display: clamp(2.1rem, 4.65vw, 4.3rem);
+  --marketing-display: clamp(2.6rem, 5.8vw, 5.25rem);
 }
 
 .marketing-main[data-tone='product'] { --marketing-accent: #a4d5ff; }
@@ -81,6 +168,11 @@
 
 .home-marketing [data-story] { position: relative; }
 
+.home-marketing :is([data-story='gallery'], [data-story='creator-quote'], [data-story='export-quote'], [data-story='teams'], [data-story='partners']) > section,
+.home-marketing [data-story='feature-reel']:not([data-pinned]) > section {
+  padding-block: var(--section-space);
+}
+
 .home-marketing [data-story='platform-strip'] > section {
   background: linear-gradient(90deg, #080d17, #111b30, #080d17);
   box-shadow: inset 0 1px #acc9ff15;
@@ -95,9 +187,24 @@
 .home-marketing [data-story='partners'] h2,
 .home-marketing [data-story='teams'] h2 {
   font-size: var(--marketing-display);
-  line-height: 1.05;
-  letter-spacing: -0.049em;
+}
+
+/* One voice for every homepage heading. */
+.home-marketing [data-story] h2 {
+  color: #f7f8ff;
+  font-family: var(--font-display);
+  font-weight: 780;
+  font-stretch: 75%;
+  line-height: 0.98;
+  letter-spacing: -0.012em;
   text-wrap: balance;
+}
+
+.home-marketing [data-story] h3 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-stretch: 86%;
+  letter-spacing: -0.005em;
 }
 
 .home-marketing [data-story='gallery'] h2 { max-width: 16ch; }
@@ -133,7 +240,7 @@
 
 .home-marketing [data-story='feature-reel'][data-pinned] h2 {
   max-width: 32ch;
-  font-size: clamp(1.75rem, 3vw, 2.85rem);
+  font-size: clamp(2rem, 3.6vw, 3.4rem);
 }
 
 .home-marketing [data-story='feature-reel'][data-pinned] [data-reel-track] {
@@ -156,7 +263,7 @@
 }
 
 .home-marketing :is([data-story='creator-quote'], [data-story='export-quote']) > section > div {
-  max-width: 64rem;
+  max-width: var(--page-max);
 }
 
 .home-marketing [data-story='export-quote'] > section > div { text-align: left; }
@@ -164,9 +271,9 @@
 
 .story-inner {
   position: relative;
-  width: min(100% - clamp(2rem, 8vw, 5rem), 75rem);
+  width: min(100% - 2 * var(--page-gutter), var(--page-max));
   margin-inline: auto;
-  padding-block: clamp(3.75rem, 8vw, 8rem);
+  padding-block: var(--section-space);
 }
 
 .story-heading {
@@ -178,18 +285,13 @@
 .story-heading-left { margin-inline: 0; text-align: left; }
 
 .story-heading h2 {
-  margin-top: 0.65rem;
-  color: #f7f8ff;
+  margin-top: 0.5rem;
   font-size: var(--marketing-display);
-  font-weight: 720;
-  line-height: 1.05;
-  letter-spacing: -0.052em;
-  text-wrap: balance;
 }
 
 .story-heading > p:not(.story-kicker) {
   max-width: 50ch;
-  margin: 1.25rem auto 0;
+  margin: 1rem auto 0;
   color: var(--marketing-muted);
   font-size: clamp(1rem, 1.05vw + 0.3rem, 1.275rem);
   line-height: 1.6;
@@ -225,7 +327,7 @@
   background: radial-gradient(ellipse at 20% 5%, #34241c, transparent 67%), #141012;
 }
 
-.home-marketing [data-story='editor'] .story-heading { margin-bottom: clamp(2rem, 5vw, 4rem); }
+.home-marketing [data-story='editor'] .story-heading { margin-bottom: 3rem; }
 
 .home-marketing #platform-formats {
   background:
@@ -250,10 +352,10 @@
 .home-marketing [data-story='partners'] .stage-frame-tri {
   padding: 1px;
   background: linear-gradient(115deg, #759af569, #a18bce30 45%, #e693b65c);
-  box-shadow: 0 25px 100px #0305108c;
+  box-shadow: 0 24px 80px #04071852;
 }
 
-.home-marketing [data-story='partners'] .stage-inner-tri { background: #10111b; }
+.home-marketing [data-story='partners'] .stage-inner-tri { border-radius: 37px; background: #10111b; }
 
 .home-marketing [data-story='faq'] {
   --marketing-accent: #9de4d9;
@@ -278,7 +380,7 @@
   border: 1px solid #c5b2ff63;
   border-radius: clamp(1.25rem, 3vw, 2.5rem);
   background: radial-gradient(ellipse at 50% -5%, #44306a84, transparent 70%), linear-gradient(145deg, #151026, #0d0e1b 65%);
-  box-shadow: 0 20px 70px #08051bc2, inset 0 1px #e0d1ff44;
+  box-shadow: 0 24px 80px #08051b66, inset 0 1px #e0d1ff44;
   text-align: center;
 }
 
@@ -297,11 +399,9 @@
 
 @media (min-width: 55rem) {
   .faq-layout { grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr); }
-  .home-marketing [data-story='export-quote'] > section > div { padding-left: 7%; }
 }
 
 @media (max-width: 32rem) {
   .marketing-main:not(.home-marketing) h1 { font-size: clamp(2.3rem, 10.1vw, 3rem); }
   .marketing-main:not(.home-marketing) h2 { font-size: clamp(1.65rem, 7.3vw, 2.15rem); }
-  .story-inner { width: calc(100% - 2rem); }
 }

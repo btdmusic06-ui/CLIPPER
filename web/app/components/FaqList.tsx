@@ -1,5 +1,6 @@
 'use client';
 
+import { MotionReveal } from './MotionReveal';
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown } from 'lucide-react';
@@ -32,12 +33,12 @@ const DEFAULT_FAQS: FaqItem[] = [
 export function FaqList({ items = DEFAULT_FAQS }: { items?: FaqItem[] }) {
   const [open, setOpen] = useState(0);
   return (
-    <div className="mt-8 space-y-3">
+    <div className="mt-8 space-y-2">
       {items.map((item, index) => {
         const isOpen = open === index;
         return (
+          <MotionReveal key={item.q} delayMs={index * 40}>
           <div
-            key={item.q}
             className={[
               'relative overflow-hidden rounded-2xl border backdrop-blur-xl px-5 sm:px-6 transition-all duration-300',
               isOpen
@@ -81,6 +82,7 @@ export function FaqList({ items = DEFAULT_FAQS }: { items?: FaqItem[] }) {
               ) : null}
             </AnimatePresence>
           </div>
+          </MotionReveal>
         );
       })}
     </div>

@@ -41,7 +41,7 @@ export function HeroShowcase() {
   }, []);
 
   return (
-    <div className="mt-9 max-w-5xl mx-auto rounded-[22px] border border-white/[0.14] clipper-hero-frame p-3.5 sm:p-5 shadow-[0_24px_80px_rgba(0,0,0,0.65)] text-left">
+    <div className="mt-9 max-w-5xl mx-auto rounded-[22px] border border-white/[0.14] clipper-hero-frame p-3.5 sm:p-5 shadow-[0_24px_80px_rgba(4,7,24,0.32)] text-left">
       <div className="grid lg:grid-cols-12 gap-3.5 items-stretch">
         <div className="lg:col-span-5 rounded-2xl border border-white/[0.13] bg-[#0b0b0d]/95 overflow-hidden flex flex-col">
           <div className="px-3 py-2 border-b border-white/[0.06] flex items-center justify-between text-[11px] font-mono text-zinc-400">

@@ -228,7 +228,7 @@ export function SoftAuthCard({
           <div className={styles.topLeft}>
             {canGoBack ? (
               <button type="button" onClick={goBack} className={styles.backBtn}>
-                <ArrowLeft size={14} strokeWidth={2.2} aria-hidden="true" />
+                <ArrowLeft size={14} strokeWidth={2} aria-hidden="true" />
                 Back
               </button>
             ) : null}
@@ -243,7 +243,7 @@ export function SoftAuthCard({
             <span
               className={`${styles.themeToggleThumb} ${theme === 'dark' ? styles.themeToggleThumbDark : ''}`}
             >
-              {theme === 'light' ? <Sun size={15} strokeWidth={2.2} /> : <Moon size={14} strokeWidth={2.2} />}
+              {theme === 'light' ? <Sun size={15} strokeWidth={2} /> : <Moon size={14} strokeWidth={2} />}
             </span>
           </button>
         </div>
@@ -350,11 +350,11 @@ export function SoftAuthCard({
               >
                 <span className={styles.fieldIcon} aria-hidden="true">
                   {currentField === 'name' ? (
-                    <User size={18} strokeWidth={1.8} />
+                    <User size={18} strokeWidth={2} />
                   ) : currentField === 'email' ? (
-                    <Mail size={18} strokeWidth={1.8} />
+                    <Mail size={18} strokeWidth={2} />
                   ) : (
-                    <Lock size={18} strokeWidth={1.8} />
+                    <Lock size={18} strokeWidth={2} />
                   )}
                 </span>
 
@@ -472,7 +472,7 @@ export function SoftAuthCard({
                 className={`${styles.submitBtn} ${phase === 'success' ? styles.submitBtnSuccess : ''}`}
               >
                 {phase === 'success' ? (
-                  <Check size={21} strokeWidth={2.4} />
+                  <Check size={21} strokeWidth={2} />
                 ) : (
                   <ArrowRight size={20} strokeWidth={2} />
                 )}

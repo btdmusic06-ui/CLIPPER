@@ -26,7 +26,7 @@ export function VideoSearch({ onPick }: { onPick: (url: string) => void }) {
   }
 
   return (
-    <div className="space-y-3 rounded-2xl border border-white/[0.09] bg-[#1a1a1e] p-3">
+    <div className="space-y-3 rounded-2xl border border-white/[0.09] bg-[#1a1a1e] p-4">
       <div className="flex flex-wrap items-center gap-2">
         {(
           [
@@ -45,7 +45,7 @@ export function VideoSearch({ onPick }: { onPick: (url: string) => void }) {
               setError('');
             }}
             className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
-              source === id ? 'bg-white text-[#111111]' : 'bg-[#242428] text-zinc-300 hover:text-white'
+              source === id ? 'bg-white text-[#10121a]' : 'bg-[#242428] text-zinc-300 hover:text-white'
             }`}
           >
             {label}
@@ -80,7 +80,7 @@ export function VideoSearch({ onPick }: { onPick: (url: string) => void }) {
           type="button"
           onClick={() => void run()}
           disabled={busy}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[#2a2a30] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#33333a] disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-lg bg-[#2a2a30] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#33333a] disabled:opacity-60"
         >
           <Search className="h-3.5 w-3.5" />
           {busy ? 'Searching…' : 'Search'}
@@ -102,7 +102,7 @@ export function VideoSearch({ onPick }: { onPick: (url: string) => void }) {
                 type="button"
                 disabled={video.too_long}
                 onClick={() => onPick(video.url)}
-                className="flex w-full items-center gap-3 rounded-xl p-1.5 text-left transition-colors hover:bg-white/[0.06] disabled:opacity-40"
+                className="flex w-full items-center gap-2 rounded-xl p-1.5 text-left transition-colors hover:bg-white/[0.06] disabled:opacity-40"
               >
                 {video.thumbnail ? (
                   <img src={video.thumbnail} alt="" loading="lazy" className="h-12 w-20 shrink-0 rounded-md object-cover" />

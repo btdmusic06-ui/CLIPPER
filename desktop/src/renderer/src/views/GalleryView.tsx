@@ -155,7 +155,7 @@ export function GalleryView({
           <button
             type="button"
             onClick={() => setPublishOpen((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-violet-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-violet-400"
+            className="inline-flex items-center gap-2 rounded-xl bg-violet-500 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-400"
           >
             <Plus className="h-3.5 w-3.5" /> Publish Style
             {publishOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
@@ -216,7 +216,7 @@ export function GalleryView({
             key={cat}
             type="button"
             onClick={() => setCategoryFilter(cat)}
-            className={`rounded-full border px-3.5 py-1.5 text-xs capitalize transition-colors ${
+            className={`rounded-full border px-4 py-1.5 text-xs capitalize transition-colors ${
               categoryFilter === cat
                 ? 'border-violet-400/60 bg-violet-500/20 text-white font-medium'
                 : 'border-white/[0.08] bg-[#111115] text-zinc-400 hover:text-zinc-200'
@@ -249,7 +249,7 @@ export function GalleryView({
                     {ratio}
                   </span>
                 </div>
-                <div className="rounded-xl border border-white/10 bg-black/40 px-4 py-3 backdrop-blur-xs shadow-xl">
+                <div className="rounded-xl border border-white/10 bg-black/40 p-4 backdrop-blur-xs shadow-xl">
                   <CaptionStylePreview
                     style={preview.style}
                     accent={preview.accent}
@@ -260,7 +260,7 @@ export function GalleryView({
                 </div>
               </div>
 
-              <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+              <div className="flex flex-1 flex-col justify-between gap-4 p-4">
                 <div>
                   <h3 className="text-sm font-semibold text-white">{item.title}</h3>
                   {item.description ? (
@@ -270,7 +270,7 @@ export function GalleryView({
                 <button
                   type="button"
                   onClick={() => void onApply(item)}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-orange-400/35 bg-orange-400/12 px-3 py-2 text-xs font-semibold text-orange-200 transition-colors hover:bg-orange-400/20"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-orange-400/35 bg-orange-400/12 px-3 py-2 text-xs font-semibold text-orange-200 transition-colors hover:bg-orange-400/20"
                 >
                   <Sparkles className="h-3.5 w-3.5" /> Clone to Brand Kit
                 </button>

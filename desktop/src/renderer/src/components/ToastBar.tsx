@@ -37,7 +37,7 @@ export function ToastBar({
     <div
       role="status"
       aria-live="polite"
-      className={`fixed bottom-5 right-5 z-50 flex max-w-sm items-start gap-2.5 rounded-2xl border px-4 py-3 text-xs shadow-2xl backdrop-blur-xl ${toneClass}`}
+      className={`studio-toast fixed bottom-5 right-5 z-50 flex max-w-sm items-start gap-2 rounded-2xl border p-4 text-xs shadow-2xl backdrop-blur-xl ${toneClass}`}
     >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" />
       <p className="min-w-0 flex-1 leading-relaxed break-words">{toast.message}</p>

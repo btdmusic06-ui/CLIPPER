@@ -269,7 +269,7 @@ export function ProducerWorkbench({
               </option>
             ))}
           </select>
-          <label className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#111115] px-3 py-1.5 text-zinc-300">
+          <label className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-[#111115] px-3 py-1.5 text-zinc-300">
             Clip #
             <input
               type="number"
@@ -293,7 +293,7 @@ export function ProducerWorkbench({
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-colors ${
+              className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition-colors ${
                 active
                   ? 'border-violet-400/60 bg-violet-500/20 text-white'
                   : 'border-white/[0.08] bg-[#111115] text-zinc-400 hover:text-white'
@@ -307,15 +307,15 @@ export function ProducerWorkbench({
 
       {/* PRODUCE & REFERENCE STYLE */}
       {tab === 'produce' ? (
-        <div className="grid gap-5 lg:grid-cols-2">
-          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
+        <div className="grid gap-6 lg:grid-cols-2">
+          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-white">Multi-Clip Producer</h3>
               <span className="rounded-full bg-violet-500/15 px-2.5 py-0.5 font-mono text-[10px] text-violet-200">
                 Batch
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
               <label className="space-y-1">
                 <span className="text-zinc-400">Max clips</span>
                 <input
@@ -405,22 +405,22 @@ export function ProducerWorkbench({
                   }
                 }
               }}
-              className="w-full rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 py-2.5 text-xs font-semibold text-white hover:opacity-95"
+              className="studio-cta w-full rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 py-2.5 text-xs font-semibold text-white hover:opacity-95"
             >
               Run Multi-Clip Produce
             </button>
             {produceData ? (
               <div className="space-y-2">
                 <div className="grid grid-cols-3 gap-2 text-xs">
-                  <div className="rounded-xl border border-white/[0.06] bg-black/45 p-2.5">
+                  <div className="rounded-xl border border-white/[0.06] bg-black/45 p-3">
                     <p className="text-[10px] text-zinc-500">Aspect</p>
                     <p className="font-mono text-white">{String(produceData.aspect_ratio ?? aspectRatio)}</p>
                   </div>
-                  <div className="rounded-xl border border-white/[0.06] bg-black/45 p-2.5">
+                  <div className="rounded-xl border border-white/[0.06] bg-black/45 p-3">
                     <p className="text-[10px] text-zinc-500">Style</p>
                     <p className="font-mono text-orange-300">{String(produceData.caption_style ?? captionStyle)}</p>
                   </div>
-                  <div className="rounded-xl border border-white/[0.06] bg-black/45 p-2.5">
+                  <div className="rounded-xl border border-white/[0.06] bg-black/45 p-3">
                     <p className="text-[10px] text-zinc-500">Planned</p>
                     <p className="font-mono text-white">
                       {Array.isArray(produceData.items)
@@ -457,7 +457,7 @@ export function ProducerWorkbench({
             ) : null}
           </section>
 
-          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
+          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-white">Reference Style Matcher</h3>
               <span className="rounded-full bg-orange-400/15 px-2.5 py-0.5 font-mono text-[10px] text-orange-200">
@@ -510,7 +510,7 @@ export function ProducerWorkbench({
 
       {/* PINNED COMMENTS */}
       {tab === 'comments' ? (
-        <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
+        <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-white">Pinned Frame &amp; Timeline Notes</h3>
@@ -532,7 +532,7 @@ export function ProducerWorkbench({
                   setStatus(e instanceof Error ? e.message : 'Apply notes failed');
                 }
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-orange-400 px-4 py-2 text-xs font-semibold text-black hover:bg-orange-300"
+              className="inline-flex items-center gap-2 rounded-xl bg-orange-400 px-4 py-2 text-xs font-semibold text-black hover:bg-orange-300"
             >
               <Sparkles className="h-3.5 w-3.5" /> Apply Open Notes → Revision
             </button>
@@ -611,7 +611,7 @@ export function ProducerWorkbench({
 
       {/* THUMBNAILS */}
       {tab === 'thumbnails' ? (
-        <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
+        <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
           <div>
             <h3 className="text-sm font-semibold text-white">AI Thumbnail Maker</h3>
             <p className="text-xs text-zinc-400">Generate branded PNG covers in 16:9, 9:16, or 1:1.</p>
@@ -661,7 +661,7 @@ export function ProducerWorkbench({
               return (
                 <div key={th.id} className="overflow-hidden rounded-2xl border border-white/10 bg-black">
                   <img src={url} alt={th.headline || 'Thumbnail'} className="aspect-video w-full object-cover" />
-                  <div className="flex items-center justify-between p-2.5 text-[11px]">
+                  <div className="flex items-center justify-between p-3 text-[11px]">
                     <span className="font-mono text-zinc-400">{th.aspect_ratio || thumbRatio}</span>
                     <a
                       href={url}
@@ -680,8 +680,8 @@ export function ProducerWorkbench({
 
       {/* CAPTIONS & ENHANCE SPEECH */}
       {tab === 'captions' ? (
-        <div className="grid gap-5 lg:grid-cols-2">
-          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
+        <div className="grid gap-6 lg:grid-cols-2">
+          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-white">Captions Editor &amp; Exports</h3>
               {projectId ? (
@@ -705,7 +705,7 @@ export function ProducerWorkbench({
             </div>
             <div className="space-y-2 text-xs">
               {capSegments.map((seg, i) => (
-                <div key={i} className="grid grid-cols-12 gap-1.5">
+                <div key={i} className="grid grid-cols-12 gap-2">
                   <input
                     type="number"
                     step={0.1}
@@ -762,7 +762,7 @@ export function ProducerWorkbench({
             </div>
           </section>
 
-          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
+          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
               <AudioLines className="h-4 w-4 text-orange-400" /> Enhance Speech &amp; B-Roll Cues
             </h3>
@@ -819,7 +819,7 @@ export function ProducerWorkbench({
               <div className="space-y-1.5 text-xs">
                 <p className="font-mono text-[10px] uppercase text-zinc-500">Suggested cutaways</p>
                 {brollSugs.map((s, idx) => (
-                  <div key={idx} className="rounded-xl border border-white/[0.07] bg-black/45 px-3 py-2 font-mono text-[11px] text-zinc-200">
+                  <div key={idx} className="rounded-xl border border-white/[0.07] bg-black/45 p-3 font-mono text-[11px] text-zinc-200">
                     <span className="text-orange-300">
                       {s.start}s–{s.end}s
                     </span>
@@ -834,12 +834,12 @@ export function ProducerWorkbench({
 
       {/* AI DUBBING */}
       {tab === 'dubbing' ? (
-        <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
+        <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
           <div>
             <h3 className="text-sm font-semibold text-white">Offline AI Video Dubbing</h3>
             <p className="text-xs text-zinc-400">Synthesize localized voice tracks locally with espeak-ng and duck original audio.</p>
           </div>
-          <div className="grid gap-2.5 sm:grid-cols-3 text-xs">
+          <div className="grid gap-2 sm:grid-cols-3 text-xs">
             <select
               value={dubLang}
               onChange={(e) => setDubLang(e.target.value)}
@@ -880,12 +880,12 @@ export function ProducerWorkbench({
                   setStatus(e instanceof Error ? e.message : 'Dubbing failed');
                 }
               }}
-              className="rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-5 py-2 text-xs font-semibold text-white"
+              className="studio-cta rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-6 py-2 text-xs font-semibold text-white"
             >
               Generate Dub MP4
             </button>
           </div>
-          <div className="grid sm:grid-cols-2 gap-3">
+          <div className="grid sm:grid-cols-2 gap-4">
             {dubs.map((d) => {
               const dl = api.dubDownloadUrl(projectId, d.id);
               return (
@@ -906,8 +906,8 @@ export function ProducerWorkbench({
 
       {/* CLIPANYTHING SEARCH */}
       {tab === 'search' ? (
-        <div className="grid gap-5 lg:grid-cols-2">
-          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-3">
+        <div className="grid gap-6 lg:grid-cols-2">
+          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-3">
             <h3 className="text-sm font-semibold text-white">In-Project Visual Re-Search</h3>
             <p className="text-xs text-zinc-400">Query spoken lines or visual scenes without re-billing credits.</p>
             <div className="flex gap-2 text-xs">
@@ -937,7 +937,7 @@ export function ProducerWorkbench({
             {projSearchData ? <RawJsonDisclosure label="View search results JSON" data={JSON.stringify(projSearchData, null, 2)} /> : null}
           </section>
 
-          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-3">
+          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-3">
             <h3 className="text-sm font-semibold text-white">Cross-Project Catalog Search</h3>
             <p className="text-xs text-zinc-400">Instant FTS5 search across every indexed project on this PC.</p>
             <div className="flex flex-wrap items-center gap-2 text-xs">

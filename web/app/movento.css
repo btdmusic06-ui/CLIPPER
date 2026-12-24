@@ -20,7 +20,7 @@
 .movento-page a {
   font-family: inherit;
 }
-.movento-page a {
+.movento-page a:not([class*='text-']) {
   color: inherit;
 }
 

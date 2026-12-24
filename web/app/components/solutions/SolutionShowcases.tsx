@@ -31,7 +31,7 @@ export function CreatorsShowcase() {
   const [idx, setIdx] = useState(0);
   const p = CREATOR_PRESETS[idx];
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(4,7,24,0.32)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
@@ -100,7 +100,7 @@ export function MediaShowcase() {
   ].join('\n');
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(4,7,24,0.32)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Clapperboard className="w-3.5 h-3.5 text-cyan-300" />
@@ -155,7 +155,7 @@ export function MarketersShowcase() {
   const [idx, setIdx] = useState(0);
   const ch = CAMPAIGN_CHANNELS[idx];
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(4,7,24,0.32)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Calendar className="w-3.5 h-3.5 text-cyan-300" />
@@ -211,7 +211,7 @@ export function PodcastersShowcase() {
   const [cap, setCap] = useState<'karaoke' | 'clean' | 'bold'>('karaoke');
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(4,7,24,0.32)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Mic className="w-3.5 h-3.5 text-cyan-300" />
@@ -296,7 +296,7 @@ export function AgenciesShowcase() {
   const [idx, setIdx] = useState(0);
   const prof = AGENCY_PROFILES[idx];
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(4,7,24,0.32)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Briefcase className="w-3.5 h-3.5 text-cyan-300" />
@@ -365,7 +365,7 @@ export function LivestreamersShowcase() {
   const [idx, setIdx] = useState(0);
   const v = VOD_PROMPTS[idx];
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(4,7,24,0.32)]">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Radio className="w-3.5 h-3.5 text-cyan-300" />
@@ -424,7 +424,7 @@ export function AdvertisersShowcase() {
   const h = AD_HOOKS[hookIdx];
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(4,7,24,0.32)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Megaphone className="w-3.5 h-3.5 text-cyan-300" />
@@ -482,7 +482,7 @@ export function AdvertisersShowcase() {
 export function ChurchShowcase() {
   const [style, setStyle] = useState<'clean' | 'karaoke'>('clean');
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(4,7,24,0.32)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <HeartHandshake className="w-3.5 h-3.5 text-cyan-300" />
@@ -532,7 +532,7 @@ export function EcommerceShowcase() {
   const [broll, setBroll] = useState(true);
   const [ratio, setRatio] = useState<'9:16' | '1:1'>('9:16');
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(4,7,24,0.32)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <ShoppingBag className="w-3.5 h-3.5 text-cyan-300" />
@@ -585,7 +585,7 @@ export function EcommerceShowcase() {
 export function RealEstateShowcase() {
   const [view, setView] = useState<'agent' | 'tour'>('tour');
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(4,7,24,0.32)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Building2 className="w-3.5 h-3.5 text-cyan-300" />

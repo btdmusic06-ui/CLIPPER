@@ -9,6 +9,16 @@
   font-display: swap;
 }
 
+/* Headings. The width axis is the point: 125% reads as wide footage, 62% as a vertical clip. */
+@font-face {
+  font-family: "Archivo";
+  src: url("/fonts/Archivo-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-style: normal;
+  font-display: swap;
+}
+
 @font-face {
   font-family: "JetBrains Mono";
   src: url("/fonts/JetBrainsMono-Regular.woff2") format("woff2");
@@ -37,6 +47,7 @@
   --color-iridescent-violet: #a855f7;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Archivo", "Arial Narrow", var(--font-sans);
 }
 
 :root {
@@ -92,10 +103,10 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   transition:
-    border-color 420ms var(--ease-obsidian),
-    transform 480ms var(--ease-obsidian),
-    background-color 420ms var(--ease-obsidian),
-    box-shadow 420ms var(--ease-obsidian);
+    border-color 240ms var(--ease-obsidian),
+    transform 240ms var(--ease-obsidian),
+    background-color 240ms var(--ease-obsidian),
+    box-shadow 240ms var(--ease-obsidian);
 }
 
 .obsidian-bento:hover {
@@ -109,7 +120,7 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.15);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    0 30px 90px -24px rgba(0, 0, 0, 0.85);
+    0 30px 90px -24px rgba(4, 7, 24, 0.32);
 }
 
 .obsidian-pill-badge {
@@ -140,7 +151,7 @@ body {
   box-shadow:
     0 0 110px -16px rgba(37, 99, 235, 0.65),
     0 0 220px -40px rgba(56, 189, 248, 0.35),
-    0 40px 100px rgba(0, 0, 0, 0.85);
+    0 40px 100px rgba(4, 7, 24, 0.32);
 }
 
 .stage-inner-blue {
@@ -194,7 +205,7 @@ body {
   box-shadow:
     0 0 110px -18px rgba(255, 94, 26, 0.6),
     0 0 200px -40px rgba(255, 154, 60, 0.32),
-    0 40px 100px rgba(0, 0, 0, 0.85);
+    0 40px 100px rgba(4, 7, 24, 0.32);
 }
 
 .stage-inner-orange {
@@ -231,7 +242,7 @@ body {
   box-shadow:
     0 0 110px -18px rgba(124, 58, 237, 0.58),
     0 0 210px -45px rgba(236, 72, 153, 0.32),
-    0 40px 100px rgba(0, 0, 0, 0.85);
+    0 40px 100px rgba(4, 7, 24, 0.32);
 }
 
 .stage-inner-violet {
@@ -437,12 +448,12 @@ body {
   box-shadow:
     0 0 110px -22px rgba(124, 58, 237, 0.52),
     0 0 180px -45px rgba(56, 189, 248, 0.34),
-    0 40px 100px rgba(0, 0, 0, 0.85);
+    0 40px 100px rgba(4, 7, 24, 0.32);
 }
 
 .stage-inner-tri {
   position: relative;
-  border-radius: 32px;
+  border-radius: 29px;
   background: linear-gradient(180deg, #06060b 0%, #030306 100%);
   border: 1px solid rgba(255, 255, 255, 0.17);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);

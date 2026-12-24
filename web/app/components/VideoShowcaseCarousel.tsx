@@ -139,7 +139,7 @@ function ShowcaseCard({
         styles.galleryCard,
         'group relative w-[172px] sm:w-[216px] lg:w-[244px] shrink-0 snap-start',
         'aspect-[9/16] rounded-[22px] overflow-hidden border bg-[#0B0B0F] text-left',
-        'shadow-[0_18px_48px_rgba(0,0,0,0.65)] transition-all duration-300',
+        'shadow-[0_18px_48px_rgba(4,7,24,0.32)] transition-all duration-300',
         'hover:-translate-y-1 hover:border-cyan-300/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300/70',
         isSelected ? 'border-cyan-300/65 -translate-y-1' : 'border-white/[0.11]',
       ].join(' ')}
@@ -243,9 +243,9 @@ export function VideoShowcaseCarousel() {
   return (
     <section
       aria-label="CLIPEX vertical video showcase"
-      className="py-12 sm:py-16 border-t border-white/[0.06] overflow-x-clip"
+      className="border-t border-white/[0.06] overflow-x-clip"
     >
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="page-width flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h2 className="text-2xl sm:text-3xl font-semibold tracking-[-0.03em] text-white">
             Short clips that fill the frame.
@@ -255,17 +255,17 @@ export function VideoShowcaseCarousel() {
 
         <Link
           href="/studio"
-          className="inline-flex shrink-0 self-start items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-black transition-colors hover:bg-zinc-200 sm:self-auto"
+          className="inline-flex shrink-0 self-start min-h-12 items-center gap-2 rounded-xl bg-white px-6 text-sm font-semibold text-black transition-colors hover:bg-zinc-200 sm:self-auto"
         >
           Open Studio
-          <ArrowRight className="h-3.5 w-3.5" />
+          <ArrowRight className="h-4 w-4" />
         </Link>
       </div>
 
       <div
         ref={galleryRef}
         data-gallery-visible={galleryVisible}
-        className={'mt-7 sm:mt-9 ' + styles.galleryReveal}
+        className={'mt-8 sm:mt-12 ' + styles.galleryReveal}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         onFocusCapture={() => setIsFocused(true)}

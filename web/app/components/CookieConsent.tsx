@@ -33,7 +33,7 @@ export function CookieConsent() {
     <div
       role="dialog"
       aria-label="Cookie preferences"
-      className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-2xl rounded-2xl border border-white/15 bg-[#111113]/95 backdrop-blur-md p-4 shadow-[0_18px_50px_rgba(0,0,0,0.65)]"
+      className="site-ui cookie-bar fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-2xl rounded-2xl border border-white/15 bg-[#111113]/95 backdrop-blur-md p-4 shadow-[0_18px_50px_rgba(4,7,24,0.32)]"
     >
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
         <p className="text-[12px] leading-relaxed text-zinc-300 flex-1">

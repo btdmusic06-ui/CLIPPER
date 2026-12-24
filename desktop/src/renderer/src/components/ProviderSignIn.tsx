@@ -35,7 +35,7 @@ export function ProviderSignIn({ theme = 'dark' }: { theme?: 'dark' | 'light' } 
             href={'/gpu/oauth/' + name}
             className={
               isLight
-                ? 'flex-1 min-w-[96px] flex items-center justify-center rounded-full bg-[#f4f3ef] px-3 py-2 text-[12px] font-semibold text-[#171717] shadow-[3px_3px_8px_rgba(168,165,156,0.5),-3px_-3px_8px_rgba(255,255,255,0.95)] hover:text-[#ea5a36] transition-colors'
+                ? 'flex-1 min-w-[96px] flex items-center justify-center rounded-full bg-[#f4f3ef] px-3 py-2 text-[12px] font-semibold text-[#161820] shadow-[3px_3px_8px_rgba(168,165,156,0.5),-3px_-3px_8px_rgba(255,255,255,0.95)] hover:text-[#ea5a36] transition-colors'
                 : 'flex-1 min-w-[96px] flex items-center justify-center rounded-full bg-[#24262e] px-3 py-2 text-[12px] font-semibold text-[#f5f5f7] shadow-[4px_4px_10px_rgba(5,6,9,0.75),-3px_-3px_8px_rgba(255,255,255,0.04)] hover:text-[#ea5a36] transition-colors'
             }
           >

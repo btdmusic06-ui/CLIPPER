@@ -4,7 +4,7 @@ import { ClipperLogo } from './ClipperLogo';
 export function SiteFooter() {
   return (
     <footer className="site-footer relative overflow-hidden border-t">
-      <div className="site-footer-layout relative mx-auto flex max-w-7xl flex-col gap-7 px-6 py-11 lg:flex-row lg:items-end lg:justify-between">
+      <div className="site-footer-layout relative page-width flex flex-col gap-6 py-12 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <ClipperLogo />
           <p className="mt-3">Clip, caption, and export on your own PC.</p>

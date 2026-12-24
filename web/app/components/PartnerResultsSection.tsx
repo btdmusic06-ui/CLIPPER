@@ -266,7 +266,7 @@ export function PartnerResultsSection() {
         <div className="absolute right-[16%] bottom-0 h-[360px] w-[480px] rounded-full bg-[radial-gradient(circle,rgba(255,94,26,0.24),transparent_70%)] blur-3xl" />
       </div>
 
-      <div className="max-w-7xl mx-auto">
+      <div className="max-w-6xl mx-auto">
         <MotionReveal>
           <div className="stage-frame-tri">
             <div className="stage-inner-tri py-14 sm:py-20">
@@ -291,14 +291,14 @@ export function PartnerResultsSection() {
                 <h2 className="mt-4 text-3xl sm:text-4xl lg:text-[48px] font-bold tracking-[-0.035em] leading-[1.06] text-white">
                   Find the workflow that fits your footage.
                 </h2>
-                <p className="mt-3.5 text-sm sm:text-[15px] text-white/70 max-w-xl mx-auto leading-relaxed">
+                <p className="mt-4 text-sm sm:text-[15px] text-white/70 max-w-xl mx-auto leading-relaxed">
                   Switch between creator examples and local capabilities to see how CLIPEX handles the work you do.
                 </p>
 
                 <div
                   role="tablist"
                   aria-label="Workflow views"
-                  className="mt-8 inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.05] p-1.5 backdrop-blur-xl shadow-[0_10px_35px_-12px_rgba(0,0,0,0.9)]"
+                  className="mt-8 inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.05] p-1.5 backdrop-blur-xl shadow-[0_10px_35px_-12px_rgba(4,7,24,0.32)]"
                 >
                   <button
                     type="button"
@@ -339,7 +339,7 @@ export function PartnerResultsSection() {
                       initial={{ opacity: 0, y: 12 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -10 }}
-                      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                      transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
                       className="relative overflow-hidden space-y-5 py-2"
                       onMouseEnter={() => setPaused(true)}
                       onMouseLeave={() => setPaused(false)}
@@ -414,7 +414,7 @@ export function PartnerResultsSection() {
                       initial={{ opacity: 0, y: 12 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -10 }}
-                      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                      transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
                       className="max-w-5xl mx-auto px-5 sm:px-8 grid sm:grid-cols-2 lg:grid-cols-4 gap-4"
                     >
                       {BENCHMARKS.map(({ icon: Icon, value, label, note, accent }) => {

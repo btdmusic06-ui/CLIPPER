@@ -342,9 +342,9 @@ export function VideoGenView({
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 pb-12">
+    <div className="mx-auto max-w-6xl space-y-6 pb-12">
       {/* Header + Honest Hardware & License Card */}
-      <div className="studio-hero-glow rounded-2xl border border-white/[0.08] p-5 space-y-4">
+      <div className="studio-hero-glow rounded-2xl border border-white/[0.08] p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <h2 className="flex items-center gap-2 text-2xl font-bold text-white">
@@ -356,16 +356,16 @@ export function VideoGenView({
           </div>
           <div className="flex items-center gap-2">
             {loadingStatus ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 font-mono text-[11px] text-zinc-300">
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 font-mono text-[11px] text-zinc-300">
                 <Loader2 className="h-3 w-3 animate-spin" /> Checking GPU…
               </span>
             ) : status?.ready ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-400/35 bg-orange-400/12 px-3 py-1 font-mono text-[11px] text-orange-200">
+              <span className="inline-flex items-center gap-2 rounded-full border border-orange-400/35 bg-orange-400/12 px-3 py-1 font-mono text-[11px] text-orange-200">
                 <span className="h-1.5 w-1.5 rounded-full bg-orange-400 shadow-[0_0_6px_#ff5e1a]" />
                 Model Ready
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-400/12 px-3 py-1 font-mono text-[11px] text-amber-200">
+              <span className="inline-flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-400/12 px-3 py-1 font-mono text-[11px] text-amber-200">
                 <AlertTriangle className="h-3 w-3" /> Not Ready
               </span>
             )}
@@ -381,7 +381,7 @@ export function VideoGenView({
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 text-xs">
           <div className="rounded-xl border border-white/[0.07] bg-black/35 p-3">
             <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">Model</p>
             <p className="mt-1 font-semibold text-white truncate">{status?.model_name || 'LTX-Video 2B v0.9.5'}</p>
@@ -414,7 +414,7 @@ export function VideoGenView({
         </div>
 
         {!offline && status && !status.ready && status.reason ? (
-          <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200">
+          <div className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200">
             <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
             <span>{status.reason}</span>
           </div>
@@ -424,13 +424,13 @@ export function VideoGenView({
           <button
             type="button"
             onClick={() => setShowLimits((v) => !v)}
-            className="inline-flex items-center gap-1.5 text-[11px] font-mono text-zinc-400 hover:text-zinc-200"
+            className="inline-flex items-center gap-2 text-[11px] font-mono text-zinc-400 hover:text-zinc-200"
           >
             <Info className="h-3.5 w-3.5" />
             {showLimits ? 'Hide model limits & license notes' : 'Show honest model limits & license notes'}
           </button>
           {showLimits && status ? (
-            <div className="mt-2.5 rounded-xl border border-white/[0.08] bg-black/40 p-3.5 space-y-2 text-xs text-zinc-300">
+            <div className="mt-2 rounded-xl border border-white/[0.08] bg-black/40 p-4 space-y-2 text-xs text-zinc-300">
               <p className="font-medium text-zinc-200">{status.license}</p>
               <ul className="list-disc pl-5 space-y-1 text-zinc-400">
                 {status.limitations.map((item) => (
@@ -443,16 +443,16 @@ export function VideoGenView({
       </div>
 
       {/* Main 2-column Workspace */}
-      <div className="grid gap-5 lg:grid-cols-12">
+      <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Generator Form */}
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="lg:col-span-6 space-y-4 rounded-2xl border border-white/[0.08] bg-[#111115] p-5"
+          className="lg:col-span-6 space-y-4 rounded-2xl border border-white/[0.08] bg-[#111115] p-6"
         >
           {/* Mode Tabs */}
           <div className="space-y-2">
             <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500">Workflow Mode</p>
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-2 gap-2">
               {MODE_OPTIONS.map((opt) => (
                 <button
                   key={opt.id}
@@ -566,7 +566,7 @@ export function VideoGenView({
               className="hidden"
             />
             {refFile && refPreviewUrl ? (
-              <div className="flex items-center gap-3 rounded-xl border border-white/12 bg-black/45 p-2">
+              <div className="flex items-center gap-2 rounded-2xl border border-white/12 bg-black/45 p-2">
                 <img src={refPreviewUrl} alt="Reference preview" className="h-12 w-12 rounded-lg object-cover border border-white/10" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs text-white">{refFile.name}</p>
@@ -597,9 +597,9 @@ export function VideoGenView({
               rows={4}
               maxLength={1500}
               placeholder="Describe the transformation, action, camera movement, and atmosphere…"
-              className="w-full rounded-xl border border-white/12 bg-black/65 px-3.5 py-2.5 text-xs leading-relaxed text-white placeholder:text-zinc-500 outline-none focus:border-violet-500/70"
+              className="w-full rounded-xl border border-white/12 bg-black/65 px-4 py-2.5 text-xs leading-relaxed text-white placeholder:text-zinc-500 outline-none focus:border-violet-500/70"
             />
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {PROMPT_TEMPLATES.map((tpl) => (
                 <button
                   key={tpl.label}
@@ -620,7 +620,7 @@ export function VideoGenView({
           {/* Visual Style */}
           <div className="space-y-2">
             <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500">Visual Style</p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {(status?.styles || [
                 { id: 'anime_ink_wash', label: 'Anime Ink Wash', prompt_suffix: '' },
                 { id: 'cinematic_action', label: 'Cinematic Action', prompt_suffix: '' },
@@ -652,7 +652,7 @@ export function VideoGenView({
               <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500">
                 Aspect Ratio {aspectSpec ? `(${aspectSpec.width}×${aspectSpec.height})` : ''}
               </p>
-              <div className="flex gap-1.5">
+              <div className="flex gap-2">
                 {(['9:16', '16:9', '1:1'] as VideoGenAspect[]).map((ar) => (
                   <button
                     key={ar}
@@ -673,7 +673,7 @@ export function VideoGenView({
 
             <div className="space-y-2">
               <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500">AI Segment Duration</p>
-              <div className="flex gap-1.5">
+              <div className="flex gap-2">
                 {[2, 3, 4, 5].map((sec) => (
                   <button
                     key={sec}
@@ -698,7 +698,7 @@ export function VideoGenView({
           {/* Quality */}
           <div className="space-y-2">
             <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500">Quality &amp; Steps</p>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-3 gap-2">
               {(['fast', 'balanced', 'high'] as VideoGenQuality[]).map((q) => (
                 <button
                   key={q}
@@ -770,7 +770,7 @@ export function VideoGenView({
           </div>
 
           {formError ? (
-            <div className="rounded-xl border border-rose-500/35 bg-rose-500/12 px-3 py-2 text-xs text-rose-200">
+            <div className="rounded-xl border border-rose-500/35 bg-rose-500/12 p-3 text-xs text-rose-200">
               {formError}
             </div>
           ) : null}
@@ -778,7 +778,7 @@ export function VideoGenView({
           <button
             type="submit"
             disabled={!canGenerate}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 py-3 text-sm font-semibold text-white shadow-lg transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45"
+            className="studio-cta flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 py-3 text-sm font-semibold text-white shadow-lg transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-45"
           >
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />}
             {submitting ? 'Queuing local GPU job…' : status?.ready ? 'Generate Video Clip' : 'Model Not Ready'}
@@ -787,7 +787,7 @@ export function VideoGenView({
 
         {/* Right: Active Job Progress, Preview & History */}
         <div className="lg:col-span-6 space-y-4">
-          <div className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4 min-h-[380px] flex flex-col">
+          <div className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4 min-h-[380px] flex flex-col">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-white">Preview &amp; Live Progress</h3>
               {selectedJob ? (
@@ -806,9 +806,9 @@ export function VideoGenView({
                 </div>
               </div>
             ) : selectedJob.status === 'queued' || selectedJob.status === 'running' ? (
-              <div className="flex-1 flex flex-col justify-center space-y-5 rounded-xl border border-violet-500/25 bg-black/45 p-6">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
+              <div className="flex-1 flex flex-col justify-center space-y-6 rounded-xl border border-violet-500/25 bg-black/45 p-6">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
                     <Loader2 className="h-5 w-5 animate-spin text-violet-400" />
                     <div>
                       <p className="text-sm font-semibold text-white capitalize">
@@ -842,7 +842,7 @@ export function VideoGenView({
                     type="button"
                     disabled={cancellingId === selectedJob.id}
                     onClick={() => void handleCancel(selectedJob.id)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
                   >
                     {cancellingId === selectedJob.id ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -866,7 +866,7 @@ export function VideoGenView({
                   />
                 </div>
 
-                <div className="flex flex-wrap gap-1.5 text-[10px] font-mono text-zinc-300">
+                <div className="flex flex-wrap gap-2 text-[10px] font-mono text-zinc-300">
                   <span className="inline-flex items-center gap-1 rounded-full border border-orange-400/35 bg-orange-400/12 px-2.5 py-0.5 text-orange-200">
                     <CheckCircle2 className="h-3 w-3" /> Complete
                   </span>
@@ -924,7 +924,7 @@ export function VideoGenView({
                 </div>
               </div>
             ) : (
-              <div className="flex-1 flex flex-col justify-center space-y-3 rounded-xl border border-rose-500/25 bg-rose-500/8 p-5">
+              <div className="flex-1 flex flex-col justify-center space-y-3 rounded-xl border border-rose-500/25 bg-rose-500/8 p-6">
                 <p className="text-sm font-semibold text-rose-200">
                   {selectedJob.status === 'cancelled' ? 'Generation Cancelled' : 'Generation Failed'}
                 </p>
@@ -961,7 +961,7 @@ export function VideoGenView({
                     <div
                       key={item.id}
                       onClick={() => setSelectedJobId(item.id)}
-                      className={`flex items-center gap-3 rounded-xl border p-2.5 cursor-pointer transition-colors ${
+                      className={`flex items-center gap-2 rounded-xl border p-3 cursor-pointer transition-colors ${
                         selected
                           ? 'border-violet-500/50 bg-violet-500/12'
                           : 'border-white/[0.07] bg-black/35 hover:border-white/18'

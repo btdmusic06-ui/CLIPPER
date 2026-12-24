@@ -279,7 +279,7 @@ export function FacelessView({
   return (
     <div className="mx-auto max-w-[1220px] space-y-6 pb-12">
       {/* Header Banner */}
-      <div className="relative overflow-hidden rounded-[26px] border border-white/[0.08] bg-[#141418] p-6 sm:p-7">
+      <div className="relative overflow-hidden rounded-3xl border border-white/[0.08] bg-[#141418] p-6 sm:p-6">
         <div
           className="pointer-events-none absolute inset-0 opacity-30"
           style={{
@@ -287,7 +287,7 @@ export function FacelessView({
               'radial-gradient(600px circle at 12% 10%, rgba(56,189,248,0.28), transparent 60%), radial-gradient(520px circle at 88% 20%, rgba(168,85,247,0.28), transparent 60%), radial-gradient(480px circle at 58% 100%, rgba(255,107,43,0.22), transparent 65%)',
           }}
         />
-        <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-4">
             <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-sky-400/35 bg-gradient-to-br from-sky-500/20 via-violet-500/20 to-orange-500/20 text-sky-300">
               <Clapperboard className="h-6 w-6" />
@@ -314,7 +314,7 @@ export function FacelessView({
         {/* Left: Script & Style Controls */}
         <form
           onSubmit={(e) => void handleGenerate(e)}
-          className="space-y-5 rounded-[24px] border border-white/[0.08] bg-[#141418] p-5 sm:p-6"
+          className="space-y-6 rounded-[24px] border border-white/[0.08] bg-[#141418] p-6 sm:p-6"
         >
           {/* Starter Scripts */}
           <div className="flex flex-wrap items-center gap-2">
@@ -346,7 +346,7 @@ export function FacelessView({
               value={hook}
               onChange={(e) => setHook(e.target.value)}
               placeholder="e.g. Most creators lose 70% of viewers in the first two seconds."
-              className="w-full rounded-xl border border-white/[0.09] bg-[#1d1d23] px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 outline-none transition-colors focus:border-sky-400/60"
+              className="w-full rounded-xl border border-white/[0.09] bg-[#1d1d23] px-4 py-2.5 text-sm text-white placeholder:text-zinc-500 outline-none transition-colors focus:border-sky-400/60"
             />
           </div>
 
@@ -364,14 +364,14 @@ export function FacelessView({
               value={script}
               onChange={(e) => setScript(e.target.value)}
               placeholder="Write what the narrator should say. Each sentence becomes a synced visual beat with dynamic captions — no face on screen."
-              className="w-full resize-y rounded-xl border border-white/[0.09] bg-[#1d1d23] px-3.5 py-3 text-sm leading-relaxed text-white placeholder:text-zinc-500 outline-none transition-colors focus:border-violet-400/60"
+              className="w-full resize-y rounded-xl border border-white/[0.09] bg-[#1d1d23] px-4 py-3 text-sm leading-relaxed text-white placeholder:text-zinc-500 outline-none transition-colors focus:border-violet-400/60"
             />
           </div>
 
           {/* Visual Themes */}
           <div className="space-y-2">
             <span className="text-xs font-medium text-zinc-200">Visual Theme</span>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2">
               {options.themes.map((t) => {
                 const active = theme === t.id;
                 return (
@@ -382,7 +382,7 @@ export function FacelessView({
                       setTheme(t.id);
                       setHighlightColor(t.accent_hex);
                     }}
-                    className={`group flex items-center gap-3 rounded-xl border p-2.5 text-left transition-all ${
+                    className={`group flex items-center gap-2 rounded-xl border p-3 text-left transition-all ${
                       active
                         ? 'border-sky-400/65 bg-sky-500/10'
                         : 'border-white/[0.08] bg-[#1b1b21] hover:border-white/20'
@@ -405,7 +405,7 @@ export function FacelessView({
           {/* Voice + Aspect Ratio */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label className="flex items-center gap-1.5 text-xs font-medium text-zinc-200">
+              <label className="flex items-center gap-2 text-xs font-medium text-zinc-200">
                 <Volume2 className="h-3.5 w-3.5 text-sky-300" />
                 Voiceover
               </label>
@@ -465,7 +465,7 @@ export function FacelessView({
                     type="button"
                     disabled={disabled}
                     onClick={() => setVisualMode(vm.id)}
-                    className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                    className={`rounded-xl border px-4 py-2.5 text-left transition-colors ${
                       active
                         ? 'border-sky-400/70 bg-sky-500/15 text-white'
                         : 'border-white/[0.08] bg-[#1b1b21] text-zinc-300 hover:border-white/20'
@@ -534,7 +534,7 @@ export function FacelessView({
                 {renderEngine !== 'ffmpeg' && templates.length > 0 && (
                   <div className="space-y-1">
                     <span className="block text-[11px] font-medium text-zinc-400">Motion Template</span>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex flex-wrap gap-2">
                       {templates.map((tpl) => {
                         const active = (renderTemplate || templates[0]?.id) === tpl.id;
                         return (
@@ -564,7 +564,7 @@ export function FacelessView({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
             <div className="space-y-1.5">
               <span className="block text-xs font-medium text-zinc-200">Caption Style</span>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {options.caption_styles.map((style) => {
                   const active = captionStyle === style;
                   return (
@@ -596,7 +596,7 @@ export function FacelessView({
                       type="button"
                       onClick={() => setHighlightColor(c.id)}
                       title={c.label}
-                      className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-all ${
+                      className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-all ${
                         active
                           ? 'border-white/50 bg-white/10 text-white'
                           : 'border-white/[0.08] bg-[#1b1b21] text-zinc-400 hover:border-white/20'
@@ -614,8 +614,8 @@ export function FacelessView({
           </div>
 
           {/* Ambient Music Toggle */}
-          <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/[0.08] bg-[#1b1b21] px-3.5 py-2.5">
-            <span className="flex items-center gap-2.5 text-xs font-medium text-zinc-200">
+          <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/[0.08] bg-[#1b1b21] px-4 py-2.5">
+            <span className="flex items-center gap-2 text-xs font-medium text-zinc-200">
               <Music2 className="h-4 w-4 text-violet-300" />
               Include subtle ambient synth bed underneath voiceover
             </span>
@@ -628,7 +628,7 @@ export function FacelessView({
           </label>
 
           {error ? (
-            <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+            <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-4 text-xs text-rose-200">
               {error}
             </div>
           ) : null}
@@ -636,7 +636,7 @@ export function FacelessView({
           <button
             type="submit"
             disabled={submitting || offline}
-            className="flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white shadow-lg transition-transform active:scale-[0.99] disabled:opacity-55"
+            className="studio-cta flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm font-bold text-white shadow-lg transition-transform active:scale-[0.99] disabled:opacity-55"
             style={{
               background: 'linear-gradient(90deg, #2563eb 0%, #7c3aed 50%, #ff6b2b 100%)',
             }}
@@ -656,8 +656,8 @@ export function FacelessView({
         </form>
 
         {/* Right: Live Preview + Recent Outputs */}
-        <div className="space-y-5">
-          <div className="rounded-[24px] border border-white/[0.08] bg-[#141418] p-5">
+        <div className="space-y-6">
+          <div className="rounded-[24px] border border-white/[0.08] bg-[#141418] p-6">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-white">Preview & Export</h2>
               {selectedJob?.status === 'complete' && selectedJob.has_output ? (
@@ -682,7 +682,7 @@ export function FacelessView({
                       setSavingVideo(false);
                     }
                   }}
-                  className="inline-flex min-h-[40px] sm:min-h-0 items-center gap-1.5 rounded-xl sm:rounded-lg border border-sky-400/40 bg-sky-500/15 px-3.5 py-2 sm:px-3 sm:py-1.5 text-xs font-semibold text-sky-100 transition-colors hover:bg-sky-500/25 disabled:opacity-60"
+                  className="inline-flex min-h-[40px] sm:min-h-0 items-center gap-2 rounded-xl sm:rounded-lg border border-sky-400/40 bg-sky-500/15 px-4 py-2 sm:px-3 sm:py-1.5 text-xs font-semibold text-sky-100 transition-colors hover:bg-sky-500/25 disabled:opacity-60"
                 >
                   {savingVideo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
                   {savingVideo ? 'Preparing…' : 'Save / Download MP4'}
@@ -713,7 +713,7 @@ export function FacelessView({
                   </div>
                 </div>
               ) : selectedJob.status === 'failed' ? (
-                <div className="rounded-2xl border border-rose-500/35 bg-rose-500/10 p-5 text-xs text-rose-200">
+                <div className="rounded-2xl border border-rose-500/35 bg-rose-500/10 p-6 text-xs text-rose-200">
                   <p className="font-semibold text-rose-100">Generation failed</p>
                   <p className="mt-1">{selectedJob.error || 'Unknown rendering error'}</p>
                 </div>
@@ -731,7 +731,7 @@ export function FacelessView({
                       }`}
                     />
                   </div>
-                  <div className="flex flex-wrap gap-1.5 font-mono text-[10.5px]">
+                  <div className="flex flex-wrap gap-2 font-mono text-[10.5px]">
                     <span className="rounded-md border border-sky-400/25 bg-sky-500/10 px-2 py-0.5 text-sky-200">
                       {selectedJob.width}×{selectedJob.height}
                     </span>
@@ -767,7 +767,7 @@ export function FacelessView({
 
           {/* Recent History */}
           {jobs.length > 0 ? (
-            <div className="rounded-[24px] border border-white/[0.08] bg-[#141418] p-5 space-y-3">
+            <div className="rounded-[24px] border border-white/[0.08] bg-[#141418] p-6 space-y-3">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                 Recent Faceless Videos ({jobs.length})
               </h3>
@@ -778,7 +778,7 @@ export function FacelessView({
                     <div
                       key={job.id}
                       onClick={() => setSelectedId(job.id)}
-                      className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-2.5 transition-colors ${
+                      className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border p-3 transition-colors ${
                         active
                           ? 'border-sky-400/50 bg-sky-500/10'
                           : 'border-white/[0.07] bg-[#1b1b21] hover:border-white/20'

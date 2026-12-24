@@ -69,10 +69,10 @@ function WeekOfClipsStage({ reduced }: { reduced: boolean }) {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
             className="flex flex-col items-center justify-center gap-6"
           >
-            <div className="relative w-[210px] sm:w-[260px] aspect-video rounded-xl overflow-hidden border border-white/15 bg-black shadow-[0_18px_45px_rgba(0,0,0,0.65)]">
+            <div className="relative w-[210px] sm:w-[260px] aspect-video rounded-xl overflow-hidden border border-white/15 bg-black shadow-[0_18px_45px_rgba(4,7,24,0.32)]">
               <LazyVideo
                 src="/media/clipper-hero.mp4"
                 poster="/media/clipper-hero-poster.jpg"
@@ -117,13 +117,13 @@ function WeekOfClipsStage({ reduced }: { reduced: boolean }) {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -14 }}
-            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
             className="flex flex-col items-center justify-center"
           >
             <motion.div
               initial={{ scale: 1.18, y: 8 }}
               animate={{ scale: 1, y: 0 }}
-              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
               className="relative w-[130px] sm:w-[155px] aspect-video rounded-lg overflow-hidden border border-white/15 bg-black shadow-lg"
             >
               <img
@@ -164,14 +164,14 @@ function WeekOfClipsStage({ reduced }: { reduced: boolean }) {
                     <motion.span
                       initial={{ scaleY: 0, opacity: 0 }}
                       animate={{ scaleY: 1, opacity: 1 }}
-                      transition={{ duration: 0.28, delay: i * 0.08 }}
+                      transition={{ duration: 0.28, delay: i * 0.08, ease: [0.16, 1, 0.3, 1] }}
                       style={{ transformOrigin: 'top' }}
                       className="block h-5 w-px bg-white/35"
                     />
                     <motion.div
                       initial={{ opacity: 0, y: -14 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.34, delay: 0.1 + i * 0.09, ease: [0.22, 1, 0.36, 1] }}
+                      transition={{ duration: 0.3, delay: 0.1 + i * 0.09, ease: [0.22, 1, 0.36, 1] }}
                       className={`relative w-full aspect-[9/15] rounded-lg overflow-hidden border border-white/15 shadow-md ${
                         isHighlight
                           ? 'bg-gradient-to-b from-blue-600 to-zinc-100 flex items-center justify-center p-1.5 text-center'
@@ -182,7 +182,7 @@ function WeekOfClipsStage({ reduced }: { reduced: boolean }) {
                         <motion.span
                           initial={{ color: '#ffffff' }}
                           animate={{ color: '#09090b' }}
-                          transition={{ duration: 0.5, delay: 1.05 }}
+                          transition={{ duration: 0.3, delay: 1.05, ease: [0.16, 1, 0.3, 1] }}
                           className="relative z-10 text-[9px] sm:text-[10px] font-bold leading-tight"
                         >
                           Ready in 1 click
@@ -204,7 +204,7 @@ function WeekOfClipsStage({ reduced }: { reduced: boolean }) {
                         <motion.div
                           initial={{ opacity: 1 }}
                           animate={{ opacity: 0 }}
-                          transition={{ duration: 0.55, delay: 0.85 }}
+                          transition={{ duration: 0.3, delay: 0.85, ease: [0.16, 1, 0.3, 1] }}
                           className="absolute inset-0 bg-blue-600"
                         />
                       ) : null}
@@ -220,7 +220,7 @@ function WeekOfClipsStage({ reduced }: { reduced: boolean }) {
             initial={reduced ? false : { opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
             className="relative w-full overflow-hidden py-4"
             style={{
               maskImage: 'linear-gradient(to right, transparent, black 6%, black 94%, transparent)',
@@ -237,7 +237,7 @@ function WeekOfClipsStage({ reduced }: { reduced: boolean }) {
                   <span className="rounded-md bg-white px-2.5 py-0.5 text-[11px] font-semibold text-zinc-950 shadow-md">
                     {clip.day}
                   </span>
-                  <div className="relative w-full aspect-[9/15] rounded-xl overflow-hidden border border-white/15 bg-zinc-900 shadow-[0_14px_30px_rgba(0,0,0,0.55)]">
+                  <div className="relative w-full aspect-[9/15] rounded-xl overflow-hidden border border-white/15 bg-zinc-900 shadow-[0_14px_30px_rgba(4,7,24,0.32)]">
                     <img
                       src={clip.poster}
                       alt={`${clip.day} clip preview`}
@@ -356,7 +356,7 @@ function RawPolishedStage({ reduced }: { reduced: boolean }) {
             setSplitPct((v) => Math.min(92, v + 6));
           }
         }}
-        className="relative w-[215px] sm:w-[235px] h-[335px] sm:h-[365px] mx-auto rounded-[20px] overflow-hidden border border-white/[0.14] bg-black cursor-ew-resize touch-none select-none shadow-[0_18px_45px_rgba(0,0,0,0.6)] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        className="relative w-[215px] sm:w-[235px] h-[335px] sm:h-[365px] mx-auto rounded-[20px] overflow-hidden border border-white/[0.14] bg-black cursor-ew-resize touch-none select-none shadow-[0_18px_45px_rgba(4,7,24,0.32)] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
       >
         {/* Polished Base Layer (Right side) */}
         <div className="absolute inset-0">
@@ -377,7 +377,7 @@ function RawPolishedStage({ reduced }: { reduced: boolean }) {
                 initial={{ opacity: 0, y: 12, scale: 0.94 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.95 }}
-                transition={{ duration: 0.35 }}
+                transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
                 className="pointer-events-none absolute right-3 bottom-14 w-[112px] aspect-[16/10] rounded-xl overflow-hidden shadow-lg border border-white/25 bg-black"
               >
                 <LazyVideo
@@ -427,13 +427,13 @@ function RawPolishedStage({ reduced }: { reduced: boolean }) {
         >
           <span
             aria-hidden="true"
-            className="absolute top-1/2 right-2 -translate-y-1/2 text-[9px] text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]"
+            className="absolute top-1/2 right-2 -translate-y-1/2 text-[9px] text-white drop-shadow-[0_1px_4px_rgba(4,7,24,0.32)]"
           >
             ◀
           </span>
           <span
             aria-hidden="true"
-            className="absolute top-1/2 left-2 -translate-y-1/2 text-[9px] text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]"
+            className="absolute top-1/2 left-2 -translate-y-1/2 text-[9px] text-white drop-shadow-[0_1px_4px_rgba(4,7,24,0.32)]"
           >
             ▶
           </span>
@@ -513,7 +513,7 @@ function PlatformBadge({ item }: { item: QueueRow }) {
       aria-hidden="true"
     >
       {item.glyph === 'IG' ? (
-        <svg viewBox="0 0 24 24" className="h-4 w-4 fill-none stroke-current" strokeWidth="2.2">
+        <svg viewBox="0 0 24 24" className="h-4 w-4 fill-none stroke-current" strokeWidth="2">
           <rect x="4" y="4" width="16" height="16" rx="4.5" />
           <circle cx="12" cy="12" r="3.5" />
           <circle cx="17" cy="7" r="0.8" fill="currentColor" stroke="none" />
@@ -602,8 +602,8 @@ function AutopilotQueueStage({ reduced }: { reduced: boolean }) {
                 initial={reduced ? false : { opacity: 0, y: 24 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={reduced ? undefined : { opacity: 0, y: -24 }}
-                transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-                className={`flex items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-3.5 transition-colors duration-300 ${
+                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                className={`flex items-center justify-between gap-2 rounded-[20px] border p-3 transition-colors duration-300 ${
                   isPosted
                     ? 'bg-gradient-to-r from-white/[0.08] via-white/[0.06] to-violet-400/[0.14] border-cyan-400/25 shadow-[0_8px_28px_rgba(56,189,248,0.14)]'
                     : 'bg-white/[0.04] border-white/[0.07]'
@@ -667,7 +667,7 @@ function BrandKitStage({ reduced }: { reduced: boolean }) {
   return (
     <div data-no-drag="true" className="mt-6 flex-1 flex flex-col justify-end gap-5">
       <div
-        className="relative aspect-[16/10] rounded-2xl overflow-hidden border bg-black transition-colors duration-500"
+        className="relative aspect-[16/10] rounded-2xl overflow-hidden border bg-black transition-colors duration-300"
         style={{
           borderColor: `${active.accent}66`,
           boxShadow: `0 16px 40px -12px ${active.tintBg}`,
@@ -684,7 +684,7 @@ function BrandKitStage({ reduced }: { reduced: boolean }) {
           className="h-full w-full object-cover"
         />
         <div
-          className="pointer-events-none absolute inset-0 transition-opacity duration-500"
+          className="pointer-events-none absolute inset-0 transition-opacity duration-300"
           style={{
             background: `radial-gradient(65% 75% at 85% 20%, ${active.tintBg}, transparent 68%), linear-gradient(to top, rgba(0,0,0,0.72), transparent 55%)`,
           }}
@@ -698,7 +698,7 @@ function BrandKitStage({ reduced }: { reduced: boolean }) {
         {/* Circular glowing geometric C watermark */}
         <motion.span
           animate={{ scale: activeTile === 1 ? 1.18 : 1 }}
-          transition={{ duration: 0.35 }}
+          transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
           className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full border bg-black/55 font-black text-xs backdrop-blur"
           style={{
             borderColor: active.accent,
@@ -708,12 +708,12 @@ function BrandKitStage({ reduced }: { reduced: boolean }) {
         >
           C
         </motion.span>
-        <div className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[11px] font-bold leading-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
+        <div className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[11px] font-bold leading-tight text-white drop-shadow-[0_2px_8px_rgba(4,7,24,0.32)]">
           Stay on brand,
           <br />
           every time
         </div>
-        <div className="pointer-events-none absolute inset-x-0 bottom-2.5 text-center text-[11px] font-bold text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
+        <div className="pointer-events-none absolute inset-x-0 bottom-2.5 text-center text-[11px] font-bold text-white drop-shadow-[0_2px_8px_rgba(4,7,24,0.32)]">
           Your fonts,{' '}
           <span style={{ color: active.accent }} className="transition-colors duration-300">
             your style
@@ -817,7 +817,7 @@ function SpeechCleanupStage({ reduced }: { reduced: boolean }) {
         type="button"
         onClick={handleToggle}
         aria-pressed={enhanced}
-        className={`inline-flex items-center gap-2.5 rounded-xl border px-3.5 py-2 text-xs font-medium transition-all cursor-pointer ${
+        className={`inline-flex min-h-12 items-center gap-2 rounded-2xl border px-3 text-xs font-medium transition-all cursor-pointer ${
           enhanced
             ? 'border-cyan-400/35 bg-white/[0.08] text-white shadow-[0_0_24px_rgba(168,85,247,0.2)]'
             : 'border-white/[0.12] bg-white/[0.04] text-zinc-300 hover:bg-white/[0.07]'
@@ -867,7 +867,7 @@ function SpeechCleanupStage({ reduced }: { reduced: boolean }) {
                   {cluster.bars.map((heightPct, bIdx) => (
                     <span
                       key={bIdx}
-                      className={`w-[2.5px] rounded-full transition-all duration-500 ${
+                      className={`w-[2.5px] rounded-full transition-all duration-300 ${
                         cut
                           ? 'bg-rose-400/35'
                           : cluster.filler
@@ -1041,12 +1041,12 @@ export function ActionFeatureStrip() {
   }
 
   const cardBase =
-    'shrink-0 snap-start rounded-[24px] border border-white/[0.13] bg-[#18181b] p-6 sm:p-7 flex flex-col justify-between h-[470px] sm:h-[510px] overflow-hidden';
+    'shrink-0 snap-start rounded-[24px] border border-white/[0.13] bg-[#18181b] p-6 flex flex-col justify-between h-[470px] sm:h-[510px] overflow-hidden';
 
   return (
     <div id="editing-tools" data-story="feature-reel" ref={sectionRef}>
       <section ref={panelRef} aria-labelledby="editing-tools-title" className="py-16 sm:py-24 border-t border-white/[0.06] overflow-x-clip">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 text-center">
+        <div className="page-width text-center">
           <Reveal>
             <h2 id="editing-tools-title" className="text-3xl sm:text-4xl lg:text-[46px] font-bold tracking-[-0.03em] leading-[1.08] text-white max-w-2xl mx-auto">
               See what changes between the raw take and the final cut.
@@ -1065,9 +1065,9 @@ export function ActionFeatureStrip() {
           onPointerUp={onTrackPointerEnd}
           onPointerCancel={onTrackPointerEnd}
           onPointerLeave={onTrackPointerEnd}
-          className="mt-12 overflow-x-auto no-scrollbar snap-x snap-mandatory cursor-grab active:cursor-grabbing select-none px-4 sm:px-8 lg:px-[max(2rem,calc((100vw-1152px)/2))]"
+          className="mt-12 overflow-x-auto no-scrollbar snap-x snap-mandatory cursor-grab active:cursor-grabbing select-none px-[max(var(--page-gutter),calc((100%-var(--page-max))/2))]"
         >
-          <div className="flex gap-5 w-max pb-2">
+          <div className="flex gap-6 w-max pb-2">
             {/* Card 1: Wider — One long video becomes a week of clips */}
             <article className={`${cardBase} w-[330px] sm:w-[540px] lg:w-[620px]`}>
               <h3 className="text-[20px] sm:text-[23px] font-semibold tracking-[-0.02em] leading-[1.2] text-white max-w-[320px]">
@@ -1112,7 +1112,7 @@ export function ActionFeatureStrip() {
           </div>
         </div>
 
-        <div data-reel-controls className="mt-6 flex items-center justify-center gap-3">
+        <div data-reel-controls className="mt-6 flex items-center justify-center gap-2">
           <button
             type="button"
             onClick={() => scrollByCard(-1)}

@@ -168,7 +168,7 @@ export function EditorPreview() {
             <div className="my-5 relative flex items-center justify-center w-full">
               <div
                 className={
-                  'relative overflow-hidden rounded-[22px] border border-white/[0.18] bg-black shadow-[0_24px_60px_rgba(0,0,0,0.9),0_0_50px_rgba(255,94,26,0.22)] transition-all duration-300 ' +
+                  'relative overflow-hidden rounded-[22px] border border-white/[0.18] bg-black shadow-[0_24px_60px_rgba(4,7,24,0.32),0_0_50px_rgba(255,94,26,0.22)] transition-all duration-300 ' +
                   (aspect === '9:16'
                     ? 'w-[178px] aspect-[9/16]'
                     : aspect === '1:1'
@@ -226,7 +226,7 @@ export function EditorPreview() {
                       onBlur={() => setHoveredTool(null)}
                       aria-pressed={isActive}
                       className={
-                        'w-full cursor-pointer text-left rounded-[16px] border px-3.5 py-2.5 flex items-center gap-3 transition-all duration-200 ' +
+                        'w-full cursor-pointer text-left rounded-[20px] border p-3 flex items-center gap-3 transition-all duration-200 ' +
                         (isActive
                           ? 'border-orange-400/65 bg-orange-500/18 text-white shadow-[0_0_24px_rgba(255,94,26,0.25)]'
                           : isHovered
@@ -236,7 +236,7 @@ export function EditorPreview() {
                     >
                       <span
                         className={
-                          'h-8 w-8 rounded-xl flex items-center justify-center shrink-0 border ' +
+                          'h-8 w-8 rounded-lg flex items-center justify-center shrink-0 border ' +
                           (isActive
                             ? 'border-orange-400/60 bg-[#FF5E1A] text-white'
                             : 'border-white/[0.12] bg-white/[0.05] text-orange-300')

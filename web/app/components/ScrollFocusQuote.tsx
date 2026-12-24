@@ -66,7 +66,7 @@ export function ScrollFocusQuote({
   return (
     <section
       ref={ref}
-      className="py-24 sm:py-32 px-4 sm:px-6 border-t border-white/[0.06]"
+      className="px-4 sm:px-6 border-t border-white/[0.06]"
     >
       <div className="max-w-4xl mx-auto text-center">
         <div className="inline-flex items-center gap-3 mb-8 text-left">
@@ -113,7 +113,7 @@ export function ScrollFocusQuote({
         <div className="mt-10">
           <Link
             href={ctaHref}
-            className="inline-flex items-center justify-center rounded-full bg-white px-7 py-3 text-sm font-semibold text-black shadow-[0_0_28px_rgba(255,255,255,0.28)] transition-all hover:bg-zinc-100"
+            className="inline-flex min-h-12 items-center justify-center rounded-xl bg-white px-6 text-sm font-semibold text-black shadow-[0_8px_32px_rgba(214,226,255,0.12)] transition-all hover:bg-zinc-100"
           >
             {ctaLabel}
           </Link>

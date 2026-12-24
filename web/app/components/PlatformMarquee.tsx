@@ -29,7 +29,7 @@ const ITEMS: MarqueeItem[] = [
     id: 'instagram-reels',
     label: 'Instagram Reels',
     icon: (
-      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0 fill-none stroke-current" strokeWidth="1.9" aria-hidden="true">
+      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0 fill-none stroke-current" strokeWidth="2" aria-hidden="true">
         <rect x="3" y="3" width="18" height="18" rx="5" />
         <circle cx="12" cy="12" r="4" />
         <circle cx="17.5" cy="6.5" r="1" className="fill-current stroke-none" />

@@ -102,7 +102,7 @@ export function SolutionPageView({ config }: { config: SolutionConfig }) {
               label={config.name}
               specBadge={config.heroVertical ? '9:16 · Local Render' : '16:9 · Local Engine'}
               className={
-                'rounded-[22px] border border-white/[0.12] shadow-[0_24px_70px_rgba(0,0,0,0.75)] ' +
+                'rounded-[22px] border border-white/[0.12] shadow-[0_24px_70px_rgba(4,7,24,0.32)] ' +
                 (config.heroVertical ? 'w-[240px] sm:w-[260px]' : 'w-full')
               }
             />

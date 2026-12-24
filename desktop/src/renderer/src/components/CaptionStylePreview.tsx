@@ -77,6 +77,7 @@ export function CaptionStylePreview({
 
   return (
     <div
+      data-true-color
       className={`inline-flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-center select-none ${containerClass} ${className}`}
       style={containerStyle}
     >

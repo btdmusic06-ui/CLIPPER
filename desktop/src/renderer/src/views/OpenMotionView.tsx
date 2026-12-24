@@ -473,7 +473,7 @@ export function OpenMotionView({
   return (
     <div className="mx-auto max-w-[1200px] space-y-6 pb-14">
       {/* Header */}
-      <section className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#151518] p-5">
+      <section className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#151518] p-6">
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#1c1c21] px-2.5 py-0.5 text-[11px] text-zinc-300">
             <Wand2 className="h-3 w-3 text-orange-400" />
@@ -491,7 +491,7 @@ export function OpenMotionView({
         </div>
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
           <span
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono ${
+            className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 font-mono ${
               status?.capabilities.nvenc
                 ? 'border-orange-500/30 bg-orange-500/10 text-orange-300'
                 : 'border-white/10 bg-[#1d1d22] text-zinc-300'
@@ -508,9 +508,9 @@ export function OpenMotionView({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left column: Controls */}
-        <div className="lg:col-span-7 space-y-5">
+        <div className="lg:col-span-7 space-y-6">
           {/* 1. Video Source */}
-          <section className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 sm:p-5 space-y-4">
+          <section className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
                 <Film className="h-4 w-4 text-zinc-400" /> 1. Choose video source
@@ -538,7 +538,7 @@ export function OpenMotionView({
             </div>
 
             {sourceMode === 'project' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="space-y-1.5">
                   <span className="text-[11px] font-medium text-zinc-400">Project</span>
                   <select
@@ -603,11 +603,11 @@ export function OpenMotionView({
           </section>
 
           {/* 2. Editing Styles */}
-          <section className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 sm:p-5 space-y-4">
+          <section className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 sm:p-6 space-y-4">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
               <Sparkles className="h-4 w-4 text-zinc-400" /> 2. Select editing style
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {styles.map((st) => {
                 const selected = styleId === st.id;
                 return (
@@ -615,7 +615,7 @@ export function OpenMotionView({
                     key={st.id}
                     type="button"
                     onClick={() => applyStylePreset(st)}
-                    className={`flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all cursor-pointer ${
+                    className={`flex flex-col justify-between rounded-xl border p-4 text-left transition-all cursor-pointer ${
                       selected
                         ? 'border-white/35 bg-[#1e1e24] ring-1 ring-white/15'
                         : 'border-white/[0.07] bg-[#0e0e10]/60 hover:border-white/18 hover:bg-[#18181d]'
@@ -648,12 +648,12 @@ export function OpenMotionView({
           </section>
 
           {/* 3. Brand Identity & Controls */}
-          <section className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 sm:p-5 space-y-4">
+          <section className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 sm:p-6 space-y-4">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
               <Palette className="h-4 w-4 text-zinc-400" /> 3. Brand identity, format &amp; copy
             </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="space-y-1.5">
                 <span className="text-[11px] font-medium text-zinc-400">Brand name</span>
                 <input
@@ -690,7 +690,7 @@ export function OpenMotionView({
 
               <label className="space-y-1.5">
                 <span className="text-[11px] font-medium text-zinc-400">Primary color</span>
-                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0e0e10] px-2 py-1.5">
+                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0e0e10] p-2">
                   <input
                     type="color"
                     value={primaryColor}
@@ -713,7 +713,7 @@ export function OpenMotionView({
 
               <label className="space-y-1.5">
                 <span className="text-[11px] font-medium text-zinc-400">Accent color</span>
-                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0e0e10] px-2 py-1.5">
+                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0e0e10] p-2">
                   <input
                     type="color"
                     value={accentColor}
@@ -784,7 +784,7 @@ export function OpenMotionView({
               </label>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="space-y-1.5">
                 <span className="text-[11px] font-medium text-zinc-400">Outro CTA text</span>
                 <input
@@ -805,7 +805,7 @@ export function OpenMotionView({
               </label>
             </div>
 
-            <div className="flex flex-wrap gap-x-5 gap-y-2 pt-1 text-xs text-zinc-300">
+            <div className="flex flex-wrap gap-x-6 gap-y-2 pt-1 text-xs text-zinc-300">
               <label className="inline-flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" checked={includeIntro} onChange={(e) => setIncludeIntro(e.target.checked)} className="accent-white" />
                 Branded intro card
@@ -875,7 +875,7 @@ export function OpenMotionView({
                     })}
                   </div>
                   {renderEngine !== 'ffmpeg' && templates.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
+                    <div className="flex flex-wrap gap-2 pt-1">
                       {templates.map((tpl) => {
                         const active = (renderTemplate || templates[0]?.id) === tpl.id;
                         return (
@@ -906,7 +906,7 @@ export function OpenMotionView({
             <button
               type="button"
               onClick={() => setRefOpen((v) => !v)}
-              className="flex w-full items-center justify-between px-4 py-3.5 sm:px-5 text-left hover:bg-white/[0.02]"
+              className="flex w-full items-center justify-between px-4 py-3.5 sm:px-6 text-left hover:bg-white/[0.02]"
             >
               <div>
                 <h3 className="text-sm font-semibold text-white">4. Reference video for style inspiration (optional)</h3>
@@ -917,8 +917,8 @@ export function OpenMotionView({
               <ChevronDown className={`h-4 w-4 text-zinc-400 transition-transform ${refOpen ? 'rotate-180' : ''}`} />
             </button>
             {refOpen ? (
-              <div className="border-t border-white/[0.06] px-4 py-4 sm:px-5 space-y-3">
-                <div className="flex flex-wrap items-center gap-2.5">
+              <div className="border-t border-white/[0.06] px-4 py-4 sm:px-6 space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
                   <label className="flex-1 min-w-[200px] truncate rounded-xl border border-white/10 bg-[#0e0e10] px-3 py-2 text-xs text-zinc-300 cursor-pointer hover:border-white/25">
                     {refFile ? refFile.name : 'Choose reference video (MP4/MOV/WebM)…'}
                     <input
@@ -938,7 +938,7 @@ export function OpenMotionView({
                     type="button"
                     disabled={!refFile || refBusy || offline}
                     onClick={() => void handleAnalyzeReference()}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.08] px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/[0.14] disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-xl bg-white/[0.08] px-4 py-2 text-xs font-semibold text-white hover:bg-white/[0.14] disabled:opacity-50"
                   >
                     {refBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
                     Analyze reference
@@ -946,7 +946,7 @@ export function OpenMotionView({
                 </div>
                 {refError ? <p className="text-xs text-rose-300">{refError}</p> : null}
                 {refProfile ? (
-                  <div className="rounded-xl border border-orange-500/25 bg-orange-500/10 p-3.5 space-y-2.5">
+                  <div className="rounded-xl border border-orange-500/25 bg-orange-500/10 p-4 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-orange-200">
                         Recommended: {refProfile.recommended_style.replace(/_/g, ' ')} · {refProfile.pacing} pacing (
@@ -982,13 +982,13 @@ export function OpenMotionView({
 
         {/* Right column: Actions, Job Progress, Preview Player & Exports */}
         <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-20">
-          <section className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 sm:p-5 space-y-4">
-            <div className="grid grid-cols-2 gap-2.5">
+          <section className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 sm:p-6 space-y-4">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 disabled={isRunning || submittingMode !== null || offline}
                 onClick={() => void startRender('preview')}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-[#222228] px-3 py-2.5 text-xs font-semibold text-white hover:bg-[#2c2c34] disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#222228] px-3 py-2.5 text-xs font-semibold text-white hover:bg-[#2c2c34] disabled:opacity-50 cursor-pointer"
               >
                 {submittingMode === 'preview' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
                 Preview Edit
@@ -997,7 +997,7 @@ export function OpenMotionView({
                 type="button"
                 disabled={isRunning || submittingMode !== null || offline}
                 onClick={() => void startRender('export')}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white px-3 py-2.5 text-xs font-semibold text-[#111111] hover:bg-zinc-200 disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-3 py-2.5 text-xs font-semibold text-[#10121a] hover:bg-zinc-200 disabled:opacity-50 cursor-pointer"
               >
                 {submittingMode === 'export' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
                 Export Final MP4
@@ -1013,7 +1013,7 @@ export function OpenMotionView({
 
             {/* Active Background Job Progress */}
             {activeJob && isRunning ? (
-              <div className="rounded-xl border border-white/10 bg-[#0e0e10] p-3.5 space-y-2.5">
+              <div className="rounded-xl border border-white/10 bg-[#0e0e10] p-4 space-y-2">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="inline-flex items-center gap-2 font-medium text-white">
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-400" />
@@ -1081,7 +1081,7 @@ export function OpenMotionView({
                     />
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-300">
-                    <span className="inline-flex items-center gap-1.5 text-orange-300 font-medium">
+                    <span className="inline-flex items-center gap-2 text-orange-300 font-medium">
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       {result.mode === 'preview' ? 'Preview ready' : 'Final export ready'}
                     </span>
@@ -1103,14 +1103,14 @@ export function OpenMotionView({
                     <a
                       href={result.download_url}
                       download
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
                     >
                       <Download className="h-3.5 w-3.5" /> Download MP4
                     </a>
                     <a
                       href={result.package_url}
                       download
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] px-3 py-2 text-xs font-semibold text-white hover:bg-white/[0.1]"
+                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.05] px-3 py-2 text-xs font-semibold text-white hover:bg-white/[0.1]"
                     >
                       <FileCode2 className="h-3.5 w-3.5" /> Motion Package (.ZIP)
                     </a>
@@ -1144,7 +1144,7 @@ export function OpenMotionView({
 
           {/* Recent OpenMotion Jobs */}
           {jobs.length > 0 ? (
-            <section className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 space-y-2.5">
+            <section className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 space-y-2">
               <h4 className="text-xs font-semibold text-white">Recent OpenMotion renders</h4>
               <div className="space-y-1.5 max-h-52 overflow-y-auto">
                 {jobs.slice(0, 8).map((job) => (

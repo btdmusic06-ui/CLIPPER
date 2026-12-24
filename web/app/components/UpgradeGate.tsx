@@ -98,7 +98,7 @@ export function UpgradeModal({
       aria-modal="true"
       aria-labelledby="clipper-upgrade-modal-title"
     >
-      <div className="relative w-full max-w-md rounded-2xl border border-white/[0.1] bg-[#0B0B0F] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
+      <div className="relative w-full max-w-md rounded-2xl border border-white/[0.1] bg-[#0B0B0F] p-6 shadow-[0_24px_80px_rgba(4,7,24,0.32)]">
         <button
           type="button"
           onClick={onClose}

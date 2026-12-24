@@ -109,7 +109,7 @@ export function UpgradeResolutionModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-[#070709]/96 backdrop-blur-md"
+      className="studio-overlay fixed inset-0 z-50 overflow-y-auto bg-[#070709]/96 backdrop-blur-md"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -167,7 +167,7 @@ export function UpgradeResolutionModal({
         </div>
 
         {checkoutError ? (
-          <div className="mt-4 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-2.5 text-center text-xs text-amber-200">
+          <div className="mt-4 rounded-xl border border-amber-400/30 bg-amber-500/10 p-4 text-center text-xs text-amber-200">
             <span>{checkoutError} </span>
             <a href={upgradeUrl || '/pricing'} className="font-semibold underline underline-offset-2 text-white">
               Open /pricing
@@ -176,17 +176,17 @@ export function UpgradeResolutionModal({
         ) : null}
 
         {/* 3-Column Pricing Grid */}
-        <div className="mt-7 grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+        <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
           {/* STARTER */}
           <div className="rounded-2xl border border-white/[0.12] bg-[#121215] p-6 flex flex-col">
             <h3 className="text-xl font-bold text-white">Starter</h3>
 
             <div className="mt-4 min-h-[76px]">
               <p className="text-3xl font-extrabold tracking-tight text-white">
-                € 15 <span className="text-base font-bold">EUR</span>
+                €15<span className="text-lg">.00</span> <span className="text-base font-bold">EUR</span>
                 <span className="text-xs font-normal text-zinc-400">/mo</span>
               </p>
-              <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-zinc-400">
+              <p className="mt-1 inline-flex items-center gap-2 text-xs text-zinc-400">
                 <span>€15 billed monthly</span>
                 <span title="150 monthly credits · cancel anytime" className="inline-flex text-zinc-500">
                   <Info className="h-3.5 w-3.5" />
@@ -195,7 +195,7 @@ export function UpgradeResolutionModal({
             </div>
 
             {plan === 'starter' ? (
-              <div className="mt-4 w-full rounded-lg border border-orange-400/35 bg-orange-400/10 py-2.5 text-center text-sm font-semibold text-orange-300">
+              <div className="studio-cta mt-4 w-full rounded-lg border border-orange-400/35 bg-orange-400/10 py-2.5 text-center text-sm font-semibold text-orange-300">
                 Current plan
               </div>
             ) : (
@@ -217,9 +217,9 @@ export function UpgradeResolutionModal({
 
             <ul className="space-y-3 text-xs sm:text-[13px] text-zinc-200 flex-1">
               {starterFeatures.map((item) => (
-                <li key={item.text} className="flex items-start gap-2.5 leading-snug">
+                <li key={item.text} className="flex items-start gap-2 leading-snug">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-white" />
-                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex flex-wrap items-center gap-2">
                     <span className={item.text === '150 credits' ? 'font-bold text-white' : ''}>{item.text}</span>
                     {item.info ? (
                       <span title={item.info} className="inline-flex text-zinc-400">
@@ -244,12 +244,12 @@ export function UpgradeResolutionModal({
             <div className="mt-3 min-h-[76px]">
               {interval === 'year' ? (
                 <>
-                  <p className="text-sm font-semibold text-zinc-400 line-through">€ 29 EUR</p>
+                  <p className="text-sm font-semibold text-zinc-400 line-through">€29.00 EUR</p>
                   <p className="text-3xl font-extrabold tracking-tight text-orange-400">
-                    € 14.5 <span className="text-base font-bold">EUR</span>
+                    €14<span className="text-lg">.50</span> <span className="text-base font-bold">EUR</span>
                     <span className="text-xs font-normal text-zinc-400">/mo</span>
                   </p>
-                  <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs text-zinc-400">
+                  <p className="mt-0.5 inline-flex items-center gap-2 text-xs text-zinc-400">
                     <span>€174 billed annually</span>
                     <span title="Save 50% vs €29/mo billed monthly" className="inline-flex text-zinc-500">
                       <Info className="h-3.5 w-3.5" />
@@ -259,10 +259,10 @@ export function UpgradeResolutionModal({
               ) : (
                 <>
                   <p className="text-3xl font-extrabold tracking-tight text-white">
-                    € 29 <span className="text-base font-bold">EUR</span>
+                    €29<span className="text-lg">.00</span> <span className="text-base font-bold">EUR</span>
                     <span className="text-xs font-normal text-zinc-400">/mo</span>
                   </p>
-                  <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-zinc-400">
+                  <p className="mt-1 inline-flex items-center gap-2 text-xs text-zinc-400">
                     <span>€29 billed monthly</span>
                     <span title="Switch to Yearly to save 50%" className="inline-flex text-zinc-500">
                       <Info className="h-3.5 w-3.5" />
@@ -273,7 +273,7 @@ export function UpgradeResolutionModal({
             </div>
 
             {plan === 'pro' ? (
-              <div className="mt-4 w-full rounded-lg border border-orange-400/35 bg-orange-400/10 py-2.5 text-center text-sm font-semibold text-orange-300">
+              <div className="studio-cta mt-4 w-full rounded-lg border border-orange-400/35 bg-orange-400/10 py-2.5 text-center text-sm font-semibold text-orange-300">
                 Current plan
               </div>
             ) : (
@@ -281,7 +281,7 @@ export function UpgradeResolutionModal({
                 type="button"
                 disabled={busyPlan !== null}
                 onClick={() => void startCheckout('pro', interval)}
-                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#f5f3ec] py-2.5 text-sm font-semibold text-[#111115] transition-colors hover:bg-white disabled:opacity-60"
+                className="studio-cta mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#f5f3ec] py-2.5 text-sm font-semibold text-[#111115] transition-colors hover:bg-white disabled:opacity-60"
               >
                 {busyPlan === 'pro' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Get Pro
@@ -293,12 +293,12 @@ export function UpgradeResolutionModal({
               <span>Up to 4 brand kits</span>
             </div>
 
-            <ul className="space-y-2.5 text-xs sm:text-[13px] text-zinc-200">
+            <ul className="space-y-2 text-xs sm:text-[13px] text-zinc-200">
               {proTopFeatures.map((item) => (
-                <li key={item.text} className="flex items-start gap-2.5 leading-snug">
+                <li key={item.text} className="flex items-start gap-2 leading-snug">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-white" />
                   <div>
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                    <span className="inline-flex items-center gap-2 font-semibold text-white">
                       <span>{item.text}</span>
                       {item.info ? (
                         <span title={item.info} className="inline-flex text-zinc-400">
@@ -312,13 +312,13 @@ export function UpgradeResolutionModal({
               ))}
             </ul>
 
-            <p className="mt-4 mb-2.5 text-xs font-semibold text-zinc-400">
+            <p className="mt-4 mb-2 text-xs font-semibold text-zinc-400">
               Everything in Starter plan, plus:
             </p>
 
-            <ul className="space-y-2.5 text-xs sm:text-[13px] text-zinc-200 flex-1">
+            <ul className="space-y-2 text-xs sm:text-[13px] text-zinc-200 flex-1">
               {proExtraFeatures.map((feat) => (
-                <li key={feat} className="flex items-start gap-2.5 leading-snug">
+                <li key={feat} className="flex items-start gap-2 leading-snug">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-white" />
                   <span>{feat}</span>
                 </li>
@@ -336,7 +336,7 @@ export function UpgradeResolutionModal({
             </div>
 
             {plan === 'business' ? (
-              <div className="mt-4 w-full rounded-lg border border-orange-400/35 bg-orange-400/10 py-2.5 text-center text-sm font-semibold text-orange-300">
+              <div className="studio-cta mt-4 w-full rounded-lg border border-orange-400/35 bg-orange-400/10 py-2.5 text-center text-sm font-semibold text-orange-300">
                 Current plan
               </div>
             ) : (
@@ -359,7 +359,7 @@ export function UpgradeResolutionModal({
 
             <ul className="space-y-3 text-xs sm:text-[13px] text-zinc-200 flex-1">
               {businessFeatures.map((feat) => (
-                <li key={feat} className="flex items-start gap-2.5 leading-snug">
+                <li key={feat} className="flex items-start gap-2 leading-snug">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-white" />
                   <span>{feat}</span>
                 </li>
@@ -372,7 +372,7 @@ export function UpgradeResolutionModal({
         <div className="mt-8 flex justify-center">
           <a
             href={upgradeUrl ? `${upgradeUrl.split('#')[0]}#compare` : '/pricing#compare'}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-[#25252b] px-4 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-[#303038]"
+            className="inline-flex items-center gap-2 rounded-lg border border-white/12 bg-[#25252b] px-4 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-[#303038]"
           >
             Compare all features and plans
             <ExternalLink className="h-3.5 w-3.5" />

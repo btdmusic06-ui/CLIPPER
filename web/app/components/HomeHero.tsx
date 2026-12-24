@@ -159,8 +159,8 @@ export function HomeHero() {
       <div className={styles.heroGrid}>
         <div className={styles.heroCopy}>
           <h1 id="home-hero-title">
-            Long footage.<br />
-            <span>Short-form ready.</span>
+            <span className={styles.heroWide}>Long footage.</span>{' '}
+            <span className={styles.heroTall}>Short-form ready.</span>
           </h1>
           <p className={styles.intro}>
             Turn a full recording into captioned clips for Reels, Shorts, and TikTok. Find the best moments, reframe the shot, and export on your PC.
@@ -176,7 +176,7 @@ export function HomeHero() {
               <span className={styles.previewLabel}><Film size={15} aria-hidden="true" /> Studio preview</span>
               <button
                 type="button"
-                className={styles.replay}
+                className={'tap ' + styles.replay}
                 aria-label="Replay preview animation"
                 title="Replay preview animation"
                 onClick={() => setReplay((previous) => previous + 1)}

@@ -10,7 +10,7 @@ import '../movento.css';
 
 export default function DownloadPage() {
   return (
-    <div className="movento-page min-h-screen">
+    <div className="site-ui movento-page min-h-screen">
       <SiteHeader />
       <main className="marketing-main relative mx-auto max-w-5xl px-5 py-16 sm:px-8" data-tone="download">
         <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-sky-300">Windows x64 · iPhone (iOS) · Android</p>

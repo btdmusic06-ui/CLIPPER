@@ -6,7 +6,7 @@ export function DownloadButton({ label = 'Download' }: { label?: string }) {
     <a
       href="/download/windows"
       aria-label="Download CLIPEX for Windows"
-      className="inline-flex items-center gap-2.5 rounded-xl bg-[#ECECEC] px-6 py-2.5 text-[14px] font-semibold text-[#0A0A0A] transition-colors hover:bg-white shadow-[0_10px_30px_rgba(255,255,255,0.16)]"
+      className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[#ECEEF6] px-6 text-sm font-semibold text-[#0A0A0A] transition-colors hover:bg-white shadow-[0_8px_32px_rgba(214,226,255,0.12)]"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-current">
         <path d="M0 3.45 9.75 2.1v9.45H0zM10.95 1.95 24 0v11.4H10.95zM0 12.6h9.75v9.45L0 20.7zM10.95 12.6H24V24l-13.05-1.8z" />

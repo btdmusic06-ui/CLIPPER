@@ -166,7 +166,7 @@ export function StickyWorkflowSection() {
       <div ref={trackRef} className={styles.workflowTrack}>
         <div ref={panelRef} className={styles.workflowPanel}>
           <div className={styles.workflowHeading}>
-            <h2 id="workflow-title">From first take<br /> to <span>ready to post.</span></h2>
+            <h2 id="workflow-title">From first take<br /> to ready to post.</h2>
           </div>
 
           <div className={styles.workflowLayout}>
@@ -190,7 +190,7 @@ export function StickyWorkflowSection() {
                           id={`workflow-step-${step.id}`}
                           initial={reduced ? false : { opacity: 0, y: 4 }}
                           animate={{ opacity: 1, y: 0 }}
-                          transition={{ duration: 0.22 }}
+                          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                         >
                           {step.description}
                         </motion.p>

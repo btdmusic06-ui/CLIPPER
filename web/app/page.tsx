@@ -40,7 +40,8 @@ const HOME_FAQS: FaqItem[] = [
 
 export default function HomePage() {
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-[#050505] text-white">
+    <div className="site-ui relative min-h-screen overflow-x-clip bg-[#07080d] text-white">
+      <link rel="preload" href="/fonts/Archivo-Variable.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       <SiteHeader />
       <main className="marketing-main home-marketing relative z-0">
         <HomeHero />

@@ -23,23 +23,23 @@ function PlatformIcon({ name }: { name: string }) {
 
 export function PlatformFormatsSection() {
   return (
-    <section id="platform-formats" className="relative overflow-hidden border-t border-white/[0.08] px-4 py-20 sm:px-6 sm:py-28">
+    <section id="platform-formats" className="relative overflow-hidden border-t border-white/[0.08] px-4 sm:px-6">
       <AmbientHalo variant="violet" />
       <div className="relative mx-auto max-w-6xl">
         <MotionReveal>
           <div className="max-w-3xl">
             <h2 className="text-4xl font-bold leading-[1.05] tracking-[-0.045em] text-white sm:text-5xl lg:text-6xl">
-              Frame each clip<span className="bg-gradient-to-r from-cyan-300 via-sky-300 to-violet-400 bg-clip-text text-transparent"> for the feed it belongs on.</span>
+              Frame each clip for the feed it belongs on.
             </h2>
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-zinc-400 sm:text-lg">
+            <p className="mt-4 max-w-xl text-base leading-relaxed text-zinc-400 sm:text-lg">
               Pick a vertical, square, or widescreen frame and check the example dimensions before exporting your MP4.
             </p>
           </div>
         </MotionReveal>
-        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:mt-14 lg:grid-cols-3">
+        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {platforms.map((platform, index) => (
             <MotionReveal key={platform.name} delayMs={index * 45}>
-              <article className="group relative flex h-full min-h-[310px] flex-col overflow-hidden rounded-[26px] border border-white/10 bg-[#111115] p-6 transition duration-300 hover:-translate-y-1 hover:border-violet-400/40 hover:shadow-[0_20px_65px_-25px_rgba(139,92,246,0.35)] sm:p-7">
+              <article className="group relative flex h-full min-h-[310px] flex-col overflow-hidden rounded-[24px] border border-white/10 bg-[#111115] p-6 transition duration-300 hover:-translate-y-1 hover:border-violet-400/40 hover:shadow-[0_20px_65px_-25px_rgba(139,92,246,0.35)]">
                 <div aria-hidden="true" className={'pointer-events-none absolute inset-0 bg-gradient-to-br opacity-45 transition-opacity duration-300 group-hover:opacity-70 ' + platform.color} />
                 <div className="relative flex h-full flex-col">
                   <div className="flex items-start justify-between">
@@ -64,7 +64,7 @@ export function PlatformFormatsSection() {
         </div>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.025] px-6 py-5 text-sm text-zinc-400">
           <p>Export an MP4 to share wherever your audience watches.</p>
-          <Link href="/studio" className="inline-flex items-center gap-2 font-semibold text-violet-200 transition-colors hover:text-white">Open CLIPEX Studio <ArrowUpRight className="h-4 w-4" /></Link>
+          <Link href="/studio" className="inline-flex min-h-12 items-center gap-2 font-semibold text-violet-200 transition-colors hover:text-white">Open CLIPEX Studio <ArrowUpRight className="h-4 w-4" /></Link>
         </div>
       </div>
     </section>

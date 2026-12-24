@@ -1,3 +1,4 @@
+import './components/studio-ui.css';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   Activity,
@@ -160,6 +161,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notificationsOrigin, setNotificationsOrigin] = useState('100% 0');
   const [supportOpen, setSupportOpen] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
@@ -456,7 +458,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
   if (desktopApp && !account) {
     return (
-      <main className="grid min-h-screen place-items-center bg-[#0e0e10] px-4 py-8">
+      <main className="studio-ui grid min-h-screen place-items-center bg-[#0e0e10] px-4 py-8">
         {signInCard}
       </main>
     );
@@ -477,7 +479,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
       : 'Engine limited';
 
   return (
-    <div className="flex min-h-screen w-full max-w-full overflow-x-hidden bg-[#0e0e10] text-[#f4f4f5]">
+    <div className="studio-ui flex min-h-screen w-full max-w-full overflow-x-hidden bg-[#0e0e10] text-[#f4f4f5]">
       <StudioSidebar
         activeView={view}
         activeProducerTab={producerTab}
@@ -502,8 +504,8 @@ export default function App({ onReady }: { onReady?: () => void }) {
       >
         {/* Minimal obsidian top bar matching reference video */}
         {!isEditor ? (
-          <header className="sticky top-0 z-20 flex min-h-14 min-w-0 items-center justify-between gap-2 bg-[#0e0e10]/92 px-3.5 pt-[env(safe-area-inset-top)] sm:gap-3 sm:px-6 backdrop-blur-md border-b border-white/[0.05] lg:border-b-0">
-            <div className="flex min-w-0 shrink items-center gap-1.5 sm:gap-2">
+          <header className="sticky top-0 z-20 flex min-h-14 min-w-0 items-center justify-between gap-2 bg-[#0e0e10]/92 px-4 pt-[env(safe-area-inset-top)] sm:gap-2 sm:px-6 backdrop-blur-md border-b border-white/[0.05] lg:border-b-0">
+            <div className="flex min-w-0 shrink items-center gap-2 sm:gap-2">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
@@ -528,7 +530,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
             {/* Centered Upgrade Pill */}
             {showUpgradePill ? (
-              <div className="hidden md:flex items-center gap-3 rounded-lg border border-white/[0.07] bg-[#1a1a1e] py-1 pl-3 pr-1.5 text-xs text-zinc-200">
+              <div className="hidden md:flex items-center gap-2 rounded-lg border border-white/[0.07] bg-[#1a1a1e] py-1 pl-3 pr-1.5 text-xs text-zinc-200">
                 <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                 <span className="truncate">
                   Unlock more minutes and higher-resolution exports.
@@ -546,7 +548,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
             )}
 
             {/* Right Controls */}
-            <div className="relative flex shrink-0 items-center gap-2.5 sm:gap-3">
+            <div data-tap-row className="relative flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => void checkConnection(true)}
@@ -560,7 +562,11 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
               <button
                 type="button"
-                onClick={() => {
+                onClick={(event) => {
+                  // The popover is 320px wide and 16px from the right edge: grow it from this button.
+                  const bell = event.currentTarget.getBoundingClientRect();
+                  const right = document.documentElement.clientWidth - 16;
+                  setNotificationsOrigin(`calc(100% - ${Math.round(right - bell.left - bell.width / 2)}px) 0`);
                   setSupportOpen(false);
                   setNotificationsOpen((v) => !v);
                 }}
@@ -578,17 +584,17 @@ export default function App({ onReady }: { onReady?: () => void }) {
               <button
                 type="button"
                 onClick={() => setUpgradeOpen(true)}
-                title={account ? `${account.remaining} minutes remaining` : 'Credits'}
+                title={account ? `${account.remaining.toLocaleString()} minutes remaining` : 'Credits'}
                 className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-white transition-colors hover:bg-white/[0.05]"
               >
                 <Zap className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                <span>{account ? account.remaining : 0}</span>
+                <span>{account ? account.remaining.toLocaleString() : 0}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setUpgradeOpen(true)}
-                className="rounded-lg border border-white/[0.08] bg-[#232328] px-2.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#2e2e35] sm:px-3.5 sm:py-1.5"
+                className="rounded-lg border border-white/[0.08] bg-[#232328] px-2.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#2e2e35] sm:px-4 sm:py-1.5"
               >
                 <span className="hidden sm:inline">Add credits</span>
                 <span className="sm:hidden">Credits</span>
@@ -596,7 +602,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
               {/* Notifications & Engine Status Popover */}
               {notificationsOpen ? (
-                <div className="fixed right-4 top-14 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/12 bg-[#16161a] p-4 shadow-2xl space-y-3">
+                <div style={{ transformOrigin: notificationsOrigin }} className="studio-menu fixed right-4 top-14 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/12 bg-[#16161a] p-4 shadow-2xl space-y-3">
                   <div className="flex items-center justify-between">
                     <p className="text-xs font-semibold text-white">Activity &amp; Engine</p>
                     <button
@@ -610,7 +616,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
                   </div>
 
                   {isAdmin ? (
-                  <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#1e1e23] px-3 py-2 text-[11px]">
+                  <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#1e1e23] p-3 text-[11px]">
                     <span className="inline-flex items-center gap-2 text-zinc-200">
                       <span
                         className={`h-2 w-2 rounded-full ${
@@ -635,7 +641,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
                       setNotificationsOpen(false);
                       setSearchOpen(true);
                     }}
-                    className="flex w-full items-center justify-between rounded-xl border border-white/[0.07] bg-[#1e1e23] px-3 py-2 text-xs text-zinc-300 hover:text-white"
+                    className="flex w-full items-center justify-between rounded-xl border border-white/[0.07] bg-[#1e1e23] p-3 text-xs text-zinc-300 hover:text-white"
                   >
                     <span className="inline-flex items-center gap-2">
                       <Search className="h-3.5 w-3.5" /> Search projects &amp; transcripts
@@ -677,13 +683,13 @@ export default function App({ onReady }: { onReady?: () => void }) {
           className={`min-w-0 flex-1 overflow-x-hidden ${
             isEditor
               ? 'overflow-y-auto p-2 pb-[calc(1rem+env(safe-area-inset-bottom))] lg:overflow-hidden'
-              : 'overflow-y-auto px-3.5 py-4 pb-[calc(5.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-5 lg:pb-8'
+              : 'overflow-y-auto px-4 py-4 pb-[calc(5.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-5 lg:pb-8'
           }`}
         >
           {offline && !bannerDismissed && !isEditor ? (
             <div
               role="status"
-              className="mx-auto mb-5 flex max-w-[1160px] items-start justify-between gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-200"
+              className="mx-auto mb-6 flex max-w-[1160px] items-start justify-between gap-2 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-200"
             >
               <span className="min-w-0 break-words">
                 Local CLIPEX backend offline — run <code>python -m clipper.serve</code>. You can browse every Studio tab while offline.
@@ -711,8 +717,8 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
           {/* Labs Navigation Strip for AI tools */}
           {showLabsStrip ? (
-            <div className="mx-auto mb-5 flex max-w-[1160px] items-center gap-1.5 overflow-x-auto scrollbar-none rounded-xl border border-white/[0.06] bg-[#141416] p-1">
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 text-[11px] font-medium text-zinc-500 shrink-0">
+            <div className="mx-auto mb-6 flex max-w-[1160px] items-center gap-2 overflow-x-auto scrollbar-none rounded-xl border border-white/[0.06] bg-[#141416] p-1">
+              <span className="hidden sm:inline-flex items-center gap-2 px-2.5 text-[11px] font-medium text-zinc-500 shrink-0">
                 <FlaskConical className="h-3.5 w-3.5 text-orange-400" />
                 Labs
               </span>
@@ -933,7 +939,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
       {!isEditor ? (
         <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-30 lg:bottom-5 lg:right-5">
           {supportOpen ? (
-            <div className="mb-3 w-64 rounded-2xl border border-white/12 bg-[#16161a] p-3.5 shadow-2xl space-y-2">
+            <div className="studio-menu mb-3 w-64 origin-[calc(100%-22px)_calc(100%+34px)] rounded-2xl border border-white/12 bg-[#16161a] p-4 shadow-2xl space-y-2">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-white">CLIPEX Help</p>
                 <button
@@ -992,7 +998,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
       {/* Sign In / Create Account Overlay */}
       {!account && !offline ? (
-        <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/70 px-4 py-8 backdrop-blur-md">
+        <div className="studio-overlay fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/70 px-4 py-8 backdrop-blur-md">
           {signInCard}
         </div>
       ) : null}

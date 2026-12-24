@@ -1,0 +1,97 @@
+/*
+ * Shared feel of the Studio, in the browser and in the Windows app.
+ * Motion: 200-300ms, fast start and soft stop. Presses give, then spring back.
+ * Size: main actions are 48px everywhere, every control is 48px on touch screens.
+ */
+.studio-ui {
+  --studio-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --studio-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --default-transition-duration: 200ms;
+  --default-transition-timing-function: var(--studio-ease);
+
+  /* No pure black or white; greys lean blue, and the blues are calmer. */
+  --color-black: #07080d;
+  --color-white: #f7f8fd;
+  --color-zinc-200: #e2e6f0;
+  --color-zinc-300: #cdd3e1;
+  --color-zinc-400: #a2aabf;
+  --color-zinc-500: #7d869c;
+  --color-sky-300: #9bd0f0;
+  --color-sky-400: #6db8e8;
+  --color-cyan-300: #93dbe8;
+}
+
+/* Captions and footage must match the exported video, so they keep true colours. */
+.studio-ui [data-true-color] {
+  --color-black: #000;
+  --color-white: #fff;
+}
+
+/* Light, wide shadows. */
+.studio-ui .shadow-md { --tw-shadow: 0 4px 16px rgba(4, 7, 24, 0.2); }
+.studio-ui .shadow-lg { --tw-shadow: 0 8px 28px rgba(4, 7, 24, 0.24); }
+.studio-ui .shadow-xl { --tw-shadow: 0 12px 40px rgba(4, 7, 24, 0.28); }
+.studio-ui .shadow-2xl { --tw-shadow: 0 20px 64px rgba(4, 7, 24, 0.32); }
+
+/* Buttons give under the finger, then spring back. */
+.studio-ui :is(button, [role='button'], a[class*='inline-flex']) {
+  transition:
+    color 160ms var(--studio-ease),
+    background-color 160ms var(--studio-ease),
+    border-color 160ms var(--studio-ease),
+    box-shadow 200ms var(--studio-ease),
+    opacity 160ms var(--studio-ease),
+    scale 280ms var(--studio-spring);
+}
+
+.studio-ui :is(button, [role='button'], a[class*='inline-flex']):active:not(:disabled, :has(button:active)) {
+  scale: 0.96;
+  /* Down at once, so even the quickest tap shows; only the way back is animated. */
+  transition-duration: 0s;
+}
+
+/* The one action a screen is for. */
+.studio-ui .studio-cta { min-height: 3rem; }
+
+/* Menus grow out of the button that opened them; their rows follow one by one. */
+.studio-menu { animation: studioMenu 220ms var(--studio-ease) backwards; }
+.studio-menu :is(button, a) { animation: studioRow 220ms var(--studio-ease) backwards; }
+.studio-menu :is(button, a):nth-child(2) { animation-delay: 25ms; }
+.studio-menu :is(button, a):nth-child(3) { animation-delay: 50ms; }
+.studio-menu :is(button, a):nth-child(4) { animation-delay: 75ms; }
+.studio-menu :is(button, a):nth-child(n + 5) { animation-delay: 100ms; }
+
+.studio-overlay { animation: studioFade 200ms var(--studio-ease) backwards; }
+.studio-dialog { animation: studioDialog 260ms var(--studio-ease) backwards; }
+.studio-toast { animation: studioRow 260ms var(--studio-ease) backwards; }
+.studio-drawer { animation: studioDrawer 280ms var(--studio-ease) backwards; }
+
+@keyframes studioFade { from { opacity: 0; } }
+@keyframes studioMenu { from { opacity: 0; scale: 0.94; } }
+@keyframes studioRow { from { opacity: 0; translate: 0 6px; } }
+@keyframes studioDialog { from { opacity: 0; scale: 0.97; translate: 0 12px; } }
+@keyframes studioDrawer { from { translate: -100% 0; } }
+
+/* Fingers need 48px. */
+@media (max-width: 48rem), (pointer: coarse) {
+  .studio-ui :is(button, select):not(.absolute, [data-swatch], [data-tap-row] *) { min-height: 3rem; }
+  .studio-ui button[class*='place-items-center']:not(.absolute, [data-swatch], [data-tap-row] *) { min-width: 3rem; }
+  .studio-ui [data-swatch] { width: 2.5rem; height: 2.5rem; }
+
+  /* Tight single rows keep their look and take the touch around each button. */
+  .studio-ui [data-tap-row] button { position: relative; }
+  .studio-ui [data-tap-row] button::after {
+    position: absolute;
+    top: 50%;
+    left: -4px;
+    right: -4px;
+    height: 3rem;
+    translate: 0 -50%;
+    content: '';
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-menu, .studio-menu :is(button, a), .studio-overlay, .studio-dialog, .studio-toast, .studio-drawer { animation: none; }
+  .studio-ui :is(button, [role='button'], a):active { scale: none !important; }
+}

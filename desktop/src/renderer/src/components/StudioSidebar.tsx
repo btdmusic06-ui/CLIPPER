@@ -170,14 +170,14 @@ export function StudioSidebar({
     return (
       <div className="flex h-full flex-col bg-[#141416]">
         {/* Brand Header */}
-        <div className={`flex h-14 items-center ${showFull ? 'justify-between px-3.5' : 'justify-center px-2'}`}>
+        <div className={`flex h-14 items-center ${showFull ? 'justify-between px-4' : 'justify-center px-2'}`}>
           <button
             type="button"
             onClick={() => {
               onNavigate('home');
               if (isMobile) onCloseMobile();
             }}
-            className="flex min-w-0 items-center gap-2.5 focus:outline-none"
+            className="flex min-w-0 items-center gap-2 focus:outline-none"
             title="CLIPEX Studio"
           >
             <img src="/brand/clipper-mark.png" alt="CLIPEX" className="h-7 w-7 shrink-0" />
@@ -229,9 +229,9 @@ export function StudioSidebar({
             <button
               type="button"
               onClick={() => setWsMenuOpen((v) => !v)}
-              className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#1a1a1e] p-2.5 text-left transition-colors hover:border-white/15 hover:bg-[#202025]"
+              className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#1a1a1e] p-3 text-left transition-colors hover:border-white/15 hover:bg-[#202025]"
             >
-              <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex min-w-0 items-center gap-2">
                 <div className="relative shrink-0">
                   <span className="grid h-8 w-8 place-items-center rounded-full bg-[#2a2a32] text-xs font-semibold text-white">
                     {workspaceLabel.slice(0, 1).toUpperCase()}
@@ -242,7 +242,7 @@ export function StudioSidebar({
                 </div>
                 <div className="min-w-0">
                   <p className="truncate text-[13px] font-semibold text-white leading-tight">{workspaceLabel}</p>
-                  <div className="mt-1 flex items-center gap-1.5">
+                  <div className="mt-1 flex items-center gap-2">
                     <span className="inline-flex items-center gap-1 text-[11px] text-zinc-400">
                       <Users className="h-3 w-3" /> {teamCount}
                     </span>
@@ -258,12 +258,12 @@ export function StudioSidebar({
             </button>
 
             {wsMenuOpen ? (
-              <div className="absolute left-3 right-3 top-[66px] z-40 rounded-xl border border-white/12 bg-[#1c1c21] p-1.5 shadow-2xl space-y-1">
+              <div className="studio-menu absolute left-3 right-3 top-[66px] z-40 origin-top rounded-2xl border border-white/12 bg-[#1c1c21] p-2 shadow-2xl space-y-1">
                 {account ? (
                   <div className="px-2.5 py-1.5 border-b border-white/[0.06]">
                     <p className="truncate text-xs font-medium text-white">{account.email}</p>
                     <p className="text-[11px] text-zinc-400">
-                      {account.remaining} min left · {planText}
+                      {account.remaining.toLocaleString()} min left · {planText}
                     </p>
                   </div>
                 ) : null}
@@ -387,7 +387,7 @@ export function StudioSidebar({
             </button>
           </div>
         ) : (
-          <div className="flex flex-col items-center gap-1.5 px-2">
+          <div className="flex flex-col items-center gap-2 px-2">
             <button
               type="button"
               onClick={() => setWsMenuOpen((v) => !v)}
@@ -405,7 +405,7 @@ export function StudioSidebar({
               <UserPlus className="h-4 w-4" />
             </button>
             {wsMenuOpen && account ? (
-              <div className="absolute left-16 top-20 z-40 w-56 rounded-xl border border-white/12 bg-[#1c1c21] p-2 shadow-2xl space-y-1">
+              <div className="studio-menu absolute left-16 top-20 z-40 w-56 origin-top-left rounded-2xl border border-white/12 bg-[#1c1c21] p-2 shadow-2xl space-y-1">
                 <p className="truncate px-2 py-1 text-xs font-medium text-white">{account.email}</p>
                 <a
                   href="/account/billing"
@@ -429,7 +429,7 @@ export function StudioSidebar({
         )}
 
         {/* Primary Navigation Sections */}
-        <nav className="mt-4 flex-1 space-y-5 overflow-y-auto px-2.5">
+        <nav className="mt-4 flex-1 space-y-6 overflow-y-auto px-2.5">
           {sections.map((section) => (
             <div key={section.heading} className="space-y-0.5">
               {showFull ? (
@@ -448,7 +448,7 @@ export function StudioSidebar({
                       if (isMobile) onCloseMobile();
                     }}
                     className={`flex w-full items-center rounded-lg transition-colors ${
-                      showFull ? 'gap-2.5 px-2.5 py-2' : 'justify-center p-2.5'
+                      showFull ? 'gap-2 px-2.5 py-2' : 'justify-center p-3'
                     } ${
                       active
                         ? 'bg-[#232327] font-medium text-white'
@@ -491,7 +491,7 @@ export function StudioSidebar({
               if (isMobile) onCloseMobile();
             }}
             className={`flex w-full items-center rounded-lg transition-colors ${
-              showFull ? 'gap-2.5 px-2.5 py-2' : 'justify-center p-2.5'
+              showFull ? 'gap-2 px-2.5 py-2' : 'justify-center p-3'
             } ${
               isItemActive('labs')
                 ? 'bg-[#232327] font-medium text-white'
@@ -510,7 +510,7 @@ export function StudioSidebar({
               if (isMobile) onCloseMobile();
             }}
             className={`flex w-full items-center rounded-lg transition-colors ${
-              showFull ? 'gap-2.5 px-2.5 py-2' : 'justify-center p-2.5'
+              showFull ? 'gap-2 px-2.5 py-2' : 'justify-center p-3'
             } ${
               activeView === 'api'
                 ? 'bg-[#232327] font-medium text-white'
@@ -530,7 +530,7 @@ export function StudioSidebar({
             href="/resources/learning-center"
             title="Learning center"
             className={`flex w-full items-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.05] hover:text-zinc-100 ${
-              showFull ? 'gap-2.5 px-2.5 py-2' : 'justify-center p-2.5'
+              showFull ? 'gap-2 px-2.5 py-2' : 'justify-center p-3'
             }`}
           >
             <BookOpen className="h-4 w-4 shrink-0" />
@@ -541,7 +541,7 @@ export function StudioSidebar({
             href="/resources/help-center"
             title="Help center"
             className={`flex w-full items-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.05] hover:text-zinc-100 ${
-              showFull ? 'gap-2.5 px-2.5 py-2' : 'justify-center p-2.5'
+              showFull ? 'gap-2 px-2.5 py-2' : 'justify-center p-3'
             }`}
           >
             <HelpCircle className="h-4 w-4 shrink-0" />
@@ -566,8 +566,8 @@ export function StudioSidebar({
       {/* Mobile slide-over drawer */}
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={onCloseMobile} />
-          <aside className="relative z-10 h-full w-[268px] max-w-[85vw] border-r border-white/10 bg-[#141416] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-2xl">
+          <div className="studio-overlay fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={onCloseMobile} />
+          <aside className="studio-drawer relative z-10 h-full w-[268px] max-w-[85vw] border-r border-white/10 bg-[#141416] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-2xl">
             {sidebarContent(true)}
           </aside>
         </div>

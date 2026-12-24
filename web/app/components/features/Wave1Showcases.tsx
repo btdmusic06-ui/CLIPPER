@@ -79,7 +79,7 @@ export function AiProducerShowcase() {
                 }
                 captionStyle={isVertical ? 'karaoke' : 'default'}
                 className={[
-                  'rounded-2xl border border-white/[0.1] shrink-0 shadow-[0_20px_50px_rgba(0,0,0,0.75)]',
+                  'rounded-2xl border border-white/[0.1] shrink-0 shadow-[0_20px_50px_rgba(4,7,24,0.32)]',
                   isVertical ? 'w-[148px] sm:w-[176px]' : 'w-[280px] sm:w-[360px]',
                 ].join(' ')}
               />
@@ -88,7 +88,7 @@ export function AiProducerShowcase() {
         </div>
       </div>
 
-      <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+      <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(4,7,24,0.32)]">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
           <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
             <Wand2 className="w-3.5 h-3.5 text-cyan-300" />
@@ -199,7 +199,7 @@ export function ClipAnythingShowcase() {
   const current = CLIP_PROMPTS[idx];
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(4,7,24,0.32)]">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Search className="w-3.5 h-3.5 text-cyan-300" />
@@ -277,7 +277,7 @@ export function AiBRollShowcase() {
   const activeRange = BROLL_RANGES[rangeIdx];
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(4,7,24,0.32)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Film className="w-3.5 h-3.5 text-cyan-300" />
@@ -404,7 +404,7 @@ export function EditorShowcase() {
         </div>
       </div>
 
-      <div className="rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+      <div className="rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(4,7,24,0.32)]">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
           <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
             <Scissors className="w-3.5 h-3.5 text-cyan-300" />
@@ -512,7 +512,7 @@ export function AiDubbingShowcase() {
   const lang = DUB_LANGS[langIdx];
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(4,7,24,0.32)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Globe className="w-3.5 h-3.5 text-sky-400" />
@@ -591,7 +591,7 @@ export function AnimatedCaptionsShowcase() {
   const [color, setColor] = useState(CAPTION_COLORS[0].hex);
 
   return (
-    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+    <div className="max-w-5xl mx-auto rounded-[24px] border border-white/[0.14] bg-[#0B0B0F] p-4 sm:p-6 shadow-[0_24px_80px_rgba(4,7,24,0.32)]">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.07]">
         <div className="flex items-center gap-2 text-[12px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           <Type className="w-3.5 h-3.5 text-cyan-300" />

@@ -74,7 +74,7 @@ export function StudioLaunch({ Studio }: { Studio: ComponentType<{ onReady?: () 
       }
     }
     window.addEventListener('keydown', skip, true);
-    const timer = fading ? window.setTimeout(() => setHidden(true), 450) : undefined;
+    const timer = fading ? window.setTimeout(() => setHidden(true), 300) : undefined;
     return () => {
       clearTimeout(timer);
       window.removeEventListener('keydown', skip, true);

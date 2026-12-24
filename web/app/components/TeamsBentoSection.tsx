@@ -25,7 +25,7 @@ export function TeamsBentoSection() {
     <PlatformFormatsSection />
     <section
       id="features"
-      className="relative scroll-mt-24 py-20 sm:py-28 px-4 sm:px-6 border-t border-white/[0.08] overflow-x-clip"
+      className="relative scroll-mt-24 px-4 sm:px-6 border-t border-white/[0.08] overflow-x-clip"
     >
       <AmbientHalo variant="section" />
       <div className="max-w-6xl mx-auto">
@@ -34,18 +34,18 @@ export function TeamsBentoSection() {
             <h2 className="text-3xl sm:text-4xl lg:text-[46px] font-bold tracking-[-0.035em] leading-[1.08] text-white">
               Keep the whole team on the same cut.
             </h2>
-            <p className="mt-3.5 text-sm sm:text-[15px] text-zinc-400 leading-relaxed">
+            <p className="mt-4 text-sm sm:text-[15px] text-zinc-400 leading-relaxed">
               Give editors a shared place for projects, reusable brand assets, and the tools they need to finish a batch.
             </p>
           </div>
         </MotionReveal>
 
-        <div className="mt-12 grid md:grid-cols-3 gap-5">
+        <div className="mt-12 grid md:grid-cols-3 gap-6">
           <MotionReveal delayMs={40}>
-            <article className="group relative h-full overflow-hidden rounded-[26px] border border-white/[0.13] bg-white/[0.035] backdrop-blur-xl p-6 flex flex-col justify-between transition-all duration-300 hover:-translate-y-1.5 hover:border-sky-400/40 hover:shadow-[0_20px_60px_-20px_rgba(56,189,248,0.4)]">
+            <article className="group relative h-full overflow-hidden rounded-[32px] border border-white/[0.13] bg-white/[0.035] backdrop-blur-xl p-4 flex flex-col justify-between transition-all duration-300 hover:-translate-y-1.5 hover:border-sky-400/40 hover:shadow-[0_20px_60px_-20px_rgba(56,189,248,0.4)]">
               <div aria-hidden="true" className="pointer-events-none absolute inset-x-5 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-sky-400/80 to-transparent" />
-              <div className="relative h-56 rounded-2xl border border-white/[0.09] bg-black/70 overflow-hidden p-3 flex items-center gap-3">
-                <div className="relative h-full w-28 shrink-0 rounded-xl overflow-hidden border border-sky-400/25 bg-black shadow-[0_0_24px_rgba(56,189,248,0.18)]">
+              <div className="relative h-56 rounded-2xl border border-white/[0.09] bg-black/70 overflow-hidden p-2 flex items-center gap-4">
+                <div className="relative h-full w-28 shrink-0 rounded-lg overflow-hidden border border-sky-400/25 bg-black shadow-[0_0_24px_rgba(56,189,248,0.18)]">
                   <LazyVideo
                     src="/media/sol-ecommerce.mp4"
                     poster="/media/sol-ecommerce-poster.jpg"
@@ -73,7 +73,7 @@ export function TeamsBentoSection() {
                   </div>
                 </div>
               </div>
-              <div className="mt-6">
+              <div className="mt-6 px-2 pb-2">
                 <h3 className="text-lg font-semibold text-white">Brand kits</h3>
                 <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
                   Set up a reusable brand kit for every client. Your logo, intro, outro, fonts, and music go on every video in every size.
@@ -82,8 +82,8 @@ export function TeamsBentoSection() {
             </article>
           </MotionReveal>
 
-          <MotionReveal delayMs={100}>
-            <article className="group relative h-full overflow-hidden rounded-[26px] border border-white/[0.13] bg-white/[0.035] backdrop-blur-xl p-6 flex flex-col justify-between transition-all duration-300 hover:-translate-y-1.5 hover:border-orange-400/40 hover:shadow-[0_20px_60px_-20px_rgba(255,94,26,0.4)]">
+          <MotionReveal delayMs={80}>
+            <article className="group relative h-full overflow-hidden rounded-[32px] border border-white/[0.13] bg-white/[0.035] backdrop-blur-xl p-4 flex flex-col justify-between transition-all duration-300 hover:-translate-y-1.5 hover:border-orange-400/40 hover:shadow-[0_20px_60px_-20px_rgba(255,94,26,0.4)]">
               <div aria-hidden="true" className="pointer-events-none absolute inset-x-5 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#FF7A2F]/85 to-transparent" />
               <div className="relative h-56 rounded-2xl border border-white/[0.09] bg-black/70 p-4 flex flex-col justify-center overflow-hidden">
                 <div className="rounded-xl border border-white/[0.14] bg-[#14141a]/90 p-3 space-y-2">
@@ -107,7 +107,7 @@ export function TeamsBentoSection() {
                   <span className="rounded-full bg-[#FF5E1A] px-2 py-0.5 text-[10px] font-semibold text-white shadow-[0_0_16px_rgba(255,94,26,0.55)]">Maya</span>
                 </div>
               </div>
-              <div className="mt-6">
+              <div className="mt-6 px-2 pb-2">
                 <h3 className="text-lg font-semibold text-white">Team workspace</h3>
                 <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
                   Organize shared workspaces with owner, admin, editor, and viewer permissions plus full SQLite activity audit logs.
@@ -116,8 +116,8 @@ export function TeamsBentoSection() {
             </article>
           </MotionReveal>
 
-          <MotionReveal delayMs={160}>
-            <article className="group relative h-full overflow-hidden rounded-[26px] border border-white/[0.13] bg-white/[0.035] backdrop-blur-xl p-6 flex flex-col justify-between transition-all duration-300 hover:-translate-y-1.5 hover:border-violet-400/40 hover:shadow-[0_20px_60px_-20px_rgba(168,85,247,0.45)]">
+          <MotionReveal delayMs={120}>
+            <article className="group relative h-full overflow-hidden rounded-[32px] border border-white/[0.13] bg-white/[0.035] backdrop-blur-xl p-4 flex flex-col justify-between transition-all duration-300 hover:-translate-y-1.5 hover:border-violet-400/40 hover:shadow-[0_20px_60px_-20px_rgba(168,85,247,0.45)]">
               <div aria-hidden="true" className="pointer-events-none absolute inset-x-5 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-violet-400/85 to-transparent" />
               <div className="relative h-56 rounded-2xl border border-white/[0.09] bg-black/70 p-4 grid place-items-center overflow-hidden">
                 <div className="relative h-44 w-44 grid place-items-center">
@@ -145,7 +145,7 @@ export function TeamsBentoSection() {
                   })}
                 </div>
               </div>
-              <div className="mt-6">
+              <div className="mt-6 px-2 pb-2">
                 <h3 className="text-lg font-semibold text-white">Workflow integration</h3>
                 <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
                   Automate clipping with Bearer API keys, HMAC webhooks, FCPXML timelines, and the 8-tool local MCP server.

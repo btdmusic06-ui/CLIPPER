@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import {
   ChevronDown,
   Wand2,
@@ -145,6 +145,16 @@ export function SiteHeader() {
   const { authenticated, account, loading, logout } = useAuth();
   const [open, setOpen] = useState<Menu>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
+  const [menuX, setMenuX] = useState(0);
+
+  // The panel is as wide as the bar, so it can grow out of the button that opened it.
+  const openMenu = (id: Exclude<Menu, null>, from: HTMLElement) => {
+    const bar = barRef.current?.getBoundingClientRect();
+    const button = from.getBoundingClientRect();
+    if (bar) setMenuX(button.left + button.width / 2 - bar.left);
+    setOpen(id);
+  };
 
   const handleSignOut = async () => {
     setAccountMenuOpen(false);
@@ -206,17 +216,18 @@ export function SiteHeader() {
   );
 
   return (
-    <header className="sticky top-0 z-50" onMouseLeave={() => setOpen(null)}>
-      <div className="relative px-3 sm:px-6 pt-3 pb-1 pointer-events-none">
-        <div className="pointer-events-auto max-w-6xl mx-auto h-14 px-3.5 sm:px-5 rounded-full bg-black/75 backdrop-blur-2xl border border-white/[0.16] shadow-[0_18px_54px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.12)] flex items-center justify-between gap-3 sm:gap-6 transition-all duration-300 hover:border-white/[0.24]">
-          <Link href="/" className="shrink-0" onClick={() => setOpen(null)}>
+    <header className="site-header sticky top-0 z-50" onMouseLeave={() => setOpen(null)}>
+      <div className="relative px-4 sm:px-6 pt-3 pb-1 pointer-events-none">
+        <div ref={barRef} className="pointer-events-auto max-w-6xl mx-auto h-14 px-3.5 sm:px-5 rounded-full bg-black/75 backdrop-blur-2xl border border-white/[0.16] shadow-[0_18px_54px_rgba(4,7,24,0.32),inset_0_1px_0_rgba(255,255,255,0.12)] flex items-center justify-between gap-3 sm:gap-6 transition-all duration-300 hover:border-white/[0.24]">
+          <Link href="/" className="tap shrink-0" onClick={() => setOpen(null)}>
             <ClipperLogo animated />
           </Link>
           <nav className="hidden lg:flex items-center gap-6 text-[13px] text-zinc-300">
             <button
               type="button"
-              onMouseEnter={() => setOpen('features')}
-              onClick={() => setOpen(open === 'features' ? null : 'features')}
+              onPointerEnter={(e) => e.pointerType === 'mouse' && openMenu('features', e.currentTarget)}
+              aria-expanded={open === 'features'}
+              onClick={(e) => (open === 'features' ? setOpen(null) : openMenu('features', e.currentTarget))}
               className="inline-flex items-center gap-1 hover:text-white py-2"
             >
               Features
@@ -224,8 +235,9 @@ export function SiteHeader() {
             </button>
             <button
               type="button"
-              onMouseEnter={() => setOpen('solutions')}
-              onClick={() => setOpen(open === 'solutions' ? null : 'solutions')}
+              onPointerEnter={(e) => e.pointerType === 'mouse' && openMenu('solutions', e.currentTarget)}
+              aria-expanded={open === 'solutions'}
+              onClick={(e) => (open === 'solutions' ? setOpen(null) : openMenu('solutions', e.currentTarget))}
               className="inline-flex items-center gap-1 hover:text-white py-2"
             >
               Solutions
@@ -233,8 +245,9 @@ export function SiteHeader() {
             </button>
             <button
               type="button"
-              onMouseEnter={() => setOpen('resources')}
-              onClick={() => setOpen(open === 'resources' ? null : 'resources')}
+              onPointerEnter={(e) => e.pointerType === 'mouse' && openMenu('resources', e.currentTarget)}
+              aria-expanded={open === 'resources'}
+              onClick={(e) => (open === 'resources' ? setOpen(null) : openMenu('resources', e.currentTarget))}
               className="inline-flex items-center gap-1 hover:text-white py-2"
             >
               Resources
@@ -246,7 +259,7 @@ export function SiteHeader() {
             <Link href="/download" onMouseEnter={() => setOpen(null)} className="hover:text-white py-2">
               Download
             </Link>
-            <div className="inline-flex items-center gap-0.5" onMouseEnter={() => setOpen('business')}>
+            <div className="inline-flex items-center gap-0.5" onPointerEnter={(e) => e.pointerType === 'mouse' && openMenu('business', e.currentTarget)}>
               <Link href="/business" onClick={() => setOpen(null)} className="hover:text-white py-2">
                 For business
               </Link>
@@ -254,13 +267,13 @@ export function SiteHeader() {
                 type="button"
                 aria-label="Toggle For business menu"
                 aria-expanded={open === 'business'}
-                onClick={() => setOpen(open === 'business' ? null : 'business')}
+                onClick={(e) => (open === 'business' ? setOpen(null) : openMenu('business', e.currentTarget))}
                 className="p-1 hover:text-white"
               >
                 <ChevronDown className={'w-3.5 h-3.5 transition-transform ' + (open === 'business' ? 'rotate-180' : '')} />
               </button>
             </div>
-            <div className="inline-flex items-center gap-0.5" onMouseEnter={() => setOpen('ai-producer')}>
+            <div className="inline-flex items-center gap-0.5" onPointerEnter={(e) => e.pointerType === 'mouse' && openMenu('ai-producer', e.currentTarget)}>
               <Link href="/ai-producer" onClick={() => setOpen(null)} className="inline-flex items-center gap-1.5 hover:text-white py-2">
                 AI Producer
                 <Badge kind="New" />
@@ -269,7 +282,7 @@ export function SiteHeader() {
                 type="button"
                 aria-label="Toggle AI Producer menu"
                 aria-expanded={open === 'ai-producer'}
-                onClick={() => setOpen(open === 'ai-producer' ? null : 'ai-producer')}
+                onClick={(e) => (open === 'ai-producer' ? setOpen(null) : openMenu('ai-producer', e.currentTarget))}
                 className="p-1 hover:text-white"
               >
                 <ChevronDown className={'w-3.5 h-3.5 transition-transform ' + (open === 'ai-producer' ? 'rotate-180' : '')} />
@@ -311,7 +324,7 @@ export function SiteHeader() {
                 {accountMenuOpen ? (
                   <div
                     role="menu"
-                    className="absolute right-0 mt-2 w-56 rounded-[20px] border border-white/[0.15] bg-[#0B0B0F]/95 backdrop-blur-2xl p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.85)] z-50"
+                    className="menu-pop origin-top-right absolute right-0 mt-2 w-56 rounded-[20px] border border-white/[0.15] bg-[#0B0B0F]/95 backdrop-blur-2xl p-1.5 shadow-[0_24px_60px_rgba(4,7,24,0.32)] z-50"
                   >
                     <div className="px-3 py-2 border-b border-white/[0.07]">
                       <p className="text-[12px] font-medium text-white truncate">
@@ -324,7 +337,7 @@ export function SiteHeader() {
                         href="/studio"
                         role="menuitem"
                         onClick={() => setAccountMenuOpen(false)}
-                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] text-zinc-200 hover:bg-white/[0.06] hover:text-white"
+                        className="flex items-center gap-2 rounded-[14px] px-3 py-2 text-[13px] text-zinc-200 hover:bg-white/[0.06] hover:text-white"
                       >
                         <LayoutDashboard className="w-4 h-4 text-zinc-400" />
                         Open Studio
@@ -333,7 +346,7 @@ export function SiteHeader() {
                         href="/account/billing"
                         role="menuitem"
                         onClick={() => setAccountMenuOpen(false)}
-                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] text-zinc-200 hover:bg-white/[0.06] hover:text-white"
+                        className="flex items-center gap-2 rounded-[14px] px-3 py-2 text-[13px] text-zinc-200 hover:bg-white/[0.06] hover:text-white"
                       >
                         <CreditCard className="w-4 h-4 text-zinc-400" />
                         Billing &amp; Plan
@@ -343,7 +356,7 @@ export function SiteHeader() {
                           href="/pricing"
                           role="menuitem"
                           onClick={() => setAccountMenuOpen(false)}
-                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] text-violet-300 hover:bg-violet-500/15"
+                          className="flex items-center gap-2 rounded-[14px] px-3 py-2 text-[13px] text-violet-300 hover:bg-violet-500/15"
                         >
                           <Sparkles className="w-4 h-4" />
                           Upgrade Plan
@@ -355,7 +368,7 @@ export function SiteHeader() {
                         type="button"
                         role="menuitem"
                         onClick={handleSignOut}
-                        className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] text-zinc-300 hover:bg-white/[0.06] hover:text-white cursor-pointer"
+                        className="w-full flex items-center gap-2 rounded-[14px] px-3 py-2 text-[13px] text-zinc-300 hover:bg-white/[0.06] hover:text-white cursor-pointer"
                       >
                         <LogOut className="w-4 h-4 text-zinc-400" />
                         Sign out
@@ -368,13 +381,13 @@ export function SiteHeader() {
               <>
                 <Link
                   href="/login"
-                  className="text-[13px] text-zinc-300 hover:text-white px-2 py-1 whitespace-nowrap"
+                  className="tap text-[13px] text-zinc-300 hover:text-white px-2 py-1 whitespace-nowrap"
                 >
                   Sign in
                 </Link>
                 <Link
                   href="/signup"
-                  className="rounded-full bg-white text-black text-[12px] sm:text-[13px] font-semibold px-3 sm:px-4 py-1.5 hover:bg-zinc-200 whitespace-nowrap"
+                  className="tap inline-flex min-h-10 items-center rounded-full bg-white text-black text-[13px] font-semibold px-4 hover:bg-zinc-200 whitespace-nowrap"
                 >
                   Get started free
                 </Link>
@@ -383,8 +396,8 @@ export function SiteHeader() {
           </div>
         </div>
         {open ? (
-          <div className="pointer-events-auto absolute inset-x-0 top-full px-3 sm:px-6">
-            <div className="max-w-6xl mx-auto mt-2 rounded-[24px] border border-white/[0.15] bg-[#0B0B0F]/92 backdrop-blur-2xl shadow-[0_28px_80px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.08)] p-5">
+          <div className="pointer-events-auto absolute inset-x-0 top-full px-4 sm:px-6">
+            <div style={{ transformOrigin: `${menuX}px top` }} className="menu-pop max-w-6xl mx-auto mt-2 rounded-[24px] border border-white/[0.15] bg-[#0B0B0F]/92 backdrop-blur-2xl shadow-[0_28px_80px_rgba(4,7,24,0.32),inset_0_1px_0_rgba(255,255,255,0.08)] p-4">
               {open === 'features' ? (
                 <div className="grid grid-cols-4 gap-3">
                   <p className="col-span-3 px-2 text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-500">

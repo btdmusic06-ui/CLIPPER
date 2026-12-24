@@ -10,7 +10,7 @@ export function MotionReveal({
   children,
   className = '',
   delayMs = 0,
-  y = 22,
+  y = 12,
 }: {
   children: ReactNode;
   className?: string;
@@ -27,7 +27,7 @@ export function MotionReveal({
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 'some' }}
       transition={{
-        duration: 0.72,
+        duration: 0.3,
         delay: delayMs / 1000,
         ease: OBSIDIAN_EASE,
       }}
@@ -53,7 +53,7 @@ export function HeroParallaxFrame({
     <motion.div
       initial={{ opacity: 0, scale: 1.04, y: 18 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
-      transition={{ duration: 0.9, ease: OBSIDIAN_EASE }}
+      transition={{ duration: 0.3, ease: OBSIDIAN_EASE }}
       className={className}
     >
       {children}

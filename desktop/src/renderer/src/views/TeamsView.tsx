@@ -108,12 +108,12 @@ export function TeamsView({ offline }: { offline: boolean }) {
           value={teamName}
           onChange={(e) => setTeamName(e.target.value)}
           placeholder="New workspace name…"
-          className="rounded-xl border border-white/10 bg-[#111115] px-3.5 py-2 text-sm text-white outline-none focus:border-violet-500/60"
+          className="rounded-xl border border-white/10 bg-[#111115] px-4 py-2 text-sm text-white outline-none focus:border-violet-500/60"
         />
         <button
           type="button"
           onClick={() => void onCreateTeam()}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
         >
           <Plus className="h-3.5 w-3.5" /> Create Workspace
         </button>
@@ -126,7 +126,7 @@ export function TeamsView({ offline }: { offline: boolean }) {
               key={t.id}
               type="button"
               onClick={() => setActiveTeamId(t.id)}
-              className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+              className={`rounded-full border px-4 py-1.5 text-xs font-medium transition-colors ${
                 activeTeamId === t.id
                   ? 'border-violet-400/60 bg-violet-500/20 text-white'
                   : 'border-white/[0.08] bg-[#111115] text-zinc-400 hover:text-zinc-200'
@@ -143,8 +143,8 @@ export function TeamsView({ offline }: { offline: boolean }) {
       )}
 
       {activeTeamId ? (
-        <div className="grid gap-5 lg:grid-cols-2">
-          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
+        <div className="grid gap-6 lg:grid-cols-2">
+          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
               <Users className="h-4 w-4 text-orange-400" /> Members &amp; Roles
             </h3>
@@ -167,7 +167,7 @@ export function TeamsView({ offline }: { offline: boolean }) {
               <button
                 type="button"
                 onClick={() => void onAddMember()}
-                className="rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
+                className="rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
               >
                 Add
               </button>
@@ -177,7 +177,7 @@ export function TeamsView({ offline }: { offline: boolean }) {
                 <div key={m.id} className="flex items-center justify-between py-2.5 text-xs">
                   <div>
                     <p className="font-medium text-white">{m.email}</p>
-                    <div className="mt-0.5 flex items-center gap-1.5">
+                    <div className="mt-0.5 flex items-center gap-2">
                       <span className="inline-block rounded-full bg-violet-500/15 px-2 py-0.5 font-mono text-[10px] text-violet-200">
                         {m.role}
                       </span>
@@ -203,7 +203,7 @@ export function TeamsView({ offline }: { offline: boolean }) {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-3">
+          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-3">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
               <Shield className="h-4 w-4 text-orange-400" /> Activity Audit Log
             </h3>

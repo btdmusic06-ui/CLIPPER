@@ -228,7 +228,7 @@ function InstallGuideModal({
           <Link
             href="/studio"
             onClick={onClose}
-            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 via-violet-500 to-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-lg transition-opacity hover:opacity-95"
+            className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 via-violet-500 to-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-lg transition-opacity hover:opacity-95"
           >
             {isIos ? 'Open Studio in Safari' : 'Open Studio'}
             <ArrowUpRight className="h-4 w-4" />
@@ -236,7 +236,7 @@ function InstallGuideModal({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2.5 text-sm font-medium text-zinc-200 hover:bg-white/[0.08] cursor-pointer"
+            className="inline-flex min-h-12 items-center justify-center rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2.5 text-sm font-medium text-zinc-200 hover:bg-white/[0.08] cursor-pointer"
           >
             Done
           </button>
@@ -253,11 +253,11 @@ export function PlatformDownloadStrip() {
 
   return (
     <>
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
         <a
           href="/download/windows"
           aria-label="Download CLIPEX for Windows"
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-[#0A0A0D] transition-colors hover:bg-zinc-200 shadow-[0_8px_24px_rgba(255,255,255,0.14)]"
+          className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-[#0A0A0D] transition-colors hover:bg-zinc-200 shadow-[0_8px_32px_rgba(214,226,255,0.12)]"
         >
           <WindowsIcon className="h-4 w-4" />
           <span>Windows PC</span>
@@ -266,7 +266,7 @@ export function PlatformDownloadStrip() {
         <button
           type="button"
           onClick={() => setGuide('ios')}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-sky-400/35 bg-sky-500/12 px-4 py-2.5 text-sm font-semibold text-sky-100 transition-colors hover:bg-sky-500/20 cursor-pointer"
+          className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-sky-400/35 bg-sky-500/12 px-4 py-2.5 text-sm font-semibold text-sky-100 transition-colors hover:bg-sky-500/20 cursor-pointer"
         >
           <AppleIcon className="h-4 w-4 text-sky-300" />
           <span>{installed ? 'Installed on iPhone' : 'Install on iPhone'}</span>
@@ -275,7 +275,7 @@ export function PlatformDownloadStrip() {
         <button
           type="button"
           onClick={() => void triggerAndroidInstall(() => setGuide('android'))}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-violet-400/35 bg-gradient-to-r from-violet-500/15 to-orange-500/15 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:border-orange-400/50 cursor-pointer"
+          className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-violet-400/35 bg-gradient-to-r from-violet-500/15 to-orange-500/15 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:border-orange-400/50 cursor-pointer"
         >
           <AndroidIcon className="h-4 w-4 text-orange-300" />
           <span>
@@ -348,14 +348,14 @@ export function PwaInstallCard() {
               <button
                 type="button"
                 onClick={() => setGuide('ios')}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-sky-400/40 bg-sky-500/15 px-4 py-2.5 text-xs font-semibold text-sky-100 transition-colors hover:bg-sky-500/25 cursor-pointer"
+                className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-sky-400/40 bg-sky-500/15 px-4 py-2.5 text-xs font-semibold text-sky-100 transition-colors hover:bg-sky-500/25 cursor-pointer"
               >
                 <Share className="h-4 w-4 text-sky-300" />
                 {installed ? 'Installed on iPhone' : 'Install on iPhone'}
               </button>
               <Link
                 href="/studio"
-                className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 text-xs font-medium text-zinc-200 hover:bg-white/[0.08]"
+                className="inline-flex min-h-12 items-center justify-center gap-1 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 text-xs font-medium text-zinc-200 hover:bg-white/[0.08]"
               >
                 Open Studio
                 <ArrowUpRight className="h-3.5 w-3.5" />
@@ -386,7 +386,7 @@ export function PwaInstallCard() {
               <button
                 type="button"
                 onClick={() => void triggerAndroidInstall(() => setGuide('android'))}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-orange-500 px-4 py-2.5 text-xs font-semibold text-white shadow-md transition-opacity hover:opacity-95 cursor-pointer"
+                className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-orange-500 px-4 py-2.5 text-xs font-semibold text-white shadow-md transition-opacity hover:opacity-95 cursor-pointer"
               >
                 <Download className="h-4 w-4" />
                 {installed
@@ -397,7 +397,7 @@ export function PwaInstallCard() {
               </button>
               <Link
                 href="/studio"
-                className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 text-xs font-medium text-zinc-200 hover:bg-white/[0.08]"
+                className="inline-flex min-h-12 items-center justify-center gap-1 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 text-xs font-medium text-zinc-200 hover:bg-white/[0.08]"
               >
                 Open Studio
                 <ArrowUpRight className="h-3.5 w-3.5" />

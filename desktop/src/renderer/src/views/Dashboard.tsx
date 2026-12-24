@@ -235,21 +235,21 @@ export function Dashboard({
             setError('Drop an MP4, MOV, MKV, or WebM video file.');
           }
         }}
-        className={`relative mx-auto max-w-[920px] rounded-[28px] border bg-[#151518] px-4 py-7 sm:px-8 sm:py-9 transition-colors ${
+        className={`relative mx-auto max-w-[920px] rounded-2xl sm:rounded-[28px] border bg-[#151518] p-4 sm:p-8 transition-colors ${
           dragOver ? 'border-white/35 bg-[#18181d]' : 'border-white/[0.07]'
         }`}
       >
         <form onSubmit={(e) => void submit(e)} className="mx-auto max-w-[660px] space-y-3">
           {/* Mode Switcher: Link/Upload Clip vs Generate Faceless Video */}
           <div className="flex flex-wrap items-center justify-center gap-2 pb-1">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/45 bg-sky-500/15 px-3.5 py-1 text-[11.5px] font-semibold text-sky-100">
+            <span className="inline-flex items-center gap-2 rounded-full border border-sky-400/45 max-md:min-h-12 pointer-coarse:min-h-12 bg-sky-500/15 px-4 py-1 text-[11.5px] font-semibold text-sky-100">
               <Film className="h-3.5 w-3.5" />
               Clip a link / upload
             </span>
             <button
               type="button"
               onClick={() => onNavigate('faceless')}
-              className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/40 bg-gradient-to-r from-violet-500/15 to-orange-500/15 px-3.5 py-1 text-[11.5px] font-semibold text-zinc-100 transition-colors hover:border-orange-400/60 hover:text-white"
+              className="inline-flex items-center gap-2 rounded-full border border-violet-400/40 bg-gradient-to-r from-violet-500/15 to-orange-500/15 px-4 py-1 text-[11.5px] font-semibold text-zinc-100 transition-colors hover:border-orange-400/60 hover:text-white"
             >
               <Clapperboard className="h-3.5 w-3.5 text-orange-300" />
               Generate faceless video
@@ -269,11 +269,11 @@ export function Dashboard({
 
           {/* Main Input Pill */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-2xl border border-white/[0.09] bg-[#242428] p-1.5 sm:pl-3.5 transition-colors focus-within:border-white/25">
-            <div className="flex min-w-0 flex-1 items-center gap-2.5 px-2 sm:px-0">
+            <div className="flex min-w-0 flex-1 items-center gap-2 px-2 sm:px-0">
               <button
                 type="button"
                 onClick={() => void chooseFile()}
-                className="inline-flex min-h-[44px] sm:min-h-0 shrink-0 items-center gap-1.5 rounded-xl px-2 py-2 sm:px-0 sm:py-1.5 text-[13.5px] sm:text-[13px] font-medium text-zinc-100 transition-colors hover:text-white active:bg-white/10"
+                className="inline-flex min-h-[44px] sm:min-h-0 shrink-0 items-center gap-2 rounded-xl px-2 py-2 sm:px-0 sm:py-1.5 text-[13.5px] sm:text-[13px] font-medium text-zinc-100 transition-colors hover:text-white active:bg-white/10"
               >
                 <Upload className="h-4 w-4 sm:h-3.5 sm:w-3.5 text-sky-300" />
                 <span>Upload</span>
@@ -309,18 +309,18 @@ export function Dashboard({
             <button
               type="submit"
               disabled={busy}
-              className="min-h-[44px] whitespace-nowrap rounded-xl bg-white px-5 py-2.5 text-[14px] sm:text-[13.5px] font-semibold text-[#111111] transition-colors hover:bg-zinc-200 disabled:opacity-60"
+              className="studio-cta whitespace-nowrap rounded-xl bg-white px-6 py-2.5 text-[14px] sm:text-[13.5px] font-semibold text-[#10121a] transition-colors hover:bg-zinc-200 disabled:opacity-60"
             >
               {busy ? 'Creating…' : 'Start creating'}
             </button>
           </div>
 
           {/* Recipe + Sample Row */}
-          <div className="flex flex-wrap items-center gap-3.5 pt-0.5 text-xs">
+          <div className="flex flex-wrap items-center gap-4 pt-0.5 text-xs">
             <button
               type="button"
               onClick={() => setRecipeOpen((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 transition-colors ${
+              className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 transition-colors ${
                 recipeOpen
                   ? 'border-white/20 bg-[#2a2a30] text-white'
                   : 'border-white/[0.08] bg-[#202024] text-zinc-400 hover:border-white/15 hover:text-zinc-200'
@@ -379,12 +379,12 @@ export function Dashboard({
           {recipeOpen ? (
             <div className="mt-2 space-y-4 rounded-2xl border border-white/[0.09] bg-[#1a1a1e] p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white">
+                <span className="inline-flex items-center gap-2 text-xs font-semibold text-white">
                   <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400" />
                   Recipe settings
                 </span>
-                <div className="flex items-center gap-3">
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-zinc-300">
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
                     <input
                       type="checkbox"
                       checked={autoEdit}
@@ -404,10 +404,10 @@ export function Dashboard({
                 </div>
               </div>
 
-              <div className="grid gap-3 md:grid-cols-12">
+              <div className="grid gap-4 md:grid-cols-12">
                 <div className="md:col-span-6 space-y-1.5">
                   <span className="text-[11px] font-medium text-zinc-400">Target clip length</span>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-2">
                     {LENGTH_OPTIONS.map((opt) => (
                       <button
                         key={opt.id}
@@ -415,7 +415,7 @@ export function Dashboard({
                         onClick={() => setTarget(opt.id)}
                         className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
                           target === opt.id
-                            ? 'border-white/40 bg-white text-[#111111]'
+                            ? 'border-white/40 bg-white text-[#10121a]'
                             : 'border-white/[0.08] bg-[#242428] text-zinc-300 hover:text-white'
                         }`}
                       >
@@ -470,7 +470,7 @@ export function Dashboard({
                         key={preset.id}
                         type="button"
                         onClick={() => void selectQuickStyle(preset.id)}
-                        className={`rounded-xl border p-2 text-center transition-colors ${
+                        className={`rounded-2xl border p-2 text-center transition-colors ${
                           active
                             ? 'border-white/50 bg-[#27272d]'
                             : 'border-white/[0.08] bg-[#121215] hover:border-white/20'
@@ -499,7 +499,7 @@ export function Dashboard({
                 <button
                   type="button"
                   onClick={() => setAdvancedOpen((v) => !v)}
-                  className="flex items-center gap-1.5 text-[11px] text-zinc-400 hover:text-zinc-200"
+                  className="flex items-center gap-2 text-[11px] text-zinc-400 hover:text-zinc-200"
                 >
                   <ChevronRight className={`h-3.5 w-3.5 transition-transform ${advancedOpen ? 'rotate-90' : ''}`} />
                   <span>
@@ -524,20 +524,20 @@ export function Dashboard({
         </form>
 
         {/* Start with a Recipe Carousel */}
-        <div className="mt-7">
+        <div className="mt-8">
           <p className="mb-3 text-xs font-medium text-zinc-400">Start with a Recipe</p>
           <div className="relative">
             <div
               ref={recipesRef}
               onScroll={(e) => setRecipeScrolled(e.currentTarget.scrollLeft > 12)}
-              className="scrollbar-none flex gap-3 overflow-x-auto scroll-smooth pr-10"
+              className="scrollbar-none flex gap-2 overflow-x-auto scroll-smooth pr-10"
             >
               {STUDIO_RECIPES.map((recipe) => (
                 <button
                   key={recipe.id}
                   type="button"
                   onClick={() => handleRecipeClick(recipe)}
-                  className="group relative flex w-[212px] shrink-0 items-center gap-3 rounded-2xl border border-white/[0.07] bg-[#1e1e22] p-2 text-left transition-colors hover:border-white/18 hover:bg-[#25252b]"
+                  className="group relative flex w-[212px] shrink-0 items-center gap-2 rounded-[20px] border border-white/[0.07] bg-[#1e1e22] p-2 text-left transition-colors hover:border-white/18 hover:bg-[#25252b]"
                 >
                   <img
                     src={recipe.poster}
@@ -561,7 +561,7 @@ export function Dashboard({
                 type="button"
                 aria-label="Scroll recipes left"
                 onClick={() => scrollTrack(recipesRef, -440)}
-                className="hidden sm:grid absolute left-1 top-1/2 h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white text-[#111111] shadow-lg transition-transform hover:scale-105"
+                className="hidden sm:grid absolute left-1 top-1/2 h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white text-[#10121a] shadow-lg transition-transform hover:scale-105"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -571,7 +571,7 @@ export function Dashboard({
               type="button"
               aria-label="Scroll recipes right"
               onClick={() => scrollTrack(recipesRef, 440)}
-              className="hidden sm:grid absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white text-[#111111] shadow-lg transition-transform hover:scale-105"
+              className="hidden sm:grid absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white text-[#10121a] shadow-lg transition-transform hover:scale-105"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -581,8 +581,8 @@ export function Dashboard({
 
       {/* Recent Real Projects (shown when user has projects) */}
       {projects.length > 0 ? (
-        <section className="space-y-3.5">
-          <div className="flex items-center justify-between gap-3">
+        <section className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
             <h3 className="text-[15px] font-semibold text-white">Recent projects</h3>
             <button
               type="button"
@@ -614,7 +614,7 @@ export function Dashboard({
                       />
                     ) : (
                       <div className="grid h-full w-full place-items-center bg-[#19191d] text-xs text-zinc-400">
-                        <div className="flex flex-col items-center gap-1.5">
+                        <div className="flex flex-col items-center gap-2">
                           <Film className={`h-5 w-5 ${isFailed ? 'text-rose-400' : 'text-zinc-300 animate-pulse'}`} />
                           <span className="capitalize">{project.status}</span>
                         </div>
@@ -626,7 +626,7 @@ export function Dashboard({
                       </span>
                     ) : null}
                   </button>
-                  <div className="flex items-center justify-between gap-2 p-3.5">
+                  <div className="flex items-center justify-between gap-2 p-4">
                     <button
                       type="button"
                       onClick={() => onOpen(project.id)}
@@ -643,7 +643,7 @@ export function Dashboard({
                       <button
                         type="button"
                         onClick={() => onEdit(project.id)}
-                        className="shrink-0 rounded-lg bg-[#232328] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-white hover:text-[#111111]"
+                        className="shrink-0 rounded-lg bg-[#232328] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-white hover:text-[#10121a]"
                       >
                         Edit
                       </button>
@@ -657,7 +657,7 @@ export function Dashboard({
       ) : null}
 
       {/* Start from a demo project */}
-      <section className="space-y-3.5">
+      <section className="space-y-4">
         <h3 className="text-[15px] font-semibold text-white">Start from a demo project</h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {DEMO_PROJECTS.map((demo, index) => (
@@ -680,7 +680,7 @@ export function Dashboard({
                 className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
               />
               <div className={`absolute inset-0 bg-gradient-to-t ${demo.gradient}`} />
-              <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-4">
+              <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-4">
                 <div className="min-w-0">
                   <p className="truncate text-[13.5px] font-semibold text-white">{demo.title}</p>
                   <p className="mt-0.5 text-[11px] text-zinc-200/85">{demo.clips} clips</p>
@@ -691,7 +691,7 @@ export function Dashboard({
                     e.stopPropagation();
                     openDemo(index);
                   }}
-                  className="shrink-0 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-[#111111] transition-colors hover:bg-zinc-200"
+                  className="shrink-0 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-[#10121a] transition-colors hover:bg-zinc-200"
                 >
                   Try it
                 </button>
@@ -702,10 +702,10 @@ export function Dashboard({
       </section>
 
       {/* Master CLIPEX */}
-      <section className="space-y-3.5">
-        <div className="flex items-center justify-between gap-3">
+      <section className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
           <h3 className="text-[15px] font-semibold text-white">Master CLIPEX</h3>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               aria-label="Scroll guides left"
@@ -753,7 +753,7 @@ export function Dashboard({
                 <p className="max-w-[66%] text-[15px] font-bold leading-snug text-white">
                   {guide.title}
                 </p>
-                <span className="grid h-8 w-8 place-items-center rounded-full bg-white text-[#111111] shadow-md transition-transform group-hover:scale-105">
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-white text-[#10121a] shadow-md transition-transform group-hover:scale-105">
                   <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
                 </span>
               </div>
@@ -763,10 +763,10 @@ export function Dashboard({
       </section>
 
       {/* What's new */}
-      <section className="space-y-3.5">
-        <div className="flex items-center justify-between gap-3">
+      <section className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
           <h3 className="text-[15px] font-semibold text-white">What&apos;s new</h3>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               aria-label="Scroll updates left"

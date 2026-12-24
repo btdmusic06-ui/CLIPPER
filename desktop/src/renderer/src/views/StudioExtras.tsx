@@ -122,7 +122,7 @@ export function LabsHubView({
     <div className="mx-auto max-w-6xl space-y-6 pb-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#1a1a1e] px-2.5 py-0.5 text-[11px] text-zinc-300">
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#1a1a1e] px-2.5 py-0.5 text-[11px] text-zinc-300">
             <FlaskConical className="h-3 w-3 text-orange-400" /> Experimental &amp; local AI suite
           </div>
           <h2 className="mt-2 text-2xl font-bold tracking-tight text-white">CLIPEX Labs</h2>
@@ -133,7 +133,7 @@ export function LabsHubView({
         <button
           type="button"
           onClick={() => onNavigate('videogen')}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-[#111111] hover:bg-zinc-200"
+          className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-[#10121a] hover:bg-zinc-200"
         >
           <Sparkles className="h-3.5 w-3.5" /> Open AI Video Gen
         </button>
@@ -147,10 +147,10 @@ export function LabsHubView({
               key={tool.id}
               type="button"
               onClick={() => onNavigate(tool.view, tool.tab)}
-              className="group flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#151518] p-5 text-left transition-colors hover:border-white/20 hover:bg-[#1b1b1f]"
+              className="group flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#151518] p-6 text-left transition-colors hover:border-white/20 hover:bg-[#1b1b1f]"
             >
               <div>
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start justify-between gap-2">
                   <span className="grid h-10 w-10 place-items-center rounded-xl border border-white/[0.08] bg-[#222226] text-white">
                     <Icon className="h-4.5 w-4.5" />
                   </span>
@@ -161,7 +161,7 @@ export function LabsHubView({
                 <h3 className="mt-4 text-[15px] font-semibold text-white">{tool.title}</h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{tool.desc}</p>
               </div>
-              <div className="mt-5 flex items-center justify-between border-t border-white/[0.06] pt-3 text-[11px]">
+              <div className="mt-6 flex items-center justify-between border-t border-white/[0.06] pt-3 text-[11px]">
                 <span className="font-mono text-zinc-500">{tool.meta}</span>
                 <span className="inline-flex items-center gap-1 font-medium text-zinc-200 group-hover:text-white">
                   Launch <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
@@ -223,7 +223,7 @@ export function AnalyticsView({
         <button
           type="button"
           onClick={onNewImport}
-          className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-[#111111] hover:bg-zinc-200"
+          className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-[#10121a] hover:bg-zinc-200"
         >
           New project
         </button>
@@ -231,37 +231,37 @@ export function AnalyticsView({
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-white/[0.08] bg-[#151518] p-5">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#151518] p-6">
           <p className="text-xs text-zinc-500">Total projects</p>
           <p className="mt-2 text-2xl font-bold text-white">{projects.length}</p>
           <p className="mt-1 text-[11px] text-zinc-500">{stats.completed.length} completed</p>
         </div>
-        <div className="rounded-2xl border border-white/[0.08] bg-[#151518] p-5">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#151518] p-6">
           <p className="text-xs text-zinc-500">Clips generated</p>
           <p className="mt-2 text-2xl font-bold text-white">{stats.totalClips}</p>
           <p className="mt-1 text-[11px] text-zinc-500">
             {stats.totalMinutes > 0 ? `${stats.totalMinutes}m source video` : 'Ready to clip'}
           </p>
         </div>
-        <div className="rounded-2xl border border-white/[0.08] bg-[#151518] p-5">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#151518] p-6">
           <p className="text-xs text-zinc-500">Scheduled posts</p>
           <p className="mt-2 text-2xl font-bold text-white">{plans.length}</p>
           <p className="mt-1 text-[11px] text-zinc-500">
             {plans.filter((p) => p.status === 'planned').length} queued
           </p>
         </div>
-        <div className="rounded-2xl border border-white/[0.08] bg-[#151518] p-5">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#151518] p-6">
           <p className="text-xs text-zinc-500">Credits remaining</p>
-          <p className="mt-2 text-2xl font-bold text-orange-400">{account ? account.remaining : '—'}</p>
+          <p className="mt-2 text-2xl font-bold text-orange-400">{account ? account.remaining.toLocaleString() : '—'}</p>
           <p className="mt-1 text-[11px] text-zinc-500 capitalize">
             {account ? `${account.plan} plan` : 'Sign in to track'}
           </p>
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-12">
+      <div className="grid gap-6 lg:grid-cols-12">
         {/* Platform Breakdown */}
-        <section className="lg:col-span-5 rounded-2xl border border-white/[0.08] bg-[#151518] p-5 space-y-4">
+        <section className="lg:col-span-5 rounded-2xl border border-white/[0.08] bg-[#151518] p-6 space-y-4">
           <h3 className="text-sm font-semibold text-white">Scheduled by platform</h3>
           {stats.platformRows.length === 0 ? (
             <div className="rounded-xl border border-dashed border-white/10 py-10 text-center text-xs text-zinc-500">
@@ -288,7 +288,7 @@ export function AnalyticsView({
         </section>
 
         {/* Recent Completed Projects */}
-        <section className="lg:col-span-7 rounded-2xl border border-white/[0.08] bg-[#151518] p-5 space-y-4">
+        <section className="lg:col-span-7 rounded-2xl border border-white/[0.08] bg-[#151518] p-6 space-y-4">
           <h3 className="text-sm font-semibold text-white">Completed projects</h3>
           {stats.completed.length === 0 ? (
             <div className="rounded-xl border border-dashed border-white/10 py-10 text-center space-y-2">
@@ -298,11 +298,11 @@ export function AnalyticsView({
           ) : (
             <div className="divide-y divide-white/[0.06]">
               {stats.completed.slice(0, 6).map((project) => (
-                <div key={project.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                <div key={project.id} className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0">
                   <button
                     type="button"
                     onClick={() => onOpenResults(project.id)}
-                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   >
                     <img
                       src={`/projects/${project.id}/poster`}
@@ -386,21 +386,21 @@ export function SocialAccountsView({
           <button
             type="button"
             onClick={() => onNavigate('api')}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#232328] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2e2e35]"
+            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#232328] px-4 py-2 text-xs font-medium text-white hover:bg-[#2e2e35]"
           >
             <Plug className="h-3.5 w-3.5" /> Webhook setup
           </button>
           <button
             type="button"
             onClick={() => onNavigate('calendar')}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-xs font-semibold text-[#111111] hover:bg-zinc-200"
+            className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-[#10121a] hover:bg-zinc-200"
           >
             <CalendarDays className="h-3.5 w-3.5" /> Open Calendar
           </button>
         </div>
       </div>
 
-      <div className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-300">
+      <div className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-300">
         <span>
           Direct social OAuth is optional in local mode. Every scheduled post exports a ready-to-post <strong>.zip bundle</strong> (MP4, SRT, caption JSON) and supports webhook dispatch.
         </span>
@@ -408,7 +408,7 @@ export function SocialAccountsView({
           <a
             href={api.publishingBundleUrl(latestPlan.id)}
             download
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-[#232328] px-3 py-1.5 font-medium text-white hover:bg-[#2f2f36]"
+            className="inline-flex items-center gap-2 rounded-lg border border-white/12 bg-[#232328] px-3 py-1.5 font-medium text-white hover:bg-[#2f2f36]"
           >
             <Download className="h-3.5 w-3.5" /> Latest bundle
           </a>
@@ -421,7 +421,7 @@ export function SocialAccountsView({
           return (
             <div
               key={platform.id}
-              className="flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#151518] p-5 space-y-4"
+              className="flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#151518] p-6 space-y-4"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">

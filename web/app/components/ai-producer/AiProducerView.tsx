@@ -164,7 +164,7 @@ export function AiProducerView() {
                 <div
                   key={c.id}
                   style={{ transform: 'rotateY(' + c.rot + 'deg) translateZ(' + c.z + 'px)' }}
-                  className="rounded-2xl border border-white/[0.12] bg-[#09090b] overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.7)]"
+                  className="rounded-2xl border border-white/[0.12] bg-[#09090b] overflow-hidden shadow-[0_20px_50px_rgba(4,7,24,0.32)]"
                 >
                   <div className="relative aspect-[9/14] bg-black overflow-hidden">
                     <video
@@ -423,7 +423,7 @@ export function AiProducerView() {
           {/* Right: Mobile Phone Frame + Checklist + Pill Feature Badges */}
           <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
             <div className="md:col-span-6 flex justify-center">
-              <div className="relative w-[250px] sm:w-[270px] rounded-[2.4rem] border-[6px] border-zinc-800 bg-black p-2 shadow-[0_24px_60px_rgba(0,0,0,0.85)]">
+              <div className="relative w-[250px] sm:w-[270px] rounded-[2.4rem] border-[6px] border-zinc-800 bg-black p-2 shadow-[0_24px_60px_rgba(4,7,24,0.32)]">
                 {/* Top speaker / pill notch */}
                 <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-10 w-20 h-4 rounded-full bg-black border border-white/10" />
                 <div className="relative aspect-[9/16] rounded-[1.85rem] overflow-hidden bg-zinc-950">
@@ -534,7 +534,7 @@ export function AiProducerView() {
 
             {/* Central Vertical Video Player */}
             <div className="lg:col-span-4 flex justify-center">
-              <div className="relative w-[240px] sm:w-[260px] aspect-[9/15] rounded-2xl overflow-hidden border border-white/15 bg-black shadow-[0_20px_50px_rgba(0,0,0,0.75)]">
+              <div className="relative w-[240px] sm:w-[260px] aspect-[9/15] rounded-2xl overflow-hidden border border-white/15 bg-black shadow-[0_20px_50px_rgba(4,7,24,0.32)]">
                 <video
                   src={VIDEOS.vertical.video}
                   poster={VIDEOS.vertical.poster}
@@ -628,7 +628,7 @@ export function AiProducerView() {
 
       {/* 6. INTERACTIVE AUTO-EDIT BUILDER */}
       <section id="auto-edit-builder" className="max-w-7xl mx-auto px-6">
-        <div className="rounded-3xl border border-white/[0.12] bg-[#09090f]/95 backdrop-blur-xl p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+        <div className="rounded-3xl border border-white/[0.12] bg-[#09090f]/95 backdrop-blur-xl p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start shadow-[0_24px_80px_rgba(4,7,24,0.32)]">
           <div className="lg:col-span-6 space-y-5">
             <div>
               <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-violet-300 inline-flex items-center gap-1.5">

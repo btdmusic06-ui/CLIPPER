@@ -128,14 +128,14 @@ export function CommandSearchModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 px-4 pt-20 backdrop-blur-sm"
+      className="studio-overlay fixed inset-0 z-50 flex items-start justify-center bg-black/70 px-4 pt-20 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-white/12 bg-[#131318] shadow-[0_32px_90px_rgba(0,0,0,0.8)]"
+        className="studio-dialog w-full max-w-2xl overflow-hidden rounded-2xl border border-white/12 bg-[#131318] shadow-[0_24px_80px_rgba(4,7,24,0.32)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3.5">
+        <div className="flex items-center gap-2 border-b border-white/[0.08] px-4 py-3.5">
           <Search className="h-4 w-4 shrink-0 text-zinc-400" />
           <input
             ref={inputRef}
@@ -172,9 +172,9 @@ export function CommandSearchModal({
                       onOpenProject(project.id);
                       onClose();
                     }}
-                    className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-white/[0.06]"
+                    className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-white/[0.06]"
                   >
-                    <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="flex min-w-0 items-center gap-2">
                       <FolderOpen className="h-4 w-4 shrink-0 text-zinc-300" />
                       <span className="truncate text-zinc-100">{project.title || `Project ${shortId(project.id)}`}</span>
                     </div>
@@ -230,7 +230,7 @@ export function CommandSearchModal({
                         onNavigate(cmd.view, cmd.producerTab);
                         onClose();
                       }}
-                      className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-left transition-colors hover:bg-white/[0.06]"
+                      className="flex items-center gap-2 rounded-2xl p-2 text-left transition-colors hover:bg-white/[0.06]"
                     >
                       <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-white/[0.04] text-zinc-300">
                         <Icon className="h-3.5 w-3.5" />

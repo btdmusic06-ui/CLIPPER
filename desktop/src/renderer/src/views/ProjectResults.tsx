@@ -192,6 +192,7 @@ export function ProjectResults({
   const [scheduleClip, setScheduleClip] = useState<number | null>(null);
   const [zipping, setZipping] = useState(false);
   const [downloadMenuClip, setDownloadMenuClip] = useState<number | null>(null);
+  const [downloadMenuFromLeft, setDownloadMenuFromLeft] = useState(false);
   const [downloadingClip, setDownloadingClip] = useState<{ clipNumber: number; resolution: ExportResolution } | null>(null);
   const [upgradePrompt, setUpgradePrompt] = useState<{
     resolution: ExportResolution;
@@ -421,7 +422,7 @@ export function ProjectResults({
   if (error || !project) {
     return (
       <div className="mx-auto max-w-3xl space-y-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6">
-        <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-xs text-zinc-300 hover:text-white">
+        <button type="button" onClick={onBack} className="inline-flex items-center gap-2 text-xs text-zinc-300 hover:text-white">
           <ArrowLeft className="h-3.5 w-3.5" /> Back to projects
         </button>
         <p className="text-sm font-semibold text-rose-200">{error || 'Project not found.'}</p>
@@ -455,7 +456,7 @@ export function ProjectResults({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white"
+          className="inline-flex items-center gap-2 text-xs text-zinc-400 hover:text-white"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> All Projects
         </button>
@@ -528,14 +529,14 @@ export function ProjectResults({
   const dislikedCount = Object.values(reactions).filter((v) => v === 'dislike').length;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 pb-10">
+    <div className="mx-auto max-w-6xl space-y-6 pb-10">
       {/* Header Bar */}
       <section className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#111115] p-4">
         <div className="min-w-0 space-y-1">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white"
+            className="inline-flex items-center gap-2 text-xs text-zinc-400 hover:text-white"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> All Projects
           </button>
@@ -555,14 +556,14 @@ export function ProjectResults({
             type="button"
             onClick={() => void exportAllZip()}
             disabled={zipping}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-white hover:bg-white/[0.1] disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2 text-xs font-medium text-white hover:bg-white/[0.1] disabled:opacity-50"
           >
             <Download className="h-3.5 w-3.5" /> {zipping ? 'Bundling…' : 'Export All (.ZIP)'}
           </button>
           <button
             type="button"
             onClick={() => onEditClip(1)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-violet-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-violet-400"
+            className="inline-flex items-center gap-2 rounded-xl bg-violet-500 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-400"
           >
             <Scissors className="h-3.5 w-3.5" /> Open Editor
           </button>
@@ -570,14 +571,14 @@ export function ProjectResults({
       </section>
 
       {/* Filter / Re-Search Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <form
             onSubmit={(e) => {
               e.preventDefault();
               void runReSearch();
             }}
-            className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#111115] px-2.5 py-1.5"
+            className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#111115] p-2"
           >
             <Search className="h-3.5 w-3.5 text-violet-400" />
             <input
@@ -670,13 +671,13 @@ export function ProjectResults({
       </div>
 
       {/* AI Auto-Edit Prompt Bar */}
-      <div className="rounded-2xl border border-white/[0.08] bg-[#111115] p-3.5 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+      <div className="rounded-2xl border border-white/[0.08] bg-[#111115] p-4 flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
         <input
           type="text"
           value={autoEditPrompt}
           onChange={(e) => setAutoEditPrompt(e.target.value)}
           placeholder="AI Auto-Edit prompt, e.g. Turn this into a cinematic 30s TikTok with animated captions, smooth transitions & background music"
-          className="flex-1 rounded-xl border border-white/10 bg-black/60 px-3.5 py-2 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-orange-400/50"
+          className="flex-1 rounded-xl border border-white/10 bg-black/60 px-4 py-2 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-orange-400/50"
         />
         <button
           type="button"
@@ -708,14 +709,14 @@ export function ProjectResults({
           <button
             type="button"
             onClick={() => onOpenMotion(projectId, 1)}
-            className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/[0.12] cursor-pointer"
+            className="shrink-0 inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-semibold text-white hover:bg-white/[0.12] cursor-pointer"
           >
             <Sparkles className="h-3.5 w-3.5 text-orange-400" /> OpenMotion Studio
           </button>
         ) : null}
       </div>
       {autoEditResult ? (
-        <div className="rounded-xl border border-orange-400/25 bg-orange-400/10 px-4 py-2.5 text-xs text-orange-200 flex flex-wrap items-center justify-between gap-2">
+        <div className="rounded-xl border border-orange-400/25 bg-orange-400/10 p-4 text-xs text-orange-200 flex flex-wrap items-center justify-between gap-2">
           <span>
             Rendered {autoEditResult.duration}s MP4 ({autoEditResult.encoder}) · {autoEditResult.effects_applied.join(', ')}
           </span>
@@ -748,7 +749,7 @@ export function ProjectResults({
             return (
               <article
                 key={clipNumber}
-                className={`flex flex-col sm:flex-row gap-5 rounded-3xl border border-white/[0.08] bg-[#111115] p-4 sm:p-5 transition-all hover:border-white/18 ${
+                className={`flex flex-col sm:flex-row gap-6 rounded-2xl sm:rounded-3xl border border-white/[0.08] bg-[#111115] p-4 sm:p-6 transition-colors hover:border-white/18 ${
                   reaction === 'dislike' ? 'opacity-60' : ''
                 }`}
               >
@@ -763,9 +764,9 @@ export function ProjectResults({
                 />
 
                 <div className="min-w-0 flex-1 flex flex-col justify-between gap-4">
-                  <div className="space-y-3.5">
+                  <div className="space-y-4">
                     {/* Title + Virality Score */}
-                    <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-500">
                           Clip #{clipNumber} · {formatClock(clip.start)} – {formatClock(clip.end)}
@@ -774,7 +775,7 @@ export function ProjectResults({
                           {clipHookTitle(clip)}
                         </h3>
                       </div>
-                      <div className={`shrink-0 rounded-2xl border px-3.5 py-2 text-center ${tone.badge}`} title="AI estimate only — not a guaranteed performance prediction.">
+                      <div className={`shrink-0 rounded-2xl border px-4 py-2 text-center ${tone.badge}`} title="AI estimate only — not a guaranteed performance prediction.">
                         <p className="font-mono text-2xl font-extrabold leading-none">{breakdown.overall}</p>
                         <p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.14em] opacity-80">
                           AI Estimate
@@ -790,7 +791,7 @@ export function ProjectResults({
                         ['Engagement', breakdown.engagement],
                         ['Trend', breakdown.trend],
                       ] as const).map(([label, val]) => (
-                        <div key={label} className="rounded-xl border border-white/[0.06] bg-black/45 px-2.5 py-2">
+                        <div key={label} className="rounded-xl border border-white/[0.06] bg-black/45 p-3">
                           <div className="flex items-center justify-between text-[11px]">
                             <span className="text-zinc-400">{label}</span>
                             <span className="font-mono font-semibold text-white">{val}</span>
@@ -804,7 +805,7 @@ export function ProjectResults({
 
                     {/* AI Rationale pills & Search signal pills */}
                     {(clip.reasons && clip.reasons.length > 0) || (searchSignals[clipNumber]?.length ?? 0) > 0 ? (
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap gap-2">
                         {(searchSignals[clipNumber] || []).slice(0, 4).map((sig, i) => (
                           <span
                             key={`sig-${i}`}
@@ -898,7 +899,7 @@ export function ProjectResults({
                       <button
                         type="button"
                         onClick={() => onEditClip(clipNumber)}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-md hover:opacity-95"
+                        className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-md hover:opacity-95"
                       >
                         <Scissors className="h-3.5 w-3.5" /> Edit clip
                       </button>
@@ -907,7 +908,7 @@ export function ProjectResults({
                           type="button"
                           disabled={downloadingClip?.clipNumber === clipNumber}
                           onClick={() => setDownloadMenuClip((prev) => (prev === clipNumber ? null : clipNumber))}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3 py-2 text-xs font-medium text-white hover:bg-white/[0.1] disabled:opacity-60"
+                          className="inline-flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] px-3 py-2 text-xs font-medium text-white hover:bg-white/[0.1] disabled:opacity-60"
                         >
                           {downloadingClip?.clipNumber === clipNumber ? (
                             <>
@@ -924,7 +925,7 @@ export function ProjectResults({
                         </button>
                         {downloadMenuClip === clipNumber ? (
                           <div
-                            className="absolute left-0 bottom-11 z-40 w-60 max-w-[calc(100vw-2.5rem)] rounded-2xl border border-white/12 bg-[#17171f] p-1.5 shadow-2xl text-xs"
+                            className="studio-menu absolute left-0 bottom-full mb-2 z-40 w-60 max-w-[calc(100vw-2.5rem)] origin-[60px_100%] rounded-[20px] border border-white/12 bg-[#17171f] p-2 shadow-2xl text-xs"
                             onMouseLeave={() => setDownloadMenuClip(null)}
                           >
                             <p className="px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
@@ -961,14 +962,14 @@ export function ProjectResults({
                       <button
                         type="button"
                         onClick={() => setScheduleClip(clipNumber)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 px-3 py-2 text-xs text-zinc-200 hover:bg-white/[0.06]"
+                        className="inline-flex items-center gap-2 rounded-xl border border-white/12 px-3 py-2 text-xs text-zinc-200 hover:bg-white/[0.06]"
                       >
                         <CalendarDays className="h-3.5 w-3.5" /> Schedule
                       </button>
                       <button
                         type="button"
                         onClick={() => void loadSocial(clipNumber)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 px-3 py-2 text-xs text-zinc-200 hover:bg-white/[0.06]"
+                        className="inline-flex items-center gap-2 rounded-xl border border-white/12 px-3 py-2 text-xs text-zinc-200 hover:bg-white/[0.06]"
                       >
                         <Sparkles className="h-3.5 w-3.5" /> Social copy
                       </button>
@@ -1002,7 +1003,7 @@ export function ProjectResults({
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => react(clipNumber, 'like')}
@@ -1035,7 +1036,7 @@ export function ProjectResults({
           })}
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
           {orderedEntries.map(({ clip, clipNumber }) => {
             const breakdown = computeScoreBreakdown(clip);
             const tone = scoreTone(breakdown.overall);
@@ -1051,7 +1052,7 @@ export function ProjectResults({
             return (
               <article
                 key={clipNumber}
-                className={`flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-[#111115] p-3 hover:border-violet-500/40 ${
+                className={`flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-[#111115] p-4 hover:border-violet-500/40 ${
                   reaction === 'dislike' ? 'opacity-60' : ''
                 }`}
               >
@@ -1073,7 +1074,7 @@ export function ProjectResults({
                   </span>
                 </div>
                 <p className="line-clamp-2 text-xs font-semibold text-white">{clipHookTitle(clip)}</p>
-                <div className="mt-auto flex items-center gap-1.5">
+                <div className="mt-auto flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => onEditClip(clipNumber)}
@@ -1085,7 +1086,13 @@ export function ProjectResults({
                     <button
                       type="button"
                       disabled={downloadingClip?.clipNumber === clipNumber}
-                      onClick={() => setDownloadMenuClip((prev) => (prev === clipNumber ? null : clipNumber))}
+                      onClick={(event) => {
+                        // The menu is 224px wide: open it rightwards when it would run under the sidebar.
+                        const button = event.currentTarget;
+                        const edge = button.closest('main')?.getBoundingClientRect().left ?? 0;
+                        setDownloadMenuFromLeft(button.getBoundingClientRect().right - 224 < edge + 8);
+                        setDownloadMenuClip((prev) => (prev === clipNumber ? null : clipNumber));
+                      }}
                       className="grid h-8 w-8 place-items-center rounded-xl border border-white/12 text-zinc-200 hover:bg-white/[0.08] disabled:opacity-60"
                       title="Download resolution"
                       aria-label="Download clip"
@@ -1098,7 +1105,7 @@ export function ProjectResults({
                     </button>
                     {downloadMenuClip === clipNumber ? (
                       <div
-                        className="absolute right-0 bottom-10 z-40 w-56 rounded-2xl border border-white/12 bg-[#17171f] p-1.5 shadow-2xl text-xs"
+                        className={`studio-menu absolute bottom-full mb-2 z-40 w-56 ${downloadMenuFromLeft ? 'left-0 origin-[16px_100%]' : 'right-0 origin-[calc(100%-16px)_100%]'} rounded-[20px] border border-white/12 bg-[#17171f] p-2 shadow-2xl text-xs`}
                         onMouseLeave={() => setDownloadMenuClip(null)}
                       >
                         <p className="px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">

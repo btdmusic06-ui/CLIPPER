@@ -117,7 +117,7 @@ export function BrandKitView({
             <button
               type="button"
               onClick={() => setSection('templates')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 font-medium ${
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-1.5 font-medium ${
                 section === 'templates' ? 'bg-violet-500/20 text-white' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
@@ -126,7 +126,7 @@ export function BrandKitView({
             <button
               type="button"
               onClick={() => setSection('assets')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 font-medium ${
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-1.5 font-medium ${
                 section === 'assets' ? 'bg-violet-500/20 text-white' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
@@ -140,7 +140,7 @@ export function BrandKitView({
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Sticky 9:16 Live Preview */}
           <div className="lg:col-span-4">
-            <div className="lg:sticky lg:top-20 rounded-3xl border border-white/[0.08] bg-[#111115] p-4 space-y-3">
+            <div className="lg:sticky lg:top-20 rounded-2xl border border-white/[0.08] bg-[#111115] p-4 space-y-3">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="font-mono uppercase tracking-[0.14em] text-zinc-500">Live 9:16 Preview</span>
                 <span className="font-mono text-orange-300">{kit.caption_style}</span>
@@ -192,8 +192,8 @@ export function BrandKitView({
           </div>
 
           {/* Controls */}
-          <div className="lg:col-span-8 space-y-5">
-            <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
+          <div className="lg:col-span-8 space-y-6">
+            <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
               <div className="grid sm:grid-cols-2 gap-4">
                 <label className="block space-y-1.5 text-xs">
                   <span className="text-zinc-400">Template name</span>
@@ -216,7 +216,7 @@ export function BrandKitView({
 
               <div className="space-y-2">
                 <span className="text-xs text-zinc-400">Caption animation preset</span>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {CAPTION_PRESET_META.map((preset) => {
                     const active = kit.caption_style === preset.id;
                     return (
@@ -224,7 +224,7 @@ export function BrandKitView({
                         key={preset.id}
                         type="button"
                         onClick={() => setKit({ ...kit, caption_style: preset.id })}
-                        className={`rounded-2xl border p-2.5 text-left transition-all ${
+                        className={`rounded-[20px] border p-2 text-left transition-colors ${
                           active
                             ? 'border-violet-400/70 bg-violet-500/15 shadow-[0_0_0_1px_rgba(139,92,246,0.3)]'
                             : 'border-white/[0.08] bg-black/45 hover:border-white/20'
@@ -249,7 +249,7 @@ export function BrandKitView({
               </div>
             </section>
 
-            <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
+            <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
               <h3 className="text-sm font-semibold text-white">Typography &amp; Colors</h3>
               <div className="grid sm:grid-cols-2 gap-4 text-xs">
                 <div className="space-y-2">
@@ -260,6 +260,7 @@ export function BrandKitView({
                         key={hex}
                         type="button"
                         onClick={() => setKit({ ...kit, highlight: hex, accent: hex })}
+                        data-swatch
                         style={{ backgroundColor: hex }}
                         className={`h-7 w-7 rounded-full border-2 ${
                           kit.highlight.toUpperCase() === hex ? 'border-white scale-110' : 'border-transparent'
@@ -303,7 +304,7 @@ export function BrandKitView({
 
                 <div className="space-y-1.5">
                   <span className="text-zinc-400">Caption placement</span>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-3 gap-2">
                     {(['top', 'middle', 'bottom'] as const).map((pos) => (
                       <button
                         key={pos}
@@ -322,7 +323,7 @@ export function BrandKitView({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-4">
                 <label className="flex items-center gap-2 text-xs text-zinc-300">
                   <input
                     type="checkbox"
@@ -335,7 +336,7 @@ export function BrandKitView({
                   type="button"
                   disabled={saving}
                   onClick={() => void save()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-5 py-2.5 text-xs font-semibold text-white shadow-lg hover:opacity-95 disabled:opacity-60"
+                  className="studio-cta inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-6 py-2.5 text-xs font-semibold text-white shadow-lg hover:opacity-95 disabled:opacity-60"
                 >
                   <Save className="h-3.5 w-3.5" /> {saving ? 'Saving…' : 'Save Brand Template'}
                 </button>
@@ -352,7 +353,7 @@ export function BrandKitView({
               return (
                 <article
                   key={kind}
-                  className="flex flex-col justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#111115] p-5"
+                  className="flex flex-col justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#111115] p-6"
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
@@ -385,7 +386,7 @@ export function BrandKitView({
                     <button
                       type="button"
                       onClick={() => void upload(kind)}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
+                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
                     >
                       <Upload className="h-3.5 w-3.5" /> {value ? 'Replace' : 'Upload'}
                     </button>
@@ -405,8 +406,8 @@ export function BrandKitView({
           </div>
 
           {/* Multi-Asset B-Roll Library */}
-          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-base font-semibold text-white">Multi-Asset B-Roll Library</h3>
                 <p className="text-xs text-zinc-400">
@@ -434,7 +435,7 @@ export function BrandKitView({
                       onNotify?.(e instanceof Error ? e.message : 'B-roll upload failed', 'error');
                     }
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-violet-500 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-400"
+                  className="inline-flex items-center gap-2 rounded-xl bg-violet-500 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-400"
                 >
                   <Upload className="h-3.5 w-3.5" /> Upload B-Roll
                 </button>
@@ -446,7 +447,7 @@ export function BrandKitView({
                 No tagged B-Roll clips yet. Upload MP4 cutaways above.
               </div>
             ) : (
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {brollLib.map((asset) => (
                   <div
                     key={asset.id}

@@ -130,7 +130,7 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
       </div>
 
       {/* API Keys */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
+      <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
             <KeyRound className="h-4 w-4 text-orange-400" /> Bearer API Keys
@@ -149,7 +149,7 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
           <button
             type="button"
             onClick={() => void onCreateKey()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
+            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white hover:opacity-95"
           >
             <Plus className="h-3.5 w-3.5" /> Create key
           </button>
@@ -174,7 +174,7 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
             <p className="py-4 text-center text-xs text-zinc-500">No API keys created yet.</p>
           ) : (
             keys.map((k) => (
-              <div key={k.id} className="flex items-center justify-between gap-3 py-3 text-xs">
+              <div key={k.id} className="flex items-center justify-between gap-2 py-3 text-xs">
                 <div className={k.revoked ? 'opacity-60' : ''}>
                   <p className="font-medium text-white">
                     {k.name}{' '}
@@ -206,7 +206,7 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
       </section>
 
       {/* Webhooks */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-5 space-y-4">
+      <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
             <Webhook className="h-4 w-4 text-orange-400" /> Event Webhooks
@@ -238,7 +238,7 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
             <button
               type="button"
               onClick={() => void onCreateWebhook()}
-              className="rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
+              className="rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
             >
               Add
             </button>
