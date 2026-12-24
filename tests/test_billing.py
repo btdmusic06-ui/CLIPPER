@@ -520,14 +520,17 @@ def test_admin_unlimited_allowance_and_entitlement_bypass(billing_env, monkeypat
     assert me['entitlements']['watermark_free'] is False
     assert 'teams' in me['entitlements']['features']
 
-    # Admin via CLIPPER_ADMIN_EMAILS env var (even if DB role was 'user')
+    # The retired CLIPPER_ADMIN_EMAILS setting grants nothing: an unverified address is not proof of ownership
     monkeypatch.setenv('CLIPPER_ADMIN_EMAILS', 'env-admin@example.com')
     env_admin_id = accounts.register(path, 'env-admin@example.com', 'StrongPassword123!')
-    with accounts.closing(accounts.connect(path)) as c, c:
-        c.execute("UPDATE accounts SET role='user' WHERE id=?", (env_admin_id,))
+    assert accounts.verify(path, 'env-admin@example.com', 'StrongPassword123!') == env_admin_id
+    env_acct = accounts.account(path, env_admin_id)
+    assert env_acct['role'] == 'user'
+    assert env_acct['unlimited'] is False
+    # Only the stored role, set by the machine owner, grants admin
+    assert accounts.set_role_by_email(path, 'env-admin@example.com', 'admin')['role'] == 'admin'
     assert accounts.charge(path, env_admin_id, 300) is True
     env_acct = accounts.account(path, env_admin_id)
-    assert env_acct['role'] == 'admin'
     assert env_acct['unlimited'] is True
     auth.enforce_resolution(env_acct, '4k')
     auth.enforce_feature(env_acct, 'teams')

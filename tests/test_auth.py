@@ -236,6 +236,76 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(blocked.status_code, 429)
         self.assertIn('retry-after', {k.lower() for k in blocked.headers.keys()})
 
+    def test_locked_out_login_refuses_the_correct_password_too(self):
+        self.register(self.c, 'lockout@example.com')
+        for _ in range(10):
+            self.c.post('/auth/login', json={'email': 'lockout@example.com', 'password': 'wrong-password-123'})
+        right = self.c.post('/auth/login', json={'email': 'lockout@example.com', 'password': PASSWORD})
+        self.assertEqual(right.status_code, 429)
+        self.assertNotIn(api.COOKIE, right.cookies)
+
+    def test_spoofed_forwarded_for_does_not_reset_the_lockout(self):
+        self.register(self.c, 'spoof@example.com')
+        codes = [
+            self.c.post('/auth/login', json={'email': 'spoof@example.com', 'password': 'wrong-password-123'},
+                        headers={'X-Forwarded-For': f'203.0.113.{i}'}).status_code
+            for i in range(12)
+        ]
+        self.assertEqual(codes[:10], [401] * 10)
+        self.assertEqual(codes[10:], [429, 429])
+
+    def test_failures_spread_over_many_ips_lock_the_account(self):
+        self.register(self.c, 'spread@example.com')
+        for i in range(api.LOGIN_FAILURES_PER_ACCOUNT):
+            peer = TestClient(api.app, client=(f'198.51.100.{i}', 40000))
+            self.assertEqual(peer.post('/auth/login', json={'email': 'spread@example.com', 'password': 'wrong-password-123'}).status_code, 401)
+        fresh = TestClient(api.app, client=('192.0.2.1', 40000))
+        self.assertEqual(fresh.post('/auth/login', json={'email': 'spread@example.com', 'password': PASSWORD}).status_code, 429)
+
+    def test_listed_admin_email_alone_grants_nothing_until_owner_grants_it(self):
+        from clipper import admin_cli
+        old = os.environ.get('CLIPPER_ADMIN_EMAILS')
+        os.environ['CLIPPER_ADMIN_EMAILS'] = 'boss@example.com'
+        try:
+            self.register(self.c, 'boss@example.com')
+            self.assertEqual(self.login(self.c, 'boss@example.com').json()['role'], 'user')
+            self.assertEqual(self.c.get('/api/admin/users').status_code, 403)
+        finally:
+            if old is None:
+                os.environ.pop('CLIPPER_ADMIN_EMAILS', None)
+            else:
+                os.environ['CLIPPER_ADMIN_EMAILS'] = old
+
+        self.assertEqual(admin_cli.main(['promote', 'boss@example.com', '--data', str(self.root)]), 0)
+        self.assertEqual(self.c.get('/api/admin/users').status_code, 200)
+        self.assertEqual(admin_cli.main(['demote', 'boss@example.com', '--data', str(self.root)]), 0)
+        self.assertEqual(self.c.get('/api/admin/users').status_code, 403)
+        self.assertEqual(admin_cli.main(['grant', 'nobody@example.com', '--data', str(self.root)]), 1)
+
+    def test_client_ip_only_believes_forwarded_for_from_trusted_proxies(self):
+        from starlette.requests import Request
+
+        def ip(peer, xff=None, trusted=None):
+            headers = [(b'x-forwarded-for', xff.encode())] if xff else []
+            req = Request({'type': 'http', 'method': 'GET', 'path': '/', 'headers': headers, 'client': (peer, 1234)})
+            old = os.environ.pop('CLIPPER_TRUSTED_PROXIES', None)
+            if trusted is not None:
+                os.environ['CLIPPER_TRUSTED_PROXIES'] = trusted
+            try:
+                return api._client_ip(req)
+            finally:
+                os.environ.pop('CLIPPER_TRUSTED_PROXIES', None)
+                if old is not None:
+                    os.environ['CLIPPER_TRUSTED_PROXIES'] = old
+
+        self.assertEqual(ip('203.0.113.9', '1.2.3.4'), '203.0.113.9')            # untrusted peer: header ignored
+        self.assertEqual(ip('127.0.0.1', '1.2.3.4'), '1.2.3.4')                  # local Next.js proxy
+        self.assertEqual(ip('127.0.0.1', 'spoofed, 1.2.3.4'), '1.2.3.4')         # proxy appended the real client
+        self.assertEqual(ip('::ffff:127.0.0.1', '1.2.3.4'), '1.2.3.4')
+        self.assertEqual(ip('127.0.0.1'), '127.0.0.1')
+        self.assertEqual(ip('10.0.0.5', 'spoofed, 1.2.3.4, 10.0.0.7', trusted='10.0.0.0/8'), '1.2.3.4')
+        self.assertEqual(ip('127.0.0.1', '1.2.3.4', trusted='10.0.0.0/8'), '127.0.0.1')
+
     def test_change_password_and_revoke_other_sessions(self):
         self.register(self.c, 'pw@example.com')
         c1 = TestClient(api.app)

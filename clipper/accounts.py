@@ -76,20 +76,23 @@ def _usage_rolled(period: str, usage_date: str | None) -> bool:
     return False
 
 
-def _admin_emails() -> set[str]:
-    raw = os.environ.get('CLIPPER_ADMIN_EMAILS', '')
-    return {item.strip().lower() for item in raw.split(',') if item.strip()}
+def legacy_admin_emails_set() -> bool:
+    """True when the retired CLIPPER_ADMIN_EMAILS setting is still configured (it grants nothing now)."""
+    return bool(os.environ.get('CLIPPER_ADMIN_EMAILS', '').strip())
 
 
 def is_admin_account(acct: dict | sqlite3.Row | None) -> bool:
+    """Admin rights come only from the stored role.
+
+    An email address alone never makes an account admin: addresses are not verified, so
+    whoever registered a listed address first would have become admin. Grant the role
+    with `clipper-admin promote <email>` on the machine that runs the engine.
+    """
     if not acct:
         return False
     keys = set(acct.keys())
     role = (acct['role'] or 'user') if 'role' in keys else 'user'
-    if str(role).strip().lower() == 'admin':
-        return True
-    email = (acct['email'] or '') if 'email' in keys else ''
-    return str(email).strip().lower() in _admin_emails()
+    return str(role).strip().lower() == 'admin'
 
 
 def is_admin_id(path, account_id: str | None) -> bool:
@@ -219,7 +222,7 @@ def register(path, email, password, display_name: str = ''):
     if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email) or len(email) > 254 or not 12 <= len(password) <= 128:
         raise ValueError('Invalid email or password length')
     clean_name = (display_name or '').strip()[:80]
-    role = 'admin' if email in _admin_emails() else 'user'
+    role = 'user'
     salt = secrets.token_hex(16)
     id = uuid.uuid4().hex
     now = _utc_now()
@@ -242,10 +245,7 @@ def verify(path, email, password):
         salt, stored = r['password'].split(':')
         if not hmac.compare_digest(stored, digest(password, salt)):
             return None
-        if r['email'] in _admin_emails() and (r['role'] or 'user') != 'admin':
-            c.execute("UPDATE accounts SET role='admin', last_active_at=?, updated_at=? WHERE id=?", (_utc_now(), _utc_now(), r['id']))
-        else:
-            c.execute('UPDATE accounts SET last_active_at=? WHERE id=?', (_utc_now(), r['id']))
+        c.execute('UPDATE accounts SET last_active_at=? WHERE id=?', (_utc_now(), r['id']))
         return r['id']
 
 
@@ -342,6 +342,18 @@ def set_role(path, account_id: str, role: str) -> dict | None:
         if cur.rowcount == 0:
             return None
     return account(path, account_id)
+
+
+def set_role_by_email(path, email: str, role: str) -> dict | None:
+    """Set an existing account's role by its email. None when no account has that email."""
+    with closing(connect(path)) as c:
+        r = c.execute('SELECT id FROM accounts WHERE email=?', ((email or '').strip().lower(),)).fetchone()
+    return set_role(path, r['id'], role) if r else None
+
+
+def list_admin_emails(path) -> list[str]:
+    with closing(connect(path)) as c:
+        return [r['email'] for r in c.execute("SELECT email FROM accounts WHERE role='admin' ORDER BY email")]
 
 
 def update_profile(path, account_id: str, *, display_name: str | None = None, retention_days: int | None = None) -> dict | None:

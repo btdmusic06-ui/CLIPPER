@@ -196,6 +196,28 @@ class AuthRateLimiter:
             q.append(now)
             return True, 0
 
+    def retry_after(self, key: str, *, limit: int = 10, window: float = 900.0) -> int:
+        """Seconds until `key` may try again (0 = allowed). Records nothing."""
+        now = time.monotonic()
+        cutoff = now - window
+        with self._lock:
+            q = self._hits.get(key)
+            if not q:
+                return 0
+            while q and q[0] <= cutoff:
+                q.popleft()
+            if not q:
+                self._hits.pop(key, None)
+                return 0
+            if len(q) >= limit:
+                return max(1, int(window - (now - q[0])))
+            return 0
+
+    def record(self, key: str) -> None:
+        """Count one attempt against `key` (e.g. a failed login)."""
+        with self._lock:
+            self._hits.setdefault(key, deque()).append(time.monotonic())
+
     def clear_key(self, key: str) -> None:
         with self._lock:
             self._hits.pop(key, None)

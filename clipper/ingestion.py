@@ -548,6 +548,13 @@ def transcribe_video(
     device: str | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Transcribe a local video with Faster-Whisper using RTX 5070 CUDA float16 + clean CPU int8 fallback."""
+    try:
+        import faster_whisper  # noqa: F401
+    except ImportError as exc:
+        raise RuntimeError(
+            'Speech-to-text is not installed (faster-whisper). Re-run the CLIPEX setup, '
+            'or run: pip install faster-whisper'
+        ) from exc
     media_env.configure_cuda_dlls()
     media_env.configure_model_cache_env()
 

@@ -137,3 +137,13 @@ class LocalDiarizationUnitTests(unittest.TestCase):
         self.assertEqual(mixed_labels[0], mixed_labels[2])
         self.assertEqual(mixed_labels[1], mixed_labels[3])
         self.assertNotEqual(mixed_labels[0], mixed_labels[1])
+
+
+def test_transcribe_without_faster_whisper_explains_how_to_install(monkeypatch, tmp_path):
+    import sys
+    import pytest
+    from clipper import ingestion
+
+    monkeypatch.setitem(sys.modules, 'faster_whisper', None)  # import now raises ImportError
+    with pytest.raises(RuntimeError, match='pip install faster-whisper'):
+        ingestion.transcribe_video(tmp_path / 'missing.mp4')

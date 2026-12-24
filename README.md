@@ -58,8 +58,8 @@ Billing is off by default. To enable it, fill the `STRIPE_*` values in `.env` (c
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
-# optional:
+pip install -e ".[dev]"   # includes Faster-Whisper speech-to-text
+# optional speaker diarization and face tracking:
 # pip install -e ".[analysis]"
 # export HF_TOKEN=...   # required before pyannote.audio can load models
 uvicorn clipper.api:app --host 127.0.0.1 --port 8000
@@ -104,6 +104,6 @@ pytest -q
 ## Windows notes
 
 - FFmpeg with libass must be on PATH.
-- `pip install -e ".[analysis]"` installs Faster-Whisper, PyAV, pyannote.audio, InsightFace, and ONNX Runtime.
+- Faster-Whisper (speech-to-text) is part of the base install. `pip install -e ".[analysis]"` adds pyannote.audio, InsightFace, ONNX Runtime and CUDA cuBLAS.
 - Set `HF_TOKEN` before expecting pyannote speaker diarization to become active.
 - Cookie sessions use `SameSite=Strict`. The Vite renderer and Electron `app://clipper` protocol proxy API calls so the session cookie stays first-party.
