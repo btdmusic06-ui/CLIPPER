@@ -462,7 +462,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
   }
 
   function navigate(nextView: StudioView, nextProducerTab?: ProducerTabId) {
-    const safeView: StudioView = nextView === 'engines' && account?.role !== 'admin' ? 'labs' : nextView;
+    const safeView: StudioView = nextView === 'engines' && account?.role !== 'admin' && account?.role !== 'owner' ? 'labs' : nextView;
     setView(safeView);
     setNotificationsOpen(false);
     setSupportOpen(false);
@@ -523,7 +523,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
     );
   }
 
-  const isAdmin = account?.role === 'admin';
+  const isAdmin = account?.role === 'admin' || account?.role === 'owner';
   const isEditor = view === 'editor';
   const labsSubnav = isAdmin ? LABS_SUBNAV : LABS_SUBNAV.filter((item) => item.id !== 'engines');
   const showLabsStrip =

@@ -184,7 +184,10 @@ def current_account(request: Request):
         info = api_keys.authenticate_bearer(db_path(), raw_key)
         if not info:
             raise HTTPException(401, 'Invalid or revoked API key')
-        allowed, limit, remaining = api_keys.rate_limiter.check(info['_api_key']['id'], limit_override=auth.api_rate_limit_for_plan(info.get('plan')))
+        plan_limit = 'business' if auth.is_admin(info) else info.get('plan')
+        allowed, limit, remaining = api_keys.rate_limiter.check(
+            info['_api_key']['id'], limit_override=auth.api_rate_limit_for_plan(plan_limit),
+        )
         request.state.rate_limit = (limit, remaining)
         if not allowed:
             raise HTTPException(
@@ -271,7 +274,7 @@ def _clear_session_cookie(response: Response) -> None:
 
 
 def require_admin(account: dict = Depends(current_account)):
-    if account.get('role') != 'admin':
+    if not accounts.is_admin_account(account):
         raise HTTPException(403, 'Administrator access required')
     return account
 
@@ -974,7 +977,7 @@ def _sanitize_capabilities_for_public(caps: dict) -> dict:
 def api_capabilities(request: Request, refresh: int = 0):
     caps = media_env.capabilities(refresh=bool(refresh))
     acct = _optional_account(request)
-    if acct and acct.get('role') == 'admin':
+    if acct and accounts.is_admin_account(acct):
         return caps
     return _sanitize_capabilities_for_public(caps)
 
@@ -1103,7 +1106,7 @@ def status(id: str, account: dict = Depends(current_account)):
         if logs and isinstance(logs[-1], dict) and logs[-1].get('message'):
             info['status_message'] = str(logs[-1]['message'])
     if info.get('error'):
-        info['error'] = _sanitize_error_text(info['error'], is_admin=(account.get('role') == 'admin'))
+        info['error'] = _sanitize_error_text(info['error'], is_admin=accounts.is_admin_account(account))
     return info
 
 
@@ -1264,7 +1267,7 @@ def export_zip(id: str, body: BatchZipRequest, account: dict = Depends(current_a
 @app.get('/projects')
 def list_projects(account: dict = Depends(current_account)):
     with closing(db()) as c:
-        is_admin = account.get('role') == 'admin'
+        is_admin = accounts.is_admin_account(account)
         rows = [
             dict(id=r[0], status=r[1], error=_sanitize_error_text(r[2], is_admin=is_admin))
             for r in c.execute('SELECT id,status,error FROM jobs WHERE owner=? ORDER BY rowid DESC', (account['id'],))
@@ -1413,7 +1416,8 @@ def recover_interrupted():
     if accounts.legacy_admin_emails_set():
         logging.getLogger('uvicorn.error').warning(
             'CLIPPER_ADMIN_EMAILS no longer grants admin rights (email addresses are not verified). '
-            'Existing admins keep their role; to add one, run: clipper-admin promote <email>'
+            'Existing admins and owners keep their role; to add an admin, run: clipper-admin promote <email> '
+            '(or clipper-admin owner <email> for the platform owner)'
         )
     qdb = db_path()
     try:
@@ -1800,17 +1804,29 @@ def webhooks_list(account: dict = Depends(current_account)):
 def webhooks_create(body: WebhookCreateRequest, account: dict = Depends(current_account)):
     auth.enforce_feature(account, 'api_keys')
     try:
-        return api_keys.create_webhook(
+        created = api_keys.create_webhook(
             db_path(), account['id'], body.url, events=body.events, secret=body.secret, enabled=body.enabled
         )
     except (ValueError, ingestion.UnsafeURLError) as exc:
         raise HTTPException(422, str(exc))
+    try:
+        teams.log_audit(
+            db_path(), account['id'], 'webhook.created', 'webhook', created['id'],
+            {'events': created.get('events', []), 'enabled': bool(created.get('enabled', True))},
+        )
+    except Exception:
+        pass
+    return created
 
 
 @app.delete('/api/webhooks/{webhook_id}')
 def webhooks_delete(webhook_id: str, account: dict = Depends(current_account)):
     if not api_keys.delete_webhook(db_path(), account['id'], webhook_id):
         raise HTTPException(404, 'Webhook not found')
+    try:
+        teams.log_audit(db_path(), account['id'], 'webhook.deleted', 'webhook', webhook_id, {})
+    except Exception:
+        pass
     return {'id': webhook_id, 'deleted': True}
 
 
@@ -3016,7 +3032,7 @@ def api_storage_multipart_abort(upload_id: str, account: dict = Depends(current_
 
 @app.get('/api/jobs')
 def api_list_jobs(status: str | None = None, limit: int = 50, account: dict = Depends(current_account)):
-    is_admin = account.get('role') == 'admin'
+    is_admin = accounts.is_admin_account(account)
     return {
         'queue': queue_worker.queue_status(),
         'jobs': [_sanitize_job_for_user(j, is_admin=is_admin) for j in queue_worker.list_jobs(db_path(), owner=account['id'], status=status, limit=limit)],
@@ -3028,7 +3044,7 @@ def api_get_job(job_id: str, account: dict = Depends(current_account)):
     item = queue_worker.get_job(db_path(), job_id)
     if not item:
         raise HTTPException(404, 'Job not found')
-    is_admin = account.get('role') == 'admin'
+    is_admin = accounts.is_admin_account(account)
     if item['owner'] != account['id'] and not is_admin:
         raise HTTPException(403, 'Access denied')
     return _sanitize_job_for_user(item, is_admin=is_admin)
@@ -3037,7 +3053,7 @@ def api_get_job(job_id: str, account: dict = Depends(current_account)):
 @app.post('/api/jobs/{job_id}/cancel')
 def api_cancel_job(job_id: str, account: dict = Depends(current_account)):
     try:
-        item = queue_worker.cancel_job(db_path(), job_id, owner=account['id'], is_admin=(account.get('role') == 'admin'))
+        item = queue_worker.cancel_job(db_path(), job_id, owner=account['id'], is_admin=accounts.is_admin_account(account))
     except PermissionError:
         raise HTTPException(403, 'Access denied')
     if not item:
@@ -3050,7 +3066,7 @@ def api_cancel_job(job_id: str, account: dict = Depends(current_account)):
 @app.post('/api/jobs/{job_id}/retry')
 def api_retry_job(job_id: str, account: dict = Depends(current_account)):
     try:
-        item = queue_worker.retry_job(db_path(), job_id, owner=account['id'], is_admin=(account.get('role') == 'admin'))
+        item = queue_worker.retry_job(db_path(), job_id, owner=account['id'], is_admin=accounts.is_admin_account(account))
     except PermissionError:
         raise HTTPException(403, 'Access denied')
     if not item:
@@ -3365,6 +3381,13 @@ def api_admin_update_user(user_id: str, body: AdminUserUpdateRequest, request: R
     target = accounts.account(db_path(), user_id)
     if not target:
         raise HTTPException(404, 'User not found')
+    if accounts.is_owner_account(target):
+        # Owner is granted only by the local operator CLI, so HTTP admins cannot change it.
+        admin.log_admin_action(
+            db_path(), account['id'], 'user.update_blocked', target_user_id=user_id,
+            metadata=body.model_dump(exclude_none=True), ip_address=_client_ip(request),
+        )
+        raise HTTPException(403, 'Owner accounts are managed by the server operator')
     if body.role is not None:
         target = accounts.set_role(db_path(), user_id, body.role) or target
     if body.plan is not None:
@@ -4063,7 +4086,7 @@ def api_openmotion_cancel_job(job_id: str, account: dict = Depends(current_accou
     if not item or not str(item.get('job_type') or '').startswith('openmotion_'):
         raise HTTPException(404, 'OpenMotion job not found')
     try:
-        updated = queue_worker.cancel_job(db_path(), job_id, owner=account['id'], is_admin=(account.get('role') == 'admin'))
+        updated = queue_worker.cancel_job(db_path(), job_id, owner=account['id'], is_admin=accounts.is_admin_account(account))
     except PermissionError:
         raise HTTPException(403, 'Access denied')
     return _om_format_job(updated or item)
@@ -4131,7 +4154,7 @@ class EngineClipRequest(BaseModel):
 def api_render_engines(request: Request, refresh: int = 0):
     info = render_engines.probe_render_engines(refresh=bool(refresh))
     acct = _optional_account(request)
-    if acct and acct.get('role') == 'admin':
+    if acct and accounts.is_admin_account(acct):
         return info
     return render_engines.sanitize_render_engines_for_public(info)
 

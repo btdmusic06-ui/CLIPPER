@@ -75,6 +75,7 @@ RESOLUTION_ORDER = {'720p': 1, '1080p': 2, '1440p': 3, '4k': 4}
 
 
 def is_admin(account: dict[str, Any] | None) -> bool:
+    """Administrator-level access: stored role admin or platform owner."""
     return accounts.is_admin_account(account)
 
 

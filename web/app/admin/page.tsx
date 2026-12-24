@@ -174,7 +174,7 @@ export default function AdminPage() {
       setLoading(false);
       return;
     }
-    if (!authenticated || account?.role !== 'admin') {
+    if (!authenticated || (account?.role !== 'admin' && account?.role !== 'owner')) {
       setDenied(true);
       setLoading(false);
       return;

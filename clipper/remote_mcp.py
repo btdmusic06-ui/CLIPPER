@@ -28,7 +28,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
-from clipper import accounts, api_keys, auth
+from clipper import accounts, api_keys, auth, teams
 from clipper.mcp_server import ClipperMCPServer
 
 CODE_TTL = 300
@@ -302,6 +302,13 @@ and clips, import videos and render edits as <b>{html.escape(str(account.get("em
         client = _client(db_path(), row['client_id'])
         key = api_keys.create_key(db_path(), row['account_id'], f'{client["name"] if client else "AI app"} connection',
                                   ['read', 'write'])
+        try:
+            teams.log_audit(
+                db_path(), row['account_id'], 'api_key.created', 'api_key', key['id'],
+                {'name': key['name'], 'scopes': key['scopes'], 'source': 'oauth_mcp'},
+            )
+        except Exception:
+            pass
         return JSONResponse({'access_token': key['key'], 'token_type': 'Bearer', 'scope': 'read write'},
                             headers={'Cache-Control': 'no-store'})
 

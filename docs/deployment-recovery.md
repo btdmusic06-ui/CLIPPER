@@ -61,13 +61,24 @@ Apply once Supabase project is active:
 supabase db push --project-ref <CLIPPA_PROJECT_REF>
 ```
 
-## 5. Admin Role Management
+## 5. Admin and Owner Role Management
 
-Promote or demote an administrator strictly on the server:
+Grant or remove administrator and platform-owner roles strictly on the server. The owner
+role gets every premium feature and unlimited usage without a paid plan; the normal
+customer plan restrictions and Stripe billing are unchanged.
 ```powershell
+# Platform owner: register the account in CLIPEX first, then run this on the engine host
+E:\AI\ChaserClip\.venv\Scripts\python.exe -m clipper.admin_cli owner owner@example.com
+# Administrator
 E:\AI\ChaserClip\.venv\Scripts\python.exe -m clipper.admin_cli promote admin@example.com
+# Back to a normal customer
+E:\AI\ChaserClip\.venv\Scripts\python.exe -m clipper.admin_cli demote owner@example.com
 E:\AI\ChaserClip\.venv\Scripts\python.exe -m clipper.admin_cli list
 ```
+Roles are stored in SQLite and are never accepted from registration, profile updates, the
+HTTP admin API, or environment email lists. Every grant or removal is recorded in
+`admin_audit_logs` (`cli.role.owner`, `cli.role.admin`, `cli.role.user`). Add `--data <folder>`
+when the engine uses a non-default data folder.
 
 ## 6. Windows Auto-Startup & Crash Recovery
 

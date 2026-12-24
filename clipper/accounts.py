@@ -24,7 +24,7 @@ PLANS = {
 PLAN_ALIASES = {'creator': 'starter', 'agency': 'business'}
 SESSION_TTL = 7 * 24 * 3600
 RESET_TOKEN_TTL = 1800
-VALID_ROLES = ('user', 'admin')
+VALID_ROLES = ('user', 'admin', 'owner')
 
 
 def _utc_now() -> str:
@@ -81,18 +81,29 @@ def legacy_admin_emails_set() -> bool:
     return bool(os.environ.get('CLIPPER_ADMIN_EMAILS', '').strip())
 
 
-def is_admin_account(acct: dict | sqlite3.Row | None) -> bool:
-    """Admin rights come only from the stored role.
-
-    An email address alone never makes an account admin: addresses are not verified, so
-    whoever registered a listed address first would have become admin. Grant the role
-    with `clipper-admin promote <email>` on the machine that runs the engine.
-    """
+def _stored_role(acct: dict | sqlite3.Row | None) -> str:
     if not acct:
-        return False
+        return 'user'
     keys = set(acct.keys())
     role = (acct['role'] or 'user') if 'role' in keys else 'user'
-    return str(role).strip().lower() == 'admin'
+    role = str(role).strip().lower()
+    return role if role in VALID_ROLES else 'user'
+
+
+def is_owner_account(acct: dict | sqlite3.Row | None) -> bool:
+    """True only for the stored platform-owner role (granted by the local operator CLI)."""
+    return _stored_role(acct) == 'owner'
+
+
+def is_admin_account(acct: dict | sqlite3.Row | None) -> bool:
+    """Administrator-level rights come only from the stored role (admin or platform owner).
+
+    An email address alone never makes an account privileged: addresses are not verified, so
+    whoever registered a listed address first would have become admin. Grant admin with
+    `clipper-admin promote <email>` or owner with `clipper-admin owner <email>` on the machine
+    that runs the engine. Owner accounts get every premium entitlement without a subscription.
+    """
+    return _stored_role(acct) in ('admin', 'owner')
 
 
 def is_admin_id(path, account_id: str | None) -> bool:
@@ -187,9 +198,7 @@ def _format_account(r, c: sqlite3.Connection | None = None) -> dict:
     extra_credits = int(r['extra_credits'] or 0) if 'extra_credits' in keys else 0
     total_allowance = base_allowance + extra_credits
     is_admin = is_admin_account(r)
-    role_val = 'admin' if is_admin else ((r['role'] or 'user') if 'role' in keys else 'user')
-    if role_val not in VALID_ROLES:
-        role_val = 'user'
+    role_val = _stored_role(r)
     period = allowance_period(limits_plan)
     used = int(r['used'] or 0)
     usage_date = r['usage_date'] if 'usage_date' in keys else None
@@ -335,7 +344,7 @@ def account(path, id):
 def set_role(path, account_id: str, role: str) -> dict | None:
     clean_role = (role or '').strip().lower()
     if clean_role not in VALID_ROLES:
-        raise ValueError('Role must be user or admin')
+        raise ValueError('Role must be user, admin, or owner')
     now = _utc_now()
     with closing(connect(path)) as c, c:
         cur = c.execute('UPDATE accounts SET role=?, updated_at=? WHERE id=?', (clean_role, now, account_id))
@@ -354,6 +363,11 @@ def set_role_by_email(path, email: str, role: str) -> dict | None:
 def list_admin_emails(path) -> list[str]:
     with closing(connect(path)) as c:
         return [r['email'] for r in c.execute("SELECT email FROM accounts WHERE role='admin' ORDER BY email")]
+
+
+def list_owner_emails(path) -> list[str]:
+    with closing(connect(path)) as c:
+        return [r['email'] for r in c.execute("SELECT email FROM accounts WHERE role='owner' ORDER BY email")]
 
 
 def update_profile(path, account_id: str, *, display_name: str | None = None, retention_days: int | None = None) -> dict | None:

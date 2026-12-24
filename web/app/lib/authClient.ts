@@ -31,7 +31,7 @@ export const AccountSchema = z.object({
   email: z.string(),
   display_name: z.string().optional().default(''),
   plan: z.string(),
-  role: z.enum(['user', 'admin']).optional().default('user'),
+  role: z.enum(['user', 'admin', 'owner']).optional().default('user'),
   used: z.number(),
   allowance: z.number(),
   base_allowance: z.number().optional(),

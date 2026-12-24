@@ -621,7 +621,7 @@ function BillingDashboard() {
                 {logoutAllLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LogOut className="w-3.5 h-3.5" />}
                 Sign out all devices
               </button>
-              {data.account.role === 'admin' ? (
+              {data.account.role === 'admin' || data.account.role === 'owner' ? (
                 <Link
                   href="/admin"
                   className="inline-flex items-center gap-2 rounded-full bg-cyan-300 text-black text-[13px] font-semibold px-4 py-2 hover:bg-violet-200"
