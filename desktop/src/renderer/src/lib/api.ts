@@ -19,6 +19,11 @@ import type {
   PublishingPlan,
   Revision,
   SessionState,
+  SocialAccount,
+  SocialAnalyticsSummary,
+  SocialPlatformId,
+  SocialPlatformsResponse,
+  SocialPost,
   Tracking,
   VideoGenJob,
   VideoGenStatus,
@@ -804,4 +809,116 @@ export function facelessMediaUrl(jobId: string, kind: 'video' | 'poster' = 'vide
   const params = new URLSearchParams({ kind });
   if (download && kind === 'video') params.set('download', '1');
   return "/api/faceless/jobs/" + encodeURIComponent(jobId) + "/media?" + params.toString();
+}
+
+/* ── Social Accounts & Direct Video Publishing ───────────────────── */
+
+export async function getSocialPlatforms(): Promise<SocialPlatformsResponse> {
+  return request('/api/social/platforms');
+}
+
+export async function listSocialAccounts(platform?: SocialPlatformId): Promise<SocialAccount[]> {
+  const qs = platform ? `?platform=${encodeURIComponent(platform)}` : '';
+  const res = await request<{ accounts: SocialAccount[] }>(`/api/social/accounts${qs}`);
+  return res.accounts || [];
+}
+
+export async function startSocialOAuth(
+  platform: SocialPlatformId,
+  body: { desktop?: boolean; return_to?: string; reconnect_connection_id?: string } = {},
+): Promise<{
+  platform: SocialPlatformId;
+  authorize_url: string;
+  redirect_uri: string;
+  expires_at: string;
+  flow_id?: string;
+  poll_token?: string;
+}> {
+  return jsonRequest(`/api/social/oauth/${encodeURIComponent(platform)}/start`, 'POST', body);
+}
+
+export async function pollSocialOAuthFlow(
+  flowId: string,
+  pollToken: string,
+): Promise<{
+  flow_id: string;
+  platform: SocialPlatformId;
+  status: 'pending' | 'connected' | 'error' | 'cancelled' | 'expired';
+  error: string | null;
+  connection_ids: string[];
+  connections: SocialAccount[];
+}> {
+  return request(`/api/social/oauth/flows/${encodeURIComponent(flowId)}`, {
+    headers: { 'X-Flow-Token': pollToken },
+  });
+}
+
+export async function refreshSocialAccount(connectionId: string): Promise<SocialAccount> {
+  return request(`/api/social/accounts/${encodeURIComponent(connectionId)}/refresh`, { method: 'POST' });
+}
+
+export async function disconnectSocialAccount(connectionId: string): Promise<SocialAccount> {
+  return request(`/api/social/accounts/${encodeURIComponent(connectionId)}`, { method: 'DELETE' });
+}
+
+export async function uploadSocialThumbnail(file: File): Promise<{ thumbnail_path: string; filename: string; size_bytes: number }> {
+  const form = new FormData();
+  form.append('file', file);
+  return request('/api/social/thumbnails/upload', { method: 'POST', body: form });
+}
+
+export async function listSocialPosts(filters: { platform?: string; status?: string; project_id?: string } = {}): Promise<SocialPost[]> {
+  const params = new URLSearchParams();
+  if (filters.platform) params.set('platform', filters.platform);
+  if (filters.status) params.set('status', filters.status);
+  if (filters.project_id) params.set('project_id', filters.project_id);
+  const qs = params.toString();
+  const res = await request<{ posts: SocialPost[] }>(`/api/social/posts${qs ? `?${qs}` : ''}`);
+  return res.posts || [];
+}
+
+export async function getSocialPost(postId: string): Promise<SocialPost> {
+  return request(`/api/social/posts/${encodeURIComponent(postId)}`);
+}
+
+export async function createSocialPosts(body: {
+  project_id: string;
+  clip_index: number;
+  edit_revision?: string | null;
+  mode: 'draft' | 'scheduled' | 'immediate';
+  scheduled_at?: string | null;
+  timezone?: string;
+  idempotency_key?: string;
+  targets: Array<{
+    social_account_id: string;
+    title?: string;
+    caption?: string;
+    hashtags?: string[];
+    privacy?: string;
+    thumbnail_path?: string | null;
+    thumbnail_source?: string | null;
+    platform_options?: Record<string, unknown>;
+  }>;
+}): Promise<{ posts: SocialPost[]; post: SocialPost }> {
+  return jsonRequest('/api/social/posts', 'POST', body);
+}
+
+export async function publishSocialPostNow(postId: string): Promise<SocialPost> {
+  return request(`/api/social/posts/${encodeURIComponent(postId)}/publish-now`, { method: 'POST' });
+}
+
+export async function retrySocialPost(postId: string): Promise<SocialPost> {
+  return request(`/api/social/posts/${encodeURIComponent(postId)}/retry`, { method: 'POST' });
+}
+
+export async function cancelSocialPost(postId: string): Promise<{ id: string; status: string }> {
+  return request(`/api/social/posts/${encodeURIComponent(postId)}`, { method: 'DELETE' });
+}
+
+export async function syncSocialPostAnalytics(postId: string): Promise<SocialPost> {
+  return request(`/api/social/posts/${encodeURIComponent(postId)}/analytics/sync`, { method: 'POST' });
+}
+
+export async function getSocialAnalytics(): Promise<SocialAnalyticsSummary> {
+  return request('/api/social/analytics');
 }

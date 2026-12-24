@@ -12,7 +12,7 @@ from clipper import media_env
 from clipper import ingestion
 from clipper import vision
 from clipper import faceless
-from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
+from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, social, social_api, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
 from clipper.engine import candidates
 from clipper.advanced import rank, render
 from clipper.intelligence import ollama_embed, score_candidate
@@ -79,7 +79,8 @@ def state(id, status, error=None):
 @app.middleware('http')
 async def same_origin(request: Request, call_next):
     if (os.environ.get('CLIPPER_REQUIRE_GATEWAY_HMAC', '0').strip() in ('1', 'true', 'yes')
-            and not request.scope.get('clipper_internal')):
+            and not request.scope.get('clipper_internal')
+            and not social_api.is_public_social_request(request.method, request.url.path)):
         try:
             raw_body = await request.body()
             gateway_security.verify_gateway_hmac(request, raw_body)
@@ -1462,11 +1463,13 @@ def recover_interrupted():
         except Exception:
             state(id, 'failed', 'Recovery metadata unavailable')
     publishing.start_scheduler_worker(db_path, poll_interval=5.0)
+    social.start_social_worker(db_path, lambda: ROOT, poll_interval=10.0)
 
 
 @app.on_event('shutdown')
 def stop_background_workers():
     publishing.stop_scheduler_worker()
+    social.stop_social_worker()
 
 
 from clipper.editor import Timeline, timeline_spec, export_timeline
@@ -1763,6 +1766,7 @@ def _apply_caption_override(project_dir: Path, clip: dict, index: int) -> dict:
 # --- 1. API Keys & Webhooks ---
 
 remote_mcp.install(app, db_path=db_path, cookie=COOKIE, client_ip=_client_ip)
+social_api.install(app, db_path=db_path, root_dir=lambda: ROOT, current_account=current_account, clip_list=clip_list)
 
 
 @app.get('/api/keys')

@@ -1,0 +1,473 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CalendarDays,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  ExternalLink,
+  Link2,
+  Loader2,
+  Plug,
+  RefreshCw,
+  ShieldCheck,
+  Unplug,
+} from 'lucide-react';
+import type { ProducerTabId, StudioView } from '../components/StudioSidebar';
+import * as api from '../lib/api';
+import type {
+  PublishingPlan,
+  SocialAccount,
+  SocialPlatformId,
+  SocialPlatformsResponse,
+  SocialPlatformStatus,
+} from '../lib/types';
+
+const STATUS_BADGE: Record<string, string> = {
+  connected: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200',
+  token_expiring: 'border-amber-500/35 bg-amber-500/15 text-amber-200',
+  reauth_required: 'border-rose-500/35 bg-rose-500/15 text-rose-200',
+  error: 'border-rose-500/35 bg-rose-500/15 text-rose-200',
+  disconnected: 'border-white/10 bg-white/[0.06] text-zinc-400',
+};
+
+export function SocialAccountsView({
+  plans,
+  onNavigate,
+  onNotify,
+}: {
+  plans: PublishingPlan[];
+  onNavigate: (view: StudioView, producerTab?: ProducerTabId) => void;
+  onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
+}) {
+  const [meta, setMeta] = useState<SocialPlatformsResponse | null>(null);
+  const [accounts, setAccounts] = useState<SocialAccount[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string>('');
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState('');
+  const [pendingFlow, setPendingFlow] = useState<{
+    flowId: string;
+    pollToken: string;
+    platform: SocialPlatformId;
+  } | null>(null);
+
+  const isDesktop = typeof window !== 'undefined' && Boolean(window.clipper);
+
+  const load = useCallback(async () => {
+    setError('');
+    try {
+      const [pRes, aRes] = await Promise.all([
+        api.getSocialPlatforms(),
+        api.listSocialAccounts(),
+      ]);
+      setMeta(pRes);
+      setAccounts(aRes);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load social connections.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    // Surface web OAuth redirect result if returning from provider callback.
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const oauth = params.get('social_oauth');
+      const platform = params.get('platform');
+      if (oauth === 'ok') {
+        onNotify?.(`Connected ${platform || 'social'} account.`, 'success');
+      } else if (oauth === 'error') {
+        onNotify?.(params.get('error') || `Could not connect ${platform || 'social'} account.`, 'error');
+      }
+      if (oauth) {
+        params.delete('social_oauth');
+        params.delete('platform');
+        params.delete('count');
+        params.delete('error');
+        const nextQs = params.toString();
+        window.history.replaceState({}, '', `${window.location.pathname}${nextQs ? `?${nextQs}` : ''}`);
+      }
+    }
+  }, [load, onNotify]);
+
+  // Poll desktop-to-browser OAuth flow until completion/expiry.
+  useEffect(() => {
+    if (!pendingFlow) return;
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      void api
+        .pollSocialOAuthFlow(pendingFlow.flowId, pendingFlow.pollToken)
+        .then((res) => {
+          if (cancelled || res.status === 'pending') return;
+          setPendingFlow(null);
+          void load();
+          if (res.status === 'connected') {
+            onNotify?.(
+              `Connected ${res.connections.length} ${pendingFlow.platform} account${res.connections.length === 1 ? '' : 's'}.`,
+              'success',
+            );
+          } else {
+            onNotify?.(res.error || `OAuth flow ${res.status}.`, 'error');
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setPendingFlow(null);
+        });
+    }, 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [pendingFlow, load, onNotify]);
+
+  const byPlatform = useMemo(() => {
+    const map: Record<string, SocialAccount[]> = {};
+    for (const a of accounts) {
+      (map[a.platform] ||= []).push(a);
+    }
+    return map;
+  }, [accounts]);
+
+  const planCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const p of plans) map[p.platform] = (map[p.platform] || 0) + 1;
+    return map;
+  }, [plans]);
+
+  async function handleConnect(platform: SocialPlatformStatus, reconnectId?: string) {
+    setError('');
+    setBusyId(reconnectId || `connect:${platform.id}`);
+    try {
+      const res = await api.startSocialOAuth(platform.id, {
+        desktop: isDesktop,
+        return_to: '/studio?tool=socials',
+        reconnect_connection_id: reconnectId,
+      });
+      if (isDesktop && window.clipper && res.flow_id && res.poll_token) {
+        setPendingFlow({ flowId: res.flow_id, pollToken: res.poll_token, platform: platform.id });
+        await window.clipper.openExternal(res.authorize_url);
+        onNotify?.(`Complete ${platform.label} sign-in in your browser.`, 'info');
+      } else {
+        window.location.assign(res.authorize_url);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : `Could not start ${platform.label} OAuth.`;
+      setError(msg);
+      onNotify?.(msg, 'error');
+      setExpanded((prev) => ({ ...prev, [platform.id]: true }));
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function handleRefresh(acct: SocialAccount) {
+    setError('');
+    setBusyId(`refresh:${acct.id}`);
+    try {
+      await api.refreshSocialAccount(acct.id);
+      await load();
+      onNotify?.(`Refreshed token for ${acct.display_name || acct.username}.`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Token refresh failed.';
+      setError(msg);
+      onNotify?.(msg, 'error');
+      await load();
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function handleDisconnect(acct: SocialAccount) {
+    setError('');
+    setBusyId(`disconnect:${acct.id}`);
+    try {
+      await api.disconnectSocialAccount(acct.id);
+      await load();
+      onNotify?.(`Disconnected ${acct.display_name || acct.username}.`, 'info');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Disconnect failed.';
+      setError(msg);
+      onNotify?.(msg, 'error');
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  const latestPlan = plans[0];
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6 pb-10">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-white">
+            <Link2 className="h-5 w-5 text-zinc-300" /> Social accounts
+          </h2>
+          <p className="mt-1 text-sm text-zinc-400">
+            Connect multiple accounts per platform using official OAuth 2.0 APIs, with encrypted token storage and automatic refresh.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#1a1a1f] px-3 py-2 text-xs text-zinc-200 hover:bg-[#24242b]"
+          >
+            <RefreshCw className="h-3.5 w-3.5" /> Refresh
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('api')}
+            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#232328] px-4 py-2 text-xs font-medium text-white hover:bg-[#2e2e35]"
+          >
+            <Plug className="h-3.5 w-3.5" /> Webhook setup
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('calendar')}
+            className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-[#10121a] hover:bg-zinc-200"
+          >
+            <CalendarDays className="h-3.5 w-3.5" /> Open Calendar
+          </button>
+        </div>
+      </div>
+
+      {/* Encryption & Legacy Export Strip */}
+      <div className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-300">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center gap-1.5 text-emerald-300">
+            <ShieldCheck className="h-4 w-4" />
+            Tokens encrypted at rest ({meta?.encryption?.source === 'env' ? 'env key' : 'local keyfile'})
+          </span>
+          <span className="text-zinc-500">·</span>
+          <span>Existing webhook dispatch and manual <strong>.zip bundles</strong> remain available.</span>
+        </div>
+        {latestPlan ? (
+          <a
+            href={api.publishingBundleUrl(latestPlan.id)}
+            download
+            className="inline-flex items-center gap-2 rounded-lg border border-white/12 bg-[#232328] px-3 py-1.5 font-medium text-white hover:bg-[#2f2f36]"
+          >
+            <Download className="h-3.5 w-3.5" /> Latest bundle
+          </a>
+        ) : null}
+      </div>
+
+      {pendingFlow ? (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-violet-500/35 bg-violet-500/10 px-4 py-3 text-xs text-violet-100">
+          <span className="inline-flex items-center gap-2">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Waiting for you to finish <strong>{pendingFlow.platform}</strong> authorization in your browser…
+          </span>
+          <button
+            type="button"
+            onClick={() => setPendingFlow(null)}
+            className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] hover:bg-white/[0.08]"
+          >
+            Cancel wait
+          </button>
+        </div>
+      ) : null}
+
+      {error ? (
+        <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
+          {error}
+        </div>
+      ) : null}
+
+      {loading ? (
+        <div className="flex items-center justify-center gap-2 py-16 text-xs text-zinc-400">
+          <Loader2 className="h-4 w-4 animate-spin" /> Loading platform integrations…
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {(meta?.platforms || []).map((platform) => {
+            const list = byPlatform[platform.id] || [];
+            const activeList = list.filter((a) => a.status !== 'disconnected');
+            const isOpen = Boolean(expanded[platform.id]);
+            const queuedCount = planCounts[platform.id] || 0;
+
+            return (
+              <div
+                key={platform.id}
+                className="flex flex-col rounded-2xl border border-white/[0.08] bg-[#151518] p-5 space-y-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-[15px] font-semibold text-white">{platform.label}</h3>
+                      {platform.configured ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-200">
+                          <CheckCircle2 className="h-3 w-3" /> OAuth ready
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-200">
+                          <AlertTriangle className="h-3 w-3" /> Credentials needed
+                        </span>
+                      )}
+                      {queuedCount > 0 ? (
+                        <span className="rounded-full bg-white/[0.07] px-2 py-0.5 font-mono text-[10px] text-zinc-300">
+                          {queuedCount} legacy queued
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="text-xs text-zinc-400">{platform.notes}</p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={!platform.configured || busyId === `connect:${platform.id}`}
+                    onClick={() => void handleConnect(platform)}
+                    className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-xs font-semibold text-black hover:bg-zinc-200 disabled:opacity-40"
+                    title={platform.configured ? `Connect ${platform.label} account` : `Missing: ${platform.missing_env.join(', ')}`}
+                  >
+                    {busyId === `connect:${platform.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}
+                    {activeList.length > 0 ? 'Add account' : 'Connect Account'}
+                  </button>
+                </div>
+
+                {/* Connected Accounts List */}
+                {list.length > 0 ? (
+                  <div className="space-y-2">
+                    {list.map((acct) => (
+                      <div
+                        key={acct.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-black/40 p-3"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          {acct.avatar_url ? (
+                            <img src={acct.avatar_url} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover border border-white/10" />
+                          ) : (
+                            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/[0.08] font-mono text-[11px] uppercase text-zinc-200">
+                              {platform.id.slice(0, 2)}
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-white">
+                              {acct.display_name || acct.username}
+                            </p>
+                            <p className="truncate font-mono text-[10px] text-zinc-400">
+                              @{acct.username} · {acct.account_type}
+                            </p>
+                            {acct.last_error ? (
+                              <p className="mt-0.5 truncate text-[10px] text-rose-300">{acct.last_error}</p>
+                            ) : null}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] ${STATUS_BADGE[acct.status] || STATUS_BADGE.disconnected}`}>
+                            {acct.status}
+                          </span>
+                          {acct.status !== 'disconnected' && platform.supports_refresh ? (
+                            <button
+                              type="button"
+                              disabled={busyId === `refresh:${acct.id}`}
+                              onClick={() => void handleRefresh(acct)}
+                              className="rounded-lg border border-white/10 px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/[0.06]"
+                              title="Refresh OAuth token"
+                            >
+                              {busyId === `refresh:${acct.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Refresh'}
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            disabled={!platform.configured || busyId === acct.id}
+                            onClick={() => void handleConnect(platform, acct.id)}
+                            className="rounded-lg border border-white/10 px-2 py-1 text-[11px] text-zinc-200 hover:bg-white/[0.06] disabled:opacity-40"
+                          >
+                            Reconnect
+                          </button>
+                          {acct.status !== 'disconnected' ? (
+                            <button
+                              type="button"
+                              disabled={busyId === `disconnect:${acct.id}`}
+                              onClick={() => void handleDisconnect(acct)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[11px] text-rose-200 hover:bg-rose-500/20"
+                            >
+                              <Unplug className="h-3 w-3" /> Disconnect
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="rounded-xl border border-dashed border-white/10 px-3 py-3 text-xs text-zinc-500">
+                    No {platform.label} accounts connected.
+                  </p>
+                )}
+
+                {/* Developer Requirements & Setup Drawer */}
+                <div className="border-t border-white/[0.06] pt-2.5 flex items-center justify-between gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setExpanded((prev) => ({ ...prev, [platform.id]: !isOpen }))}
+                    className="inline-flex items-center gap-1 text-zinc-400 hover:text-zinc-200"
+                  >
+                    {isOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                    API setup &amp; review requirements
+                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('api')}
+                      className="text-zinc-400 hover:text-white"
+                    >
+                      Webhook
+                    </button>
+                    <a
+                      href={platform.docs_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-zinc-300 hover:text-white"
+                    >
+                      Docs <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                </div>
+
+                {isOpen ? (
+                  <div className="rounded-xl border border-white/[0.06] bg-black/50 p-3 space-y-2 text-[11px] text-zinc-300">
+                    <div>
+                      <span className="text-zinc-500">Required env vars: </span>
+                      <code className="font-mono text-zinc-200">{platform.required_env.join(', ')}</code>
+                    </div>
+                    {platform.missing_env.length > 0 ? (
+                      <div className="text-amber-300">
+                        Missing: <code className="font-mono">{platform.missing_env.join(', ')}</code>
+                      </div>
+                    ) : null}
+                    <div>
+                      <span className="text-zinc-500">Redirect URI: </span>
+                      <code className="font-mono text-zinc-200 break-all">{platform.redirect_uri}</code>
+                    </div>
+                    <div>
+                      <span className="text-zinc-500">Scopes: </span>
+                      <span className="font-mono text-zinc-300">{platform.scopes.join(', ')}</span>
+                    </div>
+                    <div>
+                      <span className="text-zinc-500">Access / pricing: </span>
+                      <span>{platform.api_tier}</span>
+                    </div>
+                    <div>
+                      <span className="text-zinc-500">Review / audit: </span>
+                      <span>{platform.review_requirements}</span>
+                    </div>
+                    {platform.requires_public_media_url && !platform.public_media_ready ? (
+                      <div className="text-amber-200">
+                        Requires public HTTPS video hosting (configure R2 or HTTPS <code className="font-mono">CLIPPER_PUBLIC_URL</code>).
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

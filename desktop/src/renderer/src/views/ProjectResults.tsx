@@ -17,6 +17,7 @@ import {
   Play,
   Scissors,
   Search,
+  Send,
   Sparkles,
   ThumbsDown,
   ThumbsUp,
@@ -24,6 +25,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { QuickScheduleModal } from '../components/QuickScheduleModal';
+import { SocialPublishModal } from '../components/SocialPublishModal';
 import type { ProducerTabId } from '../components/StudioSidebar';
 import { UpgradeResolutionModal } from '../components/UpgradeResolutionModal';
 import * as api from '../lib/api';
@@ -159,6 +161,7 @@ export function ProjectResults({
   onOpenMotion,
   onOpenTool,
   onRefreshPlans,
+  onOpenSocials,
   onNotify,
 }: {
   projectId: string;
@@ -168,6 +171,7 @@ export function ProjectResults({
   onOpenMotion?: (projectId: string, clipIndex: number) => void;
   onOpenTool: (tab: ProducerTabId) => void;
   onRefreshPlans?: () => Promise<void>;
+  onOpenSocials?: () => void;
   onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }) {
   const [project, setProject] = useState<ProjectSummary | null>(null);
@@ -190,6 +194,7 @@ export function ProjectResults({
   const [socialMap, setSocialMap] = useState<Record<number, { caption: string; hashtags: string[] }>>({});
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [scheduleClip, setScheduleClip] = useState<number | null>(null);
+  const [publishClip, setPublishClip] = useState<number | null>(null);
   const [zipping, setZipping] = useState(false);
   const [downloadMenuClip, setDownloadMenuClip] = useState<number | null>(null);
   const [downloadMenuFromLeft, setDownloadMenuFromLeft] = useState(false);
@@ -961,6 +966,13 @@ export function ProjectResults({
                       </div>
                       <button
                         type="button"
+                        onClick={() => setPublishClip(clipNumber)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
+                      >
+                        <Send className="h-3.5 w-3.5" /> Publish
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setScheduleClip(clipNumber)}
                         className="inline-flex items-center gap-2 rounded-xl border border-white/12 px-3 py-2 text-xs text-zinc-200 hover:bg-white/[0.06]"
                       >
@@ -1159,6 +1171,16 @@ export function ProjectResults({
         clipIndex={scheduleClip ?? 1}
         onClose={() => setScheduleClip(null)}
         onScheduled={onRefreshPlans}
+        onNotify={onNotify}
+      />
+
+      <SocialPublishModal
+        open={publishClip !== null}
+        projectId={projectId}
+        clipIndex={publishClip ?? 1}
+        onClose={() => setPublishClip(null)}
+        onDone={onRefreshPlans}
+        onOpenSocials={onOpenSocials}
         onNotify={onNotify}
       />
 

@@ -165,7 +165,7 @@ export async function setupEngine(report: (step: string, detail?: string) => voi
   await installFfmpeg((line) => report('Step 3 of 3: installing FFmpeg', line));
 
   report('Checking the local engine');
-  await run(python, ['-c', 'import fastapi, uvicorn, clipper.desktop_serve'], env, (line) => report('Checking the local engine', line), source);
+  await run(python, ['-c', 'import fastapi, uvicorn, cryptography, clipper.desktop_serve, clipper.social_api'], env, (line) => report('Checking the local engine', line), source);
   if (!existsSync(join(enginePaths().ffmpegBin, 'ffmpeg.exe')) || !existsSync(join(enginePaths().ffmpegBin, 'ffprobe.exe'))) {
     throw new Error('FFmpeg installation is incomplete. Please retry setup.');
   }

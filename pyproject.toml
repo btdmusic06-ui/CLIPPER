@@ -19,6 +19,7 @@ dependencies = [
   "Pillow>=10",
   "numpy",
   "stripe>=11.0",
+  "cryptography>=43",
   "psutil",
   # Speech-to-text. Every video without a supplied transcript needs it, so it is not optional.
   "faster-whisper>=1.0",

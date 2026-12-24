@@ -30,6 +30,7 @@ import {
   Save,
   Scissors,
   Search,
+  Send,
   Shield,
   SlidersHorizontal,
   SkipBack,
@@ -45,6 +46,7 @@ import {
 } from 'lucide-react';
 import { CaptionStylePreview } from '../components/CaptionStylePreview';
 import { QuickScheduleModal } from '../components/QuickScheduleModal';
+import { SocialPublishModal } from '../components/SocialPublishModal';
 import { UpgradeResolutionModal } from '../components/UpgradeResolutionModal';
 import * as api from '../lib/api';
 import { pickLocalFile, shareOrSaveVideoBlob } from '../lib/files';
@@ -121,6 +123,7 @@ export function Editor({
   onBack,
   onNotify,
   onRefreshPlans,
+  onOpenSocials,
 }: {
   projectId: string;
   initialClipIndex?: number;
@@ -129,6 +132,7 @@ export function Editor({
   onBack: () => void;
   onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
   onRefreshPlans?: () => Promise<void>;
+  onOpenSocials?: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -162,6 +166,7 @@ export function Editor({
   const [timelineOpen, setTimelineOpen] = useState(true);
   const [exportOpen, setExportOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
 
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
@@ -822,6 +827,14 @@ export function Editor({
             <option value="1440p">{isResolutionLocked('1440p', account ?? null).locked ? '1440p · Pro' : '1440p (2K)'}</option>
             <option value="4k">{isResolutionLocked('4k', account ?? null).locked ? '4K · Pro' : '4K UHD'}</option>
           </select>
+
+          <button
+            type="button"
+            onClick={() => setPublishOpen(true)}
+            className="hidden sm:inline-flex items-center gap-1 rounded-xl bg-white px-2.5 py-1.5 text-xs font-semibold text-black hover:bg-zinc-200"
+          >
+            <Send className="h-3.5 w-3.5" /> Publish
+          </button>
 
           <button
             type="button"
@@ -2508,6 +2521,17 @@ export function Editor({
         initialCaption={social ? `${social.caption}\n\n${social.hashtags.join(' ')}` : ''}
         onClose={() => setScheduleOpen(false)}
         onScheduled={onRefreshPlans}
+        onNotify={onNotify}
+      />
+
+      <SocialPublishModal
+        open={publishOpen}
+        projectId={projectId}
+        clipIndex={clipIndex}
+        initialCaption={social ? `${social.caption}\n\n${social.hashtags.join(' ')}` : ''}
+        onClose={() => setPublishOpen(false)}
+        onDone={onRefreshPlans}
+        onOpenSocials={onOpenSocials}
         onNotify={onNotify}
       />
 

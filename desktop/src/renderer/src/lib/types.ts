@@ -709,3 +709,146 @@ export interface FacelessJob {
   created_at: number;
   updated_at: number;
 }
+
+export type SocialPlatformId = 'youtube' | 'tiktok' | 'instagram' | 'facebook' | 'linkedin' | 'x';
+
+export interface SocialPlatformStatus {
+  id: SocialPlatformId;
+  label: string;
+  configured: boolean;
+  missing_env: string[];
+  required_env: string[];
+  optional_env: string[];
+  scopes: string[];
+  redirect_uri: string;
+  docs_url: string;
+  api_tier: string;
+  review_requirements: string;
+  supports_refresh: boolean;
+  supports_thumbnail: boolean;
+  supports_analytics: boolean;
+  supports_title: boolean;
+  supports_direct_upload: boolean;
+  requires_public_media_url: boolean;
+  public_media_ready: boolean;
+  max_caption_length: number;
+  max_title_length: number;
+  max_video_mb: number;
+  recommended_ratios: string[];
+  privacy_options: string[];
+  default_privacy: string;
+  notes: string;
+}
+
+export interface SocialPlatformsResponse {
+  platforms: SocialPlatformStatus[];
+  encryption: {
+    env_var: string;
+    source: string;
+    key_count: number;
+    env_configured: boolean;
+  };
+  public_media_ready: boolean;
+}
+
+export interface SocialAccount {
+  id: string;
+  platform: SocialPlatformId;
+  platform_account_id: string;
+  account_type: string;
+  username: string;
+  display_name: string;
+  avatar_url: string;
+  status: 'connected' | 'token_expiring' | 'reauth_required' | 'disconnected' | 'error';
+  has_refresh_token: boolean;
+  token_expires_at: string | null;
+  scopes: string[];
+  metadata: Record<string, unknown>;
+  last_error: string | null;
+  last_refreshed_at: string | null;
+  connected_at: string;
+  updated_at: string;
+  revoked_upstream?: boolean;
+}
+
+export interface SocialPostAttempt {
+  id: string;
+  attempt_number: number;
+  status: string;
+  remote_id: string | null;
+  error: string | null;
+  started_at: string;
+  finished_at: string;
+}
+
+export interface SocialPostAnalytics {
+  supported: boolean;
+  reason?: string;
+  views?: number;
+  likes?: number;
+  comments?: number;
+  shares?: number;
+  saves?: number;
+  reach?: number;
+  watch_time_ms?: number;
+}
+
+export interface SocialPost {
+  id: string;
+  social_account_id: string;
+  platform: SocialPlatformId;
+  project_id: string;
+  clip_index: number;
+  edit_revision: string | null;
+  title: string;
+  caption: string;
+  hashtags: string[];
+  has_thumbnail: boolean;
+  thumbnail_source: string | null;
+  privacy: string | null;
+  platform_options: Record<string, unknown>;
+  mode: 'draft' | 'scheduled' | 'immediate';
+  status: 'draft' | 'scheduled' | 'publishing' | 'published' | 'failed' | 'cancelled';
+  scheduled_at: string | null;
+  timezone: string;
+  idempotency_key: string | null;
+  remote_post_id: string | null;
+  remote_post_url: string;
+  remote_container_id: string;
+  status_detail: string;
+  attempts: number;
+  max_attempts: number;
+  next_retry_at: string | null;
+  last_error: string | null;
+  analytics: SocialPostAnalytics | null;
+  analytics_fetched_at: string | null;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+  duplicate?: boolean;
+  account?: {
+    id: string;
+    username: string;
+    display_name: string;
+    avatar_url: string;
+    status: string;
+  };
+  attempt_history?: SocialPostAttempt[];
+}
+
+export interface SocialAnalyticsSummary {
+  totals: {
+    published: number;
+    scheduled: number;
+    failed: number;
+    draft: number;
+    views: number;
+    likes: number;
+    comments: number;
+    shares: number;
+    saves: number;
+    reach: number;
+  };
+  by_platform: Record<string, { published: number; views: number; likes: number; comments: number; shares: number }>;
+  recent_published: SocialPost[];
+}

@@ -1,18 +1,15 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   ArrowRight,
   BarChart2,
-  CalendarDays,
-  Download,
   Film,
   FlaskConical,
   ImageIcon,
   Languages,
   LayoutGrid,
-  Link2,
   Play,
-  Plug,
+  RefreshCw,
   Search,
   Sparkles,
   Wand2,
@@ -20,7 +17,7 @@ import {
 import type { ProducerTabId, StudioView } from '../components/StudioSidebar';
 import * as api from '../lib/api';
 import { formatClock, shortId } from '../lib/format';
-import type { Account, Capabilities, ProjectSummary, PublishingPlan } from '../lib/types';
+import type { Account, Capabilities, ProjectSummary, PublishingPlan, SocialAnalyticsSummary } from '../lib/types';
 
 export function LabsHubView({
   caps,
@@ -190,6 +187,28 @@ export function AnalyticsView({
   onEdit: (id: string) => void;
   onNewImport: () => void;
 }) {
+  const [socialStats, setSocialStats] = useState<SocialAnalyticsSummary | null>(null);
+  const [syncing, setSyncing] = useState(false);
+
+  useEffect(() => {
+    void api.getSocialAnalytics().then(setSocialStats).catch(() => undefined);
+  }, []);
+
+  async function refreshSocialMetrics() {
+    setSyncing(true);
+    try {
+      const current = await api.getSocialAnalytics();
+      await Promise.all(
+        (current.recent_published || []).slice(0, 10).map((post) =>
+          api.syncSocialPostAnalytics(post.id).catch(() => null),
+        ),
+      );
+      setSocialStats(await api.getSocialAnalytics());
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   const stats = useMemo(() => {
     const completed = projects.filter((p) => p.status === 'complete');
     const totalClips = projects.reduce((sum, p) => sum + (p.meta?.clip_count ?? 0), 0);
@@ -341,117 +360,43 @@ export function AnalyticsView({
           )}
         </section>
       </div>
-    </div>
-  );
-}
 
-const SOCIAL_PLATFORMS = [
-  { id: 'youtube', label: 'YouTube Shorts', detail: '9:16 vertical up to 4K + FCPXML & SRT export' },
-  { id: 'tiktok', label: 'TikTok', detail: 'Animated captions + safe-zone overlay check' },
-  { id: 'instagram', label: 'Instagram Reels', detail: '9:16 & 4:5 exports with Brand Kit logo' },
-  { id: 'linkedin', label: 'LinkedIn', detail: '1:1 & 16:9 speaker-framed business clips' },
-  { id: 'x', label: 'X', detail: 'Punchy hook cuts with downloadable .zip bundles' },
-  { id: 'facebook', label: 'Facebook Reels', detail: 'Scheduled publishing bundles & webhook dispatch' },
-] as const;
-
-export function SocialAccountsView({
-  plans,
-  onNavigate,
-}: {
-  plans: PublishingPlan[];
-  onNavigate: (view: StudioView, producerTab?: ProducerTabId) => void;
-}) {
-  const counts = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const p of plans) {
-      map[p.platform] = (map[p.platform] || 0) + 1;
-    }
-    return map;
-  }, [plans]);
-
-  const latestPlan = plans[0];
-
-  return (
-    <div className="mx-auto max-w-6xl space-y-6 pb-10">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-white">
-            <Link2 className="h-5 w-5 text-zinc-300" /> Social accounts
-          </h2>
-          <p className="mt-1 text-sm text-zinc-400">
-            Prepare ready-to-post bundles for every channel or automate delivery through HMAC webhooks.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+      {/* Live Social Post Analytics */}
+      <section className="rounded-2xl border border-white/[0.08] bg-[#151518] p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-white">Published Social Performance</h3>
+            <p className="text-[11px] text-zinc-500">
+              Fetched from official platform APIs where supported (YouTube, Instagram, Facebook, X).
+            </p>
+          </div>
           <button
             type="button"
-            onClick={() => onNavigate('api')}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#232328] px-4 py-2 text-xs font-medium text-white hover:bg-[#2e2e35]"
+            disabled={syncing}
+            onClick={() => void refreshSocialMetrics()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#232328] px-3 py-1.5 text-xs text-white hover:bg-[#2f2f36] disabled:opacity-50"
           >
-            <Plug className="h-3.5 w-3.5" /> Webhook setup
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('calendar')}
-            className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-[#10121a] hover:bg-zinc-200"
-          >
-            <CalendarDays className="h-3.5 w-3.5" /> Open Calendar
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            {syncing ? 'Syncing…' : 'Sync metrics'}
           </button>
         </div>
-      </div>
-
-      <div className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-300">
-        <span>
-          Direct social OAuth is optional in local mode. Every scheduled post exports a ready-to-post <strong>.zip bundle</strong> (MP4, SRT, caption JSON) and supports webhook dispatch.
-        </span>
-        {latestPlan ? (
-          <a
-            href={api.publishingBundleUrl(latestPlan.id)}
-            download
-            className="inline-flex items-center gap-2 rounded-lg border border-white/12 bg-[#232328] px-3 py-1.5 font-medium text-white hover:bg-[#2f2f36]"
-          >
-            <Download className="h-3.5 w-3.5" /> Latest bundle
-          </a>
-        ) : null}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {SOCIAL_PLATFORMS.map((platform) => {
-          const scheduled = counts[platform.id] || 0;
-          return (
-            <div
-              key={platform.id}
-              className="flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#151518] p-6 space-y-4"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-[15px] font-semibold text-white">{platform.label}</h3>
-                  <span className="rounded-full bg-white/[0.07] px-2 py-0.5 font-mono text-[10px] text-zinc-300">
-                    {scheduled} queued
-                  </span>
-                </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{platform.detail}</p>
-              </div>
-              <div className="flex items-center gap-2 border-t border-white/[0.06] pt-3">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('calendar')}
-                  className="flex-1 rounded-lg bg-[#232328] py-2 text-xs font-medium text-white hover:bg-[#2f2f36]"
-                >
-                  Schedule post
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('api')}
-                  className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/[0.05] hover:text-white"
-                >
-                  Webhook
-                </button>
-              </div>
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+          {[
+            ['Published', socialStats?.totals.published ?? 0],
+            ['Views', socialStats?.totals.views ?? 0],
+            ['Likes', socialStats?.totals.likes ?? 0],
+            ['Comments', socialStats?.totals.comments ?? 0],
+            ['Shares', socialStats?.totals.shares ?? 0],
+          ].map(([label, val]) => (
+            <div key={String(label)} className="rounded-xl border border-white/[0.07] bg-black/35 p-3">
+              <p className="text-zinc-500">{label}</p>
+              <p className="mt-1 font-mono text-lg font-semibold text-white">{Number(val).toLocaleString()}</p>
             </div>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
+
+export { SocialAccountsView } from './SocialAccountsView';

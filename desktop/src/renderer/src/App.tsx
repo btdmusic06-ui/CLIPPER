@@ -41,7 +41,7 @@ const ProjectResults = lazy(() => import('./views/ProjectResults').then((m) => (
 const ProjectsView = lazy(() => import('./views/ProjectsView').then((m) => ({ default: m.ProjectsView })));
 const AnalyticsView = lazy(() => import('./views/StudioExtras').then((m) => ({ default: m.AnalyticsView })));
 const LabsHubView = lazy(() => import('./views/StudioExtras').then((m) => ({ default: m.LabsHubView })));
-const SocialAccountsView = lazy(() => import('./views/StudioExtras').then((m) => ({ default: m.SocialAccountsView })));
+const SocialAccountsView = lazy(() => import('./views/SocialAccountsView').then((m) => ({ default: m.SocialAccountsView })));
 const TeamsView = lazy(() => import('./views/TeamsView').then((m) => ({ default: m.TeamsView })));
 const VideoGenView = lazy(() => import('./views/VideoGenView').then((m) => ({ default: m.VideoGenView })));
 const FacelessView = lazy(() => import('./views/FacelessView').then((m) => ({ default: m.FacelessView })));
@@ -850,6 +850,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
               }}
               onOpenTool={(tab) => navigate('producer', tab)}
               onRefreshPlans={refreshWorkspace}
+              onOpenSocials={() => navigate('socials')}
               onNotify={notify}
             />
           ) : null}
@@ -863,6 +864,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
               onBack={() => setView('results')}
               onNotify={notify}
               onRefreshPlans={refreshWorkspace}
+              onOpenSocials={() => navigate('socials')}
             />
           ) : null}
 
@@ -891,7 +893,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
           ) : null}
 
           {view === 'socials' ? (
-            <SocialAccountsView plans={plans} onNavigate={navigate} />
+            <SocialAccountsView plans={plans} onNavigate={navigate} onNotify={notify} />
           ) : null}
 
           {view === 'labs' || (view === 'engines' && !isAdmin) ? (

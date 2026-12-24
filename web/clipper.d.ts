@@ -6,6 +6,7 @@ interface ClipperBridge {
   pickVideo: () => Promise<{ path: string; name: string } | null>;
   pickFile: (kind: 'video' | 'logo' | 'audio' | 'media') => Promise<{ path: string; name: string } | null>;
   readPickedFile: (path: string) => Promise<{ name: string; mime: string; bytes: Uint8Array }>;
+  openExternal: (url: string) => Promise<void>;
   on: (event: 'engine:status' | 'app:notice', listener: (payload: { state: string }) => void) => () => void;
 }
 
