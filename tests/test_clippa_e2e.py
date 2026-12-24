@@ -252,7 +252,7 @@ def test_clippa_full_e2e_workflows():
                 'type': 'checkout.session.completed',
                 'data': {'object': {
                     'id': 'cs_pack_1', 'mode': 'payment', 'customer': 'cus_alice_1', 'payment_intent': 'pi_1',
-                    'amount_total': 1200, 'currency': 'usd',
+                    'amount_total': 1200, 'currency': 'eur', 'payment_status': 'paid',
                     'metadata': {'account_id': alice_acct_id, 'kind': 'credit_pack', 'pack_id': 'pack_100', 'minutes': '100'},
                 }},
             })
