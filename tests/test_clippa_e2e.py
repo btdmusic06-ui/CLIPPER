@@ -85,7 +85,6 @@ def test_clippa_full_e2e_workflows():
             )
         }
         os.environ['CLIPPER_DATA'] = d
-        os.environ['CLIPPER_ADMIN_EMAILS'] = 'admin@clippa.test'
         os.environ['CLIPPER_EXPOSE_RESET_TOKEN'] = '1'
         os.environ['STRIPE_WEBHOOK_SECRET'] = 'whsec_test_clippa_123'
         os.environ['CLIPPER_AUTH_RATELIMIT'] = '0'
@@ -122,6 +121,8 @@ def test_clippa_full_e2e_workflows():
             assert user_b.post('/auth/register', json={'email': 'bob@clippa.test', 'password': 'BobPassword123!'}).status_code == 201
             assert user_b.post('/auth/login', json={'email': 'bob@clippa.test', 'password': 'BobPassword123!'}).status_code == 200
             assert admin_c.post('/auth/register', json={'email': 'admin@clippa.test', 'password': 'AdminPassword123!'}).status_code == 201
+            from clipper import admin_cli
+            assert admin_cli.main(['promote', 'admin@clippa.test', '--data', d]) == 0
             assert admin_c.post('/auth/login', json={'email': 'admin@clippa.test', 'password': 'AdminPassword123!'}).json()['role'] == 'admin'
 
             # 3. Malicious upload rejection & SSRF protection

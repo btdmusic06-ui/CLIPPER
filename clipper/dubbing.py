@@ -76,6 +76,19 @@ def translate_text(source_text: str, target_language: str, *, supplied_text: str
     )
 
 
+_ESPEAK_VOICE = re.compile(r'^[a-z]{2,3}(?:-[a-z0-9]{1,8}){0,3}$')
+
+
+def espeak_voice(language: str | None) -> str:
+    """An espeak voice name from a language code such as "en", "pt-br" or "en-gb-x-rp".
+
+    The language comes from the request, and espeak reads it as a command-line argument, so a
+    value like "-f.env" would be an option. Anything that is not a plain language code becomes "en".
+    """
+    code = (language or '').strip().lower().replace('_', '-')
+    return code if _ESPEAK_VOICE.match(code) else 'en'
+
+
 def synthesize_speech(text: str, out_wav: Path, *, voice: str = 'slt', language: str = 'en') -> dict[str, Any]:
     """Synthesize real non-silent speech audio to WAV using the detected local TTS engine."""
     info = detect_tts_engine()
@@ -93,7 +106,11 @@ def synthesize_speech(text: str, out_wav: Path, *, voice: str = 'slt', language:
         out_wav.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory() as short_tmp:
             short_wav = Path(short_tmp) / 's.wav'
-            cmd = [engine, '-v', language[:8] or 'en', '-w', str(short_wav), clean_text]
+            # The text comes from the user. On the command line, text such as "-f/proc/self/environ"
+            # would be read as an option and make espeak speak a server file. It goes in a file instead.
+            text_file = Path(short_tmp) / 'text.txt'
+            text_file.write_text(clean_text, encoding='utf-8')
+            cmd = [engine, '-v', espeak_voice(language), '-b', '1', '-w', str(short_wav), '-f', str(text_file)]
             res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
             if res.returncode != 0 or not short_wav.is_file():
                 raise RuntimeError(f'{engine} failed: {(res.stderr or "").strip()[:200]}')

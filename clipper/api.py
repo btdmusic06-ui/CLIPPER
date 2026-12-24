@@ -1,4 +1,4 @@
-import logging, re, subprocess
+import functools, ipaddress, logging
 import io, json, os, time, re, sqlite3, shutil, uuid, math, subprocess, tempfile, zipfile
 from contextlib import closing
 from pathlib import Path
@@ -206,11 +206,46 @@ def current_account(request: Request):
     return info
 
 
+@functools.lru_cache(maxsize=8)
+def _trusted_proxy_networks(raw: str) -> tuple:
+    nets = []
+    for item in raw.split(','):
+        item = item.strip()
+        if not item:
+            continue
+        try:
+            nets.append(ipaddress.ip_network(item, strict=False))
+        except ValueError:
+            logging.getLogger(__name__).warning('Ignoring invalid CLIPPER_TRUSTED_PROXIES entry: %r', item)
+    return tuple(nets)
+
+
+def _is_trusted_proxy(host: str, nets: tuple) -> bool:
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return any(ip in net for net in nets)
+
+
 def _client_ip(request: Request) -> str:
-    fwd = (request.headers.get('x-forwarded-for') or '').split(',')[0].strip()
-    if fwd:
-        return fwd
-    return request.client.host if request.client else 'unknown'
+    """The caller's IP. X-Forwarded-For is believed only when it was added by a trusted proxy.
+
+    Trusted proxies come from CLIPPER_TRUSTED_PROXIES (IPs or CIDRs, default loopback, which
+    covers the Next.js app on the same machine). Proxies append to the header, so the
+    right-most address that is not a trusted proxy is the real client.
+    """
+    peer = request.client.host if request.client else 'unknown'
+    nets = _trusted_proxy_networks(os.environ.get('CLIPPER_TRUSTED_PROXIES', '127.0.0.1,::1'))
+    if not _is_trusted_proxy(peer, nets):
+        return peer
+    hops = [h.strip() for h in (request.headers.get('x-forwarded-for') or '').split(',') if h.strip()]
+    for hop in reversed(hops):
+        if not _is_trusted_proxy(hop, nets):
+            return hop
+    return hops[0] if hops else peer
 
 
 def _set_session_cookie(response: Response, token: str) -> None:
@@ -284,17 +319,32 @@ def auth_register(body: Credentials, request: Request):
     return public_account(accounts.account(db_path(), id))
 
 
+# Failed sign-ins allowed per 15 minutes: per client IP and email, and per email from
+# any IP (so spreading guesses over many addresses does not help).
+LOGIN_FAILURES_PER_IP = 10
+LOGIN_FAILURES_PER_ACCOUNT = 30
+LOGIN_WINDOW_SECONDS = 900.0
+
+
 @app.post('/auth/login')
 def auth_login(body: Credentials, request: Request, response: Response):
-    rl_key = f'{db_path()}:login:{_client_ip(request)}:{body.email.strip().lower()}'
+    email = body.email.strip().lower()
+    ip_key = f'{db_path()}:login:{_client_ip(request)}:{email}'
+    account_key = f'{db_path()}:login-account:{email}'
+    limits = ((ip_key, LOGIN_FAILURES_PER_IP), (account_key, LOGIN_FAILURES_PER_ACCOUNT))
+    limited = os.environ.get('CLIPPER_AUTH_RATELIMIT', '1') != '0'
+    if limited:
+        # Checked before the password: a locked-out caller must not learn whether a guess was right.
+        retry = max(auth.auth_rate_limiter.retry_after(k, limit=n, window=LOGIN_WINDOW_SECONDS) for k, n in limits)
+        if retry:
+            raise HTTPException(429, 'Too many failed login attempts', headers={'Retry-After': str(retry)})
     id = accounts.verify(db_path(), body.email, body.password)
     if not id:
-        if os.environ.get('CLIPPER_AUTH_RATELIMIT', '1') != '0':
-            ok, retry = auth.auth_rate_limiter.check(rl_key, limit=10, window=900.0)
-            if not ok:
-                raise HTTPException(429, 'Too many failed login attempts', headers={'Retry-After': str(retry)})
+        if limited:
+            for key, _ in limits:
+                auth.auth_rate_limiter.record(key)
         raise HTTPException(401, 'Invalid email or password')
-    auth.auth_rate_limiter.clear_key(rl_key)
+    auth.auth_rate_limiter.clear_key(ip_key)
     token = accounts.create_session(db_path(), id)
     _set_session_cookie(response, token)
     return public_account(accounts.account(db_path(), id))
@@ -1360,6 +1410,11 @@ def cleanup_expired_projects(db_file: Path | str | None = None, root_dir: Path |
 
 @app.on_event('startup')
 def recover_interrupted():
+    if accounts.legacy_admin_emails_set():
+        logging.getLogger('uvicorn.error').warning(
+            'CLIPPER_ADMIN_EMAILS no longer grants admin rights (email addresses are not verified). '
+            'Existing admins keep their role; to add one, run: clipper-admin promote <email>'
+        )
     qdb = db_path()
     try:
         storage.cleanup_expired_temp_files(qdb, ROOT)

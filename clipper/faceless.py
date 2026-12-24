@@ -925,7 +925,15 @@ def _synthesize_espeak(text: str, out_wav: Path) -> tuple[list[dict[str, Any]], 
     exe = shutil.which('espeak-ng') or shutil.which('espeak')
     if not exe:
         raise RuntimeError('Neither edge-tts nor espeak-ng is available for TTS.')
-    subprocess.run([exe, '-v', 'en-us', '-s', '158', '-w', str(out_wav), text], check=True, timeout=60)
+    # The script text comes from the user: passing it as an argument would let "-f<path>" make
+    # espeak read a server file aloud. Hand it over in a file instead.
+    out_wav = Path(out_wav)
+    text_file = out_wav.with_name(out_wav.stem + '.tts.txt')
+    text_file.write_text(text, encoding='utf-8')
+    try:
+        subprocess.run([exe, '-v', 'en-us', '-s', '158', '-b', '1', '-w', str(out_wav), '-f', str(text_file)], check=True, timeout=60)
+    finally:
+        text_file.unlink(missing_ok=True)
     probe = media_env.probe_media(out_wav)
     duration = float(probe.get('duration') or 0.0)
     if duration <= 0:

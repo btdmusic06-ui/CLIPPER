@@ -20,14 +20,15 @@ dependencies = [
   "numpy",
   "stripe>=11.0",
   "psutil",
+  # Speech-to-text. Every video without a supplied transcript needs it, so it is not optional.
+  "faster-whisper>=1.0",
+  "av>=11,<19",
 ]
 
 [project.optional-dependencies]
 analysis = [
-  "faster-whisper>=1.0",
   # Without cublas64_12.dll, transcription silently falls back to the CPU.
   "nvidia-cublas-cu12; sys_platform == 'win32'",
-  "av>=11,<19",
   "pyannote.audio>=3.1,<4",
   "insightface>=0.7",
   "onnxruntime>=1.18",
@@ -49,6 +50,7 @@ dev = [
 [project.scripts]
 clipper = "clipper.serve:main"
 clipper-mcp = "clipper.mcp_server:main"
+clipper-admin = "clipper.admin_cli:main"
 
 [tool.setuptools.packages.find]
 include = ["clipper*", "apps*"]

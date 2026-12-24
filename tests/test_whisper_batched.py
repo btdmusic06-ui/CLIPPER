@@ -2,8 +2,9 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import faster_whisper
 import pytest
+
+faster_whisper = pytest.importorskip('faster_whisper')
 
 from clipper import ingestion
 

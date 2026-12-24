@@ -38,7 +38,7 @@ Copy `.env.example` to `.env` on the server (never commit `.env`):
 | `CLIPPER_DATA` | Optional | Data directory (`F:\CLIPPER\data` on LILCHASER) |
 | `CLIPPER_PUBLIC_URL` | Yes (prod) | Public frontend URL for Stripe return links |
 | `CLIPPER_COOKIE_SECURE` | Prod HTTPS | Set `1` behind HTTPS |
-| `CLIPPER_ADMIN_EMAILS` | Recommended | Comma-separated emails granted `admin` role |
+| `CLIPPER_TRUSTED_PROXIES` | Behind a proxy | IPs/CIDRs whose `X-Forwarded-For` is believed (default loopback) |
 | `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` | Optional | Activate remote Supabase PostgreSQL + Auth |
 | `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_BUCKET` | Optional | Activate private Cloudflare R2 storage |
 | `REDIS_URL` | Optional | Activate Redis priority queue (`sqlite-wal` fallback when unset) |
