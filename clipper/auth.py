@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from clipper import accounts
+from clipper import accounts, watermark
 
 PLAN_ORDER = ('free', 'starter', 'pro', 'business')
 
@@ -89,7 +89,7 @@ def entitlements_for_plan(plan: str | None, *, is_admin: bool = False) -> dict[s
             'allowance_period': spec.get('allowance_period', 'month'),
             'unlimited': True,
             'max_resolution': '4k',
-            'watermark_free': True,
+            'watermark_free': not watermark.enabled(),
             'max_team_seats': max(spec['max_team_seats'], biz['max_team_seats']),
             'api_rate_limit': max(spec['api_rate_limit'], biz['api_rate_limit']),
             'features': sorted(BUSINESS_FEATURES),
@@ -102,7 +102,7 @@ def entitlements_for_plan(plan: str | None, *, is_admin: bool = False) -> dict[s
         'allowance_period': spec.get('allowance_period', 'month'),
         'unlimited': False,
         'max_resolution': spec['max_resolution'],
-        'watermark_free': spec['watermark_free'],
+        'watermark_free': spec['watermark_free'] and not watermark.enabled(),
         'max_team_seats': spec['max_team_seats'],
         'api_rate_limit': spec['api_rate_limit'],
         'features': sorted(spec['features']),

@@ -8,7 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from clipper import media_env
+from clipper import media_env, watermark
 
 FILLER_TOKENS = {'um', 'uh', 'erm', 'hmm', 'uhh', 'umm', 'ah', 'er'}
 
@@ -303,6 +303,7 @@ def enhance_clip_speech(source_video: Path, start: float, end: float, out_path: 
     res = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
     if res.returncode != 0 or not out_path.is_file():
         raise RuntimeError(f'Speech enhancement failed: {(res.stderr or "").strip()[:240]}')
+    watermark.stamp(out_path)
     after = measure_audio_stats(out_path)
     return {
         'filter_chain': SPEECH_ENHANCE_FILTER,

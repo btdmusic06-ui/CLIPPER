@@ -35,7 +35,7 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageOps
 
-from clipper import branding, media_env, render_engines
+from clipper import branding, media_env, render_engines, watermark
 
 logger = logging.getLogger(__name__)
 
@@ -1266,7 +1266,8 @@ def _compose_faceless_video(
         v_chain = cur_label
 
     fc_parts.append(f'{v_chain}[{grad_idx}:v]overlay=0:0[vg]')
-    fc_parts.append(f'[vg]ass={ass_path.name}[vout]')
+    mark = f',{watermark.chain(width, height)}' if watermark.enabled() else ''
+    fc_parts.append(f'[vg]ass={ass_path.name}{mark}[vout]')
 
     if amb_idx is not None:
         fc_parts.append(

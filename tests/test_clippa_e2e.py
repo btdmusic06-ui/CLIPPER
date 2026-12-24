@@ -326,7 +326,7 @@ def test_clippa_full_e2e_workflows():
             test_url = f'http://127.0.0.1:{port}/source_test.mp4'
             try:
                 ingestion.validate_public_url = lambda url, resolve_dns=True: url if url == test_url else orig_validate(url, resolve_dns=resolve_dns)
-                def _local_dl(url, dest_dir):
+                def _local_dl(url, dest_dir, **_kwargs):
                     if url == test_url:
                         dest = Path(dest_dir) / 'remote_src.mp4'
                         shutil.copy2(vid, dest)

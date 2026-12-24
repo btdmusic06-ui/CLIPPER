@@ -18,7 +18,7 @@ from typing import Any
 
 import httpx
 
-from clipper import brandkit, compose, editor, media_env
+from clipper import brandkit, compose, editor, media_env, watermark
 from clipper.audio_ops import AudioOptions, build_audio_filter, compute_keep_segments, detect_silence_intervals
 from clipper.branding import Brand, CAPTION_PRESETS, branded_captions, resolve_logo_asset, logo_overlay_geom
 
@@ -459,6 +459,10 @@ def render_auto_edit(
     if ass_path is not None:
         vf_chain.append(f'ass={ass_path.name}')
 
+    marked = watermark.enabled()
+    if marked and not watermark.broll_follows(plan):
+        vf_chain.append(watermark.chain(w, h, brand))
+
     # Build filter_complex for multi-segment concat (with optional xfade when multiple segments exist)
     fc_parts: list[str] = []
     n = len(keep_segments)
@@ -488,7 +492,7 @@ def render_auto_edit(
     v_map = '[vout]'
 
     logo_spec = {'brand': brand.model_dump()}
-    logo = resolve_logo_asset(logo_spec)
+    logo = resolve_logo_asset(logo_spec, marked=marked)
     extra_inputs: list[str] = []
     if logo:
         wm_w, ox, oy = logo_overlay_geom(brand, w, h)
@@ -524,7 +528,7 @@ def render_auto_edit(
     encoder = media_env.run_ffmpeg_encode(build_cmd, cwd=out.parent, timeout=240)
 
     # Apply real B-roll & background music finishing
-    fin_spec: dict[str, Any] = {'audio': {}, 'broll_ranges': plan.get('broll_ranges') or []}
+    fin_spec: dict[str, Any] = {'audio': {}, 'brand': brand.model_dump(), 'broll_ranges': plan.get('broll_ranges') or []}
     if plan.get('broll_ranges'):
         effects_applied.append(f"broll({len(plan['broll_ranges'])})")
     if fin_spec['broll_ranges']:

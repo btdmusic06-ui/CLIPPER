@@ -28,7 +28,7 @@ import httpx
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from clipper import auto_edit, branding, brandkit, editor, media_env, producer, render_engines
+from clipper import auto_edit, branding, brandkit, editor, media_env, producer, render_engines, watermark
 
 OPENMOTION_SPEC_VERSION = '0.2'
 HEX_COLOR_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
@@ -1566,7 +1566,8 @@ def render_openmotion(
             fc.append(f'{cur_v}ass={ass_path.name}[vcap]')
             cur_v = '[vcap]'
 
-        fc.append(f'{cur_v}format=yuv420p[vfinal]')
+        mark = f'{watermark.chain(w, h)},' if watermark.enabled() else ''
+        fc.append(f'{cur_v}{mark}format=yuv420p[vfinal]')
 
         def build_main_cmd(use_gpu: bool) -> list[str]:
             return [

@@ -455,7 +455,7 @@ def test_free_mode_gives_every_account_business_limits(billing_env, monkeypatch:
     assert ent['plan'] == 'free'
     assert ent['free_mode'] is True
     assert ent['max_resolution'] == '4k'
-    assert ent['watermark_free'] is True
+    assert ent['watermark_free'] is False  # every video carries the CLIPEX mark
     assert ent['features'] == sorted(auth.BUSINESS_FEATURES)
     assert auth.api_rate_limit_for_plan('free') == 300
 
@@ -517,7 +517,7 @@ def test_admin_unlimited_allowance_and_entitlement_bypass(billing_env, monkeypat
     assert me['unlimited'] is True
     assert me['entitlements']['unlimited'] is True
     assert me['entitlements']['max_resolution'] == '4k'
-    assert me['entitlements']['watermark_free'] is True
+    assert me['entitlements']['watermark_free'] is False
     assert 'teams' in me['entitlements']['features']
 
     # Admin via CLIPPER_ADMIN_EMAILS env var (even if DB role was 'user')

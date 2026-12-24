@@ -14,7 +14,7 @@ from typing import Any
 
 import httpx
 
-from clipper import audio_ops, branding, media_env
+from clipper import audio_ops, branding, media_env, watermark
 
 FLITE_VOICES = ('slt', 'rms', 'awb', 'kal16', 'kal')
 
@@ -238,6 +238,7 @@ def dub_clip(
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
         if res.returncode != 0 or not out_mp4.is_file():
             raise RuntimeError(f'FFmpeg dub mux failed: {(res.stderr or "").strip()[:240]}')
+        watermark.stamp(out_mp4)
 
     probe = media_env.probe_media(out_mp4)
     final_stats = audio_ops.measure_audio_stats(out_mp4)

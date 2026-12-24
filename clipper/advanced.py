@@ -1,7 +1,7 @@
 import math, os, re
 from pathlib import Path
 
-from clipper import media_env
+from clipper import media_env, watermark
 
 
 def rank(clips, query):
@@ -83,6 +83,7 @@ def render(video, clip, out, gpu=None, *, tracking=None, audio_filter=None):
             crop = crop_expression(crop_path(samples, w, h), w, w * 1920 / h)
             crop_vf = f"scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920:x='{crop}',setsar=1"
 
+    mark = f',{watermark.chain(1080, 1920)}' if watermark.enabled() else ''
     ff = media_env.ffmpeg_bin()
     has_audio = media_env.has_audio_stream(video)
 
@@ -91,7 +92,7 @@ def render(video, clip, out, gpu=None, *, tracking=None, audio_filter=None):
             ff, '-hide_banner', '-loglevel', 'error', '-y',
             '-ss', str(clip['start']), '-i', str(Path(video).resolve()),
             '-t', str(clip['end'] - clip['start']),
-            '-vf', f'{crop_vf},ass={ass.name}',
+            '-vf', f'{crop_vf},ass={ass.name}{mark}',
         ]
         cmd += media_env.video_encoder_args(use_gpu)
         if has_audio:

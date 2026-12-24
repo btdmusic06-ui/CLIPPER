@@ -107,7 +107,7 @@
         gpuName ? `${gpuName}` : hasNvenc ? 'NVENC GPU' : 'Local CPU Engine',
         hasNvenc ? 'h264_nvenc' : 'libx264',
         hasWhisper ? `Faster-Whisper (${whisperDev || 'local'})` : 'Local captions',
-        'No watermarks',
+        'Up to 4K exports',
       ];
       heroLine.textContent = parts.join(' · ');
     }

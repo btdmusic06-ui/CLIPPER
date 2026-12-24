@@ -6,7 +6,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from clipper import brandkit, media_env
+from clipper import brandkit, media_env, watermark
+from clipper.branding import Brand
 
 
 def _run(cmd: list[str], timeout: int = 240) -> None:
@@ -64,6 +65,8 @@ def apply_finishing(rendered: Path, spec: dict[str, Any], root: Path, account_id
         notes['music'] = music.name
 
     broll_ranges = spec.get('broll_ranges') or []
+    broll_name = spec.get('broll_asset') or ''
+    brand = Brand(**(spec.get('brand') or {}))
     if broll_ranges:
         probe = media_env.probe_media(rendered)
         w = int(probe.get('width') or 1080)
@@ -96,6 +99,9 @@ def apply_finishing(rendered: Path, spec: dict[str, Any], root: Path, account_id
             )
             prev_label = out_label
             applied_ids.append(asset_id)
+        if watermark.enabled() and not broll_name:
+            fc_parts.append(f'{prev_label}{watermark.chain(w, h, brand)}[vmark]')
+            prev_label = '[vmark]'
         tmp = rendered.with_suffix('.broll-multi.mp4')
         cmd.extend([
             '-filter_complex', ';'.join(fc_parts),
@@ -108,7 +114,6 @@ def apply_finishing(rendered: Path, spec: dict[str, Any], root: Path, account_id
         tmp.replace(rendered)
         notes['broll_ranges'] = applied_ids
 
-    broll_name = spec.get('broll_asset') or ''
     if broll_name:
         broll = brandkit.asset_file(root, account_id, 'broll')
         if broll is None:
@@ -122,9 +127,10 @@ def apply_finishing(rendered: Path, spec: dict[str, Any], root: Path, account_id
         probe = media_env.probe_media(rendered)
         w = int(probe.get('width') or 1080)
         h = int(probe.get('height') or 1920)
+        mark = f',{watermark.chain(w, h, brand)}' if watermark.enabled() else ''
         filt = (
             f'[1:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1[br];'
-            f"[0:v][br]overlay=0:0:enable='between(t,{start:.3f},{end:.3f})'[v]"
+            f"[0:v][br]overlay=0:0:enable='between(t,{start:.3f},{end:.3f})'{mark}[v]"
         )
         _run([
             ff, '-v', 'error', '-y', '-i', str(rendered), '-i', str(broll),

@@ -12,7 +12,7 @@ from clipper import media_env
 from clipper import ingestion
 from clipper import vision
 from clipper import faceless
-from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index
+from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
 from clipper.engine import candidates
 from clipper.advanced import rank, render
 from clipper.intelligence import ollama_embed, score_candidate
@@ -4112,6 +4112,11 @@ def api_render_engine_clip(body: EngineClipRequest, account: dict = Depends(curr
         raise HTTPException(422, str(exc))
     except RuntimeError as exc:
         raise HTTPException(503, str(exc))
+    try:
+        watermark.stamp(out_path)
+    except Exception as exc:
+        out_path.unlink(missing_ok=True)
+        raise HTTPException(500, _public_error_message(exc, default='Render failed. Please try again.', context='api_render'))
     return {
         'id': clip_id,
         'engine': result['engine'],
@@ -4120,7 +4125,7 @@ def api_render_engine_clip(body: EngineClipRequest, account: dict = Depends(curr
         'height': result['height'],
         'fps': result['fps'],
         'duration_s': result['duration_s'],
-        'file_size': result['file_size'],
+        'file_size': out_path.stat().st_size,
         'media_url': f'/api/render/engine-clip/{clip_id}/media',
     }
 

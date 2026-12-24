@@ -3,7 +3,7 @@ from typing import Literal
 import re
 from pydantic import BaseModel, Field
 from clipper.advanced import captions
-from clipper import media_env
+from clipper import media_env, watermark
 
 BRAND_DIR = Path(__file__).parent / 'web' / 'brand'
 BRAND_ASSETS = {
@@ -46,12 +46,13 @@ def brand_watermark_asset():
     return asset
 
 
-def resolve_logo_asset(clip) -> Path | None:
+def resolve_logo_asset(clip, *, marked: bool = False) -> Path | None:
+    """The logo to overlay. A video that already carries the CLIPEX mark skips the optional second one."""
     brand = Brand(**clip.get('brand', {}))
     custom = clip.get('logo_path')
     if brand.custom_logo and custom and Path(custom).is_file():
         return Path(custom)
-    if brand.watermark_logo:
+    if brand.watermark_logo and not marked:
         return brand_watermark_asset()
     return None
 
@@ -83,8 +84,10 @@ def ffmpeg_export_args(
     audio_filter: str | None = None,
     fps: int | None = None,
     has_audio: bool = True,
+    marked: bool = False,
 ):
     brand = Brand(**clip.get('brand', {}))
+    mark = f',{watermark.chain(w, h, brand)}' if marked else ''
     ff = media_env.ffmpeg_bin()
     base = [
         ff, '-v', 'error', '-y',
@@ -99,10 +102,10 @@ def ffmpeg_export_args(
     base_reframe = reframe_vf or f'scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},setsar=1'
 
     if reframe_split_fc:
-        fc_parts = [reframe_split_fc.replace('[in_v]', '[0:v]'), f'[reframed]ass={ass_name}[v]']
+        fc_parts = [reframe_split_fc.replace('[in_v]', '[0:v]'), f'[reframed]ass={ass_name}{mark}[v]']
         extra_inputs: list[str] = []
         out_label = '[v]'
-        logo = resolve_logo_asset(clip)
+        logo = resolve_logo_asset(clip, marked=marked)
         if logo:
             wm_w, ox, oy = logo_overlay_geom(brand, w, h)
             extra_inputs = ['-i', str(logo)]
@@ -113,8 +116,8 @@ def ffmpeg_export_args(
         map_audio = ['-map', '0:a?'] if has_audio else []
         return base + extra_inputs + ['-filter_complex', fc, '-map', out_label] + map_audio + dur_args + fps_args + v_enc + a_args + [out.name]
 
-    video_vf = f'{base_reframe},ass={ass_name}'
-    logo = resolve_logo_asset(clip)
+    video_vf = f'{base_reframe},ass={ass_name}{mark}'
+    logo = resolve_logo_asset(clip, marked=marked)
     if logo:
         wm_w, ox, oy = logo_overlay_geom(brand, w, h)
         fc = (

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import random
 import re
@@ -21,7 +22,11 @@ from typing import Any
 from fastapi import HTTPException
 from PIL import Image, ImageOps
 
-from clipper import catalog, media_env, teams
+from clipper import catalog, media_env, teams, watermark
+
+_log = logging.getLogger(__name__)
+
+CLEAN_OUTPUT = 'output.clean.mp4'
 
 DEFAULT_MODEL_ID = 'Lightricks/LTX-Video-0.9.5'
 DEFAULT_MODEL_NAME = 'LTX-Video 2B v0.9.5'
@@ -578,6 +583,15 @@ def _crash_message(rc: int, last_message: str) -> str:
     )
 
 
+def _mark_outputs(root: Path, job_id: str, done_payload: dict[str, Any]) -> None:
+    out_path = Path(str(done_payload.get('output') or ''))
+    seg_path = Path(str(done_payload.get('ai_segment') or ''))
+    if out_path.is_file():
+        watermark.stamp(out_path, keep_clean_as=_job_dir(root, job_id) / CLEAN_OUTPUT)
+    if seg_path.is_file() and seg_path != out_path:
+        watermark.stamp(seg_path)
+
+
 def _run_job(db_path: Path, root: Path, job_id: str, config_path: Path) -> None:
     started = time.monotonic()
     with _LOCK:
@@ -750,6 +764,14 @@ def _run_job(db_path: Path, root: Path, job_id: str, config_path: Path) -> None:
             elapsed_s=elapsed,
         )
         return
+
+    if rc == 0 and done_payload:
+        try:
+            _mark_outputs(root, job_id, done_payload)
+        except Exception as exc:
+            _log.exception('Could not add the CLIPEX mark to video job %s', job_id)
+            done_payload = None
+            error_payload = {'message': f'Could not finish the video: {type(exc).__name__}'}
 
     if rc == 0 and done_payload:
         jdir = _job_dir(root, job_id)
@@ -1096,7 +1118,9 @@ def promote_to_editor_project(db_path: Path, root: Path, job_id: str, owner: str
     pdir = Path(root) / project_id
     pdir.mkdir(parents=True, exist_ok=True)
     try:
-        shutil.copy2(out_file, pdir / 'source.mp4')
+        # Edits start from the unmarked copy, so an export carries one CLIPEX mark, not two.
+        clean = out_file.with_name(CLEAN_OUTPUT)
+        shutil.copy2(clean if clean.is_file() else out_file, pdir / 'source.mp4')
         shutil.copy2(out_file, pdir / 'clip-1.mp4')
         clip_entry = {
             'start': 0.0,

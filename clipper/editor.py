@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from clipper.branding import Brand, branded_captions, ffmpeg_export_args, logo_overlay_geom, resolve_logo_asset
 from clipper.vision import ReframeOptions, build_reframe_filter, analyze_video_tracking
 from clipper.audio_ops import AudioOptions, detect_silence_intervals, compute_keep_segments, build_audio_filter
-from clipper import media_env
+from clipper import media_env, watermark
 
 RATIOS = {'9:16': (1080, 1920), '1:1': (1080, 1080), '16:9': (1920, 1080), '4:5': (1080, 1350)}
 RESOLUTION_SCALES = {'720p': 720 / 1080, '1080p': 1.0, '1440p': 1440 / 1080, '4k': 2.0}
@@ -117,7 +117,7 @@ def _resolve_reframe(source, clip, w, h):
     return (None, frag) if is_split else (frag, None)
 
 
-def _export_with_cuts(source, clip, out, w, h, keep_segments, remapped_words, audio_opts, reframe_vf, reframe_split_fc):
+def _export_with_cuts(source, clip, out, w, h, keep_segments, remapped_words, audio_opts, reframe_vf, reframe_split_fc, marked=False):
     """Render dead-air/filler-removed clip with cumulative remapped ASS captions and GPU/CPU fallback."""
     out = Path(out).resolve()
     brand = Brand(**clip.get('brand', {}))
@@ -147,6 +147,7 @@ def _export_with_cuts(source, clip, out, w, h, keep_segments, remapped_words, au
     seek_start = round(float(clip['start']), 4)
     decode_dur = round(max(ke for _, ke in keep_segments), 4)
 
+    mark = f',{watermark.chain(w, h, brand)}' if marked else ''
     fc_lines: list[str] = []
     concat_inputs: list[str] = []
     for idx, (ks, ke) in enumerate(keep_segments):
@@ -167,14 +168,14 @@ def _export_with_cuts(source, clip, out, w, h, keep_segments, remapped_words, au
 
     if reframe_split_fc:
         fc_lines.append(reframe_split_fc.replace('[in_v]', '[vcat]'))
-        fc_lines.append(f'[reframed]ass={ass.name}[vsub]')
+        fc_lines.append(f'[reframed]ass={ass.name}{mark}[vsub]')
     else:
         base_ref = reframe_vf or f'scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},setsar=1'
-        fc_lines.append(f'[vcat]{base_ref},ass={ass.name}[vsub]')
+        fc_lines.append(f'[vcat]{base_ref},ass={ass.name}{mark}[vsub]')
 
     extra_inputs: list[str] = []
     v_out = '[vsub]'
-    logo = resolve_logo_asset(clip)
+    logo = resolve_logo_asset(clip, marked=marked)
     if logo:
         wm_w, ox, oy = logo_overlay_geom(brand, w, h)
         extra_inputs = ['-i', str(logo)]
@@ -216,7 +217,10 @@ def _export_with_cuts(source, clip, out, w, h, keep_segments, remapped_words, au
     return encoder
 
 
-def export(source, clip, out):
+def export(source, clip, out, *, marked: bool | None = None):
+    """Render an edited clip. `marked` adds the CLIPEX mark; by default it is left to the B-roll pass if one follows."""
+    if marked is None:
+        marked = watermark.enabled() and not watermark.broll_follows(clip)
     out = Path(out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     w, h = resolve_dimensions(clip['ratio'], clip.get('resolution'))
@@ -235,7 +239,7 @@ def export(source, clip, out):
         clip['audio_stats'] = stats
         if len(keep) > 1 or stats['removed_seconds'] > 0.05:
             return _export_with_cuts(
-                source, clip, out, w, h, keep, remapped_words, audio_opts, reframe_vf, reframe_split_fc
+                source, clip, out, w, h, keep, remapped_words, audio_opts, reframe_vf, reframe_split_fc, marked
             )
 
     bw, bh = RATIOS.get(clip.get('ratio') or '9:16', (1080, 1920))
@@ -259,6 +263,7 @@ def export(source, clip, out):
             audio_filter=af,
             fps=fps,
             has_audio=has_audio,
+            marked=marked,
         )
 
     encoder = media_env.run_ffmpeg_encode(build_cmd, cwd=out.parent, timeout=240, prefer_gpu=_prefer_gpu_for_clip(clip))
@@ -343,12 +348,13 @@ def timeline_spec(original, t):
 def export_timeline(source, spec, out):
     out = Path(out).resolve()
     ff = media_env.ffmpeg_bin()
+    marked = watermark.enabled() and not watermark.broll_follows(spec)
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         folder = Path(tmp)
         names = []
         for i, p in enumerate(spec['parts']):
             name = f'part-{i}.mp4'
-            export(source, p, folder / name)
+            export(source, p, folder / name, marked=marked)
             names.append(name)
         transition = spec.get('transition') or 'cut'
         if transition in ('fade', 'zoom') and len(names) > 1:

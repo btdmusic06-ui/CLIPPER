@@ -531,7 +531,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
               <div className="hidden md:flex items-center gap-3 rounded-lg border border-white/[0.07] bg-[#1a1a1e] py-1 pl-3 pr-1.5 text-xs text-zinc-200">
                 <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                 <span className="truncate">
-                  Unlock watermark-free exports and make your content look pro.
+                  Unlock more minutes and higher-resolution exports.
                 </span>
                 <button
                   type="button"

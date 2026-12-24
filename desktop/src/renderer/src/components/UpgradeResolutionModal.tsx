@@ -68,7 +68,6 @@ export function UpgradeResolutionModal({
     { text: 'Powerful editor' },
     { text: '1 brand kit' },
     { text: 'Filler & silence removal' },
-    { text: 'Remove Watermark' },
   ];
 
   const proTopFeatures = [

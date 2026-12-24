@@ -80,7 +80,8 @@ def stamp(t):
 
 
 def render(video, c, out):
-    from clipper import media_env
+    from clipper import media_env, watermark
+    mark = f',{watermark.chain(1080, 1920)}' if watermark.enabled() else ''
     out = Path(out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     srt = out.with_suffix('.srt')
@@ -100,7 +101,7 @@ def render(video, c, out):
         ff, '-hide_banner', '-loglevel', 'error', '-y',
         '-ss', str(c['start']), '-i', str(Path(video).resolve()),
         '-t', str(c['end'] - c['start']),
-        '-vf', f'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,subtitles={srt.name}',
+        '-vf', f'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,subtitles={srt.name}{mark}',
         '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '2', '-c:a', 'aac', out.name,
     ], cwd=out.parent, check=True)
 
