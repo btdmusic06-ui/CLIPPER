@@ -331,7 +331,9 @@ and clips, import videos and render edits as <b>{html.escape(str(account.get("em
         if not messages or len(messages) > 20 or not all(isinstance(m, dict) for m in messages):
             return JSONResponse({'jsonrpc': '2.0', 'id': None, 'error': {'code': -32600, 'message': 'Invalid request'}}, 400)
 
-        server = ClipperMCPServer(api_key=raw_key, http_client=loopback, public_url=base_url(request))
+        # No TwistClip tools here: they act on this computer's TwistClip engine with the operator's
+        # token, which no remote account may reach.
+        server = ClipperMCPServer(api_key=raw_key, http_client=loopback, public_url=base_url(request), allow_twistclip=False)
 
         def answer() -> list[dict]:
             replies = []
