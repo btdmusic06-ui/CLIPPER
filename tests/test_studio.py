@@ -87,7 +87,7 @@ class StudioTests(unittest.TestCase):
         manifest = self.c.get('/assets/brand/site.webmanifest').json()
         self.assertEqual(manifest['short_name'], 'Clipper')
         self.assertEqual(len(manifest['icons']), 2)
-        for ref in ('/assets/brand/clipper-lockup.png', '/assets/brand/clipper-stacked.png',
+        for ref in ('/assets/brand/clipper-lockup.png',
                     '/assets/brand/clipper-mark.png', '/assets/brand/favicon.ico',
                     '/assets/brand/apple-touch-icon.png', '/assets/brand/site.webmanifest'):
             self.assertIn(ref, studio.text, ref)

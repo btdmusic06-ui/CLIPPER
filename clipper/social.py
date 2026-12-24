@@ -222,7 +222,7 @@ def platform_statuses(db_path: Path | str, base_url: str = '') -> dict[str, Any]
             'missing_env': missing,
             'required_env': list(spec.env_vars),
             'optional_env': list(spec.optional_env_vars),
-            'scopes': list(spec.scopes),
+            'scopes': social_providers.requested_scopes(pid),
             'redirect_uri': redirect_uri_for(spec.id, base_url) if base_url else f'/api/social/oauth/{spec.id}/callback',
             'docs_url': spec.docs_url,
             'api_tier': spec.api_tier,
@@ -494,6 +494,9 @@ def poll_desktop_flow(db_path: Path | str, *, owner: str, flow_id: str, poll_tok
 # Reconnecting one of these with a different account is refused: scheduled posts belong to the
 # account they were made for, and must not move to another channel.
 STRICT_RECONNECT_PLATFORMS = ('youtube', 'tiktok')
+# Disconnecting one of these erases everything the platform gave us about the account, as
+# YouTube's developer policies require. The customer's own post titles and dates stay.
+ERASE_ON_DISCONNECT_PLATFORMS = ('youtube', 'tiktok')
 
 
 def _check_same_account(
@@ -685,6 +688,8 @@ def complete_oauth(
             saved_ids.append(conn_id)
 
     for action, conn_id, meta in pending_audits:
+        if spec.id in ERASE_ON_DISCONNECT_PLATFORMS:
+            meta.pop('username', None)  # the log outlives the connection
         _audit(db_path, owner, action, 'social_account', conn_id, meta)
 
     _update_desktop_flow(db_path, flow_id, status='connected', connection_ids=saved_ids)
@@ -737,7 +742,7 @@ def disconnect_connection(
     if row['hub_connection_id']:
         from clipper import social_relay
         removed = social_relay.disconnect(db_path, owner, row)
-        updated = _mark_disconnected(db_path, owner, connection_id, row['platform'], removed)
+        updated = _finish_disconnect(db_path, owner, connection_id, row['platform'], removed)
         if updated and not removed:
             updated['note'] = ('Removed from this app. To remove it from your CLIPEX account as well, '
                                'open Social accounts on the CLIPEX website.')
@@ -761,7 +766,69 @@ def disconnect_connection(
         )
     except Exception:
         revoked_upstream = False
-    return _mark_disconnected(db_path, owner, connection_id, row['platform'], revoked_upstream)
+    return _finish_disconnect(db_path, owner, connection_id, row['platform'], revoked_upstream)
+
+
+def _erase_remote_data(c: sqlite3.Connection, owner: str, connection_id: str) -> None:
+    """Forget what the platform returned for this account's posts: video IDs, links and counts."""
+    c.execute(
+        '''UPDATE social_publish_attempts SET remote_id=NULL
+           WHERE owner=? AND post_id IN (SELECT id FROM social_posts WHERE owner=? AND social_account_id=?)''',
+        (owner, owner, connection_id),
+    )
+    c.execute(
+        '''UPDATE social_posts SET remote_post_id=NULL, remote_post_url=NULL, remote_container_id=NULL,
+               status_detail=NULL, analytics_json=NULL, analytics_fetched_at=NULL
+           WHERE owner=? AND social_account_id=?''',
+        (owner, connection_id),
+    )
+    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='webhook_deliveries'").fetchone():
+        c.execute("DELETE FROM webhook_deliveries WHERE owner=? AND event LIKE 'social.post.%' AND instr(payload, ?) > 0",
+                  (owner, connection_id))
+
+
+def erase_connection(c: sqlite3.Connection, owner: str, connection_id: str) -> None:
+    c.execute(
+        '''UPDATE social_posts SET status='cancelled', last_error='Connected social account was disconnected.',
+               next_retry_at=NULL, updated_at=?
+           WHERE owner=? AND social_account_id=? AND status='scheduled' ''',
+        (_utc_iso(), owner, connection_id),
+    )
+    _erase_remote_data(c, owner, connection_id)
+    c.execute('DELETE FROM social_accounts WHERE id=? AND owner=?', (connection_id, owner))
+
+
+def _finish_disconnect(
+    db_path: Path | str, owner: str, connection_id: str, platform: str, revoked_upstream: bool,
+) -> dict[str, Any] | None:
+    if platform not in ERASE_ON_DISCONNECT_PLATFORMS:
+        return _mark_disconnected(db_path, owner, connection_id, platform, revoked_upstream)
+    with closing(connect(db_path)) as c, c:
+        erase_connection(c, owner, connection_id)
+    _audit(db_path, owner, 'social.account.disconnected', 'social_account', connection_id, {
+        'platform': platform, 'revoked_upstream': revoked_upstream,
+    })
+    return {'id': connection_id, 'platform': platform, 'status': 'disconnected', 'revoked_upstream': revoked_upstream}
+
+
+def forget_owner(db_path: Path | str, owner: str, *, http_client: httpx.Client | None = None) -> None:
+    """Erase all social data of a deleted CLIPEX account and withdraw its access at the platforms.
+
+    Withdrawing is best effort, because a platform may be down. Erasing is not: an error here must
+    stop the account deletion, so that it can be tried again.
+    """
+    from clipper import social_relay
+    with closing(connect(db_path)) as c:
+        own = [r['id'] for r in c.execute(
+            'SELECT id FROM social_accounts WHERE owner=? AND hub_connection_id IS NULL AND access_token_enc IS NOT NULL',
+            (owner,))]
+    for connection_id in own:
+        disconnect_connection(db_path, owner, connection_id, http_client=http_client)
+    # Accounts held by hosted CLIPEX belong to the customer's account there; this app only signs out.
+    social_relay.forget_owner(db_path, owner)
+    with closing(connect(db_path)) as c, c:
+        for table in ('social_publish_attempts', 'social_posts', 'social_accounts', 'social_oauth_states', 'social_desktop_flows'):
+            c.execute(f'DELETE FROM {table} WHERE owner=?', (owner,))
 
 
 def _mark_disconnected(
@@ -1050,6 +1117,10 @@ def create_post(
         raise ValueError('Connected social account not found')
     if acct['status'] == 'disconnected':
         raise ValueError('Cannot publish to a disconnected social account. Reconnect it first.')
+    try:
+        social_providers.check_post_mode(acct['platform'], platform_options, acct['scopes'])
+    except SocialProviderError as exc:
+        raise ValueError(str(exc)) from exc
 
     spec = social_providers.get_spec(acct['platform'])
     clean_tz = _normalize_tz(tz_name)
@@ -1370,6 +1441,7 @@ def execute_claimed_post(
         acct_meta = json.loads(acct_row['metadata_json'] or '{}')
         hashtags = json.loads(row['hashtags_json'] or '[]')
 
+        social_providers.check_post_mode(row['platform'], opts, json.loads(acct_row['scopes_json'] or '[]'))
         result = social_providers.publish_video(
             row['platform'],
             access_token=access_token,
@@ -1410,10 +1482,15 @@ def execute_claimed_post(
                    VALUES (?,?,?,?,?,?,NULL,?,?)''',
                 (uuid.uuid4().hex, post_id, owner, attempt_num, 'published', result.remote_post_id, started_at, finished_at),
             )
+            if row['platform'] in ERASE_ON_DISCONNECT_PLATFORMS and not c.execute(
+                'SELECT 1 FROM social_accounts WHERE id=?', (row['social_account_id'],),
+            ).fetchone():
+                _erase_remote_data(c, owner, row['social_account_id'])  # disconnected during the upload
         post_dto = get_post(db_path, owner, post_id) or {}
-        _audit(db_path, owner, 'social.post.published', 'social_post', post_id, {
-            'platform': row['platform'], 'remote_post_id': result.remote_post_id,
-        })
+        audit_meta = {'platform': row['platform']}
+        if row['platform'] not in ERASE_ON_DISCONNECT_PLATFORMS:
+            audit_meta['remote_post_id'] = result.remote_post_id
+        _audit(db_path, owner, 'social.post.published', 'social_post', post_id, audit_meta)
         _dispatch_social_webhook(db_path, owner, 'social.post.published', post_dto)
         return post_dto
 

@@ -357,8 +357,6 @@ def _save(c: sqlite3.Connection, owner: str, hub: dict[str, Any]) -> None:
            ORDER BY hub_connection_id IS NULL''',
         (owner, hub['platform'], hub['id'], hub['platform_account_id']),
     ).fetchone()
-    if not row and status == 'disconnected':
-        return
     shown = (hub['platform_account_id'], hub.get('account_type') or 'account', hub.get('username') or '',
              hub.get('display_name') or '', hub.get('avatar_url') or '', json.dumps(hub.get('scopes') or []), status,
              json.dumps(hub.get('metadata') or {}), hub.get('last_error'), hub['id'], now)
@@ -380,17 +378,18 @@ def _save(c: sqlite3.Connection, owner: str, hub: dict[str, Any]) -> None:
 
 def sync(db_path: Path | str, owner: str) -> None:
     """Copy the names and states of this customer's hosted connections. Raises when it cannot ask."""
-    found = _linked_call(db_path, owner, 'GET', '/api/social/link/accounts', timeout=10.0).get('accounts') or []
-    found = [a for a in found if a.get('platform') in PLATFORMS]
+    found = _linked_call(db_path, owner, 'GET', '/api/social/link/accounts', timeout=10.0).get('accounts')
+    if not isinstance(found, list):  # accounts missing from a real answer are erased here, so be sure it is one
+        raise SocialProviderError(UNREACHABLE, status_code=503, transient=True)
+    found = [a for a in found if a.get('platform') in PLATFORMS and a.get('status') != 'disconnected']
     with _sync_lock, closing(_connect(db_path)) as c, c:
         for hub in found:
             _save(c, owner, hub)
         seen = {a['id'] for a in found}
-        for row in c.execute("SELECT id, hub_connection_id FROM social_accounts WHERE owner=? "
-                             "AND hub_connection_id IS NOT NULL AND status<>'disconnected'", (owner,)).fetchall():
+        for row in c.execute('SELECT id, hub_connection_id FROM social_accounts WHERE owner=? '
+                             'AND hub_connection_id IS NOT NULL', (owner,)).fetchall():
             if row['hub_connection_id'] not in seen:
-                c.execute("UPDATE social_accounts SET status='disconnected', updated_at=? WHERE id=?",
-                          (social._utc_iso(), row['id']))
+                social.erase_connection(c, owner, row['id'])
 
 
 def sync_quietly(db_path: Path | str, owner: str) -> None:
@@ -437,9 +436,21 @@ def disconnect(db_path: Path | str, owner: str, row: Any) -> bool:
                            "AND id<>? AND status<>'disconnected'", (owner, row['id'])).fetchone()
     if not others:
         # Nothing left to look after: sign this app out, so the next Connect can use another CLIPEX account.
+        _sign_out(db_path, owner)
+    return True
+
+
+def _sign_out(db_path: Path | str, owner: str) -> None:
+    if hub_url() and _key(db_path, owner):
         try:
             _linked_call(db_path, owner, 'DELETE', '/api/social/link')
         except SocialProviderError:
             pass
-        _forget_key(db_path, owner)
-    return True
+    _forget_key(db_path, owner)
+
+
+def forget_owner(db_path: Path | str, owner: str) -> None:
+    _sign_out(db_path, owner)
+    with closing(_connect(db_path)) as c, c:
+        c.execute('DELETE FROM social_hub_links WHERE owner=?', (owner,))
+        c.execute('DELETE FROM social_relay_flows WHERE owner=?', (owner,))

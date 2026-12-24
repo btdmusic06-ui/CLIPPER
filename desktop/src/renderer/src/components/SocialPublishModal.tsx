@@ -583,15 +583,15 @@ export function SocialPublishModal({
                             onClick={() => patchDraft(id, { tiktokMode: 'inbox_draft' })}
                             className={`rounded-md border px-2 py-0.5 ${draft.tiktokMode === 'inbox_draft' ? 'border-cyan-400/50 bg-cyan-400/15 text-cyan-200' : 'border-white/10'}`}
                           >
-                            Inbox draft (works before audit)
+                            Inbox draft
                           </button>
-                          <button
+                          {acct.scopes.includes('video.publish') ? <button
                             type="button"
                             onClick={() => patchDraft(id, { tiktokMode: 'direct_post' })}
                             className={`rounded-md border px-2 py-0.5 ${draft.tiktokMode === 'direct_post' ? 'border-cyan-400/50 bg-cyan-400/15 text-cyan-200' : 'border-white/10'}`}
                           >
-                            Direct post (requires audit)
-                          </button>
+                            Direct post
+                          </button> : <span>Finish and post it in the TikTok app.</span>}
                         </div>
                       ) : null}
 

@@ -770,6 +770,12 @@ export interface SocialAccount {
   last_refreshed_at: string | null;
   connected_at: string;
   updated_at: string;
+}
+
+export interface SocialDisconnectResult {
+  id: string;
+  platform: SocialPlatformId;
+  status: SocialAccount['status'];
   revoked_upstream?: boolean;
   note?: string;
 }

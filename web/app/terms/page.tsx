@@ -12,7 +12,7 @@ export default function TermsPage() {
         <header>
           <Kicker>Legal</Kicker>
           <h1 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-white">Terms of Service</h1>
-          <p className="mt-2 text-sm text-zinc-400">Last updated: December 20, 2026</p>
+          <p className="mt-2 text-sm text-zinc-400">Last updated: December 24, 2026</p>
         </header>
 
         <section className="space-y-3 text-sm leading-relaxed">
@@ -45,6 +45,17 @@ export default function TermsPage() {
           <p>
             Heavy video processing runs asynchronously on dedicated compute infrastructure. If processing nodes restart
             or undergo maintenance, queued jobs are persisted and automatically resumed upon recovery.
+          </p>
+        </section>
+
+        <section className="space-y-3 text-sm leading-relaxed">
+          <h2 className="text-lg font-semibold text-white">5. YouTube</h2>
+          <p>
+            CLIPEX uses YouTube API Services to connect channels and publish clips. By using these features, you agree
+            to be bound by the{' '}
+            <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer" className="text-white underline underline-offset-4 hover:text-zinc-300">YouTube Terms of Service</a>.
+            Our <a href="/privacy#youtube" className="text-white underline underline-offset-4 hover:text-zinc-300">Privacy Policy</a> explains
+            how we handle your YouTube data.
           </p>
         </section>
       </article>

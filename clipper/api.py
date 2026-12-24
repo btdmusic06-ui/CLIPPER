@@ -2923,6 +2923,7 @@ def api_delete_account(body: DeleteAccountRequest, response: Response, account: 
     if not accounts.verify_by_id(db_path(), aid, body.password):
         raise HTTPException(401, 'Password confirmation failed')
     qdb = db_path()
+    social.forget_owner(qdb, aid)
     with closing(db()) as c:
         pids = [r[0] for r in c.execute('SELECT id FROM jobs WHERE owner=?', (aid,))]
     for pid in pids:
@@ -2935,6 +2936,12 @@ def api_delete_account(body: DeleteAccountRequest, response: Response, account: 
             try:
                 c.execute(f'DELETE FROM {tbl} WHERE account_id=?', (aid,))
             except Exception:
+                pass
+        # Webhook records hold links to published videos.
+        for tbl in ('api_keys', 'webhook_deliveries', 'webhooks'):
+            try:
+                c.execute(f'DELETE FROM {tbl} WHERE owner=?', (aid,))
+            except sqlite3.OperationalError:  # never used here, so the table does not exist
                 pass
     admin.log_admin_action(qdb, aid, 'gdpr.account_deleted', target_user_id=aid, resource_type='account', resource_id=aid)
     accounts.delete_account(qdb, aid)

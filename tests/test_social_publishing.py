@@ -422,8 +422,31 @@ def test_all_six_platforms_oauth_encryption_publish_refresh_analytics_and_revoke
     disc = social.disconnect_connection(db_path, owner_id, yt_id, http_client=mock_http)
     assert disc and disc['status'] == 'disconnected' and disc['revoked_upstream'] is True
     with closing(sqlite3.connect(db_path)) as c:
-        row = c.execute('SELECT access_token_enc, refresh_token_enc FROM social_accounts WHERE id=?', (yt_id,)).fetchone()
-    assert row == (None, None)
+        assert not c.execute('SELECT 1 FROM social_accounts WHERE id=?', (yt_id,)).fetchone()
+        post = c.execute('SELECT status, title, remote_post_id, remote_post_url, analytics_json FROM social_posts WHERE social_account_id=?', (yt_id,)).fetchone()
+        log = ' '.join(r[0] for r in c.execute("SELECT details FROM audit_logs WHERE details LIKE '%youtube%'"))
+    assert post[0] == 'published' and post[1] and post[2:] == (None, None, None)
+    assert connected_by_platform['youtube'][0]['username'] not in log and published_posts['youtube']['remote_post_id'] not in log
+
+    # An account that never granted Direct Post can only send drafts.
+    with closing(sqlite3.connect(db_path)) as c, c:
+        c.execute("UPDATE social_accounts SET scopes_json=? WHERE platform='tiktok'", (json.dumps(['user.info.basic', 'video.upload']),))
+    tt = connected_by_platform['tiktok'][0]['id']
+    direct = owner_client.post('/api/social/posts', json={
+        'social_account_id': tt, 'project_id': published_posts['tiktok']['project_id'], 'clip_index': 1,
+        'title': 'No', 'mode': 'draft', 'platform_options': {'tiktok_mode': 'direct_post'}})
+    assert direct.status_code == 422 and 'drafts only' in direct.text
+
+    # The other platforms still keep a disconnected account in the list.
+    li_id = connected_by_platform['linkedin'][0]['id']
+    social.disconnect_connection(db_path, owner_id, li_id, http_client=mock_http)
+    assert social.get_connection(db_path, owner_id, li_id)['status'] == 'disconnected'
+
+    # Deleting the CLIPEX account erases every platform.
+    social.forget_owner(db_path, owner_id, http_client=mock_http)
+    with closing(sqlite3.connect(db_path)) as c:
+        for table in ('social_accounts', 'social_posts', 'social_publish_attempts', 'social_oauth_states', 'social_desktop_flows'):
+            assert c.execute(f'SELECT COUNT(*) FROM {table} WHERE owner=?', (owner_id,)).fetchone()[0] == 0, table
 
 
 def test_retry_backoff_stale_lock_recovery_and_instagram_https_guard(social_env, monkeypatch):
@@ -593,3 +616,18 @@ def test_gateway_hmac_exemptions_thumb_cap_async_dispatch_and_streaming(social_e
     blocked_post_cb = owner_client.post('/api/social/oauth/youtube/callback?state=invalid-state')
     assert blocked_post_cb.status_code in (401, 403)
     assert 'gateway' in blocked_post_cb.text.lower() or 'signature' in blocked_post_cb.text.lower()
+
+
+def test_tiktok_asks_only_for_what_the_app_has(monkeypatch):
+    monkeypatch.setenv('TIKTOK_CLIENT_KEY', 'key')
+    monkeypatch.setenv('TIKTOK_CLIENT_SECRET', 'secret')
+    monkeypatch.delenv('TIKTOK_DIRECT_POST', raising=False)
+
+    def query():
+        return parse_qs(urlsplit(social_providers.build_authorize_url(
+            'tiktok', redirect_uri='http://127.0.0.1:18100/api/social/oauth/tiktok/callback', state='s',
+            code_challenge=social_providers.code_challenge_for('tiktok', 'verifier'))).query)
+    assert query()['scope'] == ['user.info.basic,video.upload']
+    assert query()['code_challenge'] == [hashlib.sha256(b'verifier').hexdigest()]
+    monkeypatch.setenv('TIKTOK_DIRECT_POST', '1')
+    assert query()['scope'] == ['user.info.basic,video.upload,video.publish']

@@ -21,6 +21,7 @@ from urllib.parse import urlencode
 import httpx
 
 PLATFORMS = ('youtube', 'tiktok', 'instagram', 'facebook', 'linkedin', 'x')
+TIKTOK_DIRECT_POST_SCOPE = 'video.publish'
 META_GRAPH_VERSION = 'v22.0'
 DEFAULT_LINKEDIN_VERSION = '202603'
 MAX_HTTP_TIMEOUT = 120.0
@@ -81,14 +82,12 @@ PLATFORM_SPECS: dict[str, PlatformSpec] = {
         env_vars=('YOUTUBE_CLIENT_ID', 'YOUTUBE_CLIENT_SECRET'),
         optional_env_vars=(),
         scopes=(
-            'openid',
-            'profile',
             'https://www.googleapis.com/auth/youtube.upload',
             'https://www.googleapis.com/auth/youtube.readonly',
         ),
         docs_url='https://developers.google.com/youtube/data/guides/authentication',
-        api_tier='Free quota (10,000 units/day default; videos.insert costs ~1,600 units)',
-        review_requirements='Google OAuth verification + YouTube API audit required for public uploads. Unverified apps are restricted to private uploads.',
+        api_tier='Free quota (100 uploads/day for the whole project by default)',
+        review_requirements='Google OAuth verification is needed for more than 100 users and to remove the unverified-app warning. A YouTube API audit is only needed for more than 100 uploads a day.',
         supports_refresh=True,
         supports_thumbnail=True,
         supports_analytics=True,
@@ -107,8 +106,8 @@ PLATFORM_SPECS: dict[str, PlatformSpec] = {
         id='tiktok',
         label='TikTok',
         env_vars=('TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'),
-        optional_env_vars=(),
-        scopes=('user.info.basic', 'video.upload', 'video.publish'),
+        optional_env_vars=('TIKTOK_DIRECT_POST',),
+        scopes=('user.info.basic', 'video.upload'),
         docs_url='https://developers.tiktok.com/doc/content-posting-api-get-started',
         api_tier='Free developer access (audit required for Direct Post to public profiles)',
         review_requirements='TikTok Login Kit + Content Posting API review required. Unaudited apps must post as inbox drafts or SELF_ONLY private posts.',
@@ -274,6 +273,24 @@ def missing_env_vars(platform: str) -> list[str]:
 
 def is_configured(platform: str) -> bool:
     return len(missing_env_vars(platform)) == 0
+
+
+def requested_scopes(platform: str) -> list[str]:
+    """What the consent screen asks for. TikTok rejects a sign-in that names a permission the app
+    doesn't have, so `video.publish` is only added where Direct Post is switched on for the app."""
+    scopes = list(get_spec(platform).scopes)
+    if platform == 'tiktok' and (os.environ.get('TIKTOK_DIRECT_POST') or '').strip().lower() in ('1', 'true', 'yes', 'on'):
+        scopes.append(TIKTOK_DIRECT_POST_SCOPE)
+    return scopes
+
+
+def check_post_mode(platform: str, options: dict[str, Any] | None, granted: list[str]) -> None:
+    if platform == 'tiktok' and str((options or {}).get('tiktok_mode') or '').strip().lower() == 'direct_post' \
+            and TIKTOK_DIRECT_POST_SCOPE not in granted:
+        raise SocialProviderError(
+            'This TikTok account is connected for drafts only. Choose Inbox draft, then finish the post in the TikTok app.',
+            platform='tiktok', error_code='direct_post_unavailable',
+        )
 
 
 def generate_pkce_pair() -> tuple[str, str]:
@@ -450,7 +467,7 @@ def build_authorize_url(
             'client_key': client_id,
             'redirect_uri': redirect_uri,
             'response_type': 'code',
-            'scope': ','.join(spec.scopes),
+            'scope': ','.join(requested_scopes(platform)),
             'state': state,
             'disable_auto_auth': '1',  # always show the page, so the user can pick another account
             'code_challenge': code_challenge,
@@ -656,7 +673,7 @@ def _exchange_tiktok(
         raise SocialProviderError('TikTok token exchange did not return access_token', platform='tiktok')
     open_id = str(tok.get('open_id') or '')
     scopes = [s.strip() for s in str(tok.get('scope') or '').replace(',', ' ').split() if s.strip()]
-    _require_scopes('tiktok', scopes, (('user.info.basic',), ('video.upload', 'video.publish')))
+    _require_scopes('tiktok', scopes, (('user.info.basic',), ('video.upload',)))
 
     user_info: dict[str, Any] = {}
     u_resp = client.get(
@@ -673,12 +690,13 @@ def _exchange_tiktok(
 
     creator_info: dict[str, Any] = {}
     try:
+        # Only answered for accounts that allow Direct Post.
         c_resp = client.post(
             'https://open.tiktokapis.com/v2/post/publish/creator_info/query/',
             json={},
             headers={'Authorization': f'Bearer {access_token}', 'Content-Type': 'application/json; charset=UTF-8'},
-        )
-        if c_resp.status_code == 200:
+        ) if TIKTOK_DIRECT_POST_SCOPE in scopes else None
+        if c_resp is not None and c_resp.status_code == 200:
             c_data = _safe_json(c_resp, 'tiktok', 'creator info')
             _tiktok_check_error(c_data, 'creator info')
             creator_info = c_data.get('data') or {}

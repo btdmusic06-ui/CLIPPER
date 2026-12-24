@@ -341,8 +341,6 @@ function updateHealthUi() {
   const text = ok ? detail : app.health === 'error' ? 'API unavailable' : 'Checking local API…';
   const chip = $('health');
   if (chip) { chip.textContent = text; chip.dataset.state = ok ? 'ok' : app.health === 'error' ? 'error' : ''; }
-  const auth = $('healthAuth');
-  if (auth) { auth.textContent = text; auth.dataset.state = ok ? 'ok' : app.health === 'error' ? 'error' : ''; }
 }
 
 function capItem(ok, text) {
@@ -520,6 +518,8 @@ function setSignedIn(user) {
     $('appShell').hidden = true;
     $('authGate').hidden = false;
     $('authform').reset();
+    revealPassword(false);
+    setAuthMode('signin');
     if (location.hash && location.hash !== '#/home') history.replaceState({}, '', location.pathname);
     $('authmessage').focus && $('authmessage').focus();
   }
@@ -676,47 +676,99 @@ async function afterLogin() {
   if (!handled) await route({ focus: false });
 }
 
+const MIN_PASSWORD = 12;
+
+function setAuthNote(field, text, tone) {
+  const input = $(field);
+  setMessage($(`${field}Note`), text, tone);
+  if (tone === 'error') input.setAttribute('aria-invalid', 'true');
+  else input.removeAttribute('aria-invalid');
+}
+
+function updatePasswordHint() {
+  if ($('auth').dataset.mode !== 'create') { setAuthNote('authPassword', ''); return; }
+  const length = $('authPassword').value.length;
+  const left = MIN_PASSWORD - length;
+  $('authMeter').style.setProperty('--fill', Math.min(1, length / MIN_PASSWORD));
+  $('authMeter').classList.toggle('is-full', left <= 0);
+  if (!length) setAuthNote('authPassword', `Use at least ${MIN_PASSWORD} characters.`);
+  else if (left > 0) setAuthNote('authPassword', `${left} more character${left === 1 ? '' : 's'} needed.`);
+  else setAuthNote('authPassword', 'Long enough.', 'ok');
+}
+
+function revealPassword(shown) {
+  $('authPassword').type = shown ? 'text' : 'password';
+  $('authReveal').setAttribute('aria-pressed', String(shown));
+  $('authReveal').setAttribute('aria-label', shown ? 'Hide password' : 'Show password');
+}
+
+function setAuthMode(mode) {
+  const create = mode === 'create';
+  $('auth').dataset.mode = create ? 'create' : 'signin';
+  $('authSignIn').setAttribute('aria-pressed', String(!create));
+  $('register').setAttribute('aria-pressed', String(create));
+  $('authHeading').textContent = create ? 'Create your account' : 'Welcome back';
+  $('authIntro').textContent = create ? 'Your projects, clips and posts stay private to you.' : 'Sign in to open your projects and clips.';
+  $('loginLabel').textContent = create ? 'Create account' : 'Sign in';
+  $('authPassword').autocomplete = create ? 'new-password' : 'current-password';
+  setMessage($('authmessage'), '');
+  setAuthNote('authEmail', '');
+  updatePasswordHint();
+}
+
+/* Shows what is wrong next to its field and returns the first field to fix, if any. */
+function checkAuthFields(create) {
+  const email = $('authEmail');
+  const password = $('authPassword');
+  let first = null;
+  if (!email.value.trim()) { setAuthNote('authEmail', 'Enter your email.', 'error'); first = email; }
+  else if (!email.validity.valid) { setAuthNote('authEmail', 'Enter a full email address, like you@example.com.', 'error'); first = email; }
+  if (!password.value) { setAuthNote('authPassword', create ? `Choose a password of at least ${MIN_PASSWORD} characters.` : 'Enter your password.', 'error'); first = first || password; }
+  else if (create && password.value.length < MIN_PASSWORD) { setAuthNote('authPassword', `Use at least ${MIN_PASSWORD} characters. You have ${password.value.length}.`, 'error'); first = first || password; }
+  return first;
+}
+
 function initAuthEvents() {
+  $('authSignIn').addEventListener('click', () => setAuthMode('signin'));
+  $('register').addEventListener('click', () => setAuthMode('create'));
+  $('authReveal').addEventListener('click', () => revealPassword($('authPassword').type === 'password'));
+  $('authEmail').addEventListener('input', () => setAuthNote('authEmail', ''));
+  $('authPassword').addEventListener('input', updatePasswordHint);
+
   $('authform').addEventListener('submit', async event => {
     event.preventDefault();
-    const form = event.currentTarget;
-    const email = form.email.value.trim();
-    const password = form.password.value;
+    const create = $('auth').dataset.mode === 'create';
     const message = $('authmessage');
-    if (!email || !password) { setMessage(message, 'Enter your email and password.', 'error'); return; }
-    const buttons = form.querySelectorAll('button');
+    setMessage(message, '');
+    const wrong = checkAuthFields(create);
+    if (wrong) { wrong.focus(); return; }
+    const credentials = { email: $('authEmail').value.trim(), password: $('authPassword').value };
+    const buttons = $('auth').querySelectorAll('button');
     buttons.forEach(b => { b.disabled = true; });
-    setMessage(message, 'Signing in…');
+    $('loginBtn').setAttribute('aria-busy', 'true');
+    $('loginLabel').textContent = create ? 'Creating account…' : 'Signing in…';
+    let failed = null;
     try {
-      await jsonRequest('/auth/login', 'POST', { email, password });
-      setMessage(message, '');
+      if (create) await jsonRequest('/auth/register', 'POST', credentials);
+      await jsonRequest('/auth/login', 'POST', credentials);
       await afterLogin();
     } catch (err) {
-      setMessage(message, err.message, 'error');
+      failed = err;
     } finally {
       buttons.forEach(b => { b.disabled = false; });
+      $('loginBtn').removeAttribute('aria-busy');
+      $('loginLabel').textContent = create ? 'Create account' : 'Sign in';
     }
-  });
-
-  $('register').addEventListener('click', async () => {
-    const form = $('authform');
-    const email = form.email.value.trim();
-    const password = form.password.value;
-    const message = $('authmessage');
-    if (!email || !password) { setMessage(message, 'Enter an email and a password of at least 12 characters.', 'error'); return; }
-    if (password.length < 12) { setMessage(message, 'Password must be 12–128 characters.', 'error'); return; }
-    const buttons = form.querySelectorAll('button');
-    buttons.forEach(b => { b.disabled = true; });
-    setMessage(message, 'Creating account…');
-    try {
-      await jsonRequest('/auth/register', 'POST', { email, password });
-      await jsonRequest('/auth/login', 'POST', { email, password });
-      setMessage(message, '');
-      await afterLogin();
-    } catch (err) {
-      setMessage(message, err.message, 'error');
-    } finally {
-      buttons.forEach(b => { b.disabled = false; });
+    if (!failed) return;
+    if (create && failed.status === 409) {
+      setAuthMode('signin');
+      setMessage(message, 'That email already has an account. Sign in instead.', 'error');
+      $('authPassword').select();
+    } else if (!create && failed.status === 401) {
+      setMessage(message, 'That email and password don’t match. Check both and try again.', 'error');
+      $('authPassword').select();
+    } else {
+      setMessage(message, failed.message, 'error');
     }
   });
 

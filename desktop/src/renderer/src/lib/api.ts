@@ -20,6 +20,7 @@ import type {
   Revision,
   SessionState,
   SocialAccount,
+  SocialDisconnectResult,
   SocialAnalyticsSummary,
   SocialPlatformId,
   SocialPlatformsResponse,
@@ -856,7 +857,7 @@ export async function refreshSocialAccount(connectionId: string): Promise<Social
   return request(`/api/social/accounts/${encodeURIComponent(connectionId)}/refresh`, { method: 'POST' });
 }
 
-export async function disconnectSocialAccount(connectionId: string): Promise<SocialAccount> {
+export async function disconnectSocialAccount(connectionId: string): Promise<SocialDisconnectResult> {
   return request(`/api/social/accounts/${encodeURIComponent(connectionId)}`, { method: 'DELETE' });
 }
 

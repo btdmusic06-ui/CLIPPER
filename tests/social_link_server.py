@@ -44,9 +44,9 @@ def provider(request: httpx.Request) -> httpx.Response:
         if name == 'broken':
             return httpx.Response(401, json={'error': 'invalid_client', 'error_description': 'The OAuth client secret is wrong.'})
         if google:
-            scopes = f'openid profile {YT}readonly' + ('' if extra else f' {YT}upload')
+            scopes = f'{YT}readonly' + ('' if extra else f' {YT}upload')
         else:
-            scopes = 'user.info.basic' if extra else 'user.info.basic,video.upload,video.publish'
+            scopes = 'user.info.basic' if extra else 'user.info.basic,video.upload'
         return httpx.Response(200, json={'access_token': f'PROVIDERTOKEN-access-{name}', 'refresh_token': f'PROVIDERTOKEN-refresh-{name}',
                                          'expires_in': 3600, 'scope': scopes, 'open_id': f'tt_{name}'})
     if url.startswith('https://www.googleapis.com/youtube/v3/channels'):

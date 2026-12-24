@@ -16,38 +16,51 @@
   <link rel="preload" href="/assets/fonts/JetBrainsMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/style.css">
   <script defer src="/assets/app.js"></script>
+  <script defer src="/assets/auth-logo.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
 
   <div id="authGate" class="auth-gate">
     <div class="auth-shell">
-      <a class="brand auth-brand" href="/" aria-label="CLIPPER Studio — AI Video Repurposing Platform">
-        <img class="brand-stacked" src="/assets/brand/clipper-stacked.png" alt="Clipper — AI Video Repurposing Platform" width="720" height="921">
+      <a class="brand auth-brand" href="/" aria-label="CLIPEX Studio — AI Video Repurposing Platform">
+        <span class="auth-logo" aria-hidden="true">
+          <span class="auth-mark">
+            <canvas id="authLogo"></canvas>
+            <img src="/assets/brand/clipper-mark.png" alt="" width="512" height="512">
+          </span>
+          <span class="auth-word"><span>C</span><span>L</span><span>I</span><span>P</span><span>E</span><span>X</span></span>
+        </span>
       </a>
-      <section id="auth" class="auth-card" aria-labelledby="authHeading">
-        <p class="eyebrow">LOCAL ACCOUNT</p>
-        <h1 id="authHeading">Sign in to <span class="grad-text">CLIPPER.</span></h1>
-        <p class="muted">Accounts keep projects, clips and publishing plans private to each user.</p>
+      <section id="auth" class="auth-card" aria-labelledby="authHeading" data-mode="signin">
+        <div class="auth-switch" role="group" aria-label="Sign in or create an account">
+          <button type="button" id="authSignIn" aria-pressed="true">Sign in</button>
+          <button type="button" id="register" aria-pressed="false">Create account</button>
+        </div>
+        <header class="auth-head">
+          <h1 id="authHeading">Welcome back</h1>
+          <p id="authIntro" class="muted">Sign in to open your projects and clips.</p>
+        </header>
         <form id="authform" novalidate>
-          <label class="field">
-            <span>Email</span>
-            <input name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required>
-          </label>
-          <label class="field">
-            <span>Password</span>
-            <input name="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" placeholder="At least 12 characters" required>
-          </label>
-          <div class="auth-actions">
-            <button type="submit" id="loginBtn" class="btn btn-primary">Log in</button>
-            <button type="button" id="register" class="btn btn-secondary">Create account</button>
+          <div class="auth-field">
+            <label for="authEmail">Email</label>
+            <input id="authEmail" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="you@example.com" aria-describedby="authEmailNote" required>
+            <p id="authEmailNote" class="auth-note" aria-live="polite"></p>
+          </div>
+          <div class="auth-field">
+            <label for="authPassword">Password</label>
+            <div class="auth-secret">
+              <input id="authPassword" name="password" type="password" autocomplete="current-password" maxlength="128" aria-describedby="authPasswordNote" required>
+              <button type="button" id="authReveal" aria-pressed="false" aria-label="Show password" aria-controls="authPassword">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/><path class="auth-slash" d="M4 4l16 16"/></svg>
+              </button>
+            </div>
+            <span class="auth-meter" aria-hidden="true"><i id="authMeter"></i></span>
+            <p id="authPasswordNote" class="auth-note" aria-live="polite"></p>
           </div>
           <p id="authmessage" class="form-message" role="status" aria-live="polite"></p>
+          <button type="submit" id="loginBtn" class="auth-submit"><span id="loginLabel">Sign in</span></button>
         </form>
-        <div class="auth-meta">
-          <span id="healthAuth" class="health-chip" role="status">Checking local API…</span>
-          <span class="muted small">No external services. Local Studio build.</span>
-        </div>
       </section>
     </div>
   </div>

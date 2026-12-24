@@ -437,7 +437,7 @@ export function SocialAccountsView({
                               {acct.display_name || acct.username}
                             </p>
                             <p className="truncate font-mono text-[10px] text-zinc-400">
-                              @{acct.username.replace(/^@/, '')} · {acct.account_type}
+                              {acct.username && acct.username !== acct.display_name ? `@${acct.username.replace(/^@/, '')} · ` : ''}{acct.account_type}
                             </p>
                             {acct.last_error ? (
                               <p className="mt-0.5 truncate text-[10px] text-rose-300">{acct.last_error}</p>
