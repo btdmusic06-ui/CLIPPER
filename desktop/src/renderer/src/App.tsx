@@ -165,7 +165,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
   const [supportOpen, setSupportOpen] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
-  const [engineLabel, setEngineLabel] = useState('ready');
+  const [engineLabel, setEngineLabel] = useState('starting');
   const [toast, setToast] = useState<ToastItem | null>(null);
 
   // Auth form
@@ -301,6 +301,10 @@ export default function App({ onReady }: { onReady?: () => void }) {
     async (manual = false) => {
       if (manual) setReconnecting(true);
       try {
+        if (manual && window.clipper) {
+          const status = await window.clipper.engineStatus();
+          if (status.state !== 'ready') await window.clipper.restartEngine();
+        }
         const live = await api.getHealth();
         setHealth(live.status === 'ok' ? 'Local engine ready' : 'Engine responded');
         setBannerDismissed(false);
@@ -364,12 +368,17 @@ export default function App({ onReady }: { onReady?: () => void }) {
       );
       return;
     }
-    void window.clipper
-      .engineStatus()
-      .then((status) => setEngineLabel(status.state))
-      .catch(() => undefined);
-    return window.clipper.on('engine:status', (status) => setEngineLabel(status.state));
-  }, [health]);
+    const update = (status: { state: string }) => {
+      setEngineLabel(status.state);
+      if (status.state === 'ready') void checkConnection(false);
+      if (status.state === 'error') setHealth('Local engine offline');
+    };
+    // Subscribe before reading the current state so a 'ready' event that fires
+    // while the first read is in flight cannot be missed.
+    const unsubscribe = window.clipper.on('engine:status', update);
+    void window.clipper.engineStatus().then(update).catch(() => undefined);
+    return unsubscribe;
+  }, [checkConnection, health]);
 
   async function onStudioSignIn(nextEmail: string, nextPassword: string) {
     const next = await api.login(nextEmail, nextPassword);
@@ -449,7 +458,11 @@ export default function App({ onReady }: { onReady?: () => void }) {
       initialMode={signupMode ? 'join' : 'signin'}
       allowJoin={!hostedGpu}
       showProviders={hostedGpu}
-      footerStatus={health}
+      backendStarting={desktopApp && (engineLabel === 'starting' || reconnecting)}
+      backendOffline={desktopApp && offline && engineLabel !== 'starting' && !reconnecting}
+      onRetryEngine={desktopApp ? () => void checkConnection(true) : undefined}
+      onOpenLogs={desktopApp ? () => void window.clipper?.openLogsDir() : undefined}
+      footerStatus={desktopApp && (engineLabel === 'starting' || reconnecting) ? 'Starting local engine…' : health}
       onModeChange={(nextMode) => setSignupMode(nextMode === 'join')}
       onSignIn={onStudioSignIn}
       onJoin={onStudioJoin}
@@ -692,7 +705,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
               className="mx-auto mb-6 flex max-w-[1160px] items-start justify-between gap-2 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-200"
             >
               <span className="min-w-0 break-words">
-                Local CLIPEX backend offline — run <code>python -m clipper.serve</code>. You can browse every Studio tab while offline.
+                The local CLIPEX engine is unavailable. Reconnect to restart it. You can browse Studio while offline.
               </span>
               <div className="flex shrink-0 items-center gap-2">
                 <button

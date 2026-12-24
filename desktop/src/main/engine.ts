@@ -1,13 +1,28 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { app } from 'electron';
 import type { EngineStatus } from '@shared/ipc';
-import { dataRoot, enginePort, repoRoot } from './paths';
+import { dataRoot, enginePort, repoRoot, setPackagedEnginePort } from './paths';
 import { enginePaths } from './setup';
 import { logger } from './log';
 
 const baseUrl = () => `http://127.0.0.1:${enginePort()}`;
+
+function killProcessTree(child: ChildProcess): void {
+  if (process.platform === 'win32' && child.pid) {
+    // A venv python.exe starts the real interpreter as a child process.
+    try {
+      const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+      killer.on('error', () => { try { child.kill(); } catch { /* already gone */ } });
+      return;
+    } catch {
+      // Fall through to child.kill().
+    }
+  }
+  try { child.kill(); } catch { /* already gone */ }
+}
 
 function pythonCandidates(): string[] {
   const fromEnv = process.env.CLIPPER_PYTHON?.trim();
@@ -32,10 +47,12 @@ function resolvePython(): { command: string; argsPrefix: string[] } {
 }
 
 async function probeHealth(): Promise<Record<string, unknown> | null> {
+  if (!enginePort()) return null;
   try {
     const response = await fetch(`${baseUrl()}/health`, { signal: AbortSignal.timeout(1500) });
     if (!response.ok) return null;
-    return (await response.json()) as Record<string, unknown>;
+    const health = (await response.json()) as Record<string, unknown>;
+    return health?.status === 'ok' ? health : null;
   } catch {
     return null;
   }
@@ -52,6 +69,8 @@ export class EngineSupervisor {
   };
   private listeners = new Set<(status: EngineStatus) => void>();
   private startedByUs = false;
+  private attempt = 0;
+  private startTask: Promise<void> | null = null;
 
   getStatus(): EngineStatus {
     return this.status;
@@ -66,9 +85,20 @@ export class EngineSupervisor {
     for (const listener of this.listeners) listener(this.status);
   }
 
-  async start(): Promise<void> {
-    this.setStatus({ state: 'starting', error: null });
-    const existing = await probeHealth();
+  start(): Promise<void> {
+    if (this.startTask) return this.startTask;
+    const task = this.startAttempt();
+    this.startTask = task;
+    void task.finally(() => { if (this.startTask === task) this.startTask = null; }).catch(() => undefined);
+    return task;
+  }
+
+  private async startAttempt(): Promise<void> {
+    const attempt = ++this.attempt;
+    if (app.isPackaged) setPackagedEnginePort(0);
+    this.setStatus({ state: 'starting', baseUrl: baseUrl(), pid: null, health: null, error: null });
+    const existing = app.isPackaged ? null : await probeHealth();
+    if (attempt !== this.attempt) return;
     if (existing) {
       this.startedByUs = false;
       this.setStatus({ state: 'ready', health: existing, pid: null, error: null });
@@ -103,9 +133,11 @@ export class EngineSupervisor {
     }
 
     try {
-      this.child = spawn(
+      const child = spawn(
         python.command,
-        [...python.argsPrefix, '-m', 'uvicorn', 'clipper.api:app', '--host', '127.0.0.1', '--port', String(enginePort()), '--workers', '1'],
+        app.isPackaged
+          ? [...python.argsPrefix, '-m', 'clipper.desktop_serve', '--watch-pid', String(process.pid)]
+          : [...python.argsPrefix, '-m', 'uvicorn', 'clipper.api:app', '--host', '127.0.0.1', '--port', String(enginePort()), '--workers', '1'],
         {
           cwd: app.isPackaged ? enginePaths().source : repoRoot(),
           env,
@@ -113,20 +145,34 @@ export class EngineSupervisor {
           windowsHide: true,
         },
       );
+      this.child = child;
       this.startedByUs = true;
-      this.setStatus({ pid: this.child.pid ?? null });
-      this.child.stdout?.on('data', (chunk: Buffer) => logger.info('[engine]', chunk.toString().trim()));
-      this.child.stderr?.on('data', (chunk: Buffer) => logger.info('[engine]', chunk.toString().trim()));
-      this.child.on('exit', (code) => {
-        logger.info('engine exited', code);
+      this.setStatus({ pid: child.pid ?? null });
+      if (child.stdout) {
+        const lines = createInterface({ input: child.stdout });
+        lines.on('line', (line) => {
+          const match = /^CLIPEX_ENGINE_PORT=(\d+)$/.exec(line);
+          if (app.isPackaged && match && this.child === child && attempt === this.attempt && !enginePort()) {
+            setPackagedEnginePort(Number(match[1]));
+            this.setStatus({ baseUrl: baseUrl() });
+          }
+          logger.info('[engine]', line);
+        });
+      }
+      child.stderr?.on('data', (chunk: Buffer) => logger.info('[engine]', chunk.toString().trim()));
+      const failed = (message: string) => {
+        if (this.child !== child || attempt !== this.attempt) return;
         this.child = null;
-        if (this.status.state !== 'stopped') {
-          this.setStatus({
-            state: 'error',
-            pid: null,
-            error: `Local engine exited with code ${code ?? 'unknown'}`,
-          });
-        }
+        if (app.isPackaged) setPackagedEnginePort(0);
+        this.setStatus({ state: 'error', baseUrl: baseUrl(), pid: null, health: null, error: message });
+      };
+      child.once('error', (error) => {
+        logger.error('engine spawn failed', error);
+        failed('Unable to launch the local engine. Repair CLIPEX or open diagnostic logs.');
+      });
+      child.once('exit', (code) => {
+        logger.info('engine exited', code);
+        failed(`Local engine exited with code ${code ?? 'unknown'}`);
       });
     } catch (error) {
       this.setStatus({
@@ -138,16 +184,22 @@ export class EngineSupervisor {
 
     // The first start loads the AI libraries while antivirus scans them.
     const deadline = Date.now() + (app.isPackaged ? 180_000 : 40_000);
-    while (Date.now() < deadline) {
+    while (Date.now() < deadline && attempt === this.attempt && this.child) {
       const health = await probeHealth();
+      if (attempt !== this.attempt || !this.child) return;
       if (health) {
         this.setStatus({ state: 'ready', health, error: null });
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 400));
     }
+    if (attempt !== this.attempt || !this.child) return;
+    const timedOut = this.child;
+    this.child = null;
+    killProcessTree(timedOut);
+    if (app.isPackaged) setPackagedEnginePort(0);
     this.setStatus({
-      state: 'error',
+      state: 'error', baseUrl: baseUrl(), pid: null, health: null,
       error: app.isPackaged
         ? 'The local engine did not start. Restart CLIPEX; if it happens again, see the logs folder.'
         : 'Local CLIPEX engine did not become ready on 127.0.0.1:8000. Install Python 3.11+, FFmpeg, and `pip install -e .`.',
@@ -155,14 +207,28 @@ export class EngineSupervisor {
   }
 
   async stop(): Promise<void> {
-    this.setStatus({ state: 'stopped' });
+    ++this.attempt;
+    if (app.isPackaged) setPackagedEnginePort(0);
+    this.setStatus({ state: 'stopped', baseUrl: baseUrl(), pid: null, health: null, error: null });
     if (!this.startedByUs || !this.child) return;
     const child = this.child;
     this.child = null;
-    child.kill();
+    await new Promise<void>((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(finish, 3000);
+      child.once('close', finish);
+      killProcessTree(child);
+    });
   }
 
   async restart(): Promise<EngineStatus> {
+    if (this.startTask) return (await this.startTask, this.status);
     await this.stop();
     await this.start();
     return this.status;

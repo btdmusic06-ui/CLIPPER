@@ -226,9 +226,9 @@ export function ProducerWorkbench({
       <div className="mx-auto max-w-3xl space-y-4">
         {handoffCard}
         <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-6 text-sm text-amber-200 space-y-2">
-          <p className="font-semibold">Local CLIPEX backend offline</p>
+          <p className="font-semibold">Local CLIPEX engine unavailable</p>
           <p className="text-xs text-amber-200/80">
-            Start the local engine with <code>python -m clipper.serve</code> on port 8000 to run AI Producer, Thumbnails, Captions, Enhance Speech, Dubbing, and Catalog Search.
+            Restart the local engine from the sidebar to run AI Producer, Thumbnails, Captions, Enhance Speech, Dubbing, and Catalog Search.
           </p>
         </div>
       </div>

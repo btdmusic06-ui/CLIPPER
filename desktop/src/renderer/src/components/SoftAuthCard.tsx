@@ -29,6 +29,9 @@ export interface SoftAuthCardProps {
   linkProviderLabel?: string | null;
   showProviders?: boolean;
   backendOffline?: boolean;
+  backendStarting?: boolean;
+  onRetryEngine?: () => void;
+  onOpenLogs?: () => void;
   oauthError?: boolean;
   alreadySignedIn?: { email: string; continueHref: string } | null;
   statusNote?: string | null;
@@ -52,6 +55,9 @@ export function SoftAuthCard({
   linkProviderLabel = null,
   showProviders = false,
   backendOffline = false,
+  backendStarting = false,
+  onRetryEngine,
+  onOpenLogs,
   oauthError = false,
   alreadySignedIn = null,
   statusNote = null,
@@ -151,6 +157,7 @@ export function SoftAuthCard({
     e.preventDefault();
     if (phase !== 'idle') return;
     setLocalError(null);
+    if (backendOffline || backendStarting) return;
 
     if (currentField === 'name') {
       goToStep(step + 1);
@@ -320,10 +327,14 @@ export function SoftAuthCard({
             </p>
           ) : null}
 
-          {backendOffline ? (
-            <p className={`${styles.notice} ${styles.noticeError}`}>
-              Local backend is offline. Start it with <code>python -m clipper.serve</code>.
-            </p>
+          {backendStarting ? (
+            <p role="status" className={`${styles.notice} ${styles.noticeInfo}`}>Starting the local engine. Please wait.</p>
+          ) : backendOffline ? (
+            <div role="alert" className={`${styles.notice} ${styles.noticeError}`}>
+              The local engine could not start. Your account is not the problem.
+              {onRetryEngine ? <button type="button" className={styles.metaLink} onClick={onRetryEngine}>Restart engine</button> : null}
+              {onOpenLogs ? <button type="button" className={styles.metaLink} onClick={onOpenLogs}>Open diagnostic logs</button> : null}
+            </div>
           ) : null}
 
           {alreadySignedIn && !linkProviderLabel && phase !== 'success' ? (
@@ -459,7 +470,7 @@ export function SoftAuthCard({
               </svg>
               <button
                 type="submit"
-                disabled={phase !== 'idle'}
+                disabled={phase !== 'idle' || backendOffline || backendStarting}
                 aria-label={
                   phase === 'success'
                     ? 'Signed in'

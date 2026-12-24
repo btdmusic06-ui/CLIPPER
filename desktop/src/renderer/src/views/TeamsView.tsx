@@ -83,9 +83,9 @@ export function TeamsView({ offline }: { offline: boolean }) {
   if (offline) {
     return (
       <div className="mx-auto max-w-3xl rounded-2xl border border-amber-500/30 bg-amber-500/10 p-6 text-sm text-amber-200 space-y-2">
-        <p className="font-semibold">Local CLIPEX backend offline</p>
+        <p className="font-semibold">Local CLIPEX engine unavailable</p>
         <p className="text-xs text-amber-200/80">
-          Start <code>python -m clipper.serve</code> to manage Team Workspaces, role-based access, and audit logs.
+          Restart the local engine from the sidebar to manage Team Workspaces, role-based access, and audit logs.
         </p>
       </div>
     );

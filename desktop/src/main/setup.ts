@@ -40,26 +40,35 @@ export function enginePaths(): EnginePaths {
   };
 }
 
-async function requirementsHash(): Promise<string> {
-  const text = await readFile(join(enginePaths().source, 'requirements.txt'));
-  return createHash('sha256').update(text).digest('hex');
+async function requirementsHashes(): Promise<{ canonical: string; accepted: string[] }> {
+  const text = (await readFile(join(enginePaths().source, 'requirements.txt'), 'utf8'))
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n');
+  const sha = (value: string) => createHash('sha256').update(value).digest('hex');
+  // Earlier installs hashed the file's original line endings. Accept those
+  // hashes so an upgrade does not download the engine packages again.
+  return {
+    canonical: sha(text),
+    accepted: [...new Set([sha(text), sha(text.replace(/\n/g, '\r\n'))])],
+  };
 }
 
 /** True when the engine is missing or the app now needs different packages. */
 export async function needsSetup(): Promise<boolean> {
   const { home, python, ffmpegBin } = enginePaths();
-  if (!existsSync(python) || !existsSync(join(ffmpegBin, 'ffmpeg.exe'))) return true;
+  if (!existsSync(python) || !existsSync(join(ffmpegBin, 'ffmpeg.exe')) || !existsSync(join(ffmpegBin, 'ffprobe.exe'))) return true;
   try {
     const ready = JSON.parse(await readFile(join(home, 'ready.json'), 'utf8')) as { requirements?: string };
-    return ready.requirements !== (await requirementsHash());
+    if (!ready.requirements) return true;
+    return !(await requirementsHashes()).accepted.includes(ready.requirements);
   } catch {
     return true;
   }
 }
 
-function run(command: string, args: string[], env: NodeJS.ProcessEnv, report: (line: string) => void): Promise<void> {
+function run(command: string, args: string[], env: NodeJS.ProcessEnv, report: (line: string) => void, cwd?: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(command, args, { env, cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let tail = '';
     const onData = (chunk: Buffer) => {
       const text = chunk.toString();
@@ -155,6 +164,11 @@ export async function setupEngine(report: (step: string, detail?: string) => voi
   report('Step 3 of 3: installing FFmpeg');
   await installFfmpeg((line) => report('Step 3 of 3: installing FFmpeg', line));
 
+  report('Checking the local engine');
+  await run(python, ['-c', 'import fastapi, uvicorn, clipper.desktop_serve'], env, (line) => report('Checking the local engine', line), source);
+  if (!existsSync(join(enginePaths().ffmpegBin, 'ffmpeg.exe')) || !existsSync(join(enginePaths().ffmpegBin, 'ffprobe.exe'))) {
+    throw new Error('FFmpeg installation is incomplete. Please retry setup.');
+  }
   await rm(join(home, 'cache'), { recursive: true, force: true });
-  await writeFile(join(home, 'ready.json'), JSON.stringify({ requirements: await requirementsHash() }));
+  await writeFile(join(home, 'ready.json'), JSON.stringify({ requirements: (await requirementsHashes()).canonical }));
 }

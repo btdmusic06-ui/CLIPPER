@@ -12,9 +12,14 @@ export function dataRoot(): string {
   return app.isPackaged ? join(appHome(), 'data') : join(app.getPath('userData'), 'data');
 }
 
-/** The installed app uses its own port so it never attaches to a developer's engine. */
+// Packaged engines bind an OS-assigned loopback port and report it to Electron.
+let packagedPort = 0;
+export function setPackagedEnginePort(port: number): void {
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid engine port');
+  packagedPort = port;
+}
 export function enginePort(): number {
-  return Number(process.env.CLIPPER_DESKTOP_PORT) || (app.isPackaged ? 8765 : 8000);
+  return app.isPackaged ? packagedPort : (Number(process.env.CLIPPER_DESKTOP_PORT) || 8000);
 }
 
 export function logsDir(): string {

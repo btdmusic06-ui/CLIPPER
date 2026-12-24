@@ -74,6 +74,7 @@ export function installAppProtocol(rendererRoot: string): void {
     const pathname = decodeURIComponent(url.pathname || '/');
 
     if (isApiPath(pathname)) {
+      if (!enginePort()) return new Response(JSON.stringify({ detail: 'Local engine is starting or unavailable' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
       const target = `${engineUrl()}${pathname}${url.search}`;
       const headers = new Headers(request.headers);
       headers.delete('host');

@@ -93,7 +93,7 @@ async function parseError(response: Response): Promise<string> {
   return (await parseErrorDetail(response)).message;
 }
 
-export const OFFLINE_MESSAGE = 'Local CLIPEX backend offline — python -m clipper.serve';
+export const OFFLINE_MESSAGE = 'The local CLIPEX engine is unavailable. Restart the engine and try again.';
 
 export function isOfflineStatus(status: number): boolean {
   return status === 0 || status === 500 || status === 502 || status === 503 || status === 504;
