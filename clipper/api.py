@@ -1,5 +1,5 @@
 import functools, ipaddress, logging
-import io, json, os, time, re, sqlite3, shutil, uuid, math, subprocess, tempfile, zipfile
+import io, json, os, time, re, sqlite3, shutil, uuid, math, subprocess, tempfile, threading, zipfile
 from contextlib import closing
 from pathlib import Path
 from typing import Literal
@@ -4145,8 +4145,22 @@ def api_render_templates(engine: str | None = None, refresh: int = 0):
     return {'templates': templates}
 
 
+_ENGINE_RENDERS: set[str] = set()  # accounts with an engine render running
+_ENGINE_RENDERS_LOCK = threading.Lock()
+
+
 @app.post('/api/render/engine-clip')
 def api_render_engine_clip(body: EngineClipRequest, account: dict = Depends(current_account)):
+    # Only text, colours and numbers from the request: media props would let the renderer fetch any URL.
+    try:
+        props = render_engines.public_render_props(body.engine, body.template, body.props)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    # Renders are heavy (up to 3840x3840 for 30 s): one at a time per account.
+    with _ENGINE_RENDERS_LOCK:
+        if account['id'] in _ENGINE_RENDERS:
+            raise HTTPException(429, 'A render is already running for your account. Wait for it to finish.')
+        _ENGINE_RENDERS.add(account['id'])
     clip_id = uuid.uuid4().hex
     out_dir = ROOT / 'render-clips' / account['id']
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -4155,7 +4169,7 @@ def api_render_engine_clip(body: EngineClipRequest, account: dict = Depends(curr
         result = render_engines.render_with_engine(
             body.engine,
             body.template,
-            body.props,
+            props,
             out_path,
             width=body.width,
             height=body.height,
@@ -4167,6 +4181,9 @@ def api_render_engine_clip(body: EngineClipRequest, account: dict = Depends(curr
         raise HTTPException(422, str(exc))
     except RuntimeError as exc:
         raise HTTPException(503, str(exc))
+    finally:
+        with _ENGINE_RENDERS_LOCK:
+            _ENGINE_RENDERS.discard(account['id'])
     try:
         watermark.stamp(out_path)
     except Exception as exc:

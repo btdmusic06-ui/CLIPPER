@@ -936,9 +936,12 @@ def create_credit_pack_checkout(path: Path | str, account: dict[str, Any], pack_
     if pack.get('stripe_price_id'):
         line_item = {'price': pack['stripe_price_id'], 'quantity': 1}
     else:
+        # Always the pack's own currency. `currency` from the client used to be honoured, which
+        # let anyone pay the EUR price in a much weaker currency (7900 PHP centavos for 7900 EUR cents).
+        # The argument is kept so old clients still work, but it is ignored.
         line_item = {
             'price_data': {
-                'currency': (currency or pack.get('currency') or 'eur').lower(),
+                'currency': (pack.get('currency') or 'eur').lower(),
                 'unit_amount': int(pack['price_cents']),
                 'product_data': {'name': f"CLIPPER — {pack['name']}"},
             },
@@ -964,8 +967,29 @@ def create_credit_pack_checkout(path: Path | str, account: dict[str, Any], pack_
     }
 
 
+def _paid_credit_pack(path: Path | str, data_obj: Any, meta: Any) -> dict[str, Any] | None:
+    """The credit pack a checkout session really paid for, or None.
+
+    Credits are granted only when Stripe says the session is paid, and, for packs priced here
+    (no Stripe price id), only when the amount and currency match the pack. The minutes come from
+    the pack, never from the session metadata.
+    """
+    if str(_get_field(data_obj, 'payment_status') or '') != 'paid':
+        return None  # e.g. bank transfers: credited on checkout.session.async_payment_succeeded
+    pack_id = str(_get_field(meta, 'pack_id') or '')
+    pack = next((p for p in get_credit_packs(path, active_only=False) if p['pack_id'] == pack_id), None)
+    if not pack:
+        return None
+    if not pack.get('stripe_price_id'):
+        currency = str(_get_field(data_obj, 'currency') or '').lower()
+        amount = int(_get_field(data_obj, 'amount_total') or 0)
+        if currency != str(pack.get('currency') or 'eur').lower() or amount < int(pack['price_cents']):
+            return None
+    return pack
+
+
 def _handle_event(path: Path | str, event_type: str, data_obj: Any) -> None:
-    if event_type == 'checkout.session.completed':
+    if event_type in ('checkout.session.completed', 'checkout.session.async_payment_succeeded'):
         account_id = _resolve_account_id(path, data_obj)
         customer_id = str(_get_field(data_obj, 'customer') or '')
         if not account_id:
@@ -973,8 +997,12 @@ def _handle_event(path: Path | str, event_type: str, data_obj: Any) -> None:
         if customer_id:
             accounts.set_stripe_customer(path, account_id, customer_id)
         meta = _get_field(data_obj, 'metadata') or {}
-        if _get_field(data_obj, 'mode') == 'payment' or _get_field(meta, 'kind') == 'credit_pack':
-            minutes = int(_get_field(meta, 'minutes') or 0)
+        is_pack = _get_field(data_obj, 'mode') == 'payment' or _get_field(meta, 'kind') == 'credit_pack'
+        if event_type == 'checkout.session.async_payment_succeeded' and not is_pack:
+            return  # subscriptions are activated by checkout.session.completed
+        if is_pack:
+            pack = _paid_credit_pack(path, data_obj, meta)
+            minutes = int(pack['minutes']) if pack else 0
             if minutes > 0:
                 accounts.grant_extra_credits(path, account_id, minutes)
                 record_credit_tx(

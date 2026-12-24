@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -31,6 +32,65 @@ FFMPEG_TEMPLATES: list[dict[str, Any]] = [
 
 _PROBE_LOCK = threading.Lock()
 _PROBE_CACHE: dict[str, Any] | None = None
+
+# ───────── props a user may set on /api/render/engine-clip ─────────
+# Users may only set text, colours, scene numbers and timed words. Media props such as
+# backgroundImage/backgroundVideo are set by CLIPEX's own pipelines (faceless, OpenMotion) with
+# server files; from a request they would make the renderer fetch any URL (SSRF) or local file.
+_TEXT_PROPS = {'title', 'subtitle', 'badge', 'headline', 'body', 'metric'}
+_COLOR_PROPS = {'accent', 'secondaryAccent', 'bgColor', 'highlightColor'}
+_COUNT_PROPS = {'sceneIndex', 'totalScenes'}
+_PUBLIC_PROPS: dict[str, set[str]] = {
+    'KineticTitle': {'title', 'subtitle', 'badge', 'accent', 'secondaryAccent', 'bgColor'},
+    'FacelessScene': {'headline', 'body', 'accent', 'secondaryAccent', 'sceneIndex', 'totalScenes'},
+    'KineticCaptionCard': {'title', 'words', 'accent', 'highlightColor', 'bgColor'},
+    'kinetic-opener': {'badge', 'title', 'subtitle', 'accent', 'secondaryAccent'},
+    'lower-third-card': {'badge', 'title', 'subtitle', 'accent'},
+    'stat-callout': {'metric', 'title', 'subtitle', 'accent'},
+}
+_HEX = re.compile(r'^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$')
+_CONTROL = re.compile(r'[\x00-\x08\x0b-\x1f\x7f]')
+MAX_TEXT = 300
+MAX_WORDS = 400
+
+
+def public_render_props(engine: str, template: str | None, props: dict[str, Any] | None) -> dict[str, Any]:
+    """Check props sent by a user for a template; return a clean copy or raise ValueError."""
+    eff = (template or '').strip() or default_template_for_engine(validate_engine(engine))
+    allowed = _PUBLIC_PROPS.get(eff)
+    if allowed is None:
+        raise ValueError(f'Unknown template {eff!r}')
+    props = dict(props or {})
+    refused = sorted(set(props) - allowed)
+    if refused:
+        raise ValueError(f'These props cannot be set for {eff}: {", ".join(refused)}. Allowed: {", ".join(sorted(allowed))}')
+    clean: dict[str, Any] = {}
+    for key, value in props.items():
+        if key in _TEXT_PROPS:
+            if not isinstance(value, str) or len(value) > MAX_TEXT:
+                raise ValueError(f'{key} must be text of at most {MAX_TEXT} characters')
+            clean[key] = _CONTROL.sub(' ', value)
+        elif key in _COLOR_PROPS:
+            if not isinstance(value, str) or not _HEX.match(value):
+                raise ValueError(f'{key} must be a hex colour such as #38BDF8')
+            clean[key] = value
+        elif key in _COUNT_PROPS:
+            if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 1000:
+                raise ValueError(f'{key} must be a whole number from 0 to 1000')
+            clean[key] = value
+        elif key == 'words':
+            if not isinstance(value, list) or len(value) > MAX_WORDS:
+                raise ValueError(f'words must be a list of at most {MAX_WORDS} items')
+            words = []
+            for w in value:
+                ok = (isinstance(w, dict) and set(w) <= {'text', 'start', 'end'} and isinstance(w.get('text'), str)
+                      and len(w['text']) <= 64 and all(isinstance(w.get(k), (int, float)) and not isinstance(w.get(k), bool)
+                                                       and 0 <= w[k] <= 600 for k in ('start', 'end')))
+                if not ok:
+                    raise ValueError('each word needs text (up to 64 characters), start and end in seconds')
+                words.append({'text': _CONTROL.sub(' ', w['text']), 'start': float(w['start']), 'end': float(w['end'])})
+            clean[key] = words
+    return clean
 
 
 def validate_engine(engine: str | None) -> str:

@@ -23,9 +23,9 @@ INSTRUCTIONS = (
     'Change a clip with edit_clip (plain-language instruction) or render_edit (exact times). '
     'Give the user the download links returned; they open them while signed in to CLIPPER. '
     'Files on the user\'s disk cannot be sent through chat: ask them to upload those in CLIPPER Studio. '
-    'Only clip videos the user has the right to use. '
-    'Tools starting with twistclip_ drive the local TwistClip engine on this computer: start with twistclip_status.'
+    'Only clip videos the user has the right to use.'
 )
+TWISTCLIP_INSTRUCTIONS = ' Tools starting with twistclip_ drive the local TwistClip engine on this computer: start with twistclip_status.'
 
 READ_ONLY = {'list_projects', 'get_clips', 'get_project', 'search_catalog', 'search_videos', 'export_xml'}
 ONLINE = {'search_videos', 'import_video'}
@@ -269,7 +269,13 @@ class ClipperMCPServer:
         public_url: str | None = None,
         twistclip_url: str | None = None,
         twistclip_client: Any = None,
+        allow_twistclip: bool = True,
     ) -> None:
+        # TwistClip tools act on this computer's TwistClip engine with the operator's own token, outside
+        # CLIPEX's per-account checks. Only the local (stdio) server may offer them; the remote /mcp
+        # server, reachable by any account with an API key, is built with allow_twistclip=False.
+        self.allow_twistclip = allow_twistclip
+        self.tools = TOOLS if allow_twistclip else [t for t in TOOLS if t['name'] not in TWISTCLIP_TOOL_NAMES]
         self.api_url = (api_url or os.environ.get('CLIPPER_API_URL', 'http://127.0.0.1:8000')).rstrip('/')
         self.api_key = api_key if api_key is not None else os.environ.get('CLIPPER_API_KEY', '')
         self._client = http_client
@@ -372,6 +378,8 @@ class ClipperMCPServer:
 
     def _call_tool(self, name: str, args: dict[str, Any]) -> tuple[Any, bool]:
         if name in TWISTCLIP_TOOL_NAMES:
+            if not self.allow_twistclip:
+                return {'error': f'Unknown tool: {name}'}, True
             return self._call_twistclip(name, args)
         if name == 'list_projects':
             resp = self._request('GET', '/projects')
@@ -466,7 +474,7 @@ class ClipperMCPServer:
                     'protocolVersion': asked if asked in SUPPORTED_PROTOCOLS else PROTOCOL_VERSION,
                     'capabilities': {'tools': {}, 'prompts': {}},
                     'serverInfo': {'name': 'clipper-mcp', 'title': 'CLIPPER', 'version': '1.1.0'},
-                    'instructions': INSTRUCTIONS,
+                    'instructions': INSTRUCTIONS + (TWISTCLIP_INSTRUCTIONS if self.allow_twistclip else ''),
                 },
             }
 
@@ -474,7 +482,7 @@ class ClipperMCPServer:
             return {'jsonrpc': '2.0', 'id': req_id, 'result': {}}
 
         if method == 'tools/list':
-            return {'jsonrpc': '2.0', 'id': req_id, 'result': {'tools': TOOLS}}
+            return {'jsonrpc': '2.0', 'id': req_id, 'result': {'tools': self.tools}}
 
         if method == 'prompts/list':
             prompts = [{'name': name, 'description': skill['description'],

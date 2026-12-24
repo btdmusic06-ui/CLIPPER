@@ -144,6 +144,27 @@ def test_connection_is_listed_and_can_be_revoked(client):
     assert r.status_code == 401 and 'invalid_token' in r.headers['www-authenticate']
 
 
+def test_remote_connections_get_no_twistclip_tools(client, monkeypatch):
+    """TwistClip tools drive this computer's TwistClip engine with the operator's token, so no remote
+    account may list or call them; only the local stdio server offers them."""
+    from clipper.mcp_server import ClipperMCPServer
+
+    def must_not_run(self, name, args):
+        raise AssertionError(f'remote /mcp reached the local TwistClip engine ({name})')
+    monkeypatch.setattr(ClipperMCPServer, '_call_twistclip', must_not_run)
+
+    _register_and_login(client, 'remote@example.com')
+    token = _connect(client)
+    client.cookies.clear()
+
+    assert 'twistclip' not in _rpc(client, token, 'initialize', {'protocolVersion': '2025-06-18'})['instructions']
+    names = {t['name'] for t in _rpc(client, token, 'tools/list')['tools']}
+    assert names and not any(n.startswith('twistclip_') for n in names)
+    for name, args in (('twistclip_status', {}), ('twistclip_create_project', {'path': 'C:\\Users'})):
+        data, failed = _tool(client, token, name, **args)
+        assert failed and 'Unknown tool' in data['error']
+
+
 def test_one_account_cannot_read_another(client, env):  # noqa: F811
     _register_and_login(client, 'owner@example.com')
     pid = _create_completed_project(client, env['video'], env['words'])
