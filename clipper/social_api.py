@@ -13,7 +13,7 @@ from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from clipper import auth, social, social_providers
+from clipper import auth, social, social_hub, social_providers, social_relay
 from clipper.social_providers import SocialProviderError
 
 MAX_THUMBNAIL_BYTES = 10 * 1024 * 1024
@@ -81,7 +81,15 @@ def _base_url(request: Request) -> str:
     return (os.environ.get('CLIPPER_PUBLIC_URL') or str(request.base_url)).strip().rstrip('/')
 
 
-def _callback_html(title: str, heading: str, message: str, ok: bool, status_code: int = 200) -> HTMLResponse:
+# Setup details for the people who run CLIPEX. Customers only learn whether a platform can be connected.
+_OPERATOR_FIELDS = ('missing_env', 'required_env', 'optional_env', 'scopes', 'redirect_uri', 'docs_url', 'api_tier',
+                    'review_requirements', 'notes')
+
+
+def _callback_html(
+    title: str, heading: str, message: str, ok: bool, status_code: int = 200, *, in_app: bool = False,
+) -> HTMLResponse:
+    link = '' if in_app else '<a href="/studio">Return to CLIPEX Studio</a>'
     accent = '#34d399' if ok else '#fb7185'
     return HTMLResponse(
         f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -92,7 +100,7 @@ main{{width:100%;max-width:420px;background:#141418;border:1px solid #2a2a32;bor
 h1{{font-size:20px;margin:0 0 10px}}p{{color:#a8a8b3;margin:0 0 18px}}
 a{{display:inline-block;padding:10px 16px;border-radius:10px;background:#ececec;color:#09090b;text-decoration:none;font-weight:600;font-size:13px}}</style></head>
 <body><main><h1><span class="dot"></span>{html.escape(heading)}</h1><p>{html.escape(message)}</p>
-<a href="/studio">Return to CLIPEX Studio</a></main></body></html>''',
+{link}</main></body></html>''',
         status_code=status_code,
         headers={'Cache-Control': 'no-store', 'Content-Security-Policy': "frame-ancestors 'none'"},
     )
@@ -106,13 +114,38 @@ def install(
     current_account: Callable,
     clip_list: Callable,
 ) -> None:
+    social_hub.install(app, db_path=db_path, base_url=_base_url)
+
+    def enforce_publishing(account: dict, connection_ids: list[str] | None = None) -> None:
+        # An installed app cannot know the customer's plan. For accounts connected through hosted
+        # CLIPEX, the hosted backend checks it when connecting and again for every upload.
+        if not social_relay.has_linked_accounts(db_path(), account['id'], connection_ids):
+            auth.enforce_feature(account, 'publishing')
+
+    def enforce_post(account: dict, post_id: str) -> None:
+        post = social.get_post(db_path(), account['id'], post_id)
+        enforce_publishing(account, [post['social_account_id']] if post else [])
 
     @app.get('/api/social/platforms')
     def api_social_platforms(request: Request, account: dict = Depends(current_account)):
-        return social.platform_statuses(db_path(), base_url=_base_url(request))
+        out = social.platform_statuses(db_path(), base_url=_base_url(request))
+        hosted = social_relay.availability() if social_relay.hub_url() else {}
+        operator = auth.is_admin(account)
+        for item in out['platforms']:
+            if item['id'] in hosted:
+                item.update(configured=hosted[item['id']], missing_env=[],
+                            redirect_uri=social.redirect_uri_for(item['id'], social_relay.hub_url()))
+            if not operator:
+                for name in _OPERATOR_FIELDS:
+                    item.pop(name, None)
+        if not operator:
+            # A fixed list, so that diagnostics added later stay with operators.
+            out = {k: out[k] for k in ('platforms', 'public_media_ready')}
+        return {**out, 'operator': operator}
 
     @app.get('/api/social/accounts')
     def api_social_accounts(platform: str | None = None, account: dict = Depends(current_account)):
+        social_relay.sync_quietly(db_path(), account['id'])
         return {'accounts': social.list_connections(db_path(), account['id'], platform=platform)}
 
     @app.post('/api/social/oauth/{platform}/start')
@@ -122,8 +155,18 @@ def install(
         body: SocialOAuthStartRequest = SocialOAuthStartRequest(),
         account: dict = Depends(current_account),
     ):
-        auth.enforce_feature(account, 'publishing')
+        relayed = social_relay.enabled(platform)
+        if not relayed:
+            auth.enforce_feature(account, 'publishing')
         try:
+            if relayed:
+                return social_relay.start(
+                    db_path(),
+                    owner=account['id'],
+                    platform=platform,
+                    port=int((request.scope.get('server') or ('', 0))[1] or 80),
+                    reconnect_id=body.reconnect_connection_id,
+                )
             return social.start_oauth(
                 db_path(),
                 owner=account['id'],
@@ -135,26 +178,37 @@ def install(
             )
         except SocialProviderError as exc:
             spec = social_providers.get_spec(platform)
-            raise HTTPException(
-                status_code=exc.status_code or 503,
-                detail={
-                    'code': exc.error_code or 'oauth_unavailable',
-                    'message': str(exc),
-                    'platform': spec.id,
-                    'missing_env': social_providers.missing_env_vars(spec.id),
-                    'docs_url': spec.docs_url,
-                },
-            )
+            detail: dict[str, Any] = {
+                'code': exc.error_code or 'oauth_unavailable',
+                'message': str(exc),
+                'platform': spec.id,
+            }
+            if auth.is_admin(account) and not relayed:
+                detail.update(missing_env=social_providers.missing_env_vars(spec.id), docs_url=spec.docs_url)
+            raise HTTPException(status_code=exc.status_code or 503, detail=detail)
         except ValueError as exc:
             raise HTTPException(422, str(exc))
 
     @app.get('/api/social/oauth/flows/{flow_id}')
     def api_social_oauth_flow_status(flow_id: str, request: Request, account: dict = Depends(current_account)):
         poll_token = (request.headers.get('x-flow-token') or '').strip()
-        res = social.poll_desktop_flow(db_path(), owner=account['id'], flow_id=flow_id, poll_token=poll_token)
+        poll = social_relay.poll if social_relay.hub_url() else social.poll_desktop_flow
+        res = poll(db_path(), owner=account['id'], flow_id=flow_id, poll_token=poll_token)
+        if res is None and social_relay.hub_url():
+            res = social.poll_desktop_flow(db_path(), owner=account['id'], flow_id=flow_id, poll_token=poll_token)
         if res is None:
             raise HTTPException(404, 'OAuth flow not found or invalid token')
         return res
+
+    @app.get(social_relay.RETURN_PATH)
+    def api_social_link_return(state: str = '', code: str = '', error: str = ''):
+        """Installed app only: the browser comes back from CLIPEX sign-in and goes on to the provider."""
+        try:
+            target = social_relay.finish_sign_in(db_path(), state=state, code=code, error=error)
+        except SocialProviderError as exc:
+            return _callback_html('Not connected', 'Account not connected', f'{exc} You can close this tab.', ok=False,
+                                  status_code=exc.status_code or 400, in_app=True)
+        return RedirectResponse(target, status_code=303, headers={'Cache-Control': 'no-store'})
 
     @app.get('/api/social/oauth/{platform}/callback')
     def api_social_oauth_callback(
@@ -188,14 +242,15 @@ def install(
         if res['desktop']:
             if res['ok']:
                 count = len(res['connections'])
-                msg = f'Connected {count} {label} account{"s" if count != 1 else ""}. You can close this tab and return to CLIPEX Studio.'
-                return _callback_html('Account connected', f'{label} connected', msg, ok=True)
+                msg = f'Connected {count} {label} account{"s" if count != 1 else ""}. You can close this tab and return to the CLIPEX app.'
+                return _callback_html('Account connected', f'{label} connected', msg, ok=True, in_app=True)
             return _callback_html(
-                'Connection cancelled',
+                'Not connected',
                 f'{label} not connected',
-                str(res.get('error') or 'Authorization was cancelled.'),
+                f'{res["error"]} You can close this tab and return to the CLIPEX app.',
                 ok=False,
                 status_code=400,
+                in_app=True,
             )
 
         target = res.get('return_to') or '/studio?tool=socials'
@@ -210,7 +265,7 @@ def install(
 
     @app.post('/api/social/accounts/{connection_id}/refresh')
     def api_social_account_refresh(connection_id: str, account: dict = Depends(current_account)):
-        auth.enforce_feature(account, 'publishing')
+        enforce_publishing(account, [connection_id])
         try:
             return social.refresh_connection_token(db_path(), account['id'], connection_id)
         except ValueError as exc:
@@ -220,7 +275,10 @@ def install(
 
     @app.delete('/api/social/accounts/{connection_id}')
     def api_social_account_disconnect(connection_id: str, account: dict = Depends(current_account)):
-        updated = social.disconnect_connection(db_path(), account['id'], connection_id)
+        try:
+            updated = social.disconnect_connection(db_path(), account['id'], connection_id)
+        except SocialProviderError as exc:
+            raise HTTPException(status_code=exc.status_code or 503, detail={'code': exc.error_code or 'disconnect_failed', 'message': str(exc)})
         if not updated:
             raise HTTPException(404, 'Social account not found')
         return updated
@@ -230,7 +288,7 @@ def install(
         file: UploadFile = File(...),
         account: dict = Depends(current_account),
     ):
-        auth.enforce_feature(account, 'publishing')
+        enforce_publishing(account)
         chunks: list[bytes] = []
         total = 0
         while True:
@@ -276,7 +334,7 @@ def install(
 
     @app.post('/api/social/posts', status_code=201)
     async def api_social_posts_create(body: SocialPostCreateRequest, account: dict = Depends(current_account)):
-        auth.enforce_feature(account, 'publishing')
+        enforce_publishing(account, [t.social_account_id for t in body.targets or []] or [body.social_account_id or ''])
         items = clip_list(body.project_id, account['id'])
         if not 1 <= body.clip_index <= len(items):
             raise HTTPException(404, 'Clip not found')
@@ -336,7 +394,7 @@ def install(
 
     @app.patch('/api/social/posts/{post_id}')
     def api_social_post_update(post_id: str, body: SocialPostUpdateRequest, account: dict = Depends(current_account)):
-        auth.enforce_feature(account, 'publishing')
+        enforce_post(account, post_id)
         try:
             updated = social.update_post(
                 db_path(),
@@ -353,7 +411,7 @@ def install(
 
     @app.post('/api/social/posts/{post_id}/publish-now')
     def api_social_post_publish_now(post_id: str, account: dict = Depends(current_account)):
-        auth.enforce_feature(account, 'publishing')
+        enforce_post(account, post_id)
         try:
             claimed, updated = social.claim_post_for_immediate_publish(db_path(), account['id'], post_id)
         except ValueError as exc:
@@ -366,7 +424,7 @@ def install(
 
     @app.post('/api/social/posts/{post_id}/retry')
     def api_social_post_retry(post_id: str, account: dict = Depends(current_account)):
-        auth.enforce_feature(account, 'publishing')
+        enforce_post(account, post_id)
         try:
             updated = social.retry_post(db_path(), account['id'], post_id)
         except ValueError as exc:
@@ -383,7 +441,7 @@ def install(
 
     @app.post('/api/social/posts/{post_id}/analytics/sync')
     def api_social_post_analytics_sync(post_id: str, account: dict = Depends(current_account)):
-        auth.enforce_feature(account, 'publishing')
+        enforce_post(account, post_id)
         try:
             updated = social.sync_post_analytics(db_path(), account['id'], post_id)
         except ValueError as exc:

@@ -21,6 +21,9 @@ import httpx
 
 from clipper import accounts, ingestion
 
+# Only the CLIPEX app's own sign-in creates keys with this scope. It opens nothing but /api/social/link.
+SOCIAL_LINK_SCOPE = 'social'
+
 VALID_SCOPES = frozenset({'read', 'write', 'admin', 'projects', 'webhooks', '*'})
 
 
@@ -93,11 +96,13 @@ def normalize_scopes(scopes: list[str] | None) -> list[str]:
     return cleaned
 
 
-def create_key(path: Path | str, owner: str, name: str, scopes: list[str] | None = None) -> dict[str, Any]:
+def create_key(
+    path: Path | str, owner: str, name: str, scopes: list[str] | None = None, *, social_link: bool = False,
+) -> dict[str, Any]:
     clean_name = (name or '').strip()
     if not clean_name or len(clean_name) > 80:
         raise ValueError('Key name must be 1-80 characters')
-    clean_scopes = normalize_scopes(scopes)
+    clean_scopes = [SOCIAL_LINK_SCOPE] if social_link else normalize_scopes(scopes)
     raw_key = f'clp_{secrets.token_urlsafe(32)}'
     key_prefix = raw_key[:12]
     key_id = uuid.uuid4().hex

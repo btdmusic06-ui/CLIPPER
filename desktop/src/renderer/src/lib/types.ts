@@ -716,14 +716,16 @@ export interface SocialPlatformStatus {
   id: SocialPlatformId;
   label: string;
   configured: boolean;
-  missing_env: string[];
-  required_env: string[];
-  optional_env: string[];
-  scopes: string[];
-  redirect_uri: string;
-  docs_url: string;
-  api_tier: string;
-  review_requirements: string;
+  /* Setup details, sent to operators only. */
+  missing_env?: string[];
+  required_env?: string[];
+  optional_env?: string[];
+  scopes?: string[];
+  redirect_uri?: string;
+  docs_url?: string;
+  api_tier?: string;
+  review_requirements?: string;
+  notes?: string;
   supports_refresh: boolean;
   supports_thumbnail: boolean;
   supports_analytics: boolean;
@@ -737,12 +739,12 @@ export interface SocialPlatformStatus {
   recommended_ratios: string[];
   privacy_options: string[];
   default_privacy: string;
-  notes: string;
 }
 
 export interface SocialPlatformsResponse {
   platforms: SocialPlatformStatus[];
-  encryption: {
+  operator?: boolean;
+  encryption?: {
     env_var: string;
     source: string;
     key_count: number;
@@ -769,6 +771,7 @@ export interface SocialAccount {
   connected_at: string;
   updated_at: string;
   revoked_upstream?: boolean;
+  note?: string;
 }
 
 export interface SocialPostAttempt {

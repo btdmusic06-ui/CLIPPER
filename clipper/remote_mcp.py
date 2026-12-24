@@ -4,6 +4,9 @@ Claude and ChatGPT find the sign-in from the /.well-known documents, register
 themselves, and send the person to /oauth/authorize. The access token they get
 back is an ordinary CLIPPER API key, so it is listed, rate limited and revocable
 under MCP & API like any other.
+
+The installed CLIPEX app signs in here too, with scope "social". Its key only opens
+the social account routes in social_hub.
 """
 from __future__ import annotations
 
@@ -52,6 +55,12 @@ def _connect(path: Path) -> sqlite3.Connection:
               'redirect_uris TEXT NOT NULL, created_at REAL NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS oauth_codes(code_hash TEXT PRIMARY KEY, client_id TEXT NOT NULL, '
               'redirect_uri TEXT NOT NULL, challenge TEXT NOT NULL, account_id TEXT NOT NULL, expires_at REAL NOT NULL)')
+    if 'scope' not in {r[1] for r in c.execute('PRAGMA table_info(oauth_codes)')}:
+        try:
+            c.execute("ALTER TABLE oauth_codes ADD COLUMN scope TEXT NOT NULL DEFAULT ''")
+        except sqlite3.OperationalError as exc:  # another connection added it first
+            if 'duplicate column' not in str(exc).lower():
+                raise
     return c
 
 
@@ -195,11 +204,11 @@ def install(app: FastAPI, *, db_path: Callable[[], Path], cookie: str, client_ip
         token = request.cookies.get(cookie) or ''
         return (accounts.session_account(db_path(), token) if token else None), token
 
-    def csrf_for(session_token: str, client_id: str, redirect_uri: str, challenge: str) -> str:
-        message = f'{client_id}|{redirect_uri}|{challenge}'.encode()
+    def csrf_for(session_token: str, client_id: str, redirect_uri: str, challenge: str, scope: str) -> str:
+        message = f'{client_id}|{redirect_uri}|{challenge}|{scope}'.encode()
         return hmac.new(session_token.encode(), message, hashlib.sha256).hexdigest()
 
-    def checked_request(values) -> tuple[dict, str, str]:
+    def checked_request(values) -> tuple[dict, str, str, str]:
         """The client and redirect must be right before anything is sent back to them."""
         client = _client(db_path(), str(values.get('client_id') or ''))
         redirect_uri = str(values.get('redirect_uri') or '')
@@ -208,7 +217,10 @@ def install(app: FastAPI, *, db_path: Callable[[], Path], cookie: str, client_ip
         challenge = str(values.get('code_challenge') or '')
         if str(values.get('code_challenge_method') or '') != 'S256' or not 43 <= len(challenge) <= 128:
             raise ValueError('This app did not send the security check (PKCE S256) that CLIPPER requires.')
-        return client, redirect_uri, challenge
+        scope = 'social' if str(values.get('scope') or '').strip() == 'social' else ''
+        if scope and urlsplit(redirect_uri).hostname not in LOOPBACK:
+            raise ValueError('Social accounts can only be connected from the CLIPEX app on this computer.')
+        return client, redirect_uri, challenge, scope
 
     def send_back(request: Request, redirect_uri: str, state: str, **result: str) -> RedirectResponse:
         query = dict(result, iss=base_url(request))
@@ -222,7 +234,7 @@ def install(app: FastAPI, *, db_path: Callable[[], Path], cookie: str, client_ip
     def authorize(request: Request):
         values = request.query_params
         try:
-            client, redirect_uri, challenge = checked_request(values)
+            client, redirect_uri, challenge, scope = checked_request(values)
         except ValueError as exc:
             return _page('Cannot connect', f'<h1>Cannot connect</h1><p>{html.escape(str(exc))}</p>', 400)
         if values.get('response_type') != 'code':
@@ -232,7 +244,10 @@ def install(app: FastAPI, *, db_path: Callable[[], Path], cookie: str, client_ip
         who = f'<b>{html.escape(client["name"])}</b> (returns to <b>{html.escape(target.netloc or target.scheme)}</b>)'
         account, token = signed_in(request)
         if not account:
-            return _page('Sign in to CLIPPER', f'''<h1>Sign in to CLIPPER</h1><p>{who} wants to connect to your account.</p>
+            name = 'CLIPEX' if scope else 'CLIPPER'
+            why = ('Use your CLIPEX account. Next you will choose the social account to connect.' if scope
+                   else f'{who} wants to connect to your account.')
+            return _page(f'Sign in to {name}', f'''<h1>Sign in to {name}</h1><p>{why}</p>
 <form id="f"><input name="email" type="email" placeholder="Email" autocomplete="email" required>
 <input name="password" type="password" placeholder="Password" autocomplete="current-password" required>
 <p id="error" role="alert"></p><button class="primary">Sign in</button></form>
@@ -242,14 +257,24 @@ var f=e.target,out=document.getElementById('error');out.textContent='';
 var r=await fetch('/auth/login',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{email:f.email.value,password:f.password.value}})}});
 if(r.ok){{location.reload();return}}
 var d=await r.json().catch(function(){{return{{}}}});out.textContent=typeof d.detail==='string'?d.detail:'Sign-in did not work.'}})</script>''')
-        if auth.entitlements_enforced() and not auth.has_feature(account, 'api_keys'):
-            plan = auth.required_plan_for_feature('api_keys').title()
-            return _page('Upgrade needed', f'''<h1>Upgrade needed</h1><p>Connecting AI apps is part of the <b>{plan}</b> plan.
+        feature = 'publishing' if scope else 'api_keys'
+        if auth.entitlements_enforced() and not auth.has_feature(account, feature):
+            plan = auth.required_plan_for_feature(feature).title()
+            what = 'Connecting social accounts' if scope else 'Connecting AI apps'
+            return _page('Upgrade needed', f'''<h1>Upgrade needed</h1><p>{what} is part of the <b>{plan}</b> plan.
 You are signed in as <b>{html.escape(str(account.get("email") or ""))}</b>.</p><p><a href="/pricing">See plans</a></p>''', 403)
 
         hidden = {k: values.get(k, '') for k in ('client_id', 'redirect_uri', 'code_challenge', 'code_challenge_method', 'state')}
-        hidden['csrf'] = csrf_for(token, client['id'], redirect_uri, challenge)
+        hidden['scope'] = scope
+        hidden['csrf'] = csrf_for(token, client['id'], redirect_uri, challenge, scope)
         fields = ''.join(f'<input type="hidden" name="{k}" value="{html.escape(v, quote=True)}">' for k, v in hidden.items())
+        if scope:
+            return _page('Connect your account', f'''<h1>Continue in the CLIPEX app?</h1><p>The CLIPEX app on this computer
+will be able to connect your social accounts and publish your clips to them as
+<b>{html.escape(str(account.get("email") or ""))}</b>.</p>
+<p>Only continue if you just clicked Connect Account in the app.</p>
+<form method="post" action="/oauth/authorize">{fields}<button class="primary" name="decision" value="allow">Continue</button>
+<button name="decision" value="deny">Cancel</button></form>''')
         return _page('Allow access', f'''<h1>Allow access to CLIPPER?</h1><p>{who} will be able to see your projects
 and clips, import videos and render edits as <b>{html.escape(str(account.get("email") or ""))}</b>.</p>
 <p>You can remove it any time under MCP &amp; API in the Studio.</p>
@@ -260,22 +285,23 @@ and clips, import videos and render edits as <b>{html.escape(str(account.get("em
     async def decide(request: Request):
         form = await request.form()
         try:
-            client, redirect_uri, challenge = checked_request(form)
+            client, redirect_uri, challenge, scope = checked_request(form)
         except ValueError as exc:
             return _page('Cannot connect', f'<h1>Cannot connect</h1><p>{html.escape(str(exc))}</p>', 400)
         account, token = signed_in(request)
-        expected = csrf_for(token, client['id'], redirect_uri, challenge)
+        expected = csrf_for(token, client['id'], redirect_uri, challenge, scope)
         if not account or not hmac.compare_digest(str(form.get('csrf') or ''), expected):
             return _page('Try again', '<h1>Please try again</h1><p>Your sign-in changed. Start the connection again.</p>', 403)
         state = str(form.get('state') or '')
         if form.get('decision') != 'allow':
             return send_back(request, redirect_uri, state, error='access_denied')
-        auth.enforce_feature(account, 'api_keys')
+        auth.enforce_feature(account, 'publishing' if scope else 'api_keys')
         code = secrets.token_urlsafe(32)
         with closing(_connect(db_path())) as c, c:
             c.execute('DELETE FROM oauth_codes WHERE expires_at < ?', (time.time(),))
-            c.execute('INSERT INTO oauth_codes VALUES (?,?,?,?,?,?)',
-                      (_sha(code), client['id'], redirect_uri, challenge, account['id'], time.time() + CODE_TTL))
+            c.execute('INSERT INTO oauth_codes(code_hash, client_id, redirect_uri, challenge, account_id, expires_at, scope) '
+                      'VALUES (?,?,?,?,?,?,?)',
+                      (_sha(code), client['id'], redirect_uri, challenge, account['id'], time.time() + CODE_TTL, scope))
         return send_back(request, redirect_uri, state, code=code)
 
     # ---- token -------------------------------------------------------------
@@ -301,15 +327,15 @@ and clips, import videos and render edits as <b>{html.escape(str(account.get("em
             return _oauth_error('invalid_grant', 'This account no longer exists')
         client = _client(db_path(), row['client_id'])
         key = api_keys.create_key(db_path(), row['account_id'], f'{client["name"] if client else "AI app"} connection',
-                                  ['read', 'write'])
+                                  ['read', 'write'], social_link=row['scope'] == 'social')
         try:
             teams.log_audit(
                 db_path(), row['account_id'], 'api_key.created', 'api_key', key['id'],
-                {'name': key['name'], 'scopes': key['scopes'], 'source': 'oauth_mcp'},
+                {'name': key['name'], 'scopes': key['scopes'], 'source': 'desktop_social' if row['scope'] else 'oauth_mcp'},
             )
         except Exception:
             pass
-        return JSONResponse({'access_token': key['key'], 'token_type': 'Bearer', 'scope': 'read write'},
+        return JSONResponse({'access_token': key['key'], 'token_type': 'Bearer', 'scope': ' '.join(key['scopes'])},
                             headers={'Cache-Control': 'no-store'})
 
     # ---- the MCP endpoint --------------------------------------------------

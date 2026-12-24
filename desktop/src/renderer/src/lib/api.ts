@@ -829,7 +829,6 @@ export async function startSocialOAuth(
 ): Promise<{
   platform: SocialPlatformId;
   authorize_url: string;
-  redirect_uri: string;
   expires_at: string;
   flow_id?: string;
   poll_token?: string;

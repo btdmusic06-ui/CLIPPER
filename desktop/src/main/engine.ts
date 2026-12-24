@@ -126,6 +126,9 @@ export class EngineSupervisor {
         CLIPPER_MODELS: engine.models,
         HF_HOME: join(engine.models, 'huggingface'),
         CLIPPER_OLLAMA: '1', // used when Ollama is installed, ignored otherwise
+        // Social accounts are connected through hosted CLIPEX, which holds the developer
+        // credentials. This is only its public address: no secret ships with the app.
+        CLIPPER_SOCIAL_HUB_URL: process.env.CLIPPER_SOCIAL_HUB_URL || 'https://clipper.chaseros.eu',
         CLIPPER_COOKIE_SECURE: '0', // the engine is plain http on this PC only
         PYTHONNOUSERSITE: '1',
         PYTHONUTF8: '1',

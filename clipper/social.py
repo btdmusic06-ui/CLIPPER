@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import os
 import queue
 import re
@@ -30,6 +31,8 @@ STALE_LOCK_SECONDS = 600
 RETRY_BACKOFF_SECONDS = (30, 120, 600, 1800)
 DEFAULT_MAX_ATTEMPTS = 4
 MEDIA_TOKEN_TTL_SECONDS = 3600
+
+LOG = logging.getLogger(__name__)
 
 POST_STATUSES = ('draft', 'scheduled', 'publishing', 'published', 'failed', 'cancelled')
 
@@ -132,6 +135,13 @@ def connect(path: Path | str) -> sqlite3.Connection:
         )'''
     )
     c.execute('CREATE INDEX IF NOT EXISTS idx_social_accounts_owner ON social_accounts(owner, platform)')
+    if 'hub_connection_id' not in {r[1] for r in c.execute('PRAGMA table_info(social_accounts)')}:
+        # Set when the hosted CLIPEX backend holds this account's tokens (see social_relay).
+        try:
+            c.execute('ALTER TABLE social_accounts ADD COLUMN hub_connection_id TEXT')
+        except sqlite3.OperationalError as exc:  # another connection added it first
+            if 'duplicate column' not in str(exc).lower():
+                raise
     c.execute(
         '''CREATE TABLE IF NOT EXISTS social_posts (
             id TEXT PRIMARY KEY,
@@ -269,7 +279,7 @@ def _safe_account(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
         'display_name': d.get('display_name') or '',
         'avatar_url': d.get('avatar_url') or '',
         'status': status,
-        'has_refresh_token': bool(d.get('refresh_token_enc')),
+        'has_refresh_token': bool(d.get('refresh_token_enc') or d.get('hub_connection_id')),
         'token_expires_at': d.get('token_expires_at'),
         'scopes': scopes,
         'metadata': metadata,
@@ -356,9 +366,8 @@ def start_oauth(
 ) -> dict[str, Any]:
     spec = social_providers.get_spec(platform)
     if not social_providers.is_configured(spec.id):
-        missing = social_providers.missing_env_vars(spec.id)
         raise SocialProviderError(
-            f'{spec.label} OAuth is not configured on this server. Set: {", ".join(missing)}',
+            f'{spec.label} connections are unavailable right now.',
             platform=spec.id,
             status_code=503,
             error_code='not_configured',
@@ -371,7 +380,8 @@ def start_oauth(
 
     redirect_uri = redirect_uri_for(spec.id, base_url)
     state = secrets.token_urlsafe(32)
-    verifier, challenge = social_providers.generate_pkce_pair()
+    verifier, _ = social_providers.generate_pkce_pair()
+    challenge = social_providers.code_challenge_for(spec.id, verifier)
     verifier_enc = social_crypto.encrypt_secret(verifier, db_path) or ''
     now = _utc_now()
     expires = now + timedelta(seconds=STATE_TTL_SECONDS)
@@ -481,6 +491,38 @@ def poll_desktop_flow(db_path: Path | str, *, owner: str, flow_id: str, poll_tok
     }
 
 
+# Reconnecting one of these with a different account is refused: scheduled posts belong to the
+# account they were made for, and must not move to another channel.
+STRICT_RECONNECT_PLATFORMS = ('youtube', 'tiktok')
+
+
+def _check_same_account(
+    db_path: Path | str, owner: str, connection_id: str, spec: social_providers.PlatformSpec, results: list,
+) -> None:
+    target = _get_connection_row(db_path, owner, connection_id)
+    if target and target['platform_account_id'] not in {r.platform_account_id for r in results}:
+        name = target['display_name'] or target['username']
+        raise SocialProviderError(
+            f'You chose a different {spec.label} account. Pick "{name}" to reconnect it, '
+            'or use Add account to connect another one.',
+            platform=spec.id,
+            error_code='wrong_account',
+        )
+
+
+def _connection_problem(spec: social_providers.PlatformSpec, exc: Exception) -> SocialProviderError:
+    """What the customer sees. Raw provider answers can name our app's setup, so they only go to the log."""
+    if isinstance(exc, SocialProviderError) and exc.status_code is None and not exc.transient:
+        return exc  # written by us, for people
+    LOG.warning('%s connection failed: %s', spec.id, str(exc)[:400])
+    return SocialProviderError(
+        f'{spec.label} could not complete the connection. Please try again.',
+        platform=spec.id,
+        status_code=502,
+        error_code='provider_error',
+    )
+
+
 def complete_oauth(
     db_path: Path | str,
     *,
@@ -520,10 +562,16 @@ def complete_oauth(
     reconnect_id = row['reconnect_connection_id']
 
     if error:
-        msg = (error_description or error)[:260]
-        _update_desktop_flow(db_path, flow_id, status='cancelled' if error == 'access_denied' else 'error', error=msg)
+        cancelled = error == 'access_denied'
+        if cancelled:
+            msg = f'{spec.label} was not connected because access was not allowed. You can try again any time.'
+        else:
+            LOG.warning('%s returned an authorization error: %s %s', spec.id, error[:80], (error_description or '')[:200])
+            msg = f'{spec.label} could not complete the connection. Please try again.'
+        _update_desktop_flow(db_path, flow_id, status='cancelled' if cancelled else 'error', error=msg)
         return {
             'ok': False,
+            'cancelled': cancelled,
             'platform': spec.id,
             'error': msg,
             'desktop': bool(flow_id),
@@ -532,7 +580,7 @@ def complete_oauth(
         }
 
     if not code:
-        msg = 'Authorization code missing from platform callback.'
+        msg = f'{spec.label} could not complete the connection. Please try again.'
         _update_desktop_flow(db_path, flow_id, status='error', error=msg)
         raise SocialProviderError(msg, platform=spec.id, status_code=400)
 
@@ -545,9 +593,12 @@ def complete_oauth(
             code_verifier=code_verifier,
             http_client=http_client,
         )
-    except SocialProviderError as exc:
-        _update_desktop_flow(db_path, flow_id, status='error', error=str(exc)[:260])
-        raise
+        if reconnect_id and spec.id in STRICT_RECONNECT_PLATFORMS:
+            _check_same_account(db_path, owner, reconnect_id, spec, results)
+    except (SocialProviderError, httpx.HTTPError) as exc:
+        problem = _connection_problem(spec, exc)
+        _update_desktop_flow(db_path, flow_id, status='error', error=str(problem)[:260])
+        raise problem from exc
 
     now_iso = _utc_iso(now)
     saved_ids: list[str] = []
@@ -683,11 +734,26 @@ def disconnect_connection(
     row = _get_connection_row(db_path, owner, connection_id)
     if not row:
         return None
+    if row['hub_connection_id']:
+        from clipper import social_relay
+        removed = social_relay.disconnect(db_path, owner, row)
+        updated = _mark_disconnected(db_path, owner, connection_id, row['platform'], removed)
+        if updated and not removed:
+            updated['note'] = ('Removed from this app. To remove it from your CLIPEX account as well, '
+                               'open Social accounts on the CLIPEX website.')
+        return updated
+    with closing(connect(db_path)) as c:
+        # Revoking upstream ends the grant for everyone who connected this same channel here.
+        shared = c.execute(
+            '''SELECT 1 FROM social_accounts WHERE platform=? AND platform_account_id=? AND id<>?
+               AND access_token_enc IS NOT NULL''',
+            (row['platform'], row['platform_account_id'], connection_id),
+        ).fetchone()
     revoked_upstream = False
     try:
         access_tok = social_crypto.decrypt_secret(row['access_token_enc'], db_path) if row['access_token_enc'] else None
         refresh_tok = social_crypto.decrypt_secret(row['refresh_token_enc'], db_path) if row['refresh_token_enc'] else None
-        revoked_upstream = social_providers.revoke_token(
+        revoked_upstream = not shared and social_providers.revoke_token(
             row['platform'],
             access_token=access_tok,
             refresh_tok=refresh_tok,
@@ -695,7 +761,12 @@ def disconnect_connection(
         )
     except Exception:
         revoked_upstream = False
+    return _mark_disconnected(db_path, owner, connection_id, row['platform'], revoked_upstream)
 
+
+def _mark_disconnected(
+    db_path: Path | str, owner: str, connection_id: str, platform: str, revoked_upstream: bool,
+) -> dict[str, Any] | None:
     now = _utc_iso()
     with closing(connect(db_path)) as c, c:
         c.execute(
@@ -713,7 +784,7 @@ def disconnect_connection(
             (now, owner, connection_id),
         )
     _audit(db_path, owner, 'social.account.disconnected', 'social_account', connection_id, {
-        'platform': row['platform'], 'revoked_upstream': revoked_upstream,
+        'platform': platform, 'revoked_upstream': revoked_upstream,
     })
     updated = get_connection(db_path, owner, connection_id)
     if updated:
@@ -731,6 +802,10 @@ def refresh_connection_token(
     row = _get_connection_row(db_path, owner, connection_id)
     if not row:
         raise ValueError('Social account not found')
+    if row['hub_connection_id'] and row['status'] != 'disconnected':
+        from clipper import social_relay
+        social_relay.refresh(db_path, owner, row)
+        return get_connection(db_path, owner, connection_id) or {}
     if row['status'] == 'disconnected' or not row['access_token_enc']:
         raise SocialProviderError('Account is disconnected. Reconnect it first.', platform=row['platform'], auth_required=True)
 
@@ -745,14 +820,28 @@ def refresh_connection_token(
             platform_account_id=row['platform_account_id'] or '',
             http_client=http_client,
         )
+    except httpx.HTTPError as exc:
+        # The network failed, not the authorization: leave the account as it is.
+        raise SocialProviderError(
+            f'{social_providers.get_spec(row["platform"]).label} could not be reached. Try again in a moment.',
+            platform=row['platform'], status_code=503, transient=True,
+        ) from exc
     except SocialProviderError as exc:
+        if exc.transient:
+            raise
         new_status = 'reauth_required' if exc.auth_required else 'error'
+        # The provider's own words can describe our setup, so they go to the log.
+        LOG.warning('Renewing access failed for %s: %s', row['platform'], exc)
+        label = social_providers.get_spec(row['platform']).label
+        message = (f'{label} access has expired or was withdrawn. Reconnect this account.' if exc.auth_required
+                   else f'{label} access could not be renewed. Try reconnecting this account.')
         with closing(connect(db_path)) as c, c:
             c.execute(
                 'UPDATE social_accounts SET status=?, last_error=?, updated_at=? WHERE id=? AND owner=?',
-                (new_status, str(exc)[:300], _utc_iso(), connection_id, owner),
+                (new_status, message, _utc_iso(), connection_id, owner),
             )
-        raise
+        raise SocialProviderError(message, platform=row['platform'], status_code=exc.status_code,
+                                  auth_required=exc.auth_required, error_code=exc.error_code) from exc
 
     now = _utc_now()
     new_access_enc = social_crypto.encrypt_secret(refreshed['access_token'], db_path)
@@ -779,6 +868,9 @@ def ensure_valid_access_token(
     row = _get_connection_row(db_path, owner, connection_id)
     if not row:
         raise SocialProviderError('Connected social account was removed', auth_required=True)
+    if row['hub_connection_id'] and row['status'] != 'disconnected':
+        from clipper import social_relay
+        return social_relay.access_token(db_path, owner, row), row
     if row['status'] == 'disconnected' or not row['access_token_enc']:
         raise SocialProviderError('Social account is disconnected. Reconnect it before publishing.', platform=row['platform'], auth_required=True)
     exp = _parse_dt(row['token_expires_at'])

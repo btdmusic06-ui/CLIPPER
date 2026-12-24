@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import * as api from '../lib/api';
+import { socialStatusLabel } from '../lib/socialStatus';
 import type { SocialAccount, SocialPlatformStatus } from '../lib/types';
 
 interface TargetDraft {
@@ -418,7 +419,7 @@ export function SocialPublishModal({
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-medium">{acct.display_name || acct.username}</p>
                           <p className="truncate font-mono text-[10px] text-zinc-400">
-                            {spec?.label || acct.platform} · {acct.status}
+                            {spec?.label || acct.platform} · {socialStatusLabel(acct)}
                           </p>
                         </div>
                         {selected ? <Check className="h-4 w-4 shrink-0 text-violet-300" /> : null}

@@ -105,7 +105,7 @@ def _transport_for_all_platforms(recorded: list[tuple[str, str, dict[str, str], 
         if url == 'https://oauth2.googleapis.com/token':
             if b'grant_type=refresh_token' in body:
                 return httpx.Response(200, json={'access_token': 'yt-access-refreshed', 'expires_in': 3600})
-            return httpx.Response(200, json={'access_token': 'yt-access-1', 'refresh_token': 'yt-refresh-1', 'expires_in': 3600, 'scope': 'openid https://www.googleapis.com/auth/youtube.upload'})
+            return httpx.Response(200, json={'access_token': 'yt-access-1', 'refresh_token': 'yt-refresh-1', 'expires_in': 3600, 'scope': 'openid https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly'})
         if url.startswith('https://www.googleapis.com/youtube/v3/channels'):
             return httpx.Response(200, json={'items': [{'id': 'UC123', 'snippet': {'title': 'Clipex YT', 'customUrl': '@clipexyt', 'thumbnails': {'high': {'url': 'https://img.test/yt.png'}}}}]})
         if url.startswith('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable'):

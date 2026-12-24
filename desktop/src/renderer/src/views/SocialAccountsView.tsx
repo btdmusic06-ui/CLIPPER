@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CalendarDays,
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { ProducerTabId, StudioView } from '../components/StudioSidebar';
 import * as api from '../lib/api';
+import { needsReconnect, socialStatusLabel } from '../lib/socialStatus';
 import type {
   PublishingPlan,
   SocialAccount,
@@ -24,6 +25,26 @@ import type {
   SocialPlatformStatus,
 } from '../lib/types';
 
+const PLATFORM_SUMMARY: Record<SocialPlatformId, string> = {
+  youtube: 'Publish clips to your YouTube channel.',
+  tiktok: 'Send clips to your TikTok account.',
+  instagram: 'Publish clips as Reels on a Business or Creator account.',
+  facebook: 'Publish clips to your Facebook Pages.',
+  linkedin: 'Share clips on your LinkedIn profile.',
+  x: 'Post clips to your X account.',
+};
+
+type PendingFlow = {
+  flowId: string;
+  pollToken: string;
+  platform: SocialPlatformId;
+  label: string;
+  url: string;
+  reconnectId?: string;
+};
+
+type Problem = { message: string; platform?: SocialPlatformId; reconnectId?: string };
+
 const STATUS_BADGE: Record<string, string> = {
   connected: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200',
   token_expiring: 'border-amber-500/35 bg-amber-500/15 text-amber-200',
@@ -31,6 +52,11 @@ const STATUS_BADGE: Record<string, string> = {
   error: 'border-rose-500/35 bg-rose-500/15 text-rose-200',
   disconnected: 'border-white/10 bg-white/[0.06] text-zinc-400',
 };
+
+async function openInBrowser(url: string): Promise<void> {
+  if (window.clipper) await window.clipper.openExternal(url);
+  else window.open(url, '_blank', 'noopener');
+}
 
 export function SocialAccountsView({
   plans,
@@ -46,17 +72,13 @@ export function SocialAccountsView({
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string>('');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [error, setError] = useState('');
-  const [pendingFlow, setPendingFlow] = useState<{
-    flowId: string;
-    pollToken: string;
-    platform: SocialPlatformId;
-  } | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [pendingFlow, setPendingFlow] = useState<PendingFlow | null>(null);
+  const checked = useRef(new Set<string>());
 
   const isDesktop = typeof window !== 'undefined' && Boolean(window.clipper);
 
   const load = useCallback(async () => {
-    setError('');
     try {
       const [pRes, aRes] = await Promise.all([
         api.getSocialPlatforms(),
@@ -64,8 +86,19 @@ export function SocialAccountsView({
       ]);
       setMeta(pRes);
       setAccounts(aRes);
+      setProblem((prev) => (prev && !prev.platform ? null : prev));
+      // Access lasts about an hour and renews itself. Renew lapsed ones now, so an account whose
+      // permission was withdrawn asks to be reconnected here and not when a post fails.
+      const lapsed = aRes.filter(
+        (a) => a.status === 'token_expiring' && a.has_refresh_token && !checked.current.has(a.id),
+      );
+      if (lapsed.length) {
+        for (const a of lapsed) checked.current.add(a.id);
+        await Promise.allSettled(lapsed.map((a) => api.refreshSocialAccount(a.id)));
+        setAccounts(await api.listSocialAccounts());
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load social connections.');
+      setProblem({ message: err instanceof Error ? err.message : 'Your social accounts could not be loaded.' });
     } finally {
       setLoading(false);
     }
@@ -81,7 +114,9 @@ export function SocialAccountsView({
       if (oauth === 'ok') {
         onNotify?.(`Connected ${platform || 'social'} account.`, 'success');
       } else if (oauth === 'error') {
-        onNotify?.(params.get('error') || `Could not connect ${platform || 'social'} account.`, 'error');
+        const message = params.get('error') || 'The account could not be connected. Please try again.';
+        setProblem({ message, platform: (platform as SocialPlatformId) || undefined });
+        onNotify?.(message, 'error');
       }
       if (oauth) {
         params.delete('social_oauth');
@@ -94,11 +129,22 @@ export function SocialAccountsView({
     }
   }, [load, onNotify]);
 
+  // People come back from the browser to this window: show what changed there.
+  useEffect(() => {
+    const onFocus = () => void load();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [load]);
+
   // Poll desktop-to-browser OAuth flow until completion/expiry.
   useEffect(() => {
     if (!pendingFlow) return;
     let cancelled = false;
+    let asking = false;
+    const { platform, label, reconnectId } = pendingFlow;
     const timer = window.setInterval(() => {
+      if (asking) return;
+      asking = true;
       void api
         .pollSocialOAuthFlow(pendingFlow.flowId, pendingFlow.pollToken)
         .then((res) => {
@@ -106,16 +152,25 @@ export function SocialAccountsView({
           setPendingFlow(null);
           void load();
           if (res.status === 'connected') {
-            onNotify?.(
-              `Connected ${res.connections.length} ${pendingFlow.platform} account${res.connections.length === 1 ? '' : 's'}.`,
-              'success',
-            );
+            const names = res.connections.map((c) => c.display_name || c.username).join(', ');
+            setProblem(null);
+            onNotify?.(names ? `Connected ${names} on ${label}.` : `${label} connected.`, 'success');
           } else {
-            onNotify?.(res.error || `OAuth flow ${res.status}.`, 'error');
+            const message = res.error || (res.status === 'expired'
+              ? 'The sign-in took too long. Please try again.'
+              : `${label} was not connected. Please try again.`);
+            setProblem({ message, platform, reconnectId });
+            onNotify?.(message, res.status === 'cancelled' ? 'info' : 'error');
           }
         })
-        .catch(() => {
-          if (!cancelled) setPendingFlow(null);
+        .catch((err) => {
+          // A dropped request is not the end of the sign-in: only stop when the request is gone.
+          if (cancelled || !(err instanceof api.ApiError) || err.status !== 404) return;
+          setPendingFlow(null);
+          setProblem({ message: `The ${label} sign-in has ended. Please try again.`, platform, reconnectId });
+        })
+        .finally(() => {
+          asking = false;
         });
     }, 2000);
     return () => {
@@ -139,41 +194,52 @@ export function SocialAccountsView({
   }, [plans]);
 
   async function handleConnect(platform: SocialPlatformStatus, reconnectId?: string) {
-    setError('');
-    setBusyId(reconnectId || `connect:${platform.id}`);
+    setProblem(null);
+    setBusyId(reconnectId ? `reconnect:${reconnectId}` : `connect:${platform.id}`);
     try {
       const res = await api.startSocialOAuth(platform.id, {
         desktop: isDesktop,
         return_to: '/studio?tool=socials',
         reconnect_connection_id: reconnectId,
       });
-      if (isDesktop && window.clipper && res.flow_id && res.poll_token) {
-        setPendingFlow({ flowId: res.flow_id, pollToken: res.poll_token, platform: platform.id });
-        await window.clipper.openExternal(res.authorize_url);
-        onNotify?.(`Complete ${platform.label} sign-in in your browser.`, 'info');
+      if (res.flow_id && res.poll_token) {
+        setPendingFlow({
+          flowId: res.flow_id, pollToken: res.poll_token, platform: platform.id,
+          label: platform.label, url: res.authorize_url, reconnectId,
+        });
+        await openInBrowser(res.authorize_url);
       } else {
         window.location.assign(res.authorize_url);
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : `Could not start ${platform.label} OAuth.`;
-      setError(msg);
+      const msg = err instanceof Error ? err.message : `${platform.label} sign-in could not be opened.`;
+      setProblem({ message: msg, platform: platform.id, reconnectId });
       onNotify?.(msg, 'error');
-      setExpanded((prev) => ({ ...prev, [platform.id]: true }));
     } finally {
       setBusyId('');
     }
   }
 
+  function retry() {
+    const spec = meta?.platforms.find((p) => p.id === problem?.platform);
+    const reconnectId = problem?.reconnectId;
+    if (spec) void handleConnect(spec, reconnectId);
+    else {
+      setProblem(null);
+      void load();
+    }
+  }
+
   async function handleRefresh(acct: SocialAccount) {
-    setError('');
+    setProblem(null);
     setBusyId(`refresh:${acct.id}`);
     try {
       await api.refreshSocialAccount(acct.id);
       await load();
-      onNotify?.(`Refreshed token for ${acct.display_name || acct.username}.`, 'success');
+      onNotify?.(`${acct.display_name || acct.username} is up to date.`, 'success');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Token refresh failed.';
-      setError(msg);
+      const msg = err instanceof Error ? err.message : 'The account could not be refreshed.';
+      setProblem({ message: msg });
       onNotify?.(msg, 'error');
       await load();
     } finally {
@@ -182,15 +248,15 @@ export function SocialAccountsView({
   }
 
   async function handleDisconnect(acct: SocialAccount) {
-    setError('');
+    setProblem(null);
     setBusyId(`disconnect:${acct.id}`);
     try {
-      await api.disconnectSocialAccount(acct.id);
+      const res = await api.disconnectSocialAccount(acct.id);
       await load();
-      onNotify?.(`Disconnected ${acct.display_name || acct.username}.`, 'info');
+      onNotify?.(res.note || `Disconnected ${acct.display_name || acct.username}.`, 'info');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Disconnect failed.';
-      setError(msg);
+      const msg = err instanceof Error ? err.message : 'The account could not be disconnected.';
+      setProblem({ message: msg });
       onNotify?.(msg, 'error');
     } finally {
       setBusyId('');
@@ -207,7 +273,7 @@ export function SocialAccountsView({
             <Link2 className="h-5 w-5 text-zinc-300" /> Social accounts
           </h2>
           <p className="mt-1 text-sm text-zinc-400">
-            Connect multiple accounts per platform using official OAuth 2.0 APIs, with encrypted token storage and automatic refresh.
+            Sign in on the platform's own page to connect an account. You can connect more than one per platform.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -240,7 +306,8 @@ export function SocialAccountsView({
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5 text-emerald-300">
             <ShieldCheck className="h-4 w-4" />
-            Tokens encrypted at rest ({meta?.encryption?.source === 'env' ? 'env key' : 'local keyfile'})
+            Your account access is stored encrypted
+            {meta?.encryption ? ` (${meta.encryption.source === 'env' ? 'env key' : 'local keyfile'})` : ''}
           </span>
           <span className="text-zinc-500">·</span>
           <span>Existing webhook dispatch and manual <strong>.zip bundles</strong> remain available.</span>
@@ -257,24 +324,44 @@ export function SocialAccountsView({
       </div>
 
       {pendingFlow ? (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-violet-500/35 bg-violet-500/10 px-4 py-3 text-xs text-violet-100">
+        <div role="status" className="flex items-center justify-between gap-3 rounded-2xl border border-violet-500/35 bg-violet-500/10 px-4 py-3 text-xs text-violet-100">
           <span className="inline-flex items-center gap-2">
             <Loader2 className="h-4 w-4 animate-spin" />
-            Waiting for you to finish <strong>{pendingFlow.platform}</strong> authorization in your browser…
+            Finish connecting {pendingFlow.label} in your browser. This page updates by itself.
           </span>
-          <button
-            type="button"
-            onClick={() => setPendingFlow(null)}
-            className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] hover:bg-white/[0.08]"
-          >
-            Cancel wait
-          </button>
+          <span className="flex shrink-0 gap-2">
+            <button
+              type="button"
+              onClick={() => void openInBrowser(pendingFlow.url)}
+              className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] hover:bg-white/[0.08]"
+            >
+              Open browser again
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingFlow(null)}
+              className="rounded-lg border border-white/15 px-2.5 py-1 text-[11px] hover:bg-white/[0.08]"
+            >
+              Cancel
+            </button>
+          </span>
         </div>
       ) : null}
 
-      {error ? (
-        <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
-          {error}
+      {problem ? (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+        >
+          <span>{problem.message}</span>
+          <button
+            type="button"
+            disabled={Boolean(busyId)}
+            onClick={retry}
+            className="shrink-0 rounded-lg border border-rose-300/30 px-2.5 py-1 text-[11px] font-medium text-rose-50 hover:bg-white/[0.08] disabled:opacity-40"
+          >
+            Try again
+          </button>
         </div>
       ) : null}
 
@@ -301,11 +388,11 @@ export function SocialAccountsView({
                       <h3 className="text-[15px] font-semibold text-white">{platform.label}</h3>
                       {platform.configured ? (
                         <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-200">
-                          <CheckCircle2 className="h-3 w-3" /> OAuth ready
+                          <CheckCircle2 className="h-3 w-3" /> Available
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-200">
-                          <AlertTriangle className="h-3 w-3" /> Credentials needed
+                          <AlertTriangle className="h-3 w-3" /> Connection unavailable
                         </span>
                       )}
                       {queuedCount > 0 ? (
@@ -314,15 +401,15 @@ export function SocialAccountsView({
                         </span>
                       ) : null}
                     </div>
-                    <p className="text-xs text-zinc-400">{platform.notes}</p>
+                    <p className="text-xs text-zinc-400">{platform.notes || PLATFORM_SUMMARY[platform.id]}</p>
                   </div>
 
                   <button
                     type="button"
-                    disabled={!platform.configured || busyId === `connect:${platform.id}`}
+                    disabled={!platform.configured || Boolean(busyId) || pendingFlow?.platform === platform.id}
                     onClick={() => void handleConnect(platform)}
                     className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-xs font-semibold text-black hover:bg-zinc-200 disabled:opacity-40"
-                    title={platform.configured ? `Connect ${platform.label} account` : `Missing: ${platform.missing_env.join(', ')}`}
+                    title={platform.configured ? `Connect ${platform.label} account` : 'Connection unavailable'}
                   >
                     {busyId === `connect:${platform.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}
                     {activeList.length > 0 ? 'Add account' : 'Connect Account'}
@@ -350,7 +437,7 @@ export function SocialAccountsView({
                               {acct.display_name || acct.username}
                             </p>
                             <p className="truncate font-mono text-[10px] text-zinc-400">
-                              @{acct.username} · {acct.account_type}
+                              @{acct.username.replace(/^@/, '')} · {acct.account_type}
                             </p>
                             {acct.last_error ? (
                               <p className="mt-0.5 truncate text-[10px] text-rose-300">{acct.last_error}</p>
@@ -358,10 +445,10 @@ export function SocialAccountsView({
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] ${STATUS_BADGE[acct.status] || STATUS_BADGE.disconnected}`}>
-                            {acct.status}
+                          <span className={`rounded-full border px-2 py-0.5 font-mono text-[10px] ${STATUS_BADGE[acct.status === 'token_expiring' && acct.has_refresh_token ? 'connected' : acct.status] || STATUS_BADGE.disconnected}`}>
+                            {socialStatusLabel(acct)}
                           </span>
-                          {acct.status !== 'disconnected' && platform.supports_refresh ? (
+                          {meta?.operator && acct.status !== 'disconnected' && platform.supports_refresh ? (
                             <button
                               type="button"
                               disabled={busyId === `refresh:${acct.id}`}
@@ -372,14 +459,16 @@ export function SocialAccountsView({
                               {busyId === `refresh:${acct.id}` ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Refresh'}
                             </button>
                           ) : null}
-                          <button
-                            type="button"
-                            disabled={!platform.configured || busyId === acct.id}
-                            onClick={() => void handleConnect(platform, acct.id)}
-                            className="rounded-lg border border-white/10 px-2 py-1 text-[11px] text-zinc-200 hover:bg-white/[0.06] disabled:opacity-40"
-                          >
-                            Reconnect
-                          </button>
+                          {needsReconnect(acct) ? (
+                            <button
+                              type="button"
+                              disabled={!platform.configured || Boolean(busyId)}
+                              onClick={() => void handleConnect(platform, acct.id)}
+                              className="rounded-lg border border-white/10 px-2 py-1 text-[11px] text-zinc-200 hover:bg-white/[0.06] disabled:opacity-40"
+                            >
+                              Reconnect
+                            </button>
+                          ) : null}
                           {acct.status !== 'disconnected' ? (
                             <button
                               type="button"
@@ -400,7 +489,8 @@ export function SocialAccountsView({
                   </p>
                 )}
 
-                {/* Developer Requirements & Setup Drawer */}
+                {/* Setup details: operators only */}
+                {meta?.operator ? (
                 <div className="border-t border-white/[0.06] pt-2.5 flex items-center justify-between gap-2 text-[11px]">
                   <button
                     type="button"
@@ -428,14 +518,15 @@ export function SocialAccountsView({
                     </a>
                   </div>
                 </div>
+                ) : null}
 
-                {isOpen ? (
+                {meta?.operator && isOpen ? (
                   <div className="rounded-xl border border-white/[0.06] bg-black/50 p-3 space-y-2 text-[11px] text-zinc-300">
                     <div>
                       <span className="text-zinc-500">Required env vars: </span>
-                      <code className="font-mono text-zinc-200">{platform.required_env.join(', ')}</code>
+                      <code className="font-mono text-zinc-200">{(platform.required_env || []).join(', ')}</code>
                     </div>
-                    {platform.missing_env.length > 0 ? (
+                    {platform.missing_env?.length ? (
                       <div className="text-amber-300">
                         Missing: <code className="font-mono">{platform.missing_env.join(', ')}</code>
                       </div>
@@ -446,7 +537,7 @@ export function SocialAccountsView({
                     </div>
                     <div>
                       <span className="text-zinc-500">Scopes: </span>
-                      <span className="font-mono text-zinc-300">{platform.scopes.join(', ')}</span>
+                      <span className="font-mono text-zinc-300">{(platform.scopes || []).join(', ')}</span>
                     </div>
                     <div>
                       <span className="text-zinc-500">Access / pricing: </span>

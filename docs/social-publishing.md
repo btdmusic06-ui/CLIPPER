@@ -2,7 +2,9 @@
 
 CLIPEX implements real OAuth 2.0 account connections and official platform publishing APIs for **YouTube**, **TikTok**, **Instagram**, **Facebook**, **LinkedIn**, and **X**. Existing webhook dispatch and manual `.zip` export bundles (`/publishing/*`) remain intact.
 
-No mock accounts, fake connections, or placeholder publish responses exist in production code. When a platform's developer credentials are absent, `/api/social/platforms` reports `configured: false` with the missing environment variable names, and `/api/social/oauth/{platform}/start` returns HTTP `503`.
+No mock accounts, fake connections, or placeholder publish responses exist in production code. When a platform's developer credentials are absent, `/api/social/platforms` reports `configured: false`, the app shows "Connection unavailable", and `/api/social/oauth/{platform}/start` returns HTTP `503`. Only operators (admin or owner) are told which environment variables are missing.
+
+Customers never create a developer app or enter a key. CLIPEX's own credentials live only on the hosted backend.
 
 ## Security & Architecture
 
@@ -11,6 +13,26 @@ No mock accounts, fake connections, or placeholder publish responses exist in pr
 - **Desktop-to-browser OAuth:** In Electron, `POST /api/social/oauth/{platform}/start` with `{ desktop: true }` creates a short-lived flow ID and secret `poll_token`. The system browser finishes OAuth at `/api/social/oauth/{platform}/callback`, never placing tokens in deep links. Desktop polls `/api/social/oauth/flows/{flow_id}` with `X-Flow-Token`.
 - **Entitlements:** Publishing endpoints enforce `auth.enforce_feature(account, 'publishing')`. The verified platform owner role (from `clipper-admin owner <email>`) has full access; normal free customers still receive `403 upgrade_required`. Disconnect and history reads remain accessible to any authenticated account owner.
 - **Retries & duplicate prevention:** Background worker `clipper-social-publisher` atomically claims due rows (`scheduled` or stale `publishing` locks >10 min), retries transient network/429/5xx errors with exponential backoff (`30s`, `2m`, `10m`, `30m`, max 4 attempts), halts on permanent errors (`auth_required` marks the account `reauth_required`), and enforces `UNIQUE(owner, idempotency_key)` plus remote ID checks so already-published videos are never re-uploaded.
+
+## YouTube and TikTok in the installed app
+
+An installed app runs its own engine on the customer's PC and has no provider credentials. It connects through the hosted backend, whose public address is `CLIPPER_SOCIAL_HUB_URL` (set in `desktop/src/main/engine.ts`).
+
+1. The first **Connect Account** opens hosted CLIPEX in the system browser. The customer signs in with their CLIPEX login (or creates one) and continues. This is OAuth with PKCE and scope `social`, returning to `http://127.0.0.1:{port}/api/social/link/return`. Later connections skip this step.
+2. The same tab goes on to Google or TikTok, which returns to the hosted callback. The app is polling and shows the channel by itself.
+3. The hosted backend keeps the provider tokens. The app stores account names and one encrypted link key. That key only opens `/api/social/link/*` (`clipper/social_hub.py`); no other route accepts it, and ordinary API keys are refused there.
+4. To publish, the app borrows a short-lived access token and uploads the clip straight from the PC. Refresh tokens and developer credentials are never returned.
+
+The customer's plan is checked by the hosted backend when connecting and for every token. Reconnecting YouTube or TikTok must use the same channel, so scheduled posts cannot move to another one. Disconnecting removes the hosted connection and, when nobody else in CLIPEX uses that channel, revokes it at the provider. Scheduled posts still need the app to be running, because the clips are on the PC.
+
+The app's side is `clipper/social_relay.py`. Instagram, Facebook, LinkedIn and X still use credentials in the engine they run on.
+
+### Turning it on
+
+1. Google Cloud: enable YouTube Data API v3 and create a **Web application** OAuth client with redirect URI `https://clipper.chaseros.eu/api/social/oauth/youtube/callback`. While the consent screen is in Testing, only listed test users can connect and access ends after 7 days. Uploads stay private until Google's verification and API audit pass.
+2. TikTok for Developers: add Login Kit and Content Posting API with redirect URI `https://clipper.chaseros.eu/api/social/oauth/tiktok/callback`. Until TikTok approves the app, only sandbox test users can connect.
+3. In the hosted backend's `.env`, set `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` and `CLIPPER_TOKEN_ENCRYPTION_KEY`. Leave `CLIPPER_SOCIAL_HUB_URL` empty there.
+4. Deploy the hosted backend, then ship a desktop build that contains this change.
 
 ## Redirect URI Pattern
 
@@ -44,4 +66,5 @@ In addition to existing `publishing.ready` and `publishing.dispatched` events fo
 ## Verification
 
 - Automated backend integration suite (`tests/test_social_publishing.py`) tests encryption, key rotation, CSRF/PKCE state safety, desktop handoff polling, all 6 platform OAuth exchanges and video publishing flows against `httpx.MockTransport` (strictly test-only), token refresh/revoke, retry backoff, stale-lock recovery, duplicate prevention, analytics aggregation, and owner vs. free entitlement checks.
+- `tests/test_social_link.py` runs a hosted backend and a fresh installation as two processes, with stand-ins for Google and TikTok (`tests/social_link_server.py`): connecting, cancelling, missing permissions, provider errors, withdrawn access, several accounts, two users on one PC, plan checks, publishing and disconnecting.
 - **Live testing with real authorized accounts has not been executed yet** because developer credentials for the 6 platforms are not configured in `.env`. Once credentials and test accounts are supplied, complete one OAuth connect + private/draft test upload per platform before production launch.

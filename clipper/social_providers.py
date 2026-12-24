@@ -283,6 +283,14 @@ def generate_pkce_pair() -> tuple[str, str]:
     return verifier, challenge
 
 
+def code_challenge_for(platform: str, verifier: str) -> str:
+    """The S256 challenge in the encoding this platform checks: TikTok wants hex, the others RFC 7636 base64url."""
+    digest = hashlib.sha256(verifier.encode('ascii'))
+    if platform == 'tiktok':
+        return digest.hexdigest()
+    return base64.urlsafe_b64encode(digest.digest()).rstrip(b'=').decode('ascii')
+
+
 def _poll_sleep(seconds: float) -> None:
     if os.environ.get('CLIPPER_SOCIAL_FAST_POLL', '').strip() == '1':
         time.sleep(min(seconds, 0.01))
@@ -430,7 +438,8 @@ def build_authorize_url(
             'state': state,
             'access_type': 'offline',
             'include_granted_scopes': 'true',
-            'prompt': 'consent',
+            # Always offer the account chooser, so a second channel can be added.
+            'prompt': 'select_account consent',
             'code_challenge': code_challenge,
             'code_challenge_method': 'S256',
         }
@@ -443,6 +452,7 @@ def build_authorize_url(
             'response_type': 'code',
             'scope': ','.join(spec.scopes),
             'state': state,
+            'disable_auto_auth': '1',  # always show the page, so the user can pick another account
             'code_challenge': code_challenge,
             'code_challenge_method': 'S256',
         }
@@ -538,6 +548,17 @@ def exchange_code(
             client.close()
 
 
+def _require_scopes(platform: str, granted: list[str], needed: tuple[tuple[str, ...], ...]) -> None:
+    """Both consent screens let people untick permissions. Each group needs at least one granted scope."""
+    if granted and not all(any(scope in granted for scope in group) for group in needed):
+        raise SocialProviderError(
+            f'{get_spec(platform).label} was not connected because a permission was left unticked. '
+            'Try again and allow every permission CLIPEX asks for.',
+            platform=platform,
+            error_code='permissions_missing',
+        )
+
+
 def _exchange_youtube(
     client: httpx.Client,
     client_id: str,
@@ -562,6 +583,11 @@ def _exchange_youtube(
     access_token = str(tok.get('access_token') or '')
     if not access_token:
         raise SocialProviderError('YouTube token exchange did not return access_token', platform='youtube')
+    scopes = str(tok.get('scope') or '').split()
+    _require_scopes('youtube', scopes, (
+        ('https://www.googleapis.com/auth/youtube.upload',),
+        ('https://www.googleapis.com/auth/youtube.readonly',),  # needed to show which channel it is
+    ))
 
     ch_resp = client.get(
         'https://www.googleapis.com/youtube/v3/channels',
@@ -575,7 +601,6 @@ def _exchange_youtube(
             'No YouTube channel found on this Google account. Create a channel on YouTube first.',
             platform='youtube',
         )
-    scopes = str(tok.get('scope') or '').split()
     out: list[OAuthAccountResult] = []
     for item in items:
         snippet = item.get('snippet') or {}
@@ -623,16 +648,22 @@ def _exchange_tiktok(
         raise SocialProviderError(
             f"TikTok token exchange failed ({tok.get('error')}): {tok.get('error_description') or ''}",
             platform='tiktok',
+            status_code=400,
+            error_code=str(tok.get('error')),
         )
     access_token = str(tok.get('access_token') or '')
     if not access_token:
         raise SocialProviderError('TikTok token exchange did not return access_token', platform='tiktok')
     open_id = str(tok.get('open_id') or '')
+    scopes = [s.strip() for s in str(tok.get('scope') or '').replace(',', ' ').split() if s.strip()]
+    _require_scopes('tiktok', scopes, (('user.info.basic',), ('video.upload', 'video.publish')))
 
     user_info: dict[str, Any] = {}
     u_resp = client.get(
         'https://open.tiktokapis.com/v2/user/info/',
-        params={'fields': 'open_id,union_id,avatar_url,display_name,username'},
+        # `username` needs the user.info.profile scope, and asking for it without that scope
+        # fails the whole request. The username comes from creator_info below instead.
+        params={'fields': 'open_id,union_id,avatar_url,display_name'},
         headers={'Authorization': f'Bearer {access_token}'},
     )
     if u_resp.status_code == 200:
@@ -657,10 +688,10 @@ def _exchange_tiktok(
     acct_id = str(user_info.get('open_id') or open_id)
     if not acct_id:
         raise SocialProviderError('TikTok did not return open_id', platform='tiktok')
-    username = str(user_info.get('username') or creator_info.get('creator_username') or acct_id)
-    display_name = str(user_info.get('display_name') or creator_info.get('creator_nickname') or username)
+    display_name = str(user_info.get('display_name') or creator_info.get('creator_nickname') or '')
+    username = str(user_info.get('username') or creator_info.get('creator_username') or display_name or acct_id)
+    display_name = display_name or username
     avatar = str(user_info.get('avatar_url') or creator_info.get('creator_avatar_url') or '')
-    scopes = [s.strip() for s in str(tok.get('scope') or '').replace(',', ' ').split() if s.strip()]
     return [OAuthAccountResult(
         platform_account_id=acct_id,
         account_type='creator',
