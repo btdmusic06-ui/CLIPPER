@@ -330,10 +330,22 @@ export function SoftAuthCard({
           {backendStarting ? (
             <p role="status" className={`${styles.notice} ${styles.noticeInfo}`}>Starting the local engine. Please wait.</p>
           ) : backendOffline ? (
-            <div role="alert" className={`${styles.notice} ${styles.noticeError}`}>
-              The local engine could not start. Your account is not the problem.
-              {onRetryEngine ? <button type="button" className={styles.metaLink} onClick={onRetryEngine}>Restart engine</button> : null}
-              {onOpenLogs ? <button type="button" className={styles.metaLink} onClick={onOpenLogs}>Open diagnostic logs</button> : null}
+            <div role="alert" className={`${styles.notice} ${styles.noticeError} ${styles.noticeStack}`}>
+              <span>The local engine could not start. Your account is not the problem.</span>
+              {onRetryEngine || onOpenLogs ? (
+                <div className={styles.noticeActions}>
+                  {onRetryEngine ? (
+                    <button type="button" className={styles.noticeAction} onClick={onRetryEngine}>
+                      Restart engine
+                    </button>
+                  ) : null}
+                  {onOpenLogs ? (
+                    <button type="button" className={styles.noticeAction} onClick={onOpenLogs}>
+                      Open diagnostic logs
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           ) : null}
 

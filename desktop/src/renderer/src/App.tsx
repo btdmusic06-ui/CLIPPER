@@ -1,5 +1,5 @@
 import './components/studio-ui.css';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   Bell,
@@ -297,32 +297,53 @@ export default function App({ onReady }: { onReady?: () => void }) {
     };
   }, [refreshWorkspace]);
 
+  const checkInFlight = useRef<Promise<void> | null>(null);
+
   const checkConnection = useCallback(
     async (manual = false) => {
       if (manual) setReconnecting(true);
-      try {
-        if (manual && window.clipper) {
-          const status = await window.clipper.engineStatus();
-          if (status.state !== 'ready') await window.clipper.restartEngine();
-        }
-        const live = await api.getHealth();
-        setHealth(live.status === 'ok' ? 'Local engine ready' : 'Engine responded');
-        setBannerDismissed(false);
+      const running = checkInFlight.current;
+      if (running) {
+        // Collapse duplicate calls (for example the engine 'ready' event that
+        // arrives while Reconnect is already refreshing) into the current run.
+        if (!manual) return running;
         try {
-          const session = await api.getSession();
-          if (session.authenticated && session.account) {
-            setAccount(session.account);
-            await refreshWorkspace(false).catch(() => undefined);
-          }
+          await running;
         } catch {
-          /* signed out or transient */
+          /* the manual refresh below runs its own health check */
         }
-        if (manual) notify('Studio refreshed and connected.', 'success');
-      } catch {
-        setHealth('Local engine offline');
-        if (manual) notify('Backend unreachable — retrying automatically.', 'error');
+      }
+      const task = (async () => {
+        try {
+          if (manual && window.clipper) {
+            const status = await window.clipper.engineStatus();
+            if (status.state !== 'ready') await window.clipper.restartEngine();
+          }
+          const live = await api.getHealth();
+          setHealth(live.status === 'ok' ? 'Local engine ready' : 'Engine responded');
+          setBannerDismissed(false);
+          try {
+            const session = await api.getSession();
+            if (session.authenticated && session.account) {
+              setAccount(session.account);
+              await refreshWorkspace(false).catch(() => undefined);
+            }
+          } catch {
+            /* signed out or transient */
+          }
+          if (manual) notify('Studio refreshed and connected.', 'success');
+        } catch {
+          setHealth('Local engine offline');
+          if (manual) notify('Backend unreachable — retrying automatically.', 'error');
+        } finally {
+          if (manual) setReconnecting(false);
+        }
+      })();
+      checkInFlight.current = task;
+      try {
+        await task;
       } finally {
-        if (manual) setReconnecting(false);
+        if (checkInFlight.current === task) checkInFlight.current = null;
       }
     },
     [refreshWorkspace, notify],
@@ -362,12 +383,14 @@ export default function App({ onReady }: { onReady?: () => void }) {
   }, [account, refreshWorkspace, hostedGpu]);
 
   useEffect(() => {
-    if (!window.clipper) {
-      setEngineLabel(
-        health === 'Local engine ready' ? 'ready' : health === 'Local engine offline' ? 'offline' : 'web',
-      );
-      return;
-    }
+    if (window.clipper) return;
+    setEngineLabel(
+      health === 'Local engine ready' ? 'ready' : health === 'Local engine offline' ? 'offline' : 'web',
+    );
+  }, [health]);
+
+  useEffect(() => {
+    if (!window.clipper) return;
     const update = (status: { state: string }) => {
       setEngineLabel(status.state);
       if (status.state === 'ready') void checkConnection(false);
@@ -378,7 +401,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
     const unsubscribe = window.clipper.on('engine:status', update);
     void window.clipper.engineStatus().then(update).catch(() => undefined);
     return unsubscribe;
-  }, [checkConnection, health]);
+  }, [checkConnection]);
 
   async function onStudioSignIn(nextEmail: string, nextPassword: string) {
     const next = await api.login(nextEmail, nextPassword);
