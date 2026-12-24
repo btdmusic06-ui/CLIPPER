@@ -86,7 +86,11 @@ def _fit(lines, first: int, last: int, min_duration: float, max_duration: float)
     return first, last
 
 
-def _ask_ollama(prompt: str, schema: dict[str, Any] = _SCHEMA, num_predict: int = 400) -> str:
+# Five picks with reasons can pass 400 tokens; a cut-off answer is invalid JSON and loses every pick.
+PICK_MAX_TOKENS = 1000
+
+
+def _ask_ollama(prompt: str, schema: dict[str, Any] = _SCHEMA, num_predict: int = PICK_MAX_TOKENS) -> str:
     models = ollama_available_models(timeout=1.5)
     preferred = os.environ.get('CLIPPER_OLLAMA_MODEL', '').strip()
     if preferred and preferred in models:

@@ -1,4 +1,5 @@
 """AI moment picking and video search, without Ollama or the network."""
+import io
 import json
 import unittest
 from unittest.mock import patch
@@ -29,6 +30,22 @@ class PickMomentsTests(unittest.TestCase):
 
     def test_bad_model_reply_returns_nothing_so_the_caller_falls_back(self):
         self.assertEqual(moments.pick_moments(_words(100), ask=lambda _: 'not json'), [])
+
+    def test_the_ai_has_room_to_finish_five_picks(self):
+        sent = {}
+
+        def fake(request, timeout=None):
+            sent.update(json.loads(request.data))
+            return io.BytesIO(b'{"response": "{}"}')
+
+        with patch.dict('os.environ', {'CLIPPER_OLLAMA_MODEL': 'm'}), \
+                patch.object(moments, 'ollama_available_models', return_value=['m']), \
+                patch.object(moments.urllib.request, 'urlopen', fake):
+            moments._ask_ollama('x' * 5400)
+        options = sent['options']
+        self.assertGreaterEqual(options['num_predict'], 1000)
+        # The prompt and the answer must both fit.
+        self.assertGreaterEqual(options['num_ctx'], 5400 / 3 + options['num_predict'])
 
 
 def _clip(text):
