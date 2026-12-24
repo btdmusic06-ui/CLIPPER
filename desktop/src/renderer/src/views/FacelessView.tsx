@@ -306,19 +306,11 @@ export function FacelessView({
               </p>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2 text-[11px] font-mono text-zinc-300">
-            <span className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-2.5 py-1 text-sky-200">
-              TTS: {options.tts_primary || 'offline'}
-            </span>
-            <span className="rounded-lg border border-orange-400/30 bg-orange-500/10 px-2.5 py-1 text-orange-200">
-              {options.nvenc ? 'NVENC GPU' : 'CPU x264'}
-            </span>
-          </div>
         </div>
       </div>
 
       {/* Main Split Workspace */}
-      <div className="grid gap-6 lg:grid-cols-[1.12fr_0.88fr]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)]">
         {/* Left: Script & Style Controls */}
         <form
           onSubmit={(e) => void handleGenerate(e)}
@@ -569,7 +561,7 @@ export function FacelessView({
           })()}
 
           {/* Caption Style + Highlight Color */}
-          <div className="grid gap-4 sm:grid-cols-[1.2fr_0.8fr]">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
             <div className="space-y-1.5">
               <span className="block text-xs font-medium text-zinc-200">Caption Style</span>
               <div className="flex flex-wrap gap-1.5">
