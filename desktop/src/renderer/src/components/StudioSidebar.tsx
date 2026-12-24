@@ -98,8 +98,9 @@ export function StudioSidebar({
   const [workspaceId, setWorkspaceId] = useState<string>('personal');
   const [wsMenuOpen, setWsMenuOpen] = useState(false);
 
+  const accountEmail = account?.email ?? '';
   useEffect(() => {
-    if (!account || offline) return;
+    if (!accountEmail || offline) return;
     let cancelled = false;
     void api
       .listTeams()
@@ -110,7 +111,7 @@ export function StudioSidebar({
     return () => {
       cancelled = true;
     };
-  }, [account, offline]);
+  }, [accountEmail, offline]);
 
   const workspaceLabel =
     workspaceId === 'personal'

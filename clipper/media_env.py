@@ -515,6 +515,24 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
         return result
 
 
+def health_status() -> dict[str, bool]:
+    """Cheap liveness flags. Never waits for the full capability probe."""
+    cached = _CAP_CACHE
+    if cached is None:
+        return {
+            'ffmpeg': bool(find_binary('ffmpeg')),
+            'ffprobe': bool(find_binary('ffprobe')),
+            'nvenc': False,
+            'cuda': False,
+        }
+    return {
+        'ffmpeg': bool(cached.get('ffmpeg', {}).get('available')),
+        'ffprobe': bool(cached.get('ffprobe', {}).get('available')),
+        'nvenc': bool(cached.get('nvenc', {}).get('available')),
+        'cuda': bool(cached.get('cuda', {}).get('available')),
+    }
+
+
 def nvenc_available() -> bool:
     env = os.environ.get('CLIPPER_NVENC', '').strip().lower()
     if env in ('0', 'false', 'no', 'off'):

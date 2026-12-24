@@ -176,35 +176,50 @@ export async function getHealth(): Promise<Record<string, unknown>> {
   return request('/health');
 }
 
+let capabilitiesCache: Capabilities | null = null;
+let capabilitiesInFlight: Promise<Capabilities> | null = null;
+
 export async function getCapabilities(refresh = false): Promise<Capabilities> {
+  if (!refresh && capabilitiesCache) return capabilitiesCache;
+  if (!refresh && capabilitiesInFlight) return capabilitiesInFlight;
   // The hosted GPU bridge only advertises features. Local engine details are optional on the wire.
-  const raw = await request<Partial<Omit<Capabilities, 'features'>> & {
+  const load = request<Partial<Omit<Capabilities, 'features'>> & {
     features?: Partial<Capabilities['features']>;
-  }>(`/api/capabilities${refresh ? '?refresh=1' : ''}`);
-  return {
-    ...raw,
-    ffmpeg: raw.ffmpeg ?? {},
-    ffprobe: raw.ffprobe ?? {},
-    nvenc: raw.nvenc ?? { available: false },
-    cuda: raw.cuda ?? { available: false },
-    faster_whisper: raw.faster_whisper ?? {},
-    yt_dlp: raw.yt_dlp ?? {},
-    opencv: raw.opencv ?? {},
-    ollama: raw.ollama ?? {},
-    pyannote: raw.pyannote ?? {},
-    insightface: raw.insightface ?? {},
-    onnxruntime: raw.onnxruntime ?? {},
-    av: raw.av ?? {},
-    engines: raw.engines ?? {},
-    features: {
-      url_import: false, auto_transcription: false, semantic_scoring: false,
-      ollama_scoring: false, speaker_diarization: false, face_reframe: false,
-      active_speaker_reframe: false, reframe_modes: [],
-      audio_cleanup: false, gpu_rendering: false, libass_captions: false,
-      batch_zip_export: false, aspect_ratios: [], resolutions: [], fps_options: [],
-      ...raw.features,
-    },
-  };
+  }>(`/api/capabilities${refresh ? '?refresh=1' : ''}`).then((raw) => {
+    const caps: Capabilities = {
+      ...raw,
+      ffmpeg: raw.ffmpeg ?? {},
+      ffprobe: raw.ffprobe ?? {},
+      nvenc: raw.nvenc ?? { available: false },
+      cuda: raw.cuda ?? { available: false },
+      faster_whisper: raw.faster_whisper ?? {},
+      yt_dlp: raw.yt_dlp ?? {},
+      opencv: raw.opencv ?? {},
+      ollama: raw.ollama ?? {},
+      pyannote: raw.pyannote ?? {},
+      insightface: raw.insightface ?? {},
+      onnxruntime: raw.onnxruntime ?? {},
+      av: raw.av ?? {},
+      engines: raw.engines ?? {},
+      features: {
+        url_import: false, auto_transcription: false, semantic_scoring: false,
+        ollama_scoring: false, speaker_diarization: false, face_reframe: false,
+        active_speaker_reframe: false, reframe_modes: [],
+        audio_cleanup: false, gpu_rendering: false, libass_captions: false,
+        batch_zip_export: false, aspect_ratios: [], resolutions: [], fps_options: [],
+        ...raw.features,
+      },
+    };
+    capabilitiesCache = caps;
+    return caps;
+  });
+  if (refresh) return load;
+  capabilitiesInFlight = load;
+  try {
+    return await load;
+  } finally {
+    if (capabilitiesInFlight === load) capabilitiesInFlight = null;
+  }
 }
 
 export async function getSession(): Promise<SessionState> {

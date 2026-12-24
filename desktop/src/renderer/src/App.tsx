@@ -142,6 +142,19 @@ const LABS_SUBNAV: Array<{
   { id: 'engines', label: 'Local Engines', view: 'engines' },
 ];
 
+function sameAccount(a: Account | null, b: Account): boolean {
+  return Boolean(
+    a &&
+      a.email === b.email &&
+      a.role === b.role &&
+      a.plan === b.plan &&
+      a.used === b.used &&
+      a.allowance === b.allowance &&
+      a.remaining === b.remaining &&
+      JSON.stringify(a.entitlements ?? null) === JSON.stringify(b.entitlements ?? null),
+  );
+}
+
 export default function App({ onReady }: { onReady?: () => void }) {
   const [booting, setBooting] = useState(true);
   const [account, setAccount] = useState<Account | null>(null);
@@ -185,20 +198,29 @@ export default function App({ onReady }: { onReady?: () => void }) {
   }, []);
 
   const hostedGpu = window.location.hostname === 'clipper-wheat.vercel.app';
+  const refreshCapabilities = useCallback(async (refresh = false) => {
+    try {
+      setCaps(await api.getCapabilities(refresh));
+    } catch {
+      /* keep last known capabilities; the engine may still be restarting */
+    }
+  }, []);
   const refreshWorkspace = useCallback(async (syncSession = false) => {
-    const [nextProjects, nextPlans, nextCaps] = await Promise.all([
+    const [nextProjects, nextPlans] = await Promise.all([
       api.listProjects(),
       api.listPublishing(),
-      api.getCapabilities(),
     ]);
     setProjects(nextProjects);
     setPlans(nextPlans);
-    setCaps(nextCaps);
+    // Capabilities are cached and single-flight in the API layer, so this
+    // never queues extra probes while the engine warms up.
+    void refreshCapabilities();
     if (syncSession) {
       const session = await api.getSession();
-      if (session.account) setAccount(session.account);
+      const nextAccount = session.account;
+      if (nextAccount) setAccount((prev) => (sameAccount(prev, nextAccount) ? prev : nextAccount));
     }
-  }, []);
+  }, [refreshCapabilities]);
 
   // Keyboard shortcut Cmd/Ctrl + K for command palette
   useEffect(() => {
@@ -324,8 +346,9 @@ export default function App({ onReady }: { onReady?: () => void }) {
           setBannerDismissed(false);
           try {
             const session = await api.getSession();
-            if (session.authenticated && session.account) {
-              setAccount(session.account);
+            const nextAccount = session.account;
+            if (session.authenticated && nextAccount) {
+              setAccount((prev) => (sameAccount(prev, nextAccount) ? prev : nextAccount));
               await refreshWorkspace(false).catch(() => undefined);
             }
           } catch {

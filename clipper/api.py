@@ -835,13 +835,13 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
 
 @app.get('/health')
 def health():
-    caps = media_env.capabilities()
+    caps = media_env.health_status()
     return {
         'status': 'ok',
-        'ffmpeg': caps['ffmpeg']['available'],
-        'ffprobe': caps['ffprobe']['available'],
-        'nvenc': caps['nvenc']['available'],
-        'cuda': caps['cuda']['available'],
+        'ffmpeg': caps['ffmpeg'],
+        'ffprobe': caps['ffprobe'],
+        'nvenc': caps['nvenc'],
+        'cuda': caps['cuda'],
     }
 
 
