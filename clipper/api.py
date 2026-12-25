@@ -2765,6 +2765,33 @@ def api_gallery_apply_template(item_id: str, account: dict = Depends(current_acc
     return result
 
 
+class GalleryApplyToClipRequest(BaseModel):
+    project_id: str = Field(pattern=r'^[a-f0-9]{32}$')
+    clip_index: int = Field(ge=1, le=500)
+    resolution: Literal['720p', '1080p', '1440p', '4k'] | None = None
+
+
+@app.post('/api/gallery/{item_id}/apply-to-clip')
+def api_gallery_apply_to_clip(item_id: str, body: GalleryApplyToClipRequest, account: dict = Depends(current_account)):
+    """Render one clip again in a template's caption look and shape, as a new version of the clip."""
+    item = gallery.get_item(db_path(), account['id'], item_id)
+    if item is None:
+        raise HTTPException(404, 'Template not found')
+    items = clip_list(body.project_id, account['id'], require_write=True)
+    if not 1 <= body.clip_index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    kit = brandkit.load_kit(ROOT, account['id'])
+    request = gallery.clip_edit_for_template(item, kit, items[body.clip_index - 1])
+    if body.resolution:
+        request['resolution'] = body.resolution
+    try:
+        edit = Edit(**request)
+    except ValueError as exc:
+        raise HTTPException(422, f'This template cannot be applied: {exc}'[:300])
+    result = edit_clip(body.project_id, body.clip_index, edit, account)
+    return {**result, 'applied_item_id': item['id'], 'applied_title': item['title'], 'ratio': request['ratio']}
+
+
 # --- 5. Social Scheduler Dispatch & Downloadable Bundle ---
 
 @app.post('/publishing/{id}/dispatch-now')

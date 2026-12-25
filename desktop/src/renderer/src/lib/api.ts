@@ -636,6 +636,15 @@ export async function applyGalleryTemplate(itemId: string): Promise<Record<strin
   return request(`/api/gallery/${encodeURIComponent(itemId)}/apply-template`, { method: 'POST' });
 }
 
+/** Render one clip again in a template's caption look and frame shape, as a new version of the clip. */
+export async function applyTemplateToClip(
+  itemId: string,
+  projectId: string,
+  clipIndex: number,
+): Promise<{ revision: string; download: string; applied_item_id: string; applied_title: string; ratio: string }> {
+  return jsonRequest(`/api/gallery/${encodeURIComponent(itemId)}/apply-to-clip`, 'POST', { project_id: projectId, clip_index: clipIndex });
+}
+
 export async function dispatchPublishingNow(planId: string): Promise<Record<string, unknown>> {
   return request(`/publishing/${encodeURIComponent(planId)}/dispatch-now`, { method: 'POST' });
 }

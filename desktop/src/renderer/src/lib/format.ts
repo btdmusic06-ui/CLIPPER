@@ -61,6 +61,12 @@ export type CaptionStyleId =
   | 'brutalist'
   | 'underline-accent';
 
+/** Every caption look the engine can render, in the order the editor lists them. */
+export const CAPTION_STYLE_IDS: readonly CaptionStyleId[] = [
+  'karaoke', 'clean', 'bold', 'pop', 'bounce', 'box-highlight', 'neon-glow',
+  'cinema', 'viral-punch', 'glass-pill', 'editorial-serif', 'retro-vhs', 'brutalist', 'underline-accent',
+];
+
 export interface CaptionPresetMeta {
   id: CaptionStyleId;
   name: string;

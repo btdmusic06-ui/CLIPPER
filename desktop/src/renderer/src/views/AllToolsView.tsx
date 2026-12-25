@@ -57,7 +57,7 @@ export const STUDIO_TOOLS: StudioToolEntry[] = [
   { id: 'search', title: 'Moment search', desc: 'Find any spoken line or visual moment across all your projects.', icon: Search, view: 'producer', tab: 'search', categories: ['video', 'ai'] },
   { id: 'producer', title: 'AI Producer', desc: 'Direct multi-clip cuts and reference styles in one workspace.', icon: Film, view: 'producer', tab: 'produce', categories: ['video', 'ai'] },
   { id: 'brand', title: 'Brand kit', desc: 'Fonts, colours, logos and caption templates applied to every export.', icon: Palette, view: 'brand', categories: ['image', 'publish'] },
-  { id: 'gallery', title: 'Inspiration', desc: 'Browse ready-made caption and layout setups and copy them to your Brand kit.', icon: LayoutGrid, view: 'gallery', categories: ['video', 'image'] },
+  { id: 'gallery', title: 'Clip templates', desc: '16 caption and layout looks. Use one on a clip in a click, or for every new clip.', icon: LayoutGrid, view: 'gallery', categories: ['video', 'image'], badge: 'New' },
   { id: 'calendar', title: 'Schedule posts', desc: 'Plan and queue clips for TikTok, YouTube, Instagram and more.', icon: CalendarDays, view: 'calendar', categories: ['publish'] },
   { id: 'audio', title: 'Speech clean-up', desc: 'Reduce background noise and level the voice in a clip.', icon: AudioLines, view: 'producer', tab: 'captions', categories: ['audio'] },
 ];
