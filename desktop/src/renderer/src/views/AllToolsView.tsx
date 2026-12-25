@@ -11,14 +11,19 @@ import {
   Languages,
   LayoutGrid,
   Mic,
+  MonitorPlay,
   Palette,
+  Ratio,
   Scissors,
   Search,
   Sparkles,
+  Turtle,
+  Vibrate,
   Wand2,
 } from 'lucide-react';
 import type { ProducerTabId, StudioView } from '../components/StudioSidebar';
-import type { Capabilities } from '../lib/types';
+import type { Capabilities, VideoToolId } from '../lib/types';
+import { setPendingVideoTool } from '../lib/videoTools';
 
 export type ToolCategory = 'video' | 'audio' | 'image' | 'ai' | 'publish';
 
@@ -31,6 +36,8 @@ export interface StudioToolEntry {
   tab?: ProducerTabId;
   categories: ToolCategory[];
   badge?: 'New' | 'Beta';
+  /** Which fix the Video tools page opens on. */
+  videoTool?: VideoToolId;
 }
 
 export const STUDIO_TOOLS: StudioToolEntry[] = [
@@ -42,6 +49,10 @@ export const STUDIO_TOOLS: StudioToolEntry[] = [
   { id: 'voice', title: 'Voice Studio', desc: 'Type a script and pick from hundreds of natural voices in dozens of languages.', icon: Mic, view: 'voice', categories: ['audio', 'ai'], badge: 'New' },
   { id: 'dubbing', title: 'Video dubbing', desc: 'Translate a clip and add a dubbed voice track, with the original audio ducked.', icon: Languages, view: 'producer', tab: 'dubbing', categories: ['audio', 'video', 'ai'] },
   { id: 'cutout', title: 'Remove background', desc: 'Cut the subject out of a photo and download a transparent PNG.', icon: Eraser, view: 'cutout', categories: ['image', 'ai'], badge: 'New' },
+  { id: 'stabilize', title: 'Stabilize video', desc: 'Steady shaky handheld or action-camera footage in one step.', icon: Vibrate, view: 'videotools', videoTool: 'stabilize', categories: ['video'], badge: 'New' },
+  { id: 'slowmo', title: 'Slow motion', desc: 'Slow a moment down 2x or 4x, with smooth in-between frames.', icon: Turtle, view: 'videotools', videoTool: 'slow_motion', categories: ['video', 'ai'], badge: 'New' },
+  { id: 'resize', title: 'Resize video', desc: 'Change a video to 9:16, 1:1, 4:5 or 16:9 with a blurred, cropped or black fill.', icon: Ratio, view: 'videotools', videoTool: 'resize', categories: ['video'], badge: 'New' },
+  { id: 'video-cutout', title: 'Remove video background', desc: 'Cut the person out of a short video, on a transparent, green, white or blurred background.', icon: MonitorPlay, view: 'videotools', videoTool: 'remove_background', categories: ['video', 'ai'], badge: 'New' },
   { id: 'thumbnails', title: 'Thumbnails', desc: 'Make 16:9, 9:16 and 1:1 covers from your best frames.', icon: ImageIcon, view: 'producer', tab: 'thumbnails', categories: ['image'] },
   { id: 'search', title: 'Moment search', desc: 'Find any spoken line or visual moment across all your projects.', icon: Search, view: 'producer', tab: 'search', categories: ['video', 'ai'] },
   { id: 'producer', title: 'AI Producer', desc: 'Direct multi-clip cuts and reference styles in one workspace.', icon: Film, view: 'producer', tab: 'produce', categories: ['video', 'ai'] },
@@ -83,6 +94,7 @@ export function AllToolsView({
     if (!caps) return false;
     if (tool.id === 'voice') return caps.features?.voice_studio !== true;
     if (tool.id === 'cutout') return caps.features?.background_removal !== true;
+    if (tool.view === 'videotools') return caps.features?.video_tools !== true;
     return false;
   };
 
@@ -140,7 +152,10 @@ export function AllToolsView({
               <button
                 key={tool.id}
                 type="button"
-                onClick={() => onNavigate(tool.view, tool.tab)}
+                onClick={() => {
+                  if (tool.videoTool) setPendingVideoTool(tool.videoTool);
+                  onNavigate(tool.view, tool.tab);
+                }}
                 className="group flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-layer-1 p-5 text-left transition-colors hover:border-white/20 hover:bg-layer-2"
               >
                 <div>

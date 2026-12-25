@@ -8,6 +8,7 @@ import {
   Clapperboard,
   Clock,
   Eraser,
+  MonitorPlay,
   Film,
   Languages,
   Mic,
@@ -22,6 +23,7 @@ import { DemoPreviewModal, type PreviewModalItem } from '../components/DemoPrevi
 import { VideoSearch } from '../components/VideoSearch';
 import type { ProducerTabId, StudioView } from '../components/StudioSidebar';
 import { routeHomeIntent } from '../lib/homeIntent';
+import { setPendingVideoTool } from '../lib/videoTools';
 import * as api from '../lib/api';
 import {
   DEMO_PROJECTS,
@@ -40,6 +42,7 @@ const QUICK_TOOLS: Array<{ label: string; icon: typeof Film; view: StudioView; t
   { label: 'Auto captions', icon: Captions, view: 'producer', tab: 'captions' },
   { label: 'Voiceover', icon: Mic, view: 'voice' },
   { label: 'Remove background', icon: Eraser, view: 'cutout' },
+  { label: 'Video tools', icon: MonitorPlay, view: 'videotools' },
   { label: 'AI video', icon: Sparkles, view: 'videogen' },
   { label: 'Video dubbing', icon: Languages, view: 'producer', tab: 'dubbing' },
 ];
@@ -222,6 +225,7 @@ export function Dashboard({
         });
         await onCreated(result.id);
       } else if (intent) {
+        if (intent.videoTool) setPendingVideoTool(intent.videoTool);
         if (intent.text && onStartTool) onStartTool(intent.view, intent.text);
         else onNavigate(intent.view, intent.tab);
         return;

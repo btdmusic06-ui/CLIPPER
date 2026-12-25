@@ -32,6 +32,9 @@ import type {
   Tracking,
   VideoGenJob,
   VideoGenStatus,
+  VideoToolId,
+  VideoToolJob,
+  VideoToolsStatus,
 } from './types';
 
 const accountSchema = z.object({
@@ -995,6 +998,71 @@ export async function removeBackground(image: File): Promise<Blob> {
   const form = new FormData();
   form.set('image', image);
   return binaryRequest('/api/cutout', { method: 'POST', body: form });
+}
+
+export async function getVideoToolsStatus(): Promise<VideoToolsStatus> {
+  return request('/api/video-tools/status');
+}
+
+export async function listVideoToolJobs(): Promise<VideoToolJob[]> {
+  const data = await request<{ jobs: VideoToolJob[] }>('/api/video-tools/jobs');
+  return data.jobs || [];
+}
+
+export async function getVideoToolJob(id: string): Promise<VideoToolJob> {
+  return request(`/api/video-tools/jobs/${encodeURIComponent(id)}`);
+}
+
+export async function removeVideoToolJob(id: string): Promise<void> {
+  await request(`/api/video-tools/jobs/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function videoToolMediaUrl(id: string, download = false): string {
+  return `/api/video-tools/jobs/${encodeURIComponent(id)}/media${download ? '?download=1' : ''}`;
+}
+
+/** Upload a video for one of the quick fixes, reporting upload progress from 0 to 1. */
+export async function createVideoToolJob(
+  file: File,
+  tool: VideoToolId,
+  options: Record<string, string | number | boolean>,
+  onProgress?: (fraction: number) => void,
+): Promise<VideoToolJob> {
+  const path = '/api/video-tools/jobs';
+  const form = new FormData();
+  form.set('tool', tool);
+  form.set('options', JSON.stringify(options));
+  form.set('video', file, file.name);
+  // On the website the video goes straight to the CLIPEX PC, like project uploads, so large files
+  // do not pass through the web host.
+  const direct = shouldUseDirectUpload(path, { method: 'POST', body: form });
+  const token = direct ? await mintDirectUploadToken() : '';
+  return new Promise<VideoToolJob>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', direct ? DIRECT_API_URL + path : path);
+    if (direct) xhr.setRequestHeader('X-Clipper-Upload-Token', token);
+    else xhr.withCredentials = true;
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) onProgress(event.loaded / event.total);
+    };
+    xhr.onerror = () => reject(new ApiError(0, OFFLINE_MESSAGE));
+    xhr.onload = () => {
+      let body: unknown = null;
+      try {
+        body = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        body = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && body) {
+        resolve(body as VideoToolJob);
+        return;
+      }
+      const detail = body && typeof body === 'object' && 'detail' in body ? (body as { detail: unknown }).detail : null;
+      const message = typeof detail === 'string' ? detail : isOfflineStatus(xhr.status) ? OFFLINE_MESSAGE : `The upload failed (HTTP ${xhr.status}).`;
+      reject(new ApiError(xhr.status, message));
+    };
+    xhr.send(form);
+  });
 }
 
 export async function translateClipCaptions(

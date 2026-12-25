@@ -110,6 +110,7 @@ export interface Capabilities {
     voice_studio?: boolean;
     background_removal?: boolean;
     caption_translation?: boolean;
+    video_tools?: boolean;
     url_import: boolean;
     auto_transcription: boolean;
     semantic_scoring: boolean;
@@ -908,6 +909,34 @@ export interface CutoutStatus {
   progress: number;
   size_mb: number;
   error: string;
+}
+
+export type VideoToolId = 'stabilize' | 'slow_motion' | 'resize' | 'remove_background';
+
+export interface VideoToolsStatus {
+  available: boolean;
+  max_upload_mb: number;
+  tools: Record<VideoToolId, { label: string; max_seconds: number }>;
+  transparent_video: boolean;
+  background_model: CutoutStatus;
+}
+
+export interface VideoToolJob {
+  id: string;
+  tool: VideoToolId;
+  label: string;
+  options: Record<string, string | number | boolean>;
+  status: 'uploading' | 'queued' | 'working' | 'done' | 'error';
+  progress: number;
+  message: string;
+  error: string;
+  source_name: string;
+  duration: number;
+  jobs_ahead: number;
+  created_at: number;
+  finished_at: number | null;
+  expires_at: number | null;
+  output: { filename: string; size_bytes: number; media_type: string } | null;
 }
 
 export interface CaptionTranslation {

@@ -27,6 +27,21 @@ describe('routeHomeIntent', () => {
     expect(intent?.tab).toBe(tab);
   });
 
+  it.each([
+    ['stabilize my shaky footage', 'stabilize'],
+    ['make it steady', 'stabilize'],
+    ['slow mo of the goal', 'slow_motion'],
+    ['slow this down 4x', 'slow_motion'],
+    ['resize to 9:16', 'resize'],
+    ['make it vertical', 'resize'],
+    ['remove the background from my video', 'remove_background'],
+    ['put my clip on a green screen', 'remove_background'],
+  ])('sends "%s" to the %s video fix', (text, videoTool) => {
+    const intent = routeHomeIntent(text);
+    expect(intent?.view).toBe('videotools');
+    expect(intent?.videoTool).toBe(videoTool);
+  });
+
   it('carries the script after a colon or in quotes to voice and faceless tools', () => {
     expect(routeHomeIntent('voiceover: Welcome to my channel. Subscribe!')?.text).toBe('Welcome to my channel. Subscribe!');
     expect(routeHomeIntent('read aloud "Hello world"')?.text).toBe('Hello world');
