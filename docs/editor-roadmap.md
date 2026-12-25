@@ -10,10 +10,10 @@ Goal: turn AI-generated shorts into fully editable projects, without requiring u
 - Keep existing animated captions and transcript correction, portrait/landscape/square reframe, branding, B-roll, and transition controls.
 - Tests: source range validation and minimum duration, timeline indexing, payload fingerprint regression, actual reordered FFmpeg export from synthetic footage, isolated UI fixture verifying split/move/explicit trim/render payload.
 
-## Next capabilities (do not represent as shipped until tested)
+## Additional release-candidate capabilities (not published)
 
-1. Independent original-audio gain, trim window and fades. Preserve video length and captions when only audio is edited. Test single clip, reordered timeline and source cuts with synthetic audio; no automatic music selection.
-2. Non-destructive manual text and additional captions: new timed text blocks, caption editing with start/end, style, position, SRT/VTT import and export of the actual edited sequence.
+1. Independent original-audio gain, trim window and fades, preserving video length and captions. Tested single clips and fractional reordered sequences with synthetic calibration audio. Source gain/window/fades cannot yet be combined with automatic silence/filler removal; explicit validation prevents an unsafe render.
+2. Non-destructive timed text blocks with start/end, position, color and font size, including source-clock remapping and burned-in output. Further caption-timing editing and SRT/VTT import/export of the edited sequence remain to implement.
 3. Shared versioned project model and real multitrack timelines: independent video/audio/text/image layers, snapping, drag handles, tracks with mute/lock/visibility, ripple delete, safe undo, frame-accurate playback, autosave and restore. Use the same render graph for preview and export.
 4. Transform/animation: position, scale, rotation, opacity, keyframes/easing, masks, overlays, crop transitions, speed and color controls. Each must affect actual export and have matching preview.
 5. Media library and original assets, recording and optional creator-provided audio, waveform editing, transitions, fades, background removal, cleanup, quality controls. No unauthorized stock media, copyrighted music retrieval, or undisclosed cloud services.
