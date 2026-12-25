@@ -106,10 +106,13 @@ const QUALITY_NOTES: Record<VideoGenQuality, string> = {
 
 export function VideoGenView({
   offline,
+  hostedGpu = false,
   onOpenInEditor,
   onNotify,
 }: {
   offline: boolean;
+  // Reached through the /gpu queue gateway: slower polling and a 4 MB upload cap.
+  hostedGpu?: boolean;
   onOpenInEditor: (projectId: string) => void;
   onNotify: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }) {
@@ -139,7 +142,6 @@ export function VideoGenView({
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string>('');
-  const hostedGpu = window.location.hostname === 'clipper-wheat.vercel.app';
 
   const mediaInputRef = useRef<HTMLInputElement | null>(null);
   const refInputRef = useRef<HTMLInputElement | null>(null);

@@ -3,6 +3,7 @@
 The flow is TypeScript, so these run the Node checks in web/scripts. They cover sign-in that
 starts on a domain other than the one registered with the providers, the engine session that
 direct rewrites (CLIPPER_API_URL) need, and connecting a provider to an existing account.
+They also check that the Studio takes gateway or direct mode from the build, not the hostname.
 """
 import shutil
 import subprocess
@@ -37,3 +38,9 @@ def test_sign_in_from_another_domain_returns_there_with_an_engine_session():
 @pytest.mark.skipif(not (WEB / 'node_modules' / 'openid-client').is_dir(), reason='run npm ci in web first')
 def test_provider_flows_callback_origin_and_link_step():
     _run('provider-check.mjs')
+
+
+def test_studio_takes_gateway_mode_from_the_build_not_the_hostname():
+    # Direct mode (CLIPPER_API_URL set) must give every domain, clipper-wheat included, the full
+    # Studio: account creation, the workspace refresh and full-size video uploads.
+    _run('gateway-check.mjs')

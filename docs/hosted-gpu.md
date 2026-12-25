@@ -45,6 +45,7 @@ The Windows sign-in shortcut named **CLIPPER GPU Backend** runs `start-clipper.p
 - Check `%LOCALAPPDATA%\ClipperGpu\backend.err.log` for connectivity errors. Internet outages trigger retries with increasing delays.
 - Keep the Windows user-protected `worker.dpapi` file private. The matching production secret is `CLIPPER_GPU_KEY` in Vercel. Neither belongs in source control. To disable the connection, stop the backend, remove the key from the launcher configuration and restart without the secret.
 - The Vercel project uses `web` as its root and requires the shared renderer sources. Keep `CLIPPER_API_URL` unset for this deployment. Setting it overrides the approval gateway with direct API rewrites.
+- The Studio follows the same setting when the site is built (`CLIPPER_GATEWAY` in `web/next.config.ts`), not the domain it is served from. Through the gateway it hides account creation, skips the background workspace refresh and caps video generation uploads at 4 MB. With direct rewrites every domain gets the full Studio. Redeploy after changing `CLIPPER_API_URL`.
 
 ## Data and limits
 

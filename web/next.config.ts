@@ -4,11 +4,16 @@ import type { NextConfig } from 'next';
 const repoRoot = path.join(__dirname, '..');
 const studioDir = path.join(repoRoot, 'desktop/src/renderer/src');
 const api = process.env.CLIPPER_API_URL || 'http://127.0.0.1:8000';
+// Gateway mode: on Vercel without CLIPPER_API_URL, the engine routes go to /gpu, which reaches the
+// PC through the queue for approved accounts only. Otherwise they go straight to the engine.
+const gateway = Boolean(process.env.VERCEL && !process.env.CLIPPER_API_URL);
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   outputFileTracingRoot: repoRoot,
+  // Built in, so the Studio follows the same mode as the rewrites below (see app/studio/page.tsx).
+  env: { CLIPPER_GATEWAY: gateway ? '1' : '' },
   experimental: {
     middlewareClientMaxBodySize: '4096mb',
   },
@@ -42,7 +47,7 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    if (process.env.VERCEL && !process.env.CLIPPER_API_URL) {
+    if (gateway) {
       return ['health', 'auth/:path*', 'api/:path*', 'projects/:path*', 'publishing'].map(
         (source) => ({ source: '/' + source, destination: '/gpu/' + source }),
       );
