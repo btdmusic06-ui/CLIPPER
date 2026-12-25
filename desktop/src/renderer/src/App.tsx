@@ -508,7 +508,6 @@ export default function App({ onReady }: { onReady?: () => void }) {
       backendOffline={desktopApp && offline && engineLabel !== 'starting' && !reconnecting}
       onRetryEngine={desktopApp ? () => void checkConnection(true) : undefined}
       onOpenLogs={desktopApp ? () => void window.clipper?.openLogsDir() : undefined}
-      footerStatus={desktopApp && (engineLabel === 'starting' || reconnecting) ? 'Starting local engine…' : health}
       onModeChange={(nextMode) => setSignupMode(nextMode === 'join')}
       onSignIn={onStudioSignIn}
       onJoin={onStudioJoin}
