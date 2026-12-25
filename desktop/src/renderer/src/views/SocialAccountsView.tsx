@@ -2,14 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CalendarDays,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Download,
   ExternalLink,
   Link2,
   Loader2,
-  Plug,
   RefreshCw,
   ShieldCheck,
   Unplug,
@@ -287,13 +285,6 @@ export function SocialAccountsView({
           </button>
           <button
             type="button"
-            onClick={() => onNavigate('api')}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-layer-3 px-4 py-2 text-xs font-medium text-white hover:bg-layer-4"
-          >
-            <Plug className="h-3.5 w-3.5" /> Webhook setup
-          </button>
-          <button
-            type="button"
             onClick={() => onNavigate('calendar')}
             className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-canvas hover:bg-zinc-200"
           >
@@ -310,8 +301,6 @@ export function SocialAccountsView({
             Your account access is stored encrypted
             {meta?.encryption ? ` (${meta.encryption.source === 'env' ? 'env key' : 'local keyfile'})` : ''}
           </span>
-          <span className="text-zinc-500">·</span>
-          <span>Existing webhook dispatch and manual <strong>.zip bundles</strong> remain available.</span>
         </div>
         {latestPlan ? (
           <a
@@ -387,11 +376,7 @@ export function SocialAccountsView({
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-[15px] font-semibold text-white">{platform.label}</h3>
-                      {platform.configured ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-200">
-                          <CheckCircle2 className="h-3 w-3" /> Available
-                        </span>
-                      ) : (
+                      {platform.configured ? null : (
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-200">
                           <AlertTriangle className="h-3 w-3" /> Connection unavailable
                         </span>
