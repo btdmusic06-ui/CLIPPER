@@ -11,7 +11,7 @@
   border-radius: 0;
   overflow: hidden;
   color: #e7f3dc;
-  background: linear-gradient(#0b1901, #020600 88%);
+  background: linear-gradient(#0e1e03, #0d1b02 25%, #091200 50%, #060c00 65%, #050801);
   transition: opacity 300ms cubic-bezier(0.16, 1, 0.3, 1);
   -webkit-app-region: no-drag;
 }
@@ -24,10 +24,9 @@ button.clippa-intro {
 
 .clippa-intro canvas {
   position: absolute;
-  width: min(120vw, 94vh, 1050px);
-  max-width: none;
-  height: auto;
-  aspect-ratio: 5 / 3;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
 
