@@ -9,13 +9,31 @@
   --default-transition-duration: 200ms;
   --default-transition-timing-function: var(--studio-ease);
 
-  /* No pure black or white; greys lean blue, and the blues are calmer. */
-  --color-black: #07080d;
-  --color-white: #f7f8fd;
-  --color-zinc-200: #e2e6f0;
-  --color-zinc-300: #cdd3e1;
-  --color-zinc-400: #a2aabf;
-  --color-zinc-500: #7d869c;
+  /*
+   * Dark palette: no pure black, higher surfaces are lighter, text is soft white and grey,
+   * and the accent is a calm blue. Every text grey passes 4.5:1 on every surface.
+   */
+  --color-black: #121417;
+  --color-white: #e6e8eb;
+  --color-zinc-50: #f4f5f8;
+  --color-zinc-100: #e6e8eb;
+  --color-zinc-200: #d2d6dc;
+  --color-zinc-300: #bcc1c9;
+  --color-zinc-400: #a0a6ae;
+  --color-zinc-500: #8a919b;
+  --color-zinc-600: #5f6670;
+  --color-zinc-700: #3a3f48;
+  --color-zinc-800: #262a31;
+  --color-zinc-900: #1c1f24;
+  --color-zinc-950: #121417;
+  /* The accent used to be orange; the orange classes now draw it. */
+  --color-orange-50: #eef1ff;
+  --color-orange-100: #e0e5ff;
+  --color-orange-200: #c9d1ff;
+  --color-orange-300: #acb9ff;
+  --color-orange-400: #8c9eff;
+  --color-orange-500: #7487f2;
+  --color-orange-600: #5e6fd6;
   --color-sky-300: #9bd0f0;
   --color-sky-400: #6db8e8;
   --color-cyan-300: #93dbe8;

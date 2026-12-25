@@ -194,7 +194,7 @@ export function ProjectsView({
           <h3 className="text-[13px] font-medium text-zinc-400">Collections</h3>
           <div className="flex flex-wrap gap-2">
             {creatingCollection ? (
-              <div className="flex h-[64px] w-[260px] items-center gap-2 rounded-xl border border-white/25 bg-[#1a1a1e] px-3">
+              <div className="flex h-[64px] w-[260px] items-center gap-2 rounded-xl border border-white/25 bg-[#262a31] px-3">
                 <input
                   autoFocus
                   value={newCollectionName}
@@ -209,7 +209,7 @@ export function ProjectsView({
                 <button
                   type="button"
                   onClick={addCollection}
-                  className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white text-[#10121a]"
+                  className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white text-[#121417]"
                   aria-label="Save collection"
                 >
                   <Check className="h-3.5 w-3.5" />
@@ -219,7 +219,7 @@ export function ProjectsView({
               <button
                 type="button"
                 onClick={() => setCreatingCollection(true)}
-                className="flex h-[64px] min-w-[228px] items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-dashed border-white/15 bg-[#141417] px-6 text-[13px] font-medium text-zinc-300 transition-colors hover:border-white/30 hover:text-white"
+                className="flex h-[64px] min-w-[228px] items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-dashed border-white/15 bg-[#1c1f24] px-6 text-[13px] font-medium text-zinc-300 transition-colors hover:border-white/30 hover:text-white"
               >
                 <Plus className="h-4 w-4 shrink-0 text-zinc-400" />
                 <span>Add new collection</span>
@@ -235,8 +235,8 @@ export function ProjectsView({
               }}
               className={`flex h-[64px] w-[220px] items-center gap-2 rounded-xl border px-4 text-left transition-colors ${
                 favoritesOnly
-                  ? 'border-white/40 bg-[#25252b]'
-                  : 'border-white/[0.08] bg-[#1a1a1e] hover:border-white/20'
+                  ? 'border-white/40 bg-[#30343c]'
+                  : 'border-white/[0.08] bg-[#262a31] hover:border-white/20'
               }`}
             >
               <Heart className="h-4 w-4 shrink-0 fill-white text-white" />
@@ -251,7 +251,7 @@ export function ProjectsView({
             {collections.map((collection) => (
               <div
                 key={collection.id}
-                className="group flex h-[64px] w-[220px] items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#1a1a1e] px-4"
+                className="group flex h-[64px] w-[220px] items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#262a31] px-4"
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <Folder className="h-4 w-4 shrink-0 text-zinc-300" />
@@ -290,7 +290,7 @@ export function ProjectsView({
               <button
                 type="button"
                 onClick={toggleAutoSave}
-                className="inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#1a1a1e] px-3 py-1.5 font-medium text-zinc-200 hover:bg-[#242429]"
+                className="inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#262a31] px-3 py-1.5 font-medium text-zinc-200 hover:bg-[#30343c]"
               >
                 <span className={`h-1.5 w-1.5 rounded-full ${autoSave ? 'bg-orange-400' : 'bg-zinc-500'}`} />
                 Auto-save
@@ -299,7 +299,7 @@ export function ProjectsView({
               <button
                 type="button"
                 onClick={onNewImport}
-                className="relative inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#1a1a1e] px-3 py-1.5 font-medium text-zinc-200 hover:bg-[#242429]"
+                className="relative inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#262a31] px-3 py-1.5 font-medium text-zinc-200 hover:bg-[#30343c]"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-zinc-400" />
                 Auto-import
@@ -309,7 +309,7 @@ export function ProjectsView({
               <button
                 type="button"
                 onClick={() => (latestCompleted ? onEdit(latestCompleted.id) : onNewImport())}
-                className="inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#1a1a1e] px-3 py-1.5 font-medium text-zinc-100 hover:bg-[#242429]"
+                className="inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#262a31] px-3 py-1.5 font-medium text-zinc-100 hover:bg-[#30343c]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Create in Editor</span>
@@ -323,7 +323,7 @@ export function ProjectsView({
             <button
               type="button"
               onClick={onNewImport}
-              className="flex aspect-video flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/15 bg-[#141417] text-[13px] font-medium text-zinc-300 transition-colors hover:border-white/30 hover:text-white"
+              className="flex aspect-video flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/15 bg-[#1c1f24] text-[13px] font-medium text-zinc-300 transition-colors hover:border-white/30 hover:text-white"
             >
               <Plus className="h-5 w-5 text-zinc-400" />
               <span>Start with a Recipe</span>
@@ -348,7 +348,7 @@ export function ProjectsView({
                           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                         />
                       ) : (
-                        <div className="grid h-full w-full place-items-center bg-[#19191d] text-xs capitalize text-zinc-400">
+                        <div className="grid h-full w-full place-items-center bg-[#262a31] text-xs capitalize text-zinc-400">
                           {project.status}
                         </div>
                       )}
