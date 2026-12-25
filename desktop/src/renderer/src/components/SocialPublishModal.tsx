@@ -335,7 +335,7 @@ export function SocialPublishModal({
       <form
         onSubmit={(e) => void submit(e)}
         onClick={(e) => e.stopPropagation()}
-        className="studio-dialog flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/12 bg-[#1c1f24] shadow-2xl"
+        className="studio-dialog flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/12 bg-layer-1 shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] px-6 py-4">
           <div>

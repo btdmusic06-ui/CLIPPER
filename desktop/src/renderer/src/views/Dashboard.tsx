@@ -235,8 +235,8 @@ export function Dashboard({
             setError('Drop an MP4, MOV, MKV, or WebM video file.');
           }
         }}
-        className={`relative mx-auto max-w-[920px] rounded-2xl sm:rounded-[28px] border bg-[#1c1f24] p-4 sm:p-8 transition-colors ${
-          dragOver ? 'border-white/35 bg-[#262a31]' : 'border-white/[0.07]'
+        className={`relative mx-auto max-w-[920px] rounded-2xl sm:rounded-[28px] border bg-layer-1 p-4 sm:p-8 transition-colors ${
+          dragOver ? 'border-white/35 bg-layer-2' : 'border-white/[0.07]'
         }`}
       >
         <form onSubmit={(e) => void submit(e)} className="mx-auto max-w-[660px] space-y-3">
@@ -259,7 +259,7 @@ export function Dashboard({
           {/* Subtle Hover/Focus Tooltip */}
           <div className="flex h-5 items-center justify-center">
             {inputFocused || dragOver ? (
-              <span className="rounded-md bg-[#30343c] px-2.5 py-0.5 text-[11px] text-zinc-300">
+              <span className="rounded-md bg-layer-3 px-2.5 py-0.5 text-[11px] text-zinc-300">
                 {dragOver
                   ? 'Drop your MP4, MOV, MKV, or WebM file to start'
                   : 'Supports YouTube, Twitch, Vimeo, Loom, Drive & local MP4 up to 4 GiB'}
@@ -268,7 +268,7 @@ export function Dashboard({
           </div>
 
           {/* Main Input Pill */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-2xl border border-white/[0.09] bg-[#30343c] p-1.5 sm:pl-3.5 transition-colors focus-within:border-white/25">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-2xl border border-white/[0.09] bg-layer-3 p-1.5 sm:pl-3.5 transition-colors focus-within:border-white/25">
             <div className="flex min-w-0 flex-1 items-center gap-2 px-2 sm:px-0">
               <button
                 type="button"
@@ -309,7 +309,7 @@ export function Dashboard({
             <button
               type="submit"
               disabled={busy}
-              className="studio-cta whitespace-nowrap rounded-xl bg-white px-6 py-2.5 text-[14px] sm:text-[13.5px] font-semibold text-[#121417] transition-colors hover:bg-zinc-200 disabled:opacity-60"
+              className="studio-cta whitespace-nowrap rounded-xl bg-white px-6 py-2.5 text-[14px] sm:text-[13.5px] font-semibold text-canvas transition-colors hover:bg-zinc-200 disabled:opacity-60"
             >
               {busy ? 'Creating…' : 'Start creating'}
             </button>
@@ -322,8 +322,8 @@ export function Dashboard({
               onClick={() => setRecipeOpen((v) => !v)}
               className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 transition-colors ${
                 recipeOpen
-                  ? 'border-white/20 bg-[#3a3f48] text-white'
-                  : 'border-white/[0.08] bg-[#262a31] text-zinc-400 hover:border-white/15 hover:text-zinc-200'
+                  ? 'border-white/20 bg-layer-4 text-white'
+                  : 'border-white/[0.08] bg-layer-2 text-zinc-400 hover:border-white/15 hover:text-zinc-200'
               }`}
             >
               <span>Recipe</span>
@@ -377,7 +377,7 @@ export function Dashboard({
 
           {/* Expandable Recipe Configuration Panel */}
           {recipeOpen ? (
-            <div className="mt-2 space-y-4 rounded-2xl border border-white/[0.09] bg-[#262a31] p-4">
+            <div className="mt-2 space-y-4 rounded-2xl border border-white/[0.09] bg-layer-2 p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 text-xs font-semibold text-white">
                   <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400" />
@@ -415,8 +415,8 @@ export function Dashboard({
                         onClick={() => setTarget(opt.id)}
                         className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
                           target === opt.id
-                            ? 'border-white/40 bg-white text-[#121417]'
-                            : 'border-white/[0.08] bg-[#30343c] text-zinc-300 hover:text-white'
+                            ? 'border-white/40 bg-white text-canvas'
+                            : 'border-white/[0.08] bg-layer-3 text-zinc-300 hover:text-white'
                         }`}
                       >
                         {opt.label}
@@ -430,7 +430,7 @@ export function Dashboard({
                   <select
                     value={language}
                     onChange={(e) => setLanguage(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-[#1c1f24] px-3 py-1.5 text-xs text-white outline-none focus:border-white/30"
+                    className="w-full rounded-xl border border-white/10 bg-layer-1 px-3 py-1.5 text-xs text-white outline-none focus:border-white/30"
                   >
                     {LANGUAGES.map(([code, label]) => (
                       <option key={label} value={code}>
@@ -446,7 +446,7 @@ export function Dashboard({
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="e.g. pricing hook"
-                    className="w-full rounded-xl border border-white/10 bg-[#1c1f24] px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
+                    className="w-full rounded-xl border border-white/10 bg-layer-1 px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
                   />
                 </label>
               </div>
@@ -472,8 +472,8 @@ export function Dashboard({
                         onClick={() => void selectQuickStyle(preset.id)}
                         className={`rounded-2xl border p-2 text-center transition-colors ${
                           active
-                            ? 'border-white/50 bg-[#30343c]'
-                            : 'border-white/[0.08] bg-[#1c1f24] hover:border-white/20'
+                            ? 'border-white/50 bg-layer-3'
+                            : 'border-white/[0.08] bg-layer-1 hover:border-white/20'
                         }`}
                       >
                         <div className="grid h-9 place-items-center overflow-hidden rounded-lg bg-black/80 px-1">
@@ -515,7 +515,7 @@ export function Dashboard({
                     value={transcript}
                     onChange={(e) => setTranscript(e.target.value)}
                     placeholder='[{"start":0,"end":1.5,"text":"Hello world"}]'
-                    className="mt-2 w-full rounded-xl border border-white/10 bg-[#1c1f24] px-3 py-2 font-mono text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/30"
+                    className="mt-2 w-full rounded-xl border border-white/10 bg-layer-1 px-3 py-2 font-mono text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/30"
                   />
                 ) : null}
               </div>
@@ -537,7 +537,7 @@ export function Dashboard({
                   key={recipe.id}
                   type="button"
                   onClick={() => handleRecipeClick(recipe)}
-                  className="group relative flex w-[212px] shrink-0 items-center gap-2 rounded-[20px] border border-white/[0.07] bg-[#262a31] p-2 text-left transition-colors hover:border-white/18 hover:bg-[#30343c]"
+                  className="group relative flex w-[212px] shrink-0 items-center gap-2 rounded-[20px] border border-white/[0.07] bg-layer-2 p-2 text-left transition-colors hover:border-white/18 hover:bg-layer-3"
                 >
                   <img
                     src={recipe.poster}
@@ -561,7 +561,7 @@ export function Dashboard({
                 type="button"
                 aria-label="Scroll recipes left"
                 onClick={() => scrollTrack(recipesRef, -440)}
-                className="hidden sm:grid absolute left-1 top-1/2 h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white text-[#121417] shadow-lg transition-transform hover:scale-105"
+                className="hidden sm:grid absolute left-1 top-1/2 h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white text-canvas shadow-lg transition-transform hover:scale-105"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -571,7 +571,7 @@ export function Dashboard({
               type="button"
               aria-label="Scroll recipes right"
               onClick={() => scrollTrack(recipesRef, 440)}
-              className="hidden sm:grid absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white text-[#121417] shadow-lg transition-transform hover:scale-105"
+              className="hidden sm:grid absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white text-canvas shadow-lg transition-transform hover:scale-105"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -599,7 +599,7 @@ export function Dashboard({
               return (
                 <article
                   key={project.id}
-                  className="group overflow-hidden rounded-2xl border border-white/[0.08] bg-[#1c1f24] transition-colors hover:border-white/20"
+                  className="group overflow-hidden rounded-2xl border border-white/[0.08] bg-layer-1 transition-colors hover:border-white/20"
                 >
                   <button
                     type="button"
@@ -613,7 +613,7 @@ export function Dashboard({
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                     ) : (
-                      <div className="grid h-full w-full place-items-center bg-[#262a31] text-xs text-zinc-400">
+                      <div className="grid h-full w-full place-items-center bg-layer-2 text-xs text-zinc-400">
                         <div className="flex flex-col items-center gap-2">
                           <Film className={`h-5 w-5 ${isFailed ? 'text-rose-400' : 'text-zinc-300 animate-pulse'}`} />
                           <span className="capitalize">{project.status}</span>
@@ -643,7 +643,7 @@ export function Dashboard({
                       <button
                         type="button"
                         onClick={() => onEdit(project.id)}
-                        className="shrink-0 rounded-lg bg-[#30343c] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-white hover:text-[#121417]"
+                        className="shrink-0 rounded-lg bg-layer-3 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-white hover:text-canvas"
                       >
                         Edit
                       </button>
@@ -672,7 +672,7 @@ export function Dashboard({
                   openDemo(index);
                 }
               }}
-              className="group relative aspect-video cursor-pointer overflow-hidden rounded-2xl border border-white/[0.08] bg-[#1c1f24]"
+              className="group relative aspect-video cursor-pointer overflow-hidden rounded-2xl border border-white/[0.08] bg-layer-1"
             >
               <img
                 src={demo.poster}
@@ -691,7 +691,7 @@ export function Dashboard({
                     e.stopPropagation();
                     openDemo(index);
                   }}
-                  className="shrink-0 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-[#121417] transition-colors hover:bg-zinc-200"
+                  className="shrink-0 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-canvas transition-colors hover:bg-zinc-200"
                 >
                   Try it
                 </button>
@@ -710,7 +710,7 @@ export function Dashboard({
               type="button"
               aria-label="Scroll guides left"
               onClick={() => scrollTrack(masterRef, -320)}
-              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-[#262a31] text-zinc-300 hover:bg-[#30343c] hover:text-white"
+              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-layer-2 text-zinc-300 hover:bg-layer-3 hover:text-white"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
@@ -718,7 +718,7 @@ export function Dashboard({
               type="button"
               aria-label="Scroll guides right"
               onClick={() => scrollTrack(masterRef, 320)}
-              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-[#262a31] text-zinc-300 hover:bg-[#30343c] hover:text-white"
+              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-layer-2 text-zinc-300 hover:bg-layer-3 hover:text-white"
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
@@ -741,19 +741,19 @@ export function Dashboard({
                   ctaLabel: guide.ctaLabel,
                 });
               }}
-              className="group relative aspect-[16/10] w-[275px] shrink-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#1c1f24] text-left transition-colors hover:border-white/20"
+              className="group relative aspect-[16/10] w-[275px] shrink-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-layer-1 text-left transition-colors hover:border-white/20"
             >
               <img
                 src={guide.poster}
                 alt=""
                 className="absolute inset-0 h-full w-full object-cover object-right opacity-80 transition-transform duration-300 group-hover:scale-105"
               />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#121417] via-[#121417]/82 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-r from-canvas via-canvas/82 to-transparent" />
               <div className="relative flex h-full flex-col justify-between p-4">
                 <p className="max-w-[66%] text-[15px] font-bold leading-snug text-white">
                   {guide.title}
                 </p>
-                <span className="grid h-8 w-8 place-items-center rounded-full bg-white text-[#121417] shadow-md transition-transform group-hover:scale-105">
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-white text-canvas shadow-md transition-transform group-hover:scale-105">
                   <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
                 </span>
               </div>
@@ -771,7 +771,7 @@ export function Dashboard({
               type="button"
               aria-label="Scroll updates left"
               onClick={() => scrollTrack(whatsNewRef, -320)}
-              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-[#262a31] text-zinc-300 hover:bg-[#30343c] hover:text-white"
+              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-layer-2 text-zinc-300 hover:bg-layer-3 hover:text-white"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
@@ -779,7 +779,7 @@ export function Dashboard({
               type="button"
               aria-label="Scroll updates right"
               onClick={() => scrollTrack(whatsNewRef, 320)}
-              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-[#262a31] text-zinc-300 hover:bg-[#30343c] hover:text-white"
+              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-layer-2 text-zinc-300 hover:bg-layer-3 hover:text-white"
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
@@ -792,7 +792,7 @@ export function Dashboard({
               key={item.id}
               type="button"
               onClick={() => onNavigate(item.targetView, item.producerTab)}
-              className="group relative aspect-[16/10] w-[265px] shrink-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#1c1f24] text-left transition-colors hover:border-white/20"
+              className="group relative aspect-[16/10] w-[265px] shrink-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-layer-1 text-left transition-colors hover:border-white/20"
             >
               <img
                 src={item.poster}

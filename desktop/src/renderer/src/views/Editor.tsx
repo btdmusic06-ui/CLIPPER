@@ -876,7 +876,7 @@ export function Editor({
 
   if (project.status !== 'complete') {
     return (
-      <div className="mx-auto max-w-2xl rounded-2xl border border-white/10 bg-[#1c1f24] p-6 space-y-3">
+      <div className="mx-auto max-w-2xl rounded-2xl border border-white/10 bg-layer-1 p-6 space-y-3">
         <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white">
           <ArrowLeft className="h-3.5 w-3.5" /> Back to clips
         </button>
@@ -893,7 +893,7 @@ export function Editor({
   return (
     <div className="flex min-h-[calc(100dvh-1rem)] flex-col gap-1.5 lg:h-[calc(100dvh-1rem)] lg:overflow-hidden">
       {/* TOP STUDIO BAR */}
-      <header className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 min-h-[48px] rounded-[20px] border border-white/[0.07] bg-[#1c1f24] p-2">
+      <header className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 min-h-[48px] rounded-[20px] border border-white/[0.07] bg-layer-1 p-2">
         <div className="flex shrink-0 min-w-0 items-center gap-1.5">
           <button
             type="button"
@@ -1008,7 +1008,7 @@ export function Editor({
             </button>
             {exportOpen ? (
               <div
-                className="studio-menu absolute right-0 top-10 z-40 w-52 origin-[calc(100%-45px)_0] rounded-[20px] border border-white/12 bg-[#262a31] p-2 shadow-2xl text-xs"
+                className="studio-menu absolute right-0 top-10 z-40 w-52 origin-[calc(100%-45px)_0] rounded-[20px] border border-white/12 bg-layer-2 p-2 shadow-2xl text-xs"
                 onMouseLeave={() => setExportOpen(false)}
               >
                 <button
@@ -1112,7 +1112,7 @@ export function Editor({
       {/* MAIN 3-PANE WORKSPACE (CapCut-style) */}
       <div className="grid flex-1 min-h-0 gap-1.5 lg:grid-cols-[300px_minmax(0,1fr)_292px] xl:grid-cols-[336px_minmax(0,1fr)_316px]">
         {/* LEFT PANE: Media & Content (CapCut top-left panel) */}
-        <aside className="flex max-h-[560px] lg:max-h-none min-h-0 flex-col overflow-hidden rounded-xl border border-white/[0.07] bg-[#1c1f24]">
+        <aside className="flex max-h-[560px] lg:max-h-none min-h-0 flex-col overflow-hidden rounded-xl border border-white/[0.07] bg-layer-1">
           <div className="flex gap-0.5 border-b border-white/[0.07] p-1">
             {LEFT_TABS.map((item) => (
               <button
@@ -1121,7 +1121,7 @@ export function Editor({
                 title={item.label}
                 onClick={() => setLeftTab(item.id)}
                 className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-md px-1 py-1.5 text-[10px] font-medium transition-colors ${
-                  leftTab === item.id ? 'bg-white/[0.08] text-white shadow-[inset_0_-2px_0_#8c9eff]' : 'text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-200'
+                  leftTab === item.id ? 'bg-white/[0.08] text-white shadow-[inset_0_-2px_0_var(--color-orange-400)]' : 'text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-200'
                 }`}
               >
                 <item.icon className={`h-4 w-4 ${leftTab === item.id ? 'text-sky-300' : ''}`} />
@@ -1930,7 +1930,7 @@ export function Editor({
         </aside>
 
         {/* CENTER: Player monitor */}
-        <section className="order-first lg:order-none flex min-h-[380px] lg:min-h-0 flex-col overflow-hidden rounded-xl border border-white/[0.07] bg-[#1c1f24]">
+        <section className="order-first lg:order-none flex min-h-[380px] lg:min-h-0 flex-col overflow-hidden rounded-xl border border-white/[0.07] bg-layer-1">
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-white/[0.06] px-2.5 py-1.5">
             <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400"><Monitor className="h-3.5 w-3.5 text-sky-300" /> Player</span>
             <div className="flex flex-wrap items-center gap-1">
@@ -1994,7 +1994,7 @@ export function Editor({
               </button>
             </div>
           </div>
-          <div className="studio-stage-bg relative flex flex-1 min-h-0 items-center justify-center overflow-hidden bg-[#121417] p-3 sm:p-4">
+          <div className="studio-stage-bg relative flex flex-1 min-h-0 items-center justify-center overflow-hidden bg-canvas p-3 sm:p-4">
             <div
               ref={stageRef}
               data-true-color
@@ -2170,7 +2170,7 @@ export function Editor({
           </div>
 
           {/* Transport Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 border-t border-white/[0.06] bg-[#1c1f24] px-3 py-1.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 border-t border-white/[0.06] bg-layer-1 px-3 py-1.5 text-xs">
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -2241,7 +2241,7 @@ export function Editor({
         </section>
 
         {/* RIGHT PANE: Inspector (CapCut details panel) */}
-        <aside className="flex max-h-[560px] lg:max-h-none min-h-0 flex-col overflow-hidden rounded-xl border border-white/[0.07] bg-[#1c1f24]">
+        <aside className="flex max-h-[560px] lg:max-h-none min-h-0 flex-col overflow-hidden rounded-xl border border-white/[0.07] bg-layer-1">
           <div className="flex gap-0.5 border-b border-white/[0.07] p-1">
             {INSPECTOR_TABS.map((item) => (
               <button
@@ -2250,7 +2250,7 @@ export function Editor({
                 title={item.label}
                 onClick={() => setTool(item.id)}
                 className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-md px-1 py-1.5 text-[10px] font-medium transition-colors ${
-                  tool === item.id ? 'bg-white/[0.08] text-white shadow-[inset_0_-2px_0_#8c9eff]' : 'text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-200'
+                  tool === item.id ? 'bg-white/[0.08] text-white shadow-[inset_0_-2px_0_var(--color-orange-400)]' : 'text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-200'
                 }`}
               >
                 <item.icon className={`h-4 w-4 ${tool === item.id ? 'text-sky-300' : ''}`} />
@@ -2642,7 +2642,7 @@ export function Editor({
       </div>
 
       {/* Clip timeline and preview tracks */}
-      <section className="shrink-0 overflow-hidden rounded-xl border border-white/[0.07] bg-[#1c1f24]">
+      <section className="shrink-0 overflow-hidden rounded-xl border border-white/[0.07] bg-layer-1">
         <div className="flex flex-wrap items-center gap-1 border-b border-white/[0.06] px-2 py-1 text-xs">
           <button type="button" disabled={!past.length} onClick={undo} title="Undo (Ctrl+Z)" className="grid h-7 w-7 place-items-center rounded-md text-zinc-300 hover:bg-white/[0.06] disabled:opacity-30">
             <Undo2 className="h-3.5 w-3.5" />
@@ -2745,10 +2745,10 @@ export function Editor({
           </div>
         ) : null}
         {timelineOpen ? (
-          <div className="max-h-[260px] overflow-x-auto overflow-y-hidden bg-[#121417] py-2 pr-2">
+          <div className="max-h-[260px] overflow-x-auto overflow-y-hidden bg-canvas py-2 pr-2">
             <div className="flex gap-2" style={{ width: `${zoom * 100}%`, minWidth: '100%' }}>
               {/* Track headers */}
-              <div className="sticky left-0 z-30 w-14 shrink-0 space-y-1.5 border-r border-white/[0.08] bg-[#121417] pl-2 pr-2 pt-5 shadow-[4px_0_12px_rgba(0,0,0,0.55)] font-mono text-[9px] uppercase text-zinc-400">
+              <div className="sticky left-0 z-30 w-14 shrink-0 space-y-1.5 border-r border-white/[0.08] bg-canvas pl-2 pr-2 pt-5 shadow-[4px_0_12px_rgba(0,0,0,0.55)] font-mono text-[9px] uppercase text-zinc-400">
                 <div className="flex h-7 items-center gap-1"><Type className="h-3 w-3 text-violet-300" />T1</div>
                 <div className="flex h-12 items-center gap-1"><Film className="h-3 w-3 text-sky-300" />V1</div>
                 <div className="flex h-9 items-center gap-1"><AudioLines className="h-3 w-3 text-orange-300" />A1</div>

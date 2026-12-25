@@ -109,7 +109,7 @@ export function UpgradeResolutionModal({
 
   return (
     <div
-      className="studio-overlay fixed inset-0 z-50 overflow-y-auto bg-[#121417]/96 backdrop-blur-md"
+      className="studio-overlay fixed inset-0 z-50 overflow-y-auto bg-canvas/96 backdrop-blur-md"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -119,7 +119,7 @@ export function UpgradeResolutionModal({
         type="button"
         onClick={onClose}
         aria-label="Close upgrade dialog"
-        className="fixed right-5 top-5 z-10 grid h-10 w-10 place-items-center rounded-full border border-white/10 bg-[#262a31] text-zinc-300 transition-colors hover:bg-[#3a3f48] hover:text-white"
+        className="fixed right-5 top-5 z-10 grid h-10 w-10 place-items-center rounded-full border border-white/10 bg-layer-2 text-zinc-300 transition-colors hover:bg-layer-4 hover:text-white"
       >
         <X className="h-4 w-4" />
       </button>
@@ -143,12 +143,12 @@ export function UpgradeResolutionModal({
           </h2>
 
           <div className="flex justify-center pt-1">
-            <div className="inline-flex items-center rounded-xl border border-white/[0.08] bg-[#1c1f24] p-1 text-xs sm:text-sm">
+            <div className="inline-flex items-center rounded-xl border border-white/[0.08] bg-layer-1 p-1 text-xs sm:text-sm">
               <button
                 type="button"
                 onClick={() => setInterval('month')}
                 className={`rounded-lg px-4 py-1.5 font-medium transition-colors ${
-                  interval === 'month' ? 'bg-[#30343c] text-white' : 'text-zinc-400 hover:text-zinc-200'
+                  interval === 'month' ? 'bg-layer-3 text-white' : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 Monthly
@@ -157,7 +157,7 @@ export function UpgradeResolutionModal({
                 type="button"
                 onClick={() => setInterval('year')}
                 className={`rounded-lg px-4 py-1.5 font-medium transition-colors ${
-                  interval === 'year' ? 'bg-[#30343c] text-white' : 'text-zinc-400 hover:text-zinc-200'
+                  interval === 'year' ? 'bg-layer-3 text-white' : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 Yearly <span className="font-semibold text-orange-400">(up to 50% off)</span>
@@ -178,7 +178,7 @@ export function UpgradeResolutionModal({
         {/* 3-Column Pricing Grid */}
         <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
           {/* STARTER */}
-          <div className="rounded-2xl border border-white/[0.12] bg-[#1c1f24] p-6 flex flex-col">
+          <div className="rounded-2xl border border-white/[0.12] bg-layer-1 p-6 flex flex-col">
             <h3 className="text-xl font-bold text-white">Starter</h3>
 
             <div className="mt-4 min-h-[76px]">
@@ -203,7 +203,7 @@ export function UpgradeResolutionModal({
                 type="button"
                 disabled={busyPlan !== null}
                 onClick={() => void startCheckout('starter', 'month')}
-                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#3a3f48] py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#444a54] disabled:opacity-60"
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-layer-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-layer-5 disabled:opacity-60"
               >
                 {busyPlan === 'starter' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Get Starter
@@ -233,10 +233,10 @@ export function UpgradeResolutionModal({
           </div>
 
           {/* PRO (Most popular) */}
-          <div className="rounded-2xl border-2 border-white/95 bg-[#1c1f24] p-6 flex flex-col">
+          <div className="rounded-2xl border-2 border-white/95 bg-layer-1 p-6 flex flex-col">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xl font-bold text-white">Pro</h3>
-              <span className="rounded-md bg-[#e6e8eb] px-2.5 py-0.5 text-[11px] font-semibold text-[#121417]">
+              <span className="rounded-md bg-white px-2.5 py-0.5 text-[11px] font-semibold text-canvas">
                 Most popular
               </span>
             </div>
@@ -281,7 +281,7 @@ export function UpgradeResolutionModal({
                 type="button"
                 disabled={busyPlan !== null}
                 onClick={() => void startCheckout('pro', interval)}
-                className="studio-cta mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#e6e8eb] py-2.5 text-sm font-semibold text-[#121417] transition-colors hover:bg-white disabled:opacity-60"
+                className="studio-cta mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-white py-2.5 text-sm font-semibold text-canvas transition-colors hover:bg-white disabled:opacity-60"
               >
                 {busyPlan === 'pro' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Get Pro
@@ -327,7 +327,7 @@ export function UpgradeResolutionModal({
           </div>
 
           {/* BUSINESS */}
-          <div className="rounded-2xl border border-white/[0.12] bg-[#1c1f24] p-6 flex flex-col">
+          <div className="rounded-2xl border border-white/[0.12] bg-layer-1 p-6 flex flex-col">
             <h3 className="text-xl font-bold text-white">Business</h3>
 
             <div className="mt-4 min-h-[76px]">
@@ -342,7 +342,7 @@ export function UpgradeResolutionModal({
             ) : (
               <a
                 href="/business"
-                className="mt-4 block w-full rounded-lg bg-[#3a3f48] py-2.5 text-center text-sm font-semibold text-white transition-colors hover:bg-[#444a54]"
+                className="mt-4 block w-full rounded-lg bg-layer-4 py-2.5 text-center text-sm font-semibold text-white transition-colors hover:bg-layer-5"
               >
                 Contact us
               </a>
@@ -372,7 +372,7 @@ export function UpgradeResolutionModal({
         <div className="mt-8 flex justify-center">
           <a
             href={upgradeUrl ? `${upgradeUrl.split('#')[0]}#compare` : '/pricing#compare'}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/12 bg-[#30343c] px-4 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-[#3a3f48]"
+            className="inline-flex items-center gap-2 rounded-lg border border-white/12 bg-layer-3 px-4 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-layer-4"
           >
             Compare all features and plans
             <ExternalLink className="h-3.5 w-3.5" />

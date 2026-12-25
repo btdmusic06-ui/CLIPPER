@@ -101,7 +101,7 @@ export function QuickScheduleModal({
       <form
         onSubmit={(e) => void submit(e)}
         onClick={(e) => e.stopPropagation()}
-        className="studio-dialog w-full max-w-lg rounded-2xl border border-white/12 bg-[#1c1f24] p-6 shadow-2xl space-y-4"
+        className="studio-dialog w-full max-w-lg rounded-2xl border border-white/12 bg-layer-1 p-6 shadow-2xl space-y-4"
       >
         <div className="flex items-start justify-between gap-2">
           <div>
