@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import * as api from '../lib/api';
+import { isStudioSocialPlatform } from '../lib/studioSocialPlatforms';
 import { shortId } from '../lib/format';
 import type { ProjectSummary, PublishingPlan, SocialPost } from '../lib/types';
 
@@ -364,7 +365,7 @@ export function CalendarView({
                 value={platform}
                 onChange={(e) => setPlatform(e.target.value)}
               >
-                {Object.entries(PLATFORM_META).map(([id, meta]) => (
+                {Object.entries(PLATFORM_META).filter(([id]) => isStudioSocialPlatform(id)).map(([id, meta]) => (
                   <option key={id} value={id}>
                     {meta.label}
                   </option>

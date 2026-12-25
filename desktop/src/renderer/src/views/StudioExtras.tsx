@@ -367,7 +367,7 @@ export function AnalyticsView({
           <div>
             <h3 className="text-sm font-semibold text-white">Published Social Performance</h3>
             <p className="text-[11px] text-zinc-500">
-              Fetched from official platform APIs where supported (YouTube, Instagram, Facebook, X).
+              YouTube metrics are fetched from the official API. TikTok publishing is supported; analytics depend on provider access.
             </p>
           </div>
           <button

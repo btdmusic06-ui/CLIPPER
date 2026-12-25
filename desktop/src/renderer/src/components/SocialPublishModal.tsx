@@ -236,6 +236,10 @@ export function SocialPublishModal({
       setError('Select at least one connected social account.');
       return;
     }
+    if (selectedIds.some((id) => !activeAccounts.some((account) => account.id === id))) {
+      setError('Your selected accounts have changed. Select YouTube Shorts or TikTok again.');
+      return;
+    }
     let schedIso: string | null = null;
     if (mode === 'scheduled') {
       if (!scheduledAt) {
@@ -367,7 +371,7 @@ export function SocialPublishModal({
               <div className="space-y-1">
                 <p className="text-sm font-medium text-white">No connected social accounts yet</p>
                 <p className="text-xs text-zinc-400">
-                  Connect YouTube, TikTok, Instagram, Facebook, LinkedIn, or X using official OAuth before publishing directly.
+                  Connect YouTube Shorts or TikTok using official OAuth before publishing directly.
                 </p>
               </div>
               {onOpenSocials ? (
@@ -482,7 +486,7 @@ export function SocialPublishModal({
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-black/35 px-3 py-2.5">
                 <div className="flex items-center gap-2 text-zinc-300">
                   <ImagePlus className="h-4 w-4 text-zinc-400" />
-                  <span>{thumbnailName ? `Thumbnail: ${thumbnailName}` : 'Optional custom cover thumbnail (YouTube, Facebook video, LinkedIn)'}</span>
+                  <span>{thumbnailName ? `Thumbnail: ${thumbnailName}` : 'Optional custom YouTube thumbnail'}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   {thumbnailPath ? (

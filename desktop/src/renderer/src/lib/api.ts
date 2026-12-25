@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { assertStudioSocialPlatform, isStudioSocialPlatform, onlyStudioPlatforms } from './studioSocialPlatforms';
 import type {
   Account,
   BrandKit,
@@ -327,10 +328,12 @@ export async function exportXml(projectId: string, index: number, body?: { segme
 }
 
 export async function listPublishing(): Promise<PublishingPlan[]> {
-  return request('/publishing');
+  const plans = await request<PublishingPlan[]>('/publishing');
+  return onlyStudioPlatforms(plans || [], (plan) => plan.platform);
 }
 
 export async function createPlan(projectId: string, index: number, body: unknown): Promise<{ id: string; status: string }> {
+  assertStudioSocialPlatform(body && typeof body === 'object' && 'platform' in body ? body.platform : undefined);
   return jsonRequest(`/projects/${projectId}/clips/${index}/publishing`, 'POST', body);
 }
 
@@ -815,13 +818,15 @@ export function facelessMediaUrl(jobId: string, kind: 'video' | 'poster' = 'vide
 /* ── Social Accounts & Direct Video Publishing ───────────────────── */
 
 export async function getSocialPlatforms(): Promise<SocialPlatformsResponse> {
-  return request('/api/social/platforms');
+  const data = await request<SocialPlatformsResponse>('/api/social/platforms');
+  return { ...data, platforms: onlyStudioPlatforms(data.platforms || [], (platform) => platform.id) };
 }
 
 export async function listSocialAccounts(platform?: SocialPlatformId): Promise<SocialAccount[]> {
+  if (platform && !isStudioSocialPlatform(platform)) return [];
   const qs = platform ? `?platform=${encodeURIComponent(platform)}` : '';
   const res = await request<{ accounts: SocialAccount[] }>(`/api/social/accounts${qs}`);
-  return res.accounts || [];
+  return onlyStudioPlatforms(res.accounts || [], (account) => account.platform);
 }
 
 export async function startSocialOAuth(
@@ -834,6 +839,7 @@ export async function startSocialOAuth(
   flow_id?: string;
   poll_token?: string;
 }> {
+  assertStudioSocialPlatform(platform);
   return jsonRequest(`/api/social/oauth/${encodeURIComponent(platform)}/start`, 'POST', body);
 }
 
@@ -868,13 +874,14 @@ export async function uploadSocialThumbnail(file: File): Promise<{ thumbnail_pat
 }
 
 export async function listSocialPosts(filters: { platform?: string; status?: string; project_id?: string } = {}): Promise<SocialPost[]> {
+  if (filters.platform && !isStudioSocialPlatform(filters.platform)) return [];
   const params = new URLSearchParams();
   if (filters.platform) params.set('platform', filters.platform);
   if (filters.status) params.set('status', filters.status);
   if (filters.project_id) params.set('project_id', filters.project_id);
   const qs = params.toString();
   const res = await request<{ posts: SocialPost[] }>(`/api/social/posts${qs ? `?${qs}` : ''}`);
-  return res.posts || [];
+  return onlyStudioPlatforms(res.posts || [], (post) => post.platform);
 }
 
 export async function getSocialPost(postId: string): Promise<SocialPost> {
@@ -900,14 +907,20 @@ export async function createSocialPosts(body: {
     platform_options?: Record<string, unknown>;
   }>;
 }): Promise<{ posts: SocialPost[]; post: SocialPost }> {
+  const available = new Set((await listSocialAccounts()).filter((a) => a.status !== 'disconnected').map((a) => a.id));
+  if (!body.targets.length || body.targets.some((target) => !available.has(target.social_account_id))) {
+    throw new Error('Choose a currently connected YouTube Shorts or TikTok account.');
+  }
   return jsonRequest('/api/social/posts', 'POST', body);
 }
 
 export async function publishSocialPostNow(postId: string): Promise<SocialPost> {
+  assertStudioSocialPlatform((await getSocialPost(postId)).platform);
   return request(`/api/social/posts/${encodeURIComponent(postId)}/publish-now`, { method: 'POST' });
 }
 
 export async function retrySocialPost(postId: string): Promise<SocialPost> {
+  assertStudioSocialPlatform((await getSocialPost(postId)).platform);
   return request(`/api/social/posts/${encodeURIComponent(postId)}/retry`, { method: 'POST' });
 }
 
@@ -916,9 +929,17 @@ export async function cancelSocialPost(postId: string): Promise<{ id: string; st
 }
 
 export async function syncSocialPostAnalytics(postId: string): Promise<SocialPost> {
+  assertStudioSocialPlatform((await getSocialPost(postId)).platform);
   return request(`/api/social/posts/${encodeURIComponent(postId)}/analytics/sync`, { method: 'POST' });
 }
 
 export async function getSocialAnalytics(): Promise<SocialAnalyticsSummary> {
-  return request('/api/social/analytics');
+  const data = await request<SocialAnalyticsSummary>('/api/social/analytics');
+  const by_platform = Object.fromEntries(Object.entries(data.by_platform || {}).filter(([platform]) => isStudioSocialPlatform(platform)));
+  const visible = Object.values(by_platform);
+  const metrics = ['published', 'views', 'likes', 'comments', 'shares'] as const;
+  const totals = { ...data.totals };
+  // The five metrics displayed by Studio are exact sums of the enabled-platform rows.
+  for (const key of metrics) totals[key] = visible.reduce((sum, row) => sum + (Number(row[key]) || 0), 0);
+  return { ...data, totals, by_platform, recent_published: onlyStudioPlatforms(data.recent_published || [], (post) => post.platform) };
 }

@@ -17,6 +17,7 @@ import {
 import type { ProducerTabId, StudioView } from '../components/StudioSidebar';
 import * as api from '../lib/api';
 import { needsReconnect, socialStatusLabel } from '../lib/socialStatus';
+import { isStudioSocialPlatform } from '../lib/studioSocialPlatforms';
 import type {
   PublishingPlan,
   SocialAccount,
@@ -111,9 +112,9 @@ export function SocialAccountsView({
       const params = new URLSearchParams(window.location.search);
       const oauth = params.get('social_oauth');
       const platform = params.get('platform');
-      if (oauth === 'ok') {
+      if (oauth === 'ok' && (!platform || isStudioSocialPlatform(platform))) {
         onNotify?.(`Connected ${platform || 'social'} account.`, 'success');
-      } else if (oauth === 'error') {
+      } else if (oauth === 'error' && (!platform || isStudioSocialPlatform(platform))) {
         const message = params.get('error') || 'The account could not be connected. Please try again.';
         setProblem({ message, platform: (platform as SocialPlatformId) || undefined });
         onNotify?.(message, 'error');
