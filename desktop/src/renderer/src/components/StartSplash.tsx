@@ -50,9 +50,10 @@ export function StudioLaunch({
     let frame = 0;
     let elapsed = reduced ? HOLD_FRAME : 0;
     const resize = () => {
-      const width = Math.min(2000, Math.round(surface.clientWidth * window.devicePixelRatio));
-      surface.width = width;
-      surface.height = Math.round(width * 0.6);
+      // The light fills the window; cap the pixels so large and high-density screens stay smooth.
+      const density = Math.min(window.devicePixelRatio, 1920 / Math.max(1, surface.clientWidth, surface.clientHeight));
+      surface.width = Math.round(surface.clientWidth * density);
+      surface.height = Math.round(surface.clientHeight * density);
       draw(elapsed);
     };
     const tick = (now: number) => {
