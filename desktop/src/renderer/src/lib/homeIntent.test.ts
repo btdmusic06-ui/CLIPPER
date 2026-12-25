@@ -42,6 +42,23 @@ describe('routeHomeIntent', () => {
     expect(intent?.videoTool).toBe(videoTool);
   });
 
+  it.each([
+    ["what's trending in home workouts", 'home workouts'],
+    ['video ideas for my cooking channel', 'cooking'],
+    ['trends: budget travel', 'budget travel'],
+    ['what should I post', undefined],
+    ['research the topic of valorant tips', undefined],
+  ])('sends "%s" to trend research', (text, topic) => {
+    const intent = routeHomeIntent(text);
+    expect(intent?.view).toBe('trends');
+    expect(intent?.text).toBe(topic);
+  });
+
+  it('keeps faceless and templates requests where they were', () => {
+    expect(routeHomeIntent('faceless video about saving money')?.view).toBe('faceless');
+    expect(routeHomeIntent('show me clip templates')?.view).toBe('gallery');
+  });
+
   it('carries the script after a colon or in quotes to voice and faceless tools', () => {
     expect(routeHomeIntent('voiceover: Welcome to my channel. Subscribe!')?.text).toBe('Welcome to my channel. Subscribe!');
     expect(routeHomeIntent('read aloud "Hello world"')?.text).toBe('Hello world');

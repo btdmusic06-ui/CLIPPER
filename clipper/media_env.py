@@ -491,6 +491,7 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'background_removal': True,
                 'caption_translation': True,
                 'video_tools': bool(ff.get('available') and fp.get('available')),
+                'trend_research': bool(yt.get('available')),
             },
             'wave_a': {
                 'api': 'ready',
