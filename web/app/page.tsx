@@ -125,6 +125,24 @@ export default function HomePage() {
                 </div>
                 <div className="mt-8"><HeroImport compact /></div>
                 <PlatformDownloadStrip />
+                <figure id="open-on-phone" tabIndex={-1} aria-labelledby="phone-qr-title" className="mx-auto mt-8 flex w-full max-w-[35rem] scroll-mt-24 flex-col items-center gap-4 rounded-2xl border border-sky-200/20 bg-[#111724] p-4 text-left sm:flex-row sm:gap-6 sm:p-5">
+                  <img
+                    src="/brand/clipex-site-qr.png"
+                    alt="QR code for https://clipper.chaseros.eu/"
+                    width={330}
+                    height={330}
+                    className="block h-[165px] w-[165px] shrink-0 bg-white [image-rendering:pixelated]"
+                    decoding="async"
+                  />
+                  <figcaption className="min-w-0 text-center sm:text-left">
+                    <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-widest text-sky-200">Open on mobile</p>
+                    <h3 id="phone-qr-title" className="text-xl font-semibold leading-tight text-white">Scan to open CLIPEX on your phone</h3>
+                    <p className="mt-2 text-sm leading-relaxed text-slate-300">Point your phone camera at the QR code. CLIPEX opens in your browser.</p>
+                    <a href="https://clipper.chaseros.eu/" className="mt-3 inline-flex min-h-11 max-w-full items-center rounded-md text-sm font-semibold text-sky-200 underline decoration-sky-300/60 underline-offset-4 [overflow-wrap:anywhere] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-300">
+                      https://clipper.chaseros.eu/
+                    </a>
+                  </figcaption>
+                </figure>
               </div>
             </MotionReveal>
           </div>

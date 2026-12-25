@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type CSSProperties } from 'react';
-import { CalendarDays, Captions, Crop, Film, Palette, RotateCcw, Scissors } from 'lucide-react';
+import { CalendarDays, Captions, Crop, Film, Palette, QrCode, RotateCcw, Scissors } from 'lucide-react';
 import { HeroImport } from './HeroImport';
 import styles from './homepage-motion.module.css';
 
@@ -167,6 +167,10 @@ export function HomeHero() {
           </p>
           <div className={styles.heroActions}>
             <HeroImport compact align="left" />
+            <a href="#open-on-phone" className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-sm font-medium text-sky-200 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-300">
+              <QrCode size={18} aria-hidden="true" />
+              Scan to open CLIPEX on your phone
+            </a>
           </div>
         </div>
 
