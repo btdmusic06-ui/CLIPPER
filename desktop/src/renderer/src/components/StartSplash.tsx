@@ -15,7 +15,14 @@ function shouldPlay() {
 }
 
 // Keep one timeline alive while the web bundle loads and the app checks sign-in.
-export function StudioLaunch({ Studio }: { Studio: ComponentType<{ onReady?: () => void }> }) {
+// gateway: the web build routes the engine through the /gpu approval gateway (never in the desktop app).
+export function StudioLaunch({
+  Studio,
+  gateway = false,
+}: {
+  Studio: ComponentType<{ onReady?: () => void; gateway?: boolean }>;
+  gateway?: boolean;
+}) {
   const [ready, setReady] = useState(false);
   const [finished, setFinished] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -43,9 +50,10 @@ export function StudioLaunch({ Studio }: { Studio: ComponentType<{ onReady?: () 
     let frame = 0;
     let elapsed = reduced ? HOLD_FRAME : 0;
     const resize = () => {
-      const width = Math.min(2000, Math.round(surface.clientWidth * window.devicePixelRatio));
-      surface.width = width;
-      surface.height = Math.round(width * 0.6);
+      // The light fills the window; cap the pixels so large and high-density screens stay smooth.
+      const density = Math.min(window.devicePixelRatio, 1920 / Math.max(1, surface.clientWidth, surface.clientHeight));
+      surface.width = Math.round(surface.clientWidth * density);
+      surface.height = Math.round(surface.clientHeight * density);
       draw(elapsed);
     };
     const tick = (now: number) => {
@@ -84,7 +92,7 @@ export function StudioLaunch({ Studio }: { Studio: ComponentType<{ onReady?: () 
   return (
     <>
       <div style={{ display: 'contents' }} inert={!hidden}>
-        <Studio onReady={onReady} />
+        <Studio onReady={onReady} gateway={gateway} />
       </div>
       {!hidden && (
         <button

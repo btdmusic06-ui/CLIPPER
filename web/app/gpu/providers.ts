@@ -1,6 +1,16 @@
 import * as oidc from 'openid-client';
 
-export const site = 'https://clipper-wheat.vercel.app';
+// The one origin registered as the callback with every provider app. Other domains of the
+// site hand sign-in over to it (see handoff.ts). Change it only after registering
+// <origin>/gpu/oauth/<provider>/callback with each provider.
+function callbackOrigin(value: string | undefined) {
+  try {
+    const url = new URL(value?.trim() || '');
+    if (url.protocol === 'https:') return url.origin;
+  } catch { /* use the default */ }
+  return 'https://clipper-wheat.vercel.app';
+}
+export const site = callbackOrigin(process.env.CLIPPER_OAUTH_ORIGIN);
 const providers = {
   google: {
     issuer: 'https://accounts.google.com',
@@ -33,7 +43,11 @@ const providers = {
 };
 export type Provider = keyof typeof providers;
 export type Identity = { provider: Provider; subject: string; verified_gmail?: string };
-type Flow = { state: string; nonce: string; verifier: string; provider: Provider; expires: number };
+// origin and bind are set when another domain handed this sign-in over (handoff.ts).
+type Flow = {
+  state: string; nonce: string; verifier: string; provider: Provider; expires: number;
+  origin?: string; bind?: string;
+};
 
 function credentials(provider: Provider) {
   const name = 'CLIPPER_' + provider.toUpperCase();
@@ -56,10 +70,10 @@ function config(provider: Provider) {
   return client;
 }
 
-export async function begin(provider: Provider) {
+export async function begin(provider: Provider, back: { origin?: string; bind?: string } = {}) {
   const flow: Flow = {
     provider, state: oidc.randomState(), nonce: oidc.randomNonce(),
-    verifier: oidc.randomPKCECodeVerifier(), expires: Date.now() + 600000,
+    verifier: oidc.randomPKCECodeVerifier(), expires: Date.now() + 600000, ...back,
   };
   const scope = providers[provider].scope;
   const url = oidc.buildAuthorizationUrl(config(provider), {

@@ -132,7 +132,7 @@ export function CommandSearchModal({
       onClick={onClose}
     >
       <div
-        className="studio-dialog w-full max-w-2xl overflow-hidden rounded-2xl border border-white/12 bg-[#131318] shadow-[0_24px_80px_rgba(4,7,24,0.32)]"
+        className="studio-dialog w-full max-w-2xl overflow-hidden rounded-2xl border border-white/12 bg-layer-1 shadow-[0_24px_80px_rgba(4,7,24,0.32)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 border-b border-white/[0.08] px-4 py-3.5">
