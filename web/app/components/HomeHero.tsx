@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type CSSProperties } from 'react';
-import { CalendarDays, Captions, Crop, Film, Palette, QrCode, RotateCcw, Scissors } from 'lucide-react';
+import { CalendarDays, Captions, Crop, Film, Palette, RotateCcw, Scissors } from 'lucide-react';
 import { HeroImport } from './HeroImport';
 import styles from './homepage-motion.module.css';
 
@@ -167,24 +167,16 @@ export function HomeHero() {
           </p>
           <div className={styles.heroActions}>
             <HeroImport compact align="left" />
-            <a
-              href="#open-on-phone"
-              onClick={(event) => {
-                if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-                const target = document.getElementById('open-on-phone');
-                if (!target) return;
-                event.preventDefault();
-                // Native smooth scrolling can stop short as the long marketing page reveals sections.
-                // Keep a real anchor for no-JS and modified clicks, but jump directly and preserve focus.
-                if (location.hash !== '#open-on-phone') history.pushState(null, '', '#open-on-phone');
-                target.scrollIntoView({ block: 'center', behavior: 'instant' });
-                target.focus({ preventScroll: true });
-              }}
-              className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-sm font-medium text-sky-200 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-300"
-            >
-              <QrCode size={18} aria-hidden="true" />
-              Scan to open CLIPEX on your phone
-            </a>
+            <figure id="hero-phone-qr" aria-labelledby="hero-phone-qr-title" className="mt-5 flex w-full max-w-[25rem] items-center gap-3 rounded-xl border border-sky-200/20 bg-[#111724] p-3 sm:gap-4">
+              <img src="/brand/clipex-site-qr.png" alt="QR code for https://clipper.chaseros.eu/" width={330} height={330} className="block h-[132px] w-[132px] shrink-0 bg-white [image-rendering:pixelated]" decoding="async" />
+              <figcaption className="min-w-0">
+                <h2 id="hero-phone-qr-title" className="text-sm font-semibold leading-snug text-white">Scan to open CLIPEX on your phone</h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-300">Open in your mobile browser.</p>
+                <a href="https://clipper.chaseros.eu/" className="mt-1 inline-flex min-h-11 max-w-full items-center rounded-md text-xs font-medium text-sky-200 underline underline-offset-4 [overflow-wrap:anywhere] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-300">
+                  https://clipper.chaseros.eu/
+                </a>
+              </figcaption>
+            </figure>
           </div>
         </div>
 
