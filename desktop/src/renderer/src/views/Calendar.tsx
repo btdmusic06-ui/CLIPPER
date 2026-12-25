@@ -207,7 +207,7 @@ export function CalendarView({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#1c1f24] px-2.5 py-1.5 text-xs text-zinc-300">
+          <label className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-layer-1 px-2.5 py-1.5 text-xs text-zinc-300">
             <Globe className="h-3.5 w-3.5 text-zinc-400" />
             <select
               value={timeZone}
@@ -216,14 +216,14 @@ export function CalendarView({
               aria-label="Calendar timezone"
             >
               {TIMEZONES.map((tz) => (
-                <option key={tz} value={tz} className="bg-[#1c1f24]">{tz}</option>
+                <option key={tz} value={tz} className="bg-layer-1">{tz}</option>
               ))}
             </select>
           </label>
           <button
             type="button"
             onClick={() => void refreshAll()}
-            className="grid h-8 w-8 place-items-center rounded-xl border border-white/10 bg-[#1c1f24] text-zinc-300 hover:bg-white/[0.06]"
+            className="grid h-8 w-8 place-items-center rounded-xl border border-white/10 bg-layer-1 text-zinc-300 hover:bg-white/[0.06]"
             aria-label="Refresh calendar"
           >
             <RefreshCw className="h-3.5 w-3.5" />
@@ -231,7 +231,7 @@ export function CalendarView({
           <button
             type="button"
             onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}
-            className="grid h-8 w-8 place-items-center rounded-xl border border-white/10 bg-[#1c1f24] text-zinc-300 hover:bg-white/[0.06]"
+            className="grid h-8 w-8 place-items-center rounded-xl border border-white/10 bg-layer-1 text-zinc-300 hover:bg-white/[0.06]"
             aria-label="Previous month"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -239,14 +239,14 @@ export function CalendarView({
           <button
             type="button"
             onClick={() => setCursor(startOfMonth(new Date()))}
-            className="rounded-xl border border-white/10 bg-[#1c1f24] px-3 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.06]"
+            className="rounded-xl border border-white/10 bg-layer-1 px-3 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.06]"
           >
             Today
           </button>
           <button
             type="button"
             onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))}
-            className="grid h-8 w-8 place-items-center rounded-xl border border-white/10 bg-[#1c1f24] text-zinc-300 hover:bg-white/[0.06]"
+            className="grid h-8 w-8 place-items-center rounded-xl border border-white/10 bg-layer-1 text-zinc-300 hover:bg-white/[0.06]"
             aria-label="Next month"
           >
             <ChevronRight className="h-4 w-4" />
@@ -274,7 +274,7 @@ export function CalendarView({
                       ? 'border-transparent bg-transparent'
                       : isToday
                         ? 'border-violet-400/50 bg-violet-500/[0.08]'
-                        : 'border-white/[0.07] bg-[#1c1f24]'
+                        : 'border-white/[0.07] bg-layer-1'
                   }`}
                 >
                   {cell.date ? (
@@ -334,7 +334,7 @@ export function CalendarView({
 
         {/* Right Queue & Quick Schedule Sidebar */}
         <aside className="xl:col-span-4 space-y-4">
-          <div className="rounded-2xl border border-white/[0.08] bg-[#1c1f24] p-4 space-y-3 text-xs">
+          <div className="rounded-2xl border border-white/[0.08] bg-layer-1 p-4 space-y-3 text-xs">
             <h3 className="text-sm font-semibold text-white">Quick Schedule</h3>
             <select
               className="w-full rounded-xl border border-white/10 bg-black/60 px-3 py-2 text-white"
@@ -394,7 +394,7 @@ export function CalendarView({
             </button>
           </div>
 
-          <div className="rounded-2xl border border-white/[0.08] bg-[#1c1f24] p-4 space-y-3">
+          <div className="rounded-2xl border border-white/[0.08] bg-layer-1 p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-white">Direct Publishing Queue</h3>
               <span className="font-mono text-[10px] text-zinc-500">{socialPosts.length} posts</span>
@@ -439,7 +439,7 @@ export function CalendarView({
             )}
           </div>
 
-          <div className="rounded-2xl border border-white/[0.08] bg-[#1c1f24] p-4 space-y-3">
+          <div className="rounded-2xl border border-white/[0.08] bg-layer-1 p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-white">Export Bundle Queue</h3>
               <span className="font-mono text-[10px] text-zinc-500">{plans.length} total</span>
@@ -485,7 +485,7 @@ export function CalendarView({
           onClick={() => setSelectedPost(null)}
         >
           <div
-            className="studio-dialog w-full max-w-lg rounded-2xl border border-white/12 bg-[#1c1f24] p-6 shadow-2xl space-y-4"
+            className="studio-dialog w-full max-w-lg rounded-2xl border border-white/12 bg-layer-1 p-6 shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-2">
@@ -672,7 +672,7 @@ export function CalendarView({
           onClick={() => setSelected(null)}
         >
           <div
-            className="studio-dialog w-full max-w-md rounded-2xl border border-white/12 bg-[#1c1f24] p-6 shadow-2xl space-y-4"
+            className="studio-dialog w-full max-w-md rounded-2xl border border-white/12 bg-layer-1 p-6 shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-2">

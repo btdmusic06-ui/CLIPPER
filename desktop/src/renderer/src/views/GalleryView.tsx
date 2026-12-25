@@ -142,7 +142,7 @@ export function GalleryView({
                 if (e.key === 'Enter') void load();
               }}
               placeholder="Search styles…"
-              className="w-48 rounded-xl border border-white/10 bg-[#1c1f24] py-2 pl-8 pr-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-violet-500/60"
+              className="w-48 rounded-xl border border-white/10 bg-layer-1 py-2 pl-8 pr-3 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-violet-500/60"
             />
           </div>
           <button
@@ -219,7 +219,7 @@ export function GalleryView({
             className={`rounded-full border px-4 py-1.5 text-xs capitalize transition-colors ${
               categoryFilter === cat
                 ? 'border-violet-400/60 bg-violet-500/20 text-white font-medium'
-                : 'border-white/[0.08] bg-[#1c1f24] text-zinc-400 hover:text-zinc-200'
+                : 'border-white/[0.08] bg-layer-1 text-zinc-400 hover:text-zinc-200'
             }`}
           >
             {cat}
@@ -235,7 +235,7 @@ export function GalleryView({
           return (
             <article
               key={item.id}
-              className="group flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#1c1f24] transition-all hover:border-violet-500/45"
+              className="group flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-layer-1 transition-all hover:border-violet-500/45"
             >
               {/* Visual Frame Mock */}
               <div
@@ -281,7 +281,7 @@ export function GalleryView({
       </div>
 
       {items.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-white/12 bg-[#1c1f24]/60 py-12 text-center text-xs text-zinc-500">
+        <div className="rounded-2xl border border-dashed border-white/12 bg-layer-1/60 py-12 text-center text-xs text-zinc-500">
           No presets match this filter.
         </div>
       ) : null}

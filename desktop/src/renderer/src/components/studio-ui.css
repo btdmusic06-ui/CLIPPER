@@ -45,11 +45,96 @@
   --color-white: #fff;
 }
 
+/*
+ * Light mode: the same design in the light tokens. White and black swap roles, so white text
+ * and white hover tints become ink, the grey scale turns over, and the accent is full-strength blue.
+ */
+:root[data-studio-theme='light'] .studio-ui {
+  --color-black: #f4f5f8;
+  --color-white: #14161a;
+  --color-canvas: #f4f5f8;
+  --color-layer-1: #ffffff;
+  --color-layer-2: #f2f4f7;
+  --color-layer-3: #e8ebef;
+  --color-layer-4: #dde1e7;
+  --color-layer-5: #d2d7de;
+  --color-obsidian: #f4f5f8;
+  --color-surface: #ffffff;
+  --color-elevated: #f2f4f7;
+  --color-zinc-50: #0e1013;
+  --color-zinc-100: #14161a;
+  --color-zinc-200: #262a31;
+  --color-zinc-300: #3a4049;
+  --color-zinc-400: #555d68;
+  --color-zinc-500: #5f6772;
+  --color-zinc-600: #8a919b;
+  --color-zinc-700: #c9ced6;
+  --color-zinc-800: #dde1e7;
+  --color-zinc-900: #eceef2;
+  --color-zinc-950: #f4f5f8;
+  --color-fiery: #305afe;
+  --color-fiery-soft: #2e55f0;
+  --color-orange-50: #1a35a8;
+  --color-orange-100: #1f3fc4;
+  --color-orange-200: #2547d6;
+  --color-orange-300: #2e55f0;
+  --color-orange-400: #305afe;
+  --color-orange-500: #2a4fe6;
+  --color-orange-600: #2445cc;
+  /* Status colours used as text: dark enough for 4.5:1 on white. */
+  --color-amber-50: #78350f;
+  --color-amber-100: #92400e;
+  --color-amber-200: #92400e;
+  --color-amber-300: #b45309;
+  --color-amber-400: #b45309;
+  --color-rose-50: #881337;
+  --color-rose-100: #9f1239;
+  --color-rose-200: #9f1239;
+  --color-rose-300: #be123c;
+  --color-rose-400: #be123c;
+  --color-red-100: #991b1b;
+  --color-red-200: #991b1b;
+  --color-red-300: #b91c1c;
+  --color-red-400: #b91c1c;
+  --color-violet-100: #5b21b6;
+  --color-violet-200: #6d28d9;
+  --color-violet-300: #6d28d9;
+  --color-violet-400: #7c3aed;
+  --color-sky-100: #075985;
+  --color-sky-200: #075985;
+  --color-sky-300: #0369a1;
+  --color-sky-400: #0369a1;
+  --color-cyan-100: #155e75;
+  --color-cyan-200: #155e75;
+  --color-cyan-300: #0e7490;
+  --color-cyan-400: #0e7490;
+  --color-blue-100: #1e40af;
+  --color-blue-200: #1e40af;
+  --color-blue-300: #1d4ed8;
+  --color-blue-400: #2563eb;
+  --color-emerald-100: #065f46;
+  --color-emerald-200: #065f46;
+  --color-emerald-300: #047857;
+  --color-emerald-400: #047857;
+  --color-green-100: #166534;
+  --color-green-200: #166534;
+  --color-green-300: #15803d;
+  --color-green-400: #15803d;
+  --color-fuchsia-100: #86198f;
+  --color-fuchsia-200: #86198f;
+  --color-fuchsia-300: #a21caf;
+  --color-fuchsia-400: #a21caf;
+}
+
 /* Light, wide shadows. */
 .studio-ui .shadow-md { --tw-shadow: 0 4px 16px rgba(4, 7, 24, 0.2); }
 .studio-ui .shadow-lg { --tw-shadow: 0 8px 28px rgba(4, 7, 24, 0.24); }
 .studio-ui .shadow-xl { --tw-shadow: 0 12px 40px rgba(4, 7, 24, 0.28); }
 .studio-ui .shadow-2xl { --tw-shadow: 0 20px 64px rgba(4, 7, 24, 0.32); }
+:root[data-studio-theme='light'] .studio-ui .shadow-md { --tw-shadow: 0 4px 16px rgba(20, 22, 26, 0.08); }
+:root[data-studio-theme='light'] .studio-ui .shadow-lg { --tw-shadow: 0 8px 28px rgba(20, 22, 26, 0.1); }
+:root[data-studio-theme='light'] .studio-ui .shadow-xl { --tw-shadow: 0 12px 40px rgba(20, 22, 26, 0.12); }
+:root[data-studio-theme='light'] .studio-ui .shadow-2xl { --tw-shadow: 0 20px 64px rgba(20, 22, 26, 0.14); }
 
 /* Buttons give under the finger, then spring back. */
 .studio-ui :is(button, [role='button'], a[class*='inline-flex']) {

@@ -16,8 +16,7 @@ import {
 } from 'lucide-react';
 import { ProviderSignIn } from './ProviderSignIn';
 import styles from './SoftAuthCard.module.css';
-
-const THEME_KEY = 'clipper_auth_theme';
+import { useStudioTheme } from '../lib/theme';
 const ORB_R = 63;
 const ORB_C = 2 * Math.PI * ORB_R;
 const BTN_R = 30.5;
@@ -70,7 +69,7 @@ export function SoftAuthCard({
   onModeChange,
 }: SoftAuthCardProps) {
   const canJoin = allowJoin && !linkProviderLabel && typeof onJoin === 'function';
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useStudioTheme();
   const [mode, setMode] = useState<'signin' | 'join'>(canJoin ? initialMode : 'signin');
   const [step, setStep] = useState(0);
   const [slideDir, setSlideDir] = useState<'right' | 'left'>('right');
@@ -86,17 +85,6 @@ export function SoftAuthCard({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(THEME_KEY);
-      if (saved === 'light' || saved === 'dark') {
-        setTheme(saved);
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
-
-  useEffect(() => {
     if (phase === 'idle') {
       inputRef.current?.focus();
     }
@@ -108,15 +96,7 @@ export function SoftAuthCard({
   const errorMessage = localError || externalError;
 
   function toggleTheme() {
-    setTheme((prev) => {
-      const next = prev === 'dark' ? 'light' : 'dark';
-      try {
-        window.localStorage.setItem(THEME_KEY, next);
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
+    setTheme(theme === 'dark' ? 'light' : 'dark');
   }
 
   function switchMode(nextMode: 'signin' | 'join') {
