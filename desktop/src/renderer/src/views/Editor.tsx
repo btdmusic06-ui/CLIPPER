@@ -82,6 +82,7 @@ import {
   type Reframe,
   type Revision,
   type Segment,
+  type TextOverlay,
   type ThumbnailItem,
   type Tracking,
 } from '../lib/types';
@@ -367,7 +368,7 @@ export function Editor({
     setPast([]);
     setFuture([]);
     setPreview(`/projects/${projectId}/clips/${clipIndex}/download`);
-    setBrand((prev) => ({ ...prev, hook_text: clipHookTitle(clip) }));
+    setBrand((prev) => ({ ...prev, hook_text: clipHookTitle(clip), text_overlays: [] }));
     setThumbHeadline(clipHookTitle(clip).slice(0, 48));
     setCurrent(0);
     void api.socialCopy(projectId, clipIndex).then(setSocial).catch(() => setSocial(null));
@@ -561,6 +562,23 @@ export function Editor({
     }
     applyTimelineChange(next, `Updated segment ${selectedSegment + 1} ${edge}`);
     return true;
+  };
+  const setTextLayers = (layers: TextOverlay[]) => {
+    if (renderLock.current) return;
+    pushHistory();
+    setBrand((prev) => ({ ...prev, text_overlays: layers }));
+  };
+  const addTextLayer = () => {
+    if (!clip || (brand.text_overlays?.length ?? 0) >= 12) return;
+    const start = sourceClockReady ? Math.min(clip.end - 0.5, clip.start + current) : clip.start;
+    setTextLayers([...(brand.text_overlays ?? []), { start: Math.max(clip.start, start), end: Math.min(clip.end, start + 3), text: 'New text', position: 'middle', color: '#ffffff', font_size: 52 }]);
+  };
+  const patchTextLayer = (index: number, patch: Partial<TextOverlay>, history = true) => {
+    if (renderLock.current) return;
+    const layers = brand.text_overlays ?? [];
+    const next = layers.map((layer, i) => i === index ? { ...layer, ...patch } : layer);
+    if (history) setTextLayers(next);
+    else setBrand((prev) => ({ ...prev, text_overlays: next }));
   };
   const moveSelected = (offset: -1 | 1) => {
     if (rendering) return;
@@ -1582,6 +1600,45 @@ export function Editor({
                     </button>
                   ))}
                 </div>
+                <div className="space-y-2 border-t border-white/[0.07] pt-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-zinc-200">Timed text overlays</span>
+                    <button type="button" disabled={rendering || (brand.text_overlays?.length ?? 0) >= 12}
+                      onClick={addTextLayer} className="rounded border border-white/10 px-2 py-1 text-[11px] text-white disabled:opacity-40">+ Add text</button>
+                  </div>
+                  <p className="text-[10px] text-zinc-400">Source-relative timing follows your clip cuts. Render to preview the final text.</p>
+                  {(brand.text_overlays ?? []).map((layer, i) => (
+                    <div className="space-y-2 rounded-lg border border-white/10 p-2" key={i}>
+                      <div className="flex gap-1">
+                        <input aria-label={`Text layer ${i+1}`} value={layer.text} maxLength={140} disabled={rendering}
+                          onFocus={pushHistory} onChange={(e) => patchTextLayer(i, {text:e.target.value}, false)}
+                          className="min-w-0 flex-1 rounded bg-black/50 px-2 py-1 text-[11px] text-white outline-none" />
+                        <button aria-label={`Delete text layer ${i+1}`} type="button" disabled={rendering} onClick={() => setTextLayers((brand.text_overlays ?? []).filter((_, j) => i !== j))} className="px-1 text-rose-300">×</button>
+                      </div>
+                      <div className="flex flex-wrap gap-2 text-[10px] text-zinc-400">
+                        {(['start','end'] as const).map(edge => {
+                          const n = Number((layer[edge] - (clip?.start ?? 0)).toFixed(2));
+                          return <label key={`${edge}-${n}`}>{edge === 'start' ? 'In' : 'Out'}
+                            <input aria-label={`Text layer ${i+1} ${edge}`} type="number" step={0.05} min={0} max={clip ? clip.end-clip.start : 0} defaultValue={n} disabled={rendering}
+                              onKeyDown={(e) => {if(e.key==='Enter')e.currentTarget.blur();}}
+                              onBlur={(e) => {
+                                const val = Number(e.currentTarget.value) + (clip?.start ?? 0);
+                                if (!clip || !e.currentTarget.value.trim() || !Number.isFinite(val) || val < clip.start || val > clip.end || (edge==='start' ? val >= layer.end : val <= layer.start)) {e.currentTarget.value=String(n);return;}
+                                if (Math.abs(val-layer[edge])>0.0001) patchTextLayer(i,{[edge]:val});
+                              }} className="ml-1 w-16 rounded bg-black/50 px-1 py-1 text-[11px] text-zinc-100" />
+                          </label>;
+                        })}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-[10px] text-zinc-300">
+                        <select aria-label={`Text layer ${i+1} position`} value={layer.position} disabled={rendering} onChange={(e) => patchTextLayer(i,{position:e.target.value as TextOverlay['position']})} className="rounded bg-black/50 px-1 py-1">
+                          <option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option>
+                        </select>
+                        <input aria-label={`Text layer ${i+1} color`} type="color" value={layer.color} disabled={rendering} onFocus={pushHistory} onChange={(e) => patchTextLayer(i,{color:e.target.value},false)} />
+                        <label>Size <input aria-label={`Text layer ${i+1} size`} type="number" min={24} max={96} value={layer.font_size} disabled={rendering} onFocus={pushHistory} onChange={(e) => patchTextLayer(i,{font_size:Math.max(24,Math.min(96,Number(e.target.value)||24))},false)} className="w-12 rounded bg-black/50 px-1 py-1"/></label>
+                      </div>
+                    </div>
+                  ))}
+                </div>
                 <label className="block space-y-1">
                   <span className="text-[11px] text-zinc-400">Watermark text</span>
                   <input
@@ -1938,8 +1995,13 @@ export function Editor({
                 </div>
               ) : null}
 
+              {/* Text layers appear only on the unrendered, duration-matched preview. */}
+              {sourceClockReady && clip && (brand.text_overlays ?? []).filter(layer => clip.start + current >= layer.start && clip.start + current < layer.end).map((layer,i) => (
+                <div key={i} className={`pointer-events-none absolute inset-x-3 z-10 text-center font-bold leading-tight drop-shadow-md ${layer.position === 'top' ? 'top-10' : layer.position==='bottom' ? 'bottom-12' : 'top-1/2 -translate-y-1/2'}`}
+                  style={{color:layer.color,fontSize:Math.max(12,Math.min(30,layer.font_size/3.5))}}>{layer.text}</div>
+              ))}
               {/* Hook Banner */}
-              {brand.hook_text ? (
+              {sourcePreview && brand.hook_text ? (
                 <div
                   className={`pointer-events-none absolute inset-x-3 text-center text-sm font-black leading-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] ${
                     brand.hook_position === 'bottom'

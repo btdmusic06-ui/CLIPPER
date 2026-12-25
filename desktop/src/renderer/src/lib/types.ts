@@ -124,6 +124,15 @@ export interface Capabilities {
   };
 }
 
+export interface TextOverlay {
+  start: number;
+  end: number;
+  text: string;
+  position: 'top' | 'middle' | 'bottom';
+  color: string;
+  font_size: number;
+}
+
 export interface Brand {
   style: CaptionStyleId;
   accent: string;
@@ -138,6 +147,7 @@ export interface Brand {
   logo_scale: number;
   hook_text: string;
   hook_position: 'top' | 'middle' | 'bottom';
+  text_overlays?: TextOverlay[];
   highlight: string;
 }
 
@@ -222,6 +232,7 @@ export const DEFAULT_BRAND: Brand = {
   logo_scale: 0.17,
   hook_text: '',
   hook_position: 'top',
+  text_overlays: [],
   highlight: '#ff5e1a',
 };
 

@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 import re
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from clipper.advanced import captions
 from clipper import media_env, watermark
 
@@ -22,6 +22,22 @@ DEFAULT_WATERMARK_TEXT = 'Clipper'
 WATERMARK_PRESETS = ('Clipper', 'Made with Clipper')
 
 
+class TextOverlay(BaseModel):
+    # Absolute source time, not the current preview's clock.
+    start: float = Field(ge=0, allow_inf_nan=False)
+    end: float = Field(gt=0, allow_inf_nan=False)
+    text: str = Field(max_length=140)
+    position: Literal['top', 'middle', 'bottom'] = 'middle'
+    color: str = Field(default='#FFFFFF', pattern=r'^#[0-9a-fA-F]{6}$')
+    font_size: int = Field(default=52, ge=24, le=96)
+
+    @model_validator(mode='after')
+    def positive_duration(self):
+        if self.end <= self.start:
+            raise ValueError('Text overlay out must be after in')
+        return self
+
+
 class Brand(BaseModel):
     style: str = 'karaoke'
     accent: str = Field(default='#A855F7', pattern=r'^#[0-9a-fA-F]{6}$')
@@ -37,6 +53,7 @@ class Brand(BaseModel):
     hook_text: str = Field(default='', max_length=120)
     hook_position: Literal['top', 'middle', 'bottom'] = 'top'
     highlight: str = Field(default='#A855F7', pattern=r'^#[0-9a-fA-F]{6}$')
+    text_overlays: list[TextOverlay] = Field(default_factory=list, max_length=12)
 
 
 def brand_watermark_asset():
@@ -149,6 +166,23 @@ CAPTION_PRESETS = (
 )
 
 
+def remap_text_overlays(overlays, clip_start, keep_segments):
+    """Intersect source-clock text with the surviving ranges, in output order."""
+    mapped = []
+    output_start = 0.0
+    for start, end in keep_segments:
+        source_start, source_end = clip_start + start, clip_start + end
+        for overlay in overlays:
+            lo, hi = max(source_start, overlay.start), min(source_end, overlay.end)
+            if hi > lo:
+                mapped.append(overlay.model_copy(update={
+                    'start': output_start + lo - source_start,
+                    'end': output_start + hi - source_start,
+                }))
+        output_start += end - start
+    return mapped
+
+
 def branded_captions(clip, brand):
     if brand.style not in CAPTION_PRESETS:
         raise ValueError('Unknown style')
@@ -258,6 +292,18 @@ def branded_captions(clip, brand):
         safe_hook = re.sub(r'[\\{}\r\n\x00-\x1f]', ' ', brand.hook_text)
         align = {'top': 8, 'middle': 5, 'bottom': 2}[brand.hook_position]
         ass += f'Dialogue: 2,0:00:00.00,{duration},Default,,0,0,0,,{{\\an{align}\\fs52\\b1\\c&HFFFFFF&}}{safe_hook}\n'
+    for layer in brand.text_overlays:
+        lo, hi = max(clip['start'], layer.start), min(clip['end'], layer.end)
+        safe_text = re.sub(r'[\\{}\r\n\x00-\x1f]', ' ', layer.text).strip()
+        if hi <= lo or not safe_text:
+            continue
+        align = {'top': 8, 'middle': 5, 'bottom': 2}[layer.position]
+        tint = layer.color[5:7] + layer.color[3:5] + layer.color[1:3]
+        start, end = ass_time(lo - clip['start']), ass_time(hi - clip['start'])
+        ass += (
+            f'Dialogue: 3,{start},{end},Default,,0,0,0,,'
+            f'{{\\an{align}\\fs{layer.font_size}\\b1\\bord3\\3c&H000000&\\c&H{tint}&}}{safe_text}\n'
+        )
     return ass
 
 

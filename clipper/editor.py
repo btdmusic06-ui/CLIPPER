@@ -4,7 +4,7 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from clipper.branding import Brand, branded_captions, ffmpeg_export_args, logo_overlay_geom, resolve_logo_asset
+from clipper.branding import Brand, branded_captions, ffmpeg_export_args, logo_overlay_geom, resolve_logo_asset, remap_text_overlays
 from clipper.vision import ReframeOptions, build_reframe_filter, analyze_video_tracking
 from clipper.audio_ops import AudioOptions, detect_silence_intervals, compute_keep_segments, build_audio_filter
 from clipper import media_env, watermark
@@ -68,6 +68,8 @@ def prepare(original, e):
         raise HTTPException(422, 'Invalid trim or ratio')
     if e.words and len(e.words) != len(original['words']):
         raise HTTPException(422, 'Caption count must match original')
+    if any(layer.start < original['start'] - 0.0001 or layer.end > original['end'] + 0.0001 for layer in e.brand.text_overlays):
+        raise HTTPException(422, 'Text overlay must be within the original clip')
     ws = []
     for i, w in enumerate(original['words']):
         if w['end'] <= e.start or w['start'] >= e.end:
@@ -122,6 +124,7 @@ def _export_with_cuts(source, clip, out, w, h, keep_segments, remapped_words, au
     out = Path(out).resolve()
     brand = Brand(**clip.get('brand', {}))
     trimmed_dur = sum(e - s for s, e in keep_segments)
+    brand = brand.model_copy(update={'text_overlays': remap_text_overlays(brand.text_overlays, float(clip['start']), keep_segments)})
     remapped_clip = {
         'start': 0.0,
         'end': trimmed_dur,
