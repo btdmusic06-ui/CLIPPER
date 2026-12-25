@@ -751,6 +751,10 @@ export interface SocialPlatformsResponse {
     env_configured: boolean;
   };
   public_media_ready: boolean;
+  redirect_base_source?: 'env' | 'public_url' | 'stable_desktop_port' | 'ephemeral_desktop_port' | 'request_origin';
+  redirect_uri_ephemeral?: boolean;
+  desktop_env_path?: string;
+  desktop_env_loaded?: string[];
 }
 
 export interface SocialAccount {

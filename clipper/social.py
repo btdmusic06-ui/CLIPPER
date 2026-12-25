@@ -204,13 +204,33 @@ def connect(path: Path | str) -> sqlite3.Connection:
 # Public DTO helpers (strictly exclude encrypted tokens and internal hashes)
 # ---------------------------------------------------------------------------
 
-def redirect_uri_for(platform: str, base_url: str) -> str:
+def redirect_base_info(base_url: str = '') -> tuple[str, str, bool]:
+    """Return ``(base_url, source, is_ephemeral)`` for OAuth callback URIs."""
     override = (os.environ.get('CLIPPER_SOCIAL_REDIRECT_BASE') or '').strip().rstrip('/')
-    base = override or base_url.strip().rstrip('/')
+    if override:
+        return override, 'env', False
+    pub = (os.environ.get('CLIPPER_PUBLIC_URL') or '').strip().rstrip('/')
+    if pub:
+        return pub, 'public_url', False
+    clean_base = base_url.strip().rstrip('/')
+    fallback_flag = os.environ.get('CLIPEX_ENGINE_PORT_FALLBACK')
+    if fallback_flag == '1':
+        return clean_base, 'ephemeral_desktop_port', True
+    if fallback_flag == '0':
+        return clean_base, 'stable_desktop_port', False
+    return clean_base, 'request_origin', False
+
+
+def redirect_uri_for(platform: str, base_url: str) -> str:
+    base, _, _ = redirect_base_info(base_url)
     return f'{base}/api/social/oauth/{platform}/callback'
 
 
 def platform_statuses(db_path: Path | str, base_url: str = '') -> dict[str, Any]:
+    _, redirect_source, redirect_ephemeral = redirect_base_info(base_url)
+    loaded_raw = (os.environ.get('CLIPEX_LOADED_ENV_FILES') or '').strip()
+    loaded_files = [p for p in loaded_raw.split(os.pathsep) if p] if loaded_raw else []
+    desktop_env_path = str(Path(db_path).resolve().parent / '.env') if str(db_path) != ':memory:' else ''
     items = []
     for pid in social_providers.PLATFORMS:
         spec = social_providers.get_spec(pid)
@@ -246,6 +266,10 @@ def platform_statuses(db_path: Path | str, base_url: str = '') -> dict[str, Any]
         'platforms': items,
         'encryption': social_crypto.key_status(db_path),
         'public_media_ready': bool(_public_media_base_ready()),
+        'redirect_base_source': redirect_source,
+        'redirect_uri_ephemeral': redirect_ephemeral,
+        'desktop_env_path': desktop_env_path,
+        'desktop_env_loaded': loaded_files,
     }
 
 

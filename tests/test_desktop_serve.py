@@ -115,6 +115,106 @@ class DesktopServeTests(unittest.TestCase):
                 if proc is not None:
                     _stop(proc)
 
+    @staticmethod
+    def _set_role(data_dir, email, role):
+        import sqlite3
+        from contextlib import closing
+        with closing(sqlite3.connect(data_dir / "jobs.db", timeout=15)) as db, db:
+            assert db.execute("UPDATE accounts SET role=? WHERE email=?", (role, email)).rowcount == 1
+
+    def test_stable_port_fallback_and_allowlisted_env_loading(self):
+        import socket
+        repo = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_dir = root / "data"
+            data_dir.mkdir(parents=True, exist_ok=True)
+            # Pick a free preferred port for isolation from any running desktop app.
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+                probe.bind(("127.0.0.1", 0))
+                preferred = probe.getsockname()[1]
+
+            (data_dir / ".env").write_text(
+                "\n".join([
+                    f"CLIPPER_DESKTOP_PORT={preferred}",
+                    "CLIPPER_SOCIAL_REDIRECT_BASE=https://oauth.clipex.test",
+                    "YOUTUBE_CLIENT_ID=yt-desktop-cid",
+                    "YOUTUBE_CLIENT_SECRET=yt-desktop-secret",
+                    # Disallowed security overrides must be ignored.
+                    "CLIPPER_ENFORCE_ENTITLEMENTS=0",
+                    "CLIPPER_FREE_MODE=1",
+                    "PYTHONPATH=C:\\bad-path",
+                ]) + "\n",
+                encoding="utf-8",
+            )
+            env = _env(root)
+            env["CLIPPER_ENFORCE_ENTITLEMENTS"] = "1"
+            log1 = root / "stable-1.log"
+            with log1.open("wb") as out:
+                proc = subprocess.Popen(
+                    [sys.executable, "-m", "clipper.desktop_serve"],
+                    cwd=repo, env=env, stdout=out, stderr=subprocess.STDOUT,
+                )
+                try:
+                    base, client = self._ready(proc, log1)
+                    self.assertEqual(base, f"http://127.0.0.1:{preferred}")
+                    self.assertIn("CLIPEX_ENGINE_PORT_FALLBACK=0", log1.read_text(errors="replace"))
+                    # Register, log in, and inspect /api/social/platforms from the live engine.
+                    email = "envtest@example.invalid"
+                    password = secrets.token_urlsafe(24)
+                    for path in ("/auth/register", "/auth/login"):
+                        req = urllib.request.Request(
+                            base + path,
+                            data=json.dumps({"email": email, "password": password}).encode(),
+                            headers={"Content-Type": "application/json", "Origin": "app://clipper"},
+                        )
+                        with client.open(req, timeout=15) as r:
+                            self.assertEqual(r.status, 201 if path == "/auth/register" else 200)
+                    # Customers only learn whether a platform is available; setup details are for operators.
+                    with client.open(base + "/api/social/platforms", timeout=15) as r:
+                        payload = json.load(r)
+                    self.assertTrue(payload["platforms"][0].keys().isdisjoint({"redirect_uri", "missing_env"}))
+                    self.assertTrue(payload.keys().isdisjoint({"redirect_base_source", "desktop_env_path", "desktop_env_loaded"}))
+                    self._set_role(data_dir, email, "admin")
+                    with client.open(base + "/api/social/platforms", timeout=15) as r:
+                        payload = json.load(r)
+                    self._set_role(data_dir, email, "user")
+                    yt = next(p for p in payload["platforms"] if p["id"] == "youtube")
+                    self.assertTrue(yt["configured"])
+                    self.assertEqual(yt["redirect_uri"], "https://oauth.clipex.test/api/social/oauth/youtube/callback")
+                    self.assertEqual(payload["redirect_base_source"], "env")
+                    self.assertFalse(payload["redirect_uri_ephemeral"])
+                    self.assertEqual(payload["desktop_env_loaded"], [str((data_dir / ".env").resolve())])
+                    # Disallowed overrides must not unlock paid features.
+                    oauth_req = urllib.request.Request(
+                        base + "/api/social/oauth/youtube/start",
+                        data=b"{}",
+                        headers={"Content-Type": "application/json", "Origin": "app://clipper"},
+                    )
+                    with self.assertRaises(urllib.error.HTTPError) as ctx:
+                        client.open(oauth_req, timeout=15)
+                    self.assertEqual(ctx.exception.code, 403)
+                finally:
+                    _stop(proc)
+
+            # Second restart with the preferred port occupied must fall back cleanly to another port.
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as blocker:
+                blocker.bind(("127.0.0.1", preferred))
+                blocker.listen(1)
+                (data_dir / ".env").write_text(f"CLIPPER_DESKTOP_PORT={preferred}\n", encoding="utf-8")
+                log2 = root / "fallback.log"
+                with log2.open("wb") as out:
+                    proc2 = subprocess.Popen(
+                        [sys.executable, "-m", "clipper.desktop_serve"],
+                        cwd=repo, env=env, stdout=out, stderr=subprocess.STDOUT,
+                    )
+                    try:
+                        base2, _ = self._ready(proc2, log2)
+                        self.assertNotEqual(base2, f"http://127.0.0.1:{preferred}")
+                        self.assertIn("CLIPEX_ENGINE_PORT_FALLBACK=1", log2.read_text(errors="replace"))
+                    finally:
+                        _stop(proc2)
+
 
 if __name__ == "__main__":
     unittest.main()
