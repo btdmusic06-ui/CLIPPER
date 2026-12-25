@@ -1,13 +1,21 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRight,
+  Captions,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clapperboard,
   Clock,
+  Eraser,
+  MonitorPlay,
   Film,
+  Languages,
+  Mic,
   Play,
+  Sparkles,
   SlidersHorizontal,
+  TrendingUp,
   Upload,
   X,
 } from 'lucide-react';
@@ -15,6 +23,18 @@ import { CaptionStylePreview } from '../components/CaptionStylePreview';
 import { DemoPreviewModal, type PreviewModalItem } from '../components/DemoPreviewModal';
 import { VideoSearch } from '../components/VideoSearch';
 import type { ProducerTabId, StudioView } from '../components/StudioSidebar';
+import {
+  DESCRIBE_PLACEHOLDERS,
+  IDEAS_PLACEHOLDER,
+  readHomeMode,
+  readMakeAs,
+  routeHomePrompt,
+  saveHomeMode,
+  saveMakeAs,
+  type HomeMode,
+  type MakeAs,
+} from '../lib/homeMode';
+import { setPendingVideoTool } from '../lib/videoTools';
 import * as api from '../lib/api';
 import {
   DEMO_PROJECTS,
@@ -28,6 +48,26 @@ import { isVideoFile, pickLocalFile } from '../lib/files';
 import { CAPTION_PRESET_META, formatClock, shortId, type CaptionStyleId } from '../lib/format';
 import { takePendingFile } from '../lib/pending';
 import { LANGUAGES, type Capabilities, type ProjectSummary } from '../lib/types';
+
+const QUICK_TOOLS: Array<{ label: string; icon: typeof Film; view: StudioView; tab?: ProducerTabId }> = [
+  { label: 'Auto captions', icon: Captions, view: 'producer', tab: 'captions' },
+  { label: 'Voiceover', icon: Mic, view: 'voice' },
+  { label: 'Remove background', icon: Eraser, view: 'cutout' },
+  { label: 'Video tools', icon: MonitorPlay, view: 'videotools' },
+  { label: 'AI video', icon: Sparkles, view: 'videogen' },
+  { label: 'Video dubbing', icon: Languages, view: 'producer', tab: 'dubbing' },
+];
+
+const HOME_TABS: Array<{ id: HomeMode; label: string; icon: typeof Film; on: string }> = [
+  { id: 'describe', label: 'Describe a video', icon: Sparkles, on: 'border-violet-400/45 bg-violet-500/15 text-violet-100' },
+  { id: 'clip', label: 'Clip a link / upload', icon: Film, on: 'border-sky-400/45 bg-sky-500/15 text-sky-100' },
+  { id: 'ideas', label: 'Find ideas', icon: TrendingUp, on: 'border-orange-400/45 bg-orange-500/15 text-orange-100' },
+];
+
+const MAKE_AS_OPTIONS: Array<{ id: MakeAs; label: string; hint: string }> = [
+  { id: 'faceless', label: 'Faceless video', hint: 'voice, captions and visuals' },
+  { id: 'videogen', label: 'AI video', hint: 'a short generated clip' },
+];
 
 const LENGTH_OPTIONS = [
   { id: 'auto', label: 'Auto 15–60s' },
@@ -43,6 +83,7 @@ export function Dashboard({
   onEdit,
   onCreated,
   onNavigate,
+  onStartTool,
   initialUrl = '',
   initialAutoEdit = false,
   initialQuery = '',
@@ -53,6 +94,8 @@ export function Dashboard({
   onEdit: (id: string) => void;
   onCreated: (id: string) => Promise<void>;
   onNavigate: (view: StudioView, producerTab?: ProducerTabId) => void;
+  /** Opens a tool with text typed on Home (a script for a voiceover or faceless video). */
+  onStartTool?: (view: StudioView, text: string, kind?: 'brief') => void;
   onOpenUpgrade?: () => void;
   initialUrl?: string;
   initialAutoEdit?: boolean;
@@ -78,6 +121,9 @@ export function Dashboard({
   const [previewAction, setPreviewAction] = useState<(() => void) | null>(null);
   const [recipeScrolled, setRecipeScrolled] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [mode, setMode] = useState<HomeMode>(() => (initialUrl ? 'clip' : readHomeMode()));
+  const [makeAs, setMakeAs] = useState<MakeAs>(() => readMakeAs());
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const recipesRef = useRef<HTMLDivElement | null>(null);
@@ -85,7 +131,10 @@ export function Dashboard({
   const whatsNewRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (initialUrl) setValue(initialUrl);
+    if (initialUrl) {
+      setValue(initialUrl);
+      setMode('clip');
+    }
     if (initialAutoEdit) setAutoEdit(true);
     if (initialQuery) setQuery(initialQuery);
   }, [initialUrl, initialAutoEdit, initialQuery]);
@@ -111,6 +160,7 @@ export function Dashboard({
         if (!cancelled && pending) {
           setFile(pending);
           setValue(pending.name);
+          setMode('clip');
         }
       })
       .catch(() => undefined);
@@ -120,6 +170,25 @@ export function Dashboard({
   }, []);
 
   const looksLikeUrl = useMemo(() => /^https?:\/\//i.test(value.trim()), [value]);
+  const preview = useMemo(() => routeHomePrompt({ mode, makeAs, text: value, hasFile: Boolean(file) }), [mode, makeAs, value, file]);
+
+  /** Recipes and the sample project are for clipping: switch the box to clip mode and focus it. */
+  function focusClipInput() {
+    setMode('clip');
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+  }
+
+  function chooseMode(next: HomeMode) {
+    setMode(next);
+    saveHomeMode(next);
+    setError('');
+  }
+
+  function onValueChange(next: string) {
+    setValue(next);
+    if (file && next !== file.name) setFile(null);
+    if (mode !== 'clip' && /^https?:\/\//i.test(next.trim())) setMode('clip');
+  }
 
   function scrollTrack(ref: React.RefObject<HTMLDivElement | null>, delta: number) {
     ref.current?.scrollBy({ left: delta, behavior: 'smooth' });
@@ -129,7 +198,7 @@ export function Dashboard({
     const demo = DEMO_PROJECTS[demoIndex] ?? DEMO_PROJECTS[0]!;
     setPreviewAction(() => () => {
       setRecipeOpen(true);
-      inputRef.current?.focus();
+      focusClipInput();
     });
     setPreviewItem({
       id: demo.id,
@@ -154,7 +223,7 @@ export function Dashboard({
     if (recipe.query !== undefined) setQuery(recipe.query);
     setAutoEdit(Boolean(recipe.autoEdit));
     setRecipeOpen(true);
-    inputRef.current?.focus();
+    focusClipInput();
   }
 
   async function chooseFile() {
@@ -162,6 +231,7 @@ export function Dashboard({
     if (next) {
       setFile(next);
       setValue(next.name);
+      setMode('clip');
       setError('');
     }
   }
@@ -177,6 +247,23 @@ export function Dashboard({
 
   async function submit(event?: FormEvent) {
     event?.preventDefault();
+    const action = routeHomePrompt({ mode, makeAs, text: value, hasFile: Boolean(file) });
+    if (action.kind === 'error') {
+      setError(action.message);
+      return;
+    }
+    if (action.kind === 'intent') {
+      const { intent } = action;
+      if (intent.videoTool) setPendingVideoTool(intent.videoTool);
+      if (intent.text && onStartTool) onStartTool(intent.view, intent.text);
+      else onNavigate(intent.view, intent.tab);
+      return;
+    }
+    if (action.kind === 'tool') {
+      if (onStartTool) onStartTool(action.view, action.text, action.brief ? 'brief' : undefined);
+      else onNavigate(action.view);
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -190,7 +277,7 @@ export function Dashboard({
         if (autoEdit) form.set('auto_edit', 'true');
         const result = await api.uploadProject(form);
         await onCreated(result.id);
-      } else if (looksLikeUrl) {
+      } else {
         if (!caps?.features.url_import) {
           throw new Error('URL import is unavailable until yt-dlp is installed on this PC.');
         }
@@ -202,8 +289,6 @@ export function Dashboard({
           auto_edit: autoEdit,
         });
         await onCreated(result.id);
-      } else {
-        throw new Error('Drop a video link or upload a local video file.');
       }
       setFile(null);
       setValue('');
@@ -230,45 +315,69 @@ export function Dashboard({
           if (dropped && isVideoFile(dropped)) {
             setFile(dropped);
             setValue(dropped.name);
+            setMode('clip');
             setError('');
           } else {
             setError('Drop an MP4, MOV, MKV, or WebM video file.');
           }
         }}
-        className={`relative mx-auto max-w-[920px] rounded-2xl sm:rounded-[28px] border bg-[#151518] p-4 sm:p-8 transition-colors ${
-          dragOver ? 'border-white/35 bg-[#18181d]' : 'border-white/[0.07]'
+        className={`relative mx-auto max-w-[920px] rounded-2xl sm:rounded-[28px] border bg-layer-1 p-4 sm:p-8 transition-colors ${
+          dragOver ? 'border-white/35 bg-layer-2' : 'border-white/[0.07]'
         }`}
       >
         <form onSubmit={(e) => void submit(e)} className="mx-auto max-w-[660px] space-y-3">
-          {/* Mode Switcher: Link/Upload Clip vs Generate Faceless Video */}
-          <div className="flex flex-wrap items-center justify-center gap-2 pb-1">
-            <span className="inline-flex items-center gap-2 rounded-full border border-sky-400/45 max-md:min-h-12 pointer-coarse:min-h-12 bg-sky-500/15 px-4 py-1 text-[11.5px] font-semibold text-sky-100">
-              <Film className="h-3.5 w-3.5" />
-              Clip a link / upload
-            </span>
-            <button
-              type="button"
-              onClick={() => onNavigate('faceless')}
-              className="inline-flex items-center gap-2 rounded-full border border-violet-400/40 bg-gradient-to-r from-violet-500/15 to-orange-500/15 px-4 py-1 text-[11.5px] font-semibold text-zinc-100 transition-colors hover:border-orange-400/60 hover:text-white"
-            >
-              <Clapperboard className="h-3.5 w-3.5 text-orange-300" />
-              Generate faceless video
-            </button>
+          {/* What the box is for: describe a new video, clip one, or find ideas */}
+          <div role="tablist" aria-label="What do you want to do?" className="flex flex-wrap items-center justify-center gap-2 pb-1">
+            {HOME_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const on = mode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => chooseMode(tab.id)}
+                  className={`inline-flex items-center gap-2 rounded-full border px-4 py-1 text-[11.5px] font-semibold transition-colors max-md:min-h-12 pointer-coarse:min-h-12 ${
+                    on ? tab.on : 'border-white/[0.09] bg-layer-2 text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
 
           {/* Subtle Hover/Focus Tooltip */}
           <div className="flex h-5 items-center justify-center">
-            {inputFocused || dragOver ? (
-              <span className="rounded-md bg-[#26262b] px-2.5 py-0.5 text-[11px] text-zinc-300">
-                {dragOver
-                  ? 'Drop your MP4, MOV, MKV, or WebM file to start'
-                  : 'Supports YouTube, Twitch, Vimeo, Loom, Drive & local MP4 up to 4 GiB'}
+            {dragOver ? (
+              <span className="rounded-md bg-layer-3 px-2.5 py-0.5 text-[11px] text-zinc-300">Drop your MP4, MOV, MKV, or WebM file to start</span>
+            ) : preview.kind === 'intent' ? (
+              <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/15 px-2.5 py-0.5 text-[11px] text-sky-200">
+                Start opens {preview.intent.label}
+                {preview.intent.text ? ' with your text' : ''} <ArrowRight className="h-3 w-3" />
+              </span>
+            ) : preview.kind === 'tool' && value.trim() ? (
+              <span className="inline-flex items-center gap-1 rounded-md bg-violet-500/15 px-2.5 py-0.5 text-[11px] text-violet-100">
+                {preview.view === 'faceless'
+                  ? caps?.features.script_writer
+                    ? 'The AI model writes a script, then Faceless video opens for you to review it'
+                    : 'Opens Faceless video with your description in the script box'
+                  : preview.view === 'videogen'
+                    ? 'Opens AI video with your description'
+                    : 'Reads YouTube for this topic and plans videos'}
+                <ArrowRight className="h-3 w-3" />
+              </span>
+            ) : inputFocused && mode === 'clip' ? (
+              <span className="rounded-md bg-layer-3 px-2.5 py-0.5 text-[11px] text-zinc-300">
+                Supports YouTube, Twitch, Vimeo, Loom, Drive & local MP4 up to 4 GiB
               </span>
             ) : null}
           </div>
 
           {/* Main Input Pill */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-2xl border border-white/[0.09] bg-[#242428] p-1.5 sm:pl-3.5 transition-colors focus-within:border-white/25">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-2xl border border-white/[0.09] bg-layer-3 p-1.5 sm:pl-3.5 transition-colors focus-within:border-white/25">
             <div className="flex min-w-0 flex-1 items-center gap-2 px-2 sm:px-0">
               <button
                 type="button"
@@ -279,18 +388,37 @@ export function Dashboard({
                 <span>Upload</span>
               </button>
               <span className="h-5 w-px shrink-0 bg-white/12" aria-hidden="true" />
-              <input
-                ref={inputRef}
-                value={value}
-                onFocus={() => setInputFocused(true)}
-                onBlur={() => setInputFocused(false)}
-                onChange={(e) => {
-                  setValue(e.target.value);
-                  if (file && e.target.value !== file.name) setFile(null);
-                }}
-                placeholder={ROTATING_LINK_PLACEHOLDERS[placeholderIndex]}
-                className="min-w-0 flex-1 bg-transparent py-2 text-[13.5px] text-white placeholder:text-zinc-400 outline-none"
-              />
+              {mode === 'describe' ? (
+                <textarea
+                  ref={textareaRef}
+                  rows={2}
+                  value={value}
+                  onFocus={() => setInputFocused(true)}
+                  onBlur={() => setInputFocused(false)}
+                  onChange={(e) => onValueChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      void submit();
+                    }
+                  }}
+                  maxLength={600}
+                  aria-label="Describe the video you want"
+                  placeholder={DESCRIBE_PLACEHOLDERS[placeholderIndex % DESCRIBE_PLACEHOLDERS.length]}
+                  className="min-w-0 flex-1 resize-none bg-transparent py-2 text-[13.5px] leading-snug text-white placeholder:text-zinc-400 outline-none"
+                />
+              ) : (
+                <input
+                  ref={inputRef}
+                  value={value}
+                  onFocus={() => setInputFocused(true)}
+                  onBlur={() => setInputFocused(false)}
+                  onChange={(e) => onValueChange(e.target.value)}
+                  aria-label={mode === 'ideas' ? 'Topic to research' : 'Video link'}
+                  placeholder={mode === 'ideas' ? IDEAS_PLACEHOLDER : ROTATING_LINK_PLACEHOLDERS[placeholderIndex % ROTATING_LINK_PLACEHOLDERS.length]}
+                  className="min-w-0 flex-1 bg-transparent py-2 text-[13.5px] text-white placeholder:text-zinc-400 outline-none"
+                />
+              )}
               {file ? (
                 <button
                   type="button"
@@ -309,53 +437,89 @@ export function Dashboard({
             <button
               type="submit"
               disabled={busy}
-              className="studio-cta whitespace-nowrap rounded-xl bg-white px-6 py-2.5 text-[14px] sm:text-[13.5px] font-semibold text-[#10121a] transition-colors hover:bg-zinc-200 disabled:opacity-60"
+              className="studio-cta whitespace-nowrap rounded-xl bg-white px-6 py-2.5 text-[14px] sm:text-[13.5px] font-semibold text-canvas transition-colors hover:bg-zinc-200 disabled:opacity-60"
             >
-              {busy ? 'Creating…' : 'Start creating'}
+              {busy ? 'Creating…' : mode === 'describe' ? 'Make video' : mode === 'ideas' ? 'Find ideas' : 'Start creating'}
             </button>
           </div>
 
-          {/* Recipe + Sample Row */}
-          <div className="flex flex-wrap items-center gap-4 pt-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setRecipeOpen((v) => !v)}
-              className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 transition-colors ${
-                recipeOpen
-                  ? 'border-white/20 bg-[#2a2a30] text-white'
-                  : 'border-white/[0.08] bg-[#202024] text-zinc-400 hover:border-white/15 hover:text-zinc-200'
-              }`}
-            >
-              <span>Recipe</span>
-              <span className="font-semibold text-white">{activeRecipeLabel}</span>
-              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${recipeOpen ? 'rotate-180' : ''}`} />
-            </button>
-
-            {caps?.features.url_import ? (
+          {mode === 'describe' ? (
+            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
+              <span className="text-zinc-500">Make it as</span>
+              {MAKE_AS_OPTIONS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={makeAs === option.id}
+                  onClick={() => {
+                    setMakeAs(option.id);
+                    saveMakeAs(option.id);
+                  }}
+                  className={`rounded-lg border px-2.5 py-1.5 transition-colors ${
+                    makeAs === option.id
+                      ? 'border-white/25 bg-layer-4 text-white'
+                      : 'border-white/[0.08] bg-layer-2 text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <span className="font-semibold">{option.label}</span>
+                  <span className="hidden text-zinc-500 sm:inline"> · {option.hint}</span>
+                </button>
+              ))}
               <button
                 type="button"
-                onClick={() => setSearchOpen((v) => !v)}
-                aria-expanded={searchOpen}
+                onClick={() => chooseMode('clip')}
+                className="ml-auto text-xs font-medium text-zinc-400 transition-colors hover:text-white"
+              >
+                Have a video? Clip it instead
+              </button>
+            </div>
+          ) : null}
+
+          {mode === 'clip' ? (
+            <>
+          {/* Recipe + Sample Row */}
+            <div className="flex flex-wrap items-center gap-4 pt-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setRecipeOpen((v) => !v)}
+                className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 transition-colors ${
+                  recipeOpen
+                    ? 'border-white/20 bg-layer-4 text-white'
+                    : 'border-white/[0.08] bg-layer-2 text-zinc-400 hover:border-white/15 hover:text-zinc-200'
+                }`}
+              >
+                <span>Recipe</span>
+                <span className="font-semibold text-white">{activeRecipeLabel}</span>
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${recipeOpen ? 'rotate-180' : ''}`} />
+              </button>
+  
+              {caps?.features.url_import ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen((v) => !v)}
+                  aria-expanded={searchOpen}
+                  className="text-xs font-medium text-zinc-400 transition-colors hover:text-white"
+                >
+                  Search YouTube / Twitch
+                </button>
+              ) : null}
+  
+              <button
+                type="button"
+                onClick={() => openDemo(0)}
                 className="text-xs font-medium text-zinc-400 transition-colors hover:text-white"
               >
-                Search YouTube / Twitch
+                Try a sample project
               </button>
-            ) : null}
-
-            <button
-              type="button"
-              onClick={() => openDemo(0)}
-              className="text-xs font-medium text-zinc-400 transition-colors hover:text-white"
-            >
-              Try a sample project
-            </button>
-
-            {autoEdit ? (
-              <span className="rounded-md bg-orange-400/15 px-2 py-0.5 text-[11px] font-medium text-orange-400">
-                Auto-edit on
-              </span>
-            ) : null}
-          </div>
+  
+              {autoEdit ? (
+                <span className="rounded-md bg-orange-400/15 px-2 py-0.5 text-[11px] font-medium text-orange-400">
+                  Auto-edit on
+                </span>
+              ) : null}
+            </div>
+            </>
+          ) : null}
 
           {error ? (
             <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
@@ -377,7 +541,7 @@ export function Dashboard({
 
           {/* Expandable Recipe Configuration Panel */}
           {recipeOpen ? (
-            <div className="mt-2 space-y-4 rounded-2xl border border-white/[0.09] bg-[#1a1a1e] p-4">
+            <div className="mt-2 space-y-4 rounded-2xl border border-white/[0.09] bg-layer-2 p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 text-xs font-semibold text-white">
                   <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400" />
@@ -415,8 +579,8 @@ export function Dashboard({
                         onClick={() => setTarget(opt.id)}
                         className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
                           target === opt.id
-                            ? 'border-white/40 bg-white text-[#10121a]'
-                            : 'border-white/[0.08] bg-[#242428] text-zinc-300 hover:text-white'
+                            ? 'border-white/40 bg-white text-canvas'
+                            : 'border-white/[0.08] bg-layer-3 text-zinc-300 hover:text-white'
                         }`}
                       >
                         {opt.label}
@@ -430,7 +594,7 @@ export function Dashboard({
                   <select
                     value={language}
                     onChange={(e) => setLanguage(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-[#121215] px-3 py-1.5 text-xs text-white outline-none focus:border-white/30"
+                    className="w-full rounded-xl border border-white/10 bg-layer-1 px-3 py-1.5 text-xs text-white outline-none focus:border-white/30"
                   >
                     {LANGUAGES.map(([code, label]) => (
                       <option key={label} value={code}>
@@ -446,7 +610,7 @@ export function Dashboard({
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="e.g. pricing hook"
-                    className="w-full rounded-xl border border-white/10 bg-[#121215] px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
+                    className="w-full rounded-xl border border-white/10 bg-layer-1 px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
                   />
                 </label>
               </div>
@@ -472,11 +636,11 @@ export function Dashboard({
                         onClick={() => void selectQuickStyle(preset.id)}
                         className={`rounded-2xl border p-2 text-center transition-colors ${
                           active
-                            ? 'border-white/50 bg-[#27272d]'
-                            : 'border-white/[0.08] bg-[#121215] hover:border-white/20'
+                            ? 'border-white/50 bg-layer-3'
+                            : 'border-white/[0.08] bg-layer-1 hover:border-white/20'
                         }`}
                       >
-                        <div className="grid h-9 place-items-center overflow-hidden rounded-lg bg-black/80 px-1">
+                        <div data-true-color className="grid h-9 place-items-center overflow-hidden rounded-lg bg-black/80 px-1">
                           <CaptionStylePreview
                             style={preset.id}
                             accent={preset.defaultAccent}
@@ -515,13 +679,38 @@ export function Dashboard({
                     value={transcript}
                     onChange={(e) => setTranscript(e.target.value)}
                     placeholder='[{"start":0,"end":1.5,"text":"Hello world"}]'
-                    className="mt-2 w-full rounded-xl border border-white/10 bg-[#121215] px-3 py-2 font-mono text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/30"
+                    className="mt-2 w-full rounded-xl border border-white/10 bg-layer-1 px-3 py-2 font-mono text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/30"
                   />
                 ) : null}
               </div>
             </div>
           ) : null}
         </form>
+
+        {/* Quick tools */}
+        <div className="mx-auto mt-6 flex max-w-[760px] flex-wrap items-center justify-center gap-2">
+          {QUICK_TOOLS.map((tool) => {
+            const Icon = tool.icon;
+            return (
+              <button
+                key={tool.label}
+                type="button"
+                onClick={() => onNavigate(tool.view, tool.tab)}
+                className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-layer-2 px-3.5 py-1.5 text-[12px] font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white"
+              >
+                <Icon className="h-3.5 w-3.5 text-zinc-400" />
+                {tool.label}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => onNavigate('tools')}
+            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium text-sky-300 transition-colors hover:text-sky-200"
+          >
+            All tools <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
 
         {/* Start with a Recipe Carousel */}
         <div className="mt-8">
@@ -537,7 +726,7 @@ export function Dashboard({
                   key={recipe.id}
                   type="button"
                   onClick={() => handleRecipeClick(recipe)}
-                  className="group relative flex w-[212px] shrink-0 items-center gap-2 rounded-[20px] border border-white/[0.07] bg-[#1e1e22] p-2 text-left transition-colors hover:border-white/18 hover:bg-[#25252b]"
+                  className="group relative flex w-[212px] shrink-0 items-center gap-2 rounded-[20px] border border-white/[0.07] bg-layer-2 p-2 text-left transition-colors hover:border-white/18 hover:bg-layer-3"
                 >
                   <img
                     src={recipe.poster}
@@ -561,7 +750,7 @@ export function Dashboard({
                 type="button"
                 aria-label="Scroll recipes left"
                 onClick={() => scrollTrack(recipesRef, -440)}
-                className="hidden sm:grid absolute left-1 top-1/2 h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white text-[#10121a] shadow-lg transition-transform hover:scale-105"
+                className="hidden sm:grid absolute left-1 top-1/2 h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white text-canvas shadow-lg transition-transform hover:scale-105"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -571,7 +760,7 @@ export function Dashboard({
               type="button"
               aria-label="Scroll recipes right"
               onClick={() => scrollTrack(recipesRef, 440)}
-              className="hidden sm:grid absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white text-[#10121a] shadow-lg transition-transform hover:scale-105"
+              className="hidden sm:grid absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white text-canvas shadow-lg transition-transform hover:scale-105"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -599,7 +788,7 @@ export function Dashboard({
               return (
                 <article
                   key={project.id}
-                  className="group overflow-hidden rounded-2xl border border-white/[0.08] bg-[#151518] transition-colors hover:border-white/20"
+                  className="group overflow-hidden rounded-2xl border border-white/[0.08] bg-layer-1 transition-colors hover:border-white/20"
                 >
                   <button
                     type="button"
@@ -613,7 +802,7 @@ export function Dashboard({
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                     ) : (
-                      <div className="grid h-full w-full place-items-center bg-[#19191d] text-xs text-zinc-400">
+                      <div className="grid h-full w-full place-items-center bg-layer-2 text-xs text-zinc-400">
                         <div className="flex flex-col items-center gap-2">
                           <Film className={`h-5 w-5 ${isFailed ? 'text-rose-400' : 'text-zinc-300 animate-pulse'}`} />
                           <span className="capitalize">{project.status}</span>
@@ -643,7 +832,7 @@ export function Dashboard({
                       <button
                         type="button"
                         onClick={() => onEdit(project.id)}
-                        className="shrink-0 rounded-lg bg-[#232328] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-white hover:text-[#10121a]"
+                        className="shrink-0 rounded-lg bg-layer-3 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-white hover:text-canvas"
                       >
                         Edit
                       </button>
@@ -672,7 +861,7 @@ export function Dashboard({
                   openDemo(index);
                 }
               }}
-              className="group relative aspect-video cursor-pointer overflow-hidden rounded-2xl border border-white/[0.08] bg-[#151518]"
+              className="group relative aspect-video cursor-pointer overflow-hidden rounded-2xl border border-white/[0.08] bg-layer-1"
             >
               <img
                 src={demo.poster}
@@ -691,7 +880,7 @@ export function Dashboard({
                     e.stopPropagation();
                     openDemo(index);
                   }}
-                  className="shrink-0 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-[#10121a] transition-colors hover:bg-zinc-200"
+                  className="shrink-0 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-canvas transition-colors hover:bg-zinc-200"
                 >
                   Try it
                 </button>
@@ -710,7 +899,7 @@ export function Dashboard({
               type="button"
               aria-label="Scroll guides left"
               onClick={() => scrollTrack(masterRef, -320)}
-              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-[#1c1c20] text-zinc-300 hover:bg-[#27272d] hover:text-white"
+              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-layer-2 text-zinc-300 hover:bg-layer-3 hover:text-white"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
@@ -718,7 +907,7 @@ export function Dashboard({
               type="button"
               aria-label="Scroll guides right"
               onClick={() => scrollTrack(masterRef, 320)}
-              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-[#1c1c20] text-zinc-300 hover:bg-[#27272d] hover:text-white"
+              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-layer-2 text-zinc-300 hover:bg-layer-3 hover:text-white"
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
@@ -741,19 +930,19 @@ export function Dashboard({
                   ctaLabel: guide.ctaLabel,
                 });
               }}
-              className="group relative aspect-[16/10] w-[275px] shrink-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#161619] text-left transition-colors hover:border-white/20"
+              className="group relative aspect-[16/10] w-[275px] shrink-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-layer-1 text-left transition-colors hover:border-white/20"
             >
               <img
                 src={guide.poster}
                 alt=""
                 className="absolute inset-0 h-full w-full object-cover object-right opacity-80 transition-transform duration-300 group-hover:scale-105"
               />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#0e0e11] via-[#0e0e11]/82 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-r from-canvas via-canvas/82 to-transparent" />
               <div className="relative flex h-full flex-col justify-between p-4">
                 <p className="max-w-[66%] text-[15px] font-bold leading-snug text-white">
                   {guide.title}
                 </p>
-                <span className="grid h-8 w-8 place-items-center rounded-full bg-white text-[#10121a] shadow-md transition-transform group-hover:scale-105">
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-white text-canvas shadow-md transition-transform group-hover:scale-105">
                   <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
                 </span>
               </div>
@@ -771,7 +960,7 @@ export function Dashboard({
               type="button"
               aria-label="Scroll updates left"
               onClick={() => scrollTrack(whatsNewRef, -320)}
-              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-[#1c1c20] text-zinc-300 hover:bg-[#27272d] hover:text-white"
+              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-layer-2 text-zinc-300 hover:bg-layer-3 hover:text-white"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
@@ -779,7 +968,7 @@ export function Dashboard({
               type="button"
               aria-label="Scroll updates right"
               onClick={() => scrollTrack(whatsNewRef, 320)}
-              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-[#1c1c20] text-zinc-300 hover:bg-[#27272d] hover:text-white"
+              className="grid h-7 w-7 place-items-center rounded-full border border-white/[0.08] bg-layer-2 text-zinc-300 hover:bg-layer-3 hover:text-white"
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
@@ -792,7 +981,7 @@ export function Dashboard({
               key={item.id}
               type="button"
               onClick={() => onNavigate(item.targetView, item.producerTab)}
-              className="group relative aspect-[16/10] w-[265px] shrink-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#161619] text-left transition-colors hover:border-white/20"
+              className="group relative aspect-[16/10] w-[265px] shrink-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-layer-1 text-left transition-colors hover:border-white/20"
             >
               <img
                 src={item.poster}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { createClippaMotion, HOLD_FRAME, INTRO_SECONDS } from './clippaMotion';
 import './StartSplash.css';
 
@@ -19,9 +19,11 @@ function shouldPlay() {
 export function StudioLaunch({
   Studio,
   gateway = false,
+  renderPhoneSignIn,
 }: {
-  Studio: ComponentType<{ onReady?: () => void; gateway?: boolean }>;
+  Studio: ComponentType<{ onReady?: () => void; gateway?: boolean; renderPhoneSignIn?: (onSignedIn: () => Promise<void>) => ReactNode }>;
   gateway?: boolean;
+  renderPhoneSignIn?: (onSignedIn: () => Promise<void>) => ReactNode;
 }) {
   const [ready, setReady] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -50,9 +52,10 @@ export function StudioLaunch({
     let frame = 0;
     let elapsed = reduced ? HOLD_FRAME : 0;
     const resize = () => {
-      const width = Math.min(2000, Math.round(surface.clientWidth * window.devicePixelRatio));
-      surface.width = width;
-      surface.height = Math.round(width * 0.6);
+      // The light fills the window; cap the pixels so large and high-density screens stay smooth.
+      const density = Math.min(window.devicePixelRatio, 1920 / Math.max(1, surface.clientWidth, surface.clientHeight));
+      surface.width = Math.round(surface.clientWidth * density);
+      surface.height = Math.round(surface.clientHeight * density);
       draw(elapsed);
     };
     const tick = (now: number) => {
@@ -91,7 +94,7 @@ export function StudioLaunch({
   return (
     <>
       <div style={{ display: 'contents' }} inert={!hidden}>
-        <Studio onReady={onReady} gateway={gateway} />
+        <Studio onReady={onReady} gateway={gateway} renderPhoneSignIn={renderPhoneSignIn} />
       </div>
       {!hidden && (
         <button

@@ -7,6 +7,8 @@ export const ROTATING_LINK_PLACEHOLDERS = [
   'Drop a Rumble link',
   'Drop a Zoom link',
   'Drop a Vimeo link',
+  'Or say what to make, like “remove background”',
+  'Or try “voiceover: welcome to my channel”',
 ] as const;
 
 export interface StudioRecipe {

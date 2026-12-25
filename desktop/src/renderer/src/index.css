@@ -1,18 +1,25 @@
 @import "tailwindcss";
 
 @theme {
-  --color-obsidian: #050505;
-  --color-surface: #0c0c10;
-  --color-elevated: #14141a;
-  --color-fiery: #ff5e1a;
-  --color-fiery-soft: #ff9a3c;
+  --color-obsidian: #121417;
+  --color-surface: #1c1f24;
+  --color-elevated: #262a31;
+  --color-fiery: #8c9eff;
+  --color-fiery-soft: #acb9ff;
+  /* Theme colours: these are the dark values; studio-ui.css holds the light ones. */
+  --color-canvas: #121417;
+  --color-layer-1: #1c1f24;
+  --color-layer-2: #262a31;
+  --color-layer-3: #30343c;
+  --color-layer-4: #3a3f48;
+  --color-layer-5: #444a54;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 html, body {
-  background-color: #050505;
-  color: #ffffff;
+  background-color: #121417;
+  color: #e6e8eb;
   color-scheme: dark;
 }
 
@@ -31,7 +38,7 @@ html, body {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 94, 26, 0.55);
+  background: rgba(140, 158, 255, 0.55);
 }
 
 input[type="range"] {
@@ -49,40 +56,32 @@ input[type="range"]::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
   border-radius: 999px;
-  background: #ffffff;
-  border: 2px solid #ff5e1a;
+  background: #e6e8eb;
+  border: 2px solid #8c9eff;
   cursor: pointer;
-  box-shadow: 0 0 0 3px rgba(255, 94, 26, 0.28);
+  box-shadow: 0 0 0 3px rgba(140, 158, 255, 0.25);
 }
 
 input[type="range"]::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border-radius: 999px;
-  background: #ffffff;
-  border: 2px solid #ff5e1a;
+  background: #e6e8eb;
+  border: 2px solid #8c9eff;
   cursor: pointer;
 }
 
 .glow-card {
-  background:
-    radial-gradient(95% 65% at 50% 0%, rgba(255, 94, 26, 0.12), transparent 60%),
-    linear-gradient(180deg, #121218 0%, #0c0c10 100%);
+  background: var(--color-layer-1);
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .studio-hero-glow {
-  background:
-    radial-gradient(70% 65% at 50% 0%, rgba(255, 154, 60, 0.2), transparent 60%),
-    radial-gradient(60% 60% at 85% 20%, rgba(255, 94, 26, 0.18), transparent 62%),
-    linear-gradient(180deg, rgba(16, 13, 14, 0.96) 0%, rgba(10, 10, 13, 0.98) 100%);
+  background: var(--color-layer-1);
 }
 
 .studio-stage-bg {
-  background:
-    radial-gradient(65% 55% at 50% 0%, rgba(255, 94, 26, 0.14), transparent 62%),
-    radial-gradient(45% 45% at 80% 90%, rgba(255, 154, 60, 0.08), transparent 65%),
-    #050505;
+  background: var(--color-canvas);
 }
 
 .scrollbar-none {
@@ -186,4 +185,35 @@ button, a, [role="button"] {
 
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* ── Light mode (html[data-studio-theme='light'], set by lib/theme.ts) ── */
+:root[data-studio-theme='light'],
+:root[data-studio-theme='light'] body {
+  background-color: #f4f5f8;
+  color: #14161a;
+  color-scheme: light;
+}
+
+:root[data-studio-theme='light'] ::-webkit-scrollbar-thumb {
+  background: rgba(20, 22, 26, 0.18);
+}
+
+:root[data-studio-theme='light'] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(48, 90, 254, 0.5);
+}
+
+:root[data-studio-theme='light'] input[type="range"] {
+  background: rgba(20, 22, 26, 0.14);
+}
+
+:root[data-studio-theme='light'] input[type="range"]::-webkit-slider-thumb {
+  background: #ffffff;
+  border-color: #305afe;
+  box-shadow: 0 0 0 3px rgba(48, 90, 254, 0.2);
+}
+
+:root[data-studio-theme='light'] input[type="range"]::-moz-range-thumb {
+  background: #ffffff;
+  border-color: #305afe;
 }

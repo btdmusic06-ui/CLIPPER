@@ -71,7 +71,7 @@ export function EnginesView({ caps, onRefresh }: { caps: Capabilities | null; on
           return (
             <article
               key={name}
-              className="rounded-2xl border border-white/[0.08] bg-[#111115] p-4 space-y-2 transition-colors hover:border-white/18"
+              className="rounded-2xl border border-white/[0.08] bg-layer-1 p-4 space-y-2 transition-colors hover:border-white/18"
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-white">{name}</h3>

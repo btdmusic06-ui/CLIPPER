@@ -9,13 +9,31 @@
   --default-transition-duration: 200ms;
   --default-transition-timing-function: var(--studio-ease);
 
-  /* No pure black or white; greys lean blue, and the blues are calmer. */
-  --color-black: #07080d;
-  --color-white: #f7f8fd;
-  --color-zinc-200: #e2e6f0;
-  --color-zinc-300: #cdd3e1;
-  --color-zinc-400: #a2aabf;
-  --color-zinc-500: #7d869c;
+  /*
+   * Dark palette: no pure black, higher surfaces are lighter, text is soft white and grey,
+   * and the accent is a calm blue. Every text grey passes 4.5:1 on every surface.
+   */
+  --color-black: #121417;
+  --color-white: #e6e8eb;
+  --color-zinc-50: #f4f5f8;
+  --color-zinc-100: #e6e8eb;
+  --color-zinc-200: #d2d6dc;
+  --color-zinc-300: #bcc1c9;
+  --color-zinc-400: #a0a6ae;
+  --color-zinc-500: #8a919b;
+  --color-zinc-600: #5f6670;
+  --color-zinc-700: #3a3f48;
+  --color-zinc-800: #262a31;
+  --color-zinc-900: #1c1f24;
+  --color-zinc-950: #121417;
+  /* The accent used to be orange; the orange classes now draw it. */
+  --color-orange-50: #eef1ff;
+  --color-orange-100: #e0e5ff;
+  --color-orange-200: #c9d1ff;
+  --color-orange-300: #acb9ff;
+  --color-orange-400: #8c9eff;
+  --color-orange-500: #7487f2;
+  --color-orange-600: #5e6fd6;
   --color-sky-300: #9bd0f0;
   --color-sky-400: #6db8e8;
   --color-cyan-300: #93dbe8;
@@ -27,11 +45,173 @@
   --color-white: #fff;
 }
 
+/*
+ * Light mode: the same design in the light tokens. White and black swap roles, so white text
+ * and white hover tints become ink, the grey scale turns over, and the accent is full-strength blue.
+ */
+:root[data-studio-theme='light'] .studio-ui {
+  --color-black: #f4f5f8;
+  --color-white: #14161a;
+  --color-canvas: #f4f5f8;
+  --color-layer-1: #ffffff;
+  --color-layer-2: #f2f4f7;
+  --color-layer-3: #e8ebef;
+  --color-layer-4: #dde1e7;
+  --color-layer-5: #d2d7de;
+  --color-obsidian: #f4f5f8;
+  --color-surface: #ffffff;
+  --color-elevated: #f2f4f7;
+  --color-zinc-50: #0e1013;
+  --color-zinc-100: #14161a;
+  --color-zinc-200: #262a31;
+  --color-zinc-300: #3a4049;
+  --color-zinc-400: #555d68;
+  --color-zinc-500: #5f6772;
+  --color-zinc-600: #8a919b;
+  --color-zinc-700: #c9ced6;
+  --color-zinc-800: #dde1e7;
+  --color-zinc-900: #eceef2;
+  --color-zinc-950: #f4f5f8;
+  --color-fiery: #305afe;
+  --color-fiery-soft: #2e55f0;
+  --color-orange-50: #1a35a8;
+  --color-orange-100: #1f3fc4;
+  --color-orange-200: #2547d6;
+  --color-orange-300: #2e55f0;
+  --color-orange-400: #305afe;
+  --color-orange-500: #2a4fe6;
+  --color-orange-600: #2445cc;
+  /* Status colours used as text: dark enough for 4.5:1 on white. */
+  --color-amber-50: #78350f;
+  --color-amber-100: #92400e;
+  --color-amber-200: #92400e;
+  --color-amber-300: #b45309;
+  --color-amber-400: #b45309;
+  --color-rose-50: #881337;
+  --color-rose-100: #9f1239;
+  --color-rose-200: #9f1239;
+  --color-rose-300: #be123c;
+  --color-rose-400: #be123c;
+  --color-red-100: #991b1b;
+  --color-red-200: #991b1b;
+  --color-red-300: #b91c1c;
+  --color-red-400: #b91c1c;
+  --color-violet-100: #5b21b6;
+  --color-violet-200: #6d28d9;
+  --color-violet-300: #6d28d9;
+  --color-violet-400: #7c3aed;
+  --color-sky-100: #075985;
+  --color-sky-200: #075985;
+  --color-sky-300: #0369a1;
+  --color-sky-400: #0369a1;
+  --color-cyan-100: #155e75;
+  --color-cyan-200: #155e75;
+  --color-cyan-300: #0e7490;
+  --color-cyan-400: #0e7490;
+  --color-blue-100: #1e40af;
+  --color-blue-200: #1e40af;
+  --color-blue-300: #1d4ed8;
+  --color-blue-400: #2563eb;
+  --color-emerald-100: #065f46;
+  --color-emerald-200: #065f46;
+  --color-emerald-300: #047857;
+  --color-emerald-400: #047857;
+  --color-green-100: #166534;
+  --color-green-200: #166534;
+  --color-green-300: #15803d;
+  --color-green-400: #15803d;
+  --color-fuchsia-100: #86198f;
+  --color-fuchsia-200: #86198f;
+  --color-fuchsia-300: #a21caf;
+  --color-fuchsia-400: #a21caf;
+}
+
+/* Light mode leaves captions and footage dark too, so they match the exported video. */
+:root[data-studio-theme='light'] .studio-ui [data-true-color] {
+  --color-black: #000;
+  --color-white: #fff;
+  --color-canvas: #121417;
+  --color-layer-1: #1c1f24;
+  --color-layer-2: #262a31;
+  --color-layer-3: #30343c;
+  --color-layer-4: #3a3f48;
+  --color-layer-5: #444a54;
+  --color-obsidian: #121417;
+  --color-surface: #1c1f24;
+  --color-elevated: #262a31;
+  --color-zinc-50: #f4f5f8;
+  --color-zinc-100: #e6e8eb;
+  --color-zinc-200: #d2d6dc;
+  --color-zinc-300: #bcc1c9;
+  --color-zinc-400: #a0a6ae;
+  --color-zinc-500: #8a919b;
+  --color-zinc-600: #5f6670;
+  --color-zinc-700: #3a3f48;
+  --color-zinc-800: #262a31;
+  --color-zinc-900: #1c1f24;
+  --color-zinc-950: #121417;
+  --color-fiery: #8c9eff;
+  --color-fiery-soft: #acb9ff;
+  --color-orange-50: #eef1ff;
+  --color-orange-100: #e0e5ff;
+  --color-orange-200: #c9d1ff;
+  --color-orange-300: #acb9ff;
+  --color-orange-400: #8c9eff;
+  --color-orange-500: #7487f2;
+  --color-orange-600: #5e6fd6;
+  --color-amber-50: oklch(98.7% 0.022 95.277);
+  --color-amber-100: oklch(96.2% 0.059 95.617);
+  --color-amber-200: oklch(92.4% 0.12 95.746);
+  --color-amber-300: oklch(87.9% 0.169 91.605);
+  --color-amber-400: oklch(82.8% 0.189 84.429);
+  --color-rose-50: oklch(96.9% 0.015 12.422);
+  --color-rose-100: oklch(94.1% 0.03 12.58);
+  --color-rose-200: oklch(89.2% 0.058 10.001);
+  --color-rose-300: oklch(81% 0.117 11.638);
+  --color-rose-400: oklch(71.2% 0.194 13.428);
+  --color-red-100: oklch(93.6% 0.032 17.717);
+  --color-red-200: oklch(88.5% 0.062 18.334);
+  --color-red-300: oklch(80.8% 0.114 19.571);
+  --color-red-400: oklch(70.4% 0.191 22.216);
+  --color-violet-100: oklch(94.3% 0.029 294.588);
+  --color-violet-200: oklch(89.4% 0.057 293.283);
+  --color-violet-300: oklch(81.1% 0.111 293.571);
+  --color-violet-400: oklch(70.2% 0.183 293.541);
+  --color-sky-100: oklch(95.1% 0.026 236.824);
+  --color-sky-200: oklch(90.1% 0.058 230.902);
+  --color-sky-300: #9bd0f0;
+  --color-sky-400: #6db8e8;
+  --color-cyan-100: oklch(95.6% 0.045 203.388);
+  --color-cyan-200: oklch(91.7% 0.08 205.041);
+  --color-cyan-300: #93dbe8;
+  --color-cyan-400: oklch(78.9% 0.154 211.53);
+  --color-blue-100: oklch(93.2% 0.032 255.585);
+  --color-blue-200: oklch(88.2% 0.059 254.128);
+  --color-blue-300: oklch(80.9% 0.105 251.813);
+  --color-blue-400: oklch(70.7% 0.165 254.624);
+  --color-emerald-100: oklch(95% 0.052 163.051);
+  --color-emerald-200: oklch(90.5% 0.093 164.15);
+  --color-emerald-300: oklch(84.5% 0.143 164.978);
+  --color-emerald-400: oklch(76.5% 0.177 163.223);
+  --color-green-100: oklch(96.2% 0.044 156.743);
+  --color-green-200: oklch(92.5% 0.084 155.995);
+  --color-green-300: oklch(87.1% 0.15 154.449);
+  --color-green-400: oklch(79.2% 0.209 151.711);
+  --color-fuchsia-100: oklch(95.2% 0.037 318.852);
+  --color-fuchsia-200: oklch(90.3% 0.076 319.62);
+  --color-fuchsia-300: oklch(83.3% 0.145 321.434);
+  --color-fuchsia-400: oklch(74% 0.238 322.16);
+}
+
 /* Light, wide shadows. */
 .studio-ui .shadow-md { --tw-shadow: 0 4px 16px rgba(4, 7, 24, 0.2); }
 .studio-ui .shadow-lg { --tw-shadow: 0 8px 28px rgba(4, 7, 24, 0.24); }
 .studio-ui .shadow-xl { --tw-shadow: 0 12px 40px rgba(4, 7, 24, 0.28); }
 .studio-ui .shadow-2xl { --tw-shadow: 0 20px 64px rgba(4, 7, 24, 0.32); }
+:root[data-studio-theme='light'] .studio-ui .shadow-md { --tw-shadow: 0 4px 16px rgba(20, 22, 26, 0.08); }
+:root[data-studio-theme='light'] .studio-ui .shadow-lg { --tw-shadow: 0 8px 28px rgba(20, 22, 26, 0.1); }
+:root[data-studio-theme='light'] .studio-ui .shadow-xl { --tw-shadow: 0 12px 40px rgba(20, 22, 26, 0.12); }
+:root[data-studio-theme='light'] .studio-ui .shadow-2xl { --tw-shadow: 0 20px 64px rgba(20, 22, 26, 0.14); }
 
 /* Buttons give under the finger, then spring back. */
 .studio-ui :is(button, [role='button'], a[class*='inline-flex']) {

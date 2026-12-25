@@ -29,6 +29,7 @@ import { SocialPublishModal } from '../components/SocialPublishModal';
 import type { ProducerTabId } from '../components/StudioSidebar';
 import { UpgradeResolutionModal } from '../components/UpgradeResolutionModal';
 import * as api from '../lib/api';
+import { releaseVideoElement } from '../lib/mediaCleanup';
 import { shareOrSaveVideoBlob } from '../lib/files';
 import {
   clipHookTitle,
@@ -84,10 +85,15 @@ function ClipVideoStage({
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
 
+  useEffect(() => {
+    const element = localRef.current;
+    return () => { if (element) releaseVideoElement(element); };
+  }, []);
+
   function togglePlay() {
     const el = localRef.current;
     if (!el) return;
-    if (el.paused) void el.play();
+    if (el.paused) void el.play().catch(() => undefined);
     else el.pause();
   }
 
@@ -104,7 +110,7 @@ function ClipVideoStage({
         src={src}
         muted={muted}
         playsInline
-        preload="metadata"
+        preload="none"
         onTimeUpdate={(e) => onTimeUpdate(e.currentTarget.currentTime)}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
@@ -245,6 +251,13 @@ export function ProjectResults({
   }
 
   const videoRefs = useRef<Record<number, HTMLVideoElement | null>>({});
+  function openClipEditor(index: number) {
+    // Release every Range request synchronously before opening a new editor fetch.
+    for (const element of Object.values(videoRefs.current)) {
+      if (element) releaseVideoElement(element);
+    }
+    onEditClip(index);
+  }
 
   const load = useCallback(async (background = false) => {
     if (!background) setLoading(true);
@@ -536,7 +549,7 @@ export function ProjectResults({
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-10">
       {/* Header Bar */}
-      <section className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#111115] p-4">
+      <section className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-white/[0.08] bg-layer-1 p-4">
         <div className="min-w-0 space-y-1">
           <button
             type="button"
@@ -567,7 +580,7 @@ export function ProjectResults({
           </button>
           <button
             type="button"
-            onClick={() => onEditClip(1)}
+            onClick={() => openClipEditor(1)}
             className="inline-flex items-center gap-2 rounded-xl bg-violet-500 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-400"
           >
             <Scissors className="h-3.5 w-3.5" /> Open Editor
@@ -583,7 +596,7 @@ export function ProjectResults({
               e.preventDefault();
               void runReSearch();
             }}
-            className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#111115] p-2"
+            className="flex items-center gap-2 rounded-xl border border-white/10 bg-layer-1 p-2"
           >
             <Search className="h-3.5 w-3.5 text-violet-400" />
             <input
@@ -614,7 +627,7 @@ export function ProjectResults({
             </button>
           </form>
 
-          <div className="flex rounded-xl border border-white/[0.08] bg-[#111115] p-0.5 text-[11px]">
+          <div className="flex rounded-xl border border-white/[0.08] bg-layer-1 p-0.5 text-[11px]">
             <button
               type="button"
               onClick={() => setFilterMode('all')}
@@ -648,13 +661,13 @@ export function ProjectResults({
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-            className="rounded-xl border border-white/10 bg-[#111115] px-3 py-1.5 text-xs text-white outline-none"
+            className="rounded-xl border border-white/10 bg-layer-1 px-3 py-1.5 text-xs text-white outline-none"
           >
             <option value="score">Sort: AI Engagement Estimate</option>
             <option value="time">Sort: Chronological</option>
             <option value="duration">Sort: Duration</option>
           </select>
-          <div className="flex rounded-xl border border-white/[0.08] bg-[#111115] p-0.5">
+          <div className="flex rounded-xl border border-white/[0.08] bg-layer-1 p-0.5">
             <button
               type="button"
               onClick={() => setLayout('list')}
@@ -676,7 +689,7 @@ export function ProjectResults({
       </div>
 
       {/* AI Auto-Edit Prompt Bar */}
-      <div className="rounded-2xl border border-white/[0.08] bg-[#111115] p-4 flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+      <div className="rounded-2xl border border-white/[0.08] bg-layer-1 p-4 flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
         <input
           type="text"
           value={autoEditPrompt}
@@ -733,7 +746,7 @@ export function ProjectResults({
 
       {/* Clips */}
       {!orderedEntries.length ? (
-        <div className="rounded-2xl border border-dashed border-white/12 bg-[#111115]/60 py-12 text-center text-xs text-zinc-500">
+        <div className="rounded-2xl border border-dashed border-white/12 bg-layer-1/60 py-12 text-center text-xs text-zinc-500">
           No clips match your current filter.
         </div>
       ) : layout === 'list' ? (
@@ -754,7 +767,7 @@ export function ProjectResults({
             return (
               <article
                 key={clipNumber}
-                className={`flex flex-col sm:flex-row gap-6 rounded-2xl sm:rounded-3xl border border-white/[0.08] bg-[#111115] p-4 sm:p-6 transition-colors hover:border-white/18 ${
+                className={`flex flex-col sm:flex-row gap-6 rounded-2xl sm:rounded-3xl border border-white/[0.08] bg-layer-1 p-4 sm:p-6 transition-colors hover:border-white/18 ${
                   reaction === 'dislike' ? 'opacity-60' : ''
                 }`}
               >
@@ -869,7 +882,7 @@ export function ProjectResults({
 
                     {/* Expandable Social Copy */}
                     {social ? (
-                      <div className="rounded-xl border border-white/10 bg-[#16161e] p-3 text-xs space-y-2">
+                      <div className="rounded-xl border border-white/10 bg-layer-1 p-3 text-xs space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-violet-300">
                             Social Copy
@@ -903,7 +916,7 @@ export function ProjectResults({
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => onEditClip(clipNumber)}
+                        onClick={() => openClipEditor(clipNumber)}
                         className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-md hover:opacity-95"
                       >
                         <Scissors className="h-3.5 w-3.5" /> Edit clip
@@ -930,7 +943,7 @@ export function ProjectResults({
                         </button>
                         {downloadMenuClip === clipNumber ? (
                           <div
-                            className="studio-menu absolute left-0 bottom-full mb-2 z-40 w-60 max-w-[calc(100vw-2.5rem)] origin-[60px_100%] rounded-[20px] border border-white/12 bg-[#17171f] p-2 shadow-2xl text-xs"
+                            className="studio-menu absolute left-0 bottom-full mb-2 z-40 w-60 max-w-[calc(100vw-2.5rem)] origin-[60px_100%] rounded-[20px] border border-white/12 bg-layer-1 p-2 shadow-2xl text-xs"
                             onMouseLeave={() => setDownloadMenuClip(null)}
                           >
                             <p className="px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
@@ -1064,7 +1077,7 @@ export function ProjectResults({
             return (
               <article
                 key={clipNumber}
-                className={`flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-[#111115] p-4 hover:border-violet-500/40 ${
+                className={`flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-layer-1 p-4 hover:border-violet-500/40 ${
                   reaction === 'dislike' ? 'opacity-60' : ''
                 }`}
               >
@@ -1089,7 +1102,7 @@ export function ProjectResults({
                 <div className="mt-auto flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => onEditClip(clipNumber)}
+                    onClick={() => openClipEditor(clipNumber)}
                     className="flex-1 rounded-xl bg-violet-500 py-1.5 text-xs font-semibold text-white hover:bg-violet-400"
                   >
                     Edit clip
@@ -1117,7 +1130,7 @@ export function ProjectResults({
                     </button>
                     {downloadMenuClip === clipNumber ? (
                       <div
-                        className={`studio-menu absolute bottom-full mb-2 z-40 w-56 ${downloadMenuFromLeft ? 'left-0 origin-[16px_100%]' : 'right-0 origin-[calc(100%-16px)_100%]'} rounded-[20px] border border-white/12 bg-[#17171f] p-2 shadow-2xl text-xs`}
+                        className={`studio-menu absolute bottom-full mb-2 z-40 w-56 ${downloadMenuFromLeft ? 'left-0 origin-[16px_100%]' : 'right-0 origin-[calc(100%-16px)_100%]'} rounded-[20px] border border-white/12 bg-layer-1 p-2 shadow-2xl text-xs`}
                         onMouseLeave={() => setDownloadMenuClip(null)}
                       >
                         <p className="px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">

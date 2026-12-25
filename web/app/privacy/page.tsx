@@ -20,7 +20,7 @@ export default function PrivacyPage() {
         <header>
           <Kicker>Legal &amp; GDPR</Kicker>
           <h1 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-white">Privacy Policy</h1>
-          <p className="mt-2 text-sm text-zinc-400">Last updated: December 24, 2026</p>
+          <p className="mt-2 text-sm text-zinc-400">Last updated: December 25, 2026</p>
         </header>
 
         <section className="space-y-3 text-sm leading-relaxed">
@@ -82,6 +82,28 @@ export default function PrivacyPage() {
           <p>
             Questions or complaints about your data? Send a support ticket from{' '}
             <a href="/account/billing" className="text-white underline underline-offset-4 hover:text-zinc-300">Account &amp; Billing</a>.
+          </p>
+        </section>
+        <section id="tiktok" className="space-y-3 text-sm leading-relaxed scroll-mt-24">
+          <h2 className="text-lg font-semibold text-white">6. TikTok Data</h2>
+          <p>
+            Connecting a TikTok account in CLIPEX Studio is optional. TikTok authenticates you and requests your authorization;
+            CLIPEX does not receive your TikTok password. The draft-upload workflow requests permission to read basic account
+            information and send a video you choose to your TikTok account as a draft.
+          </p>
+          <ul className="list-disc pl-5 space-y-1.5">
+            <li><strong>Data and purpose:</strong> We may receive basic account identifiers, display name and profile image information from TikTok. We keep the app-specific account ID, display name, image URL, granted permissions, connection status and authorization records needed to identify your selected account and maintain your approved connection.</li>
+            <li><strong>Draft uploads:</strong> For an upload you expressly choose, CLIPEX sends the selected video to TikTok, checks its processing status and keeps a record of the upload and relevant status or error information. Sending a draft does not publish that video publicly; open TikTok to review, edit and finish posting it yourself. A transfer already started may finish even if you disconnect afterward.</li>
+            <li><strong>Storage:</strong> Access and refresh tokens that CLIPEX retains are stored encrypted. When the Windows application connects through hosted CLIPEX, the service stores provider authorization and the desktop app keeps a local copy of connection details and a protected link credential. The desktop app can use a short-lived access token to send an authorized video without storing the provider refresh token on the PC. TikTok also processes the video and authorization under its own applicable terms and privacy policies.</li>
+            <li><strong>Disconnect:</strong> Choose Disconnect in Social accounts to remove the TikTok connection and the associated stored TikTok authorization and profile information from that CLIPEX account. Still-scheduled transfers targeting the removed connection are cancelled. CLIPEX removes TikTok-returned post identifiers, links and related status and analytics from its post records; your own post titles, dates and editing history may remain. CLIPEX attempts to revoke the TikTok grant where appropriate. If TikTok is unavailable or the same grant is shared, it may not be able to revoke the grant immediately. You can also remove CLIPEX&apos;s access in TikTok&apos;s app-permission settings.</li>
+            <li><strong>Desktop and account deletion:</strong> When the desktop application can reach hosted CLIPEX while signed in, disconnecting removes the hosted connection and its local copy. If the application has signed out, removing the local connection may not remove the hosted one; in that case sign in on the website and disconnect there. Deleting your hosted CLIPEX account from Account &amp; Billing deletes the hosted social connection and related social records, with provider access withdrawn where possible. If you have the desktop application, remove its local connections separately. Videos, drafts and posts already delivered to TikTok remain controlled by you and TikTok; delete those in TikTok if desired.</li>
+          </ul>
+          <p>
+            The Account &amp; Billing JSON export may not include all records associated with your TikTok connection.
+            A separate retention period for these records and backups is not stated here. To request assistance with access
+            to or erasure of data associated with your TikTok connection, use Help &amp; Support in{' '}
+            <a href="/account/billing" className="text-white underline underline-offset-4 hover:text-zinc-300">Account &amp; Billing</a>.
+            Never send your TikTok password or an access token in a support request.
           </p>
         </section>
       </article>

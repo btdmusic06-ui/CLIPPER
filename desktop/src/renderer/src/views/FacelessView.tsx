@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import * as api from '../lib/api';
 import { shareOrSaveMediaUrl } from '../lib/files';
-import type { FacelessJob, FacelessOptions, FacelessVisualModeId, RenderEngineId } from '../lib/types';
+import type { FacelessJob, FacelessOptions, FacelessVisualModeId, RenderEngineId, ScriptDraft } from '../lib/types';
 
 const STARTER_SCRIPTS: Array<{ label: string; hook: string; script: string; theme: string }> = [
   {
@@ -137,10 +137,13 @@ function formatBytes(bytes?: number | null): string {
 export function FacelessView({
   offline,
   initialScript = '',
+  initialBrief = '',
   onNotify,
 }: {
   offline: boolean;
   initialScript?: string;
+  /** A plain description from Home; the local AI model turns it into a hook and script to review. */
+  initialBrief?: string;
   onNotify: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }) {
   const [options, setOptions] = useState<FacelessOptions>(FALLBACK_OPTIONS);
@@ -161,6 +164,10 @@ export function FacelessView({
   const [savingVideo, setSavingVideo] = useState(false);
   const [error, setError] = useState('');
   const pollRef = useRef<number | null>(null);
+  const [drafting, setDrafting] = useState('');
+  const [draftNote, setDraftNote] = useState('');
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const briefStarted = useRef(false);
 
   const selectedJob = useMemo(
     () => jobs.find((j) => j.id === selectedId) ?? jobs[0] ?? null,
@@ -192,6 +199,62 @@ export function FacelessView({
     }).catch(() => {});
     void loadJobs();
   }, [offline, loadJobs]);
+
+  const showDraft = useCallback(
+    (draft: ScriptDraft | null, failure?: string) => {
+      setDrafting('');
+      setDraftId(null);
+      if (draft?.status === 'done' && draft.result) {
+        setHook(draft.result.hook.slice(0, 180));
+        setScript(draft.result.script);
+        setDraftNote(`Written by ${draft.model || 'the local AI model'} from your description. Read it through and change anything before you make the video.`);
+        onNotify('Your script is ready to review.', 'success');
+        return;
+      }
+      const brief = initialBrief.trim();
+      setScript((current) => current || brief);
+      setDraftNote(`${draft?.error || failure || 'The script could not be written.'} Your description is in the script box: edit it into the words you want spoken.`);
+    },
+    [initialBrief, onNotify],
+  );
+  // The poller reads the latest showDraft without restarting when the parent re-renders.
+  const showDraftRef = useRef(showDraft);
+  showDraftRef.current = showDraft;
+
+  // Start writing a script once for a description handed over from Home or Trend research.
+  useEffect(() => {
+    const brief = initialBrief.trim();
+    if (!brief || offline || briefStarted.current) return;
+    briefStarted.current = true;
+    setDrafting(brief);
+    setDraftNote('');
+    api
+      .startScriptDraft(brief)
+      .then((draft) => (draft.status === 'working' ? setDraftId(draft.id) : showDraft(draft)))
+      .catch((e) => showDraft(null, e instanceof Error ? e.message : undefined));
+  }, [initialBrief, offline, showDraft]);
+
+  // Follow the draft until the model answers; safe to stop and start again.
+  useEffect(() => {
+    if (!draftId) return;
+    let stopped = false;
+    let timer = 0;
+    const tick = async () => {
+      try {
+        const draft = await api.getScriptDraft(draftId);
+        if (stopped) return;
+        if (draft.status === 'working') timer = window.setTimeout(tick, 2000);
+        else showDraftRef.current(draft);
+      } catch (e) {
+        if (!stopped) showDraftRef.current(null, e instanceof Error ? e.message : undefined);
+      }
+    };
+    timer = window.setTimeout(tick, 2000);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [draftId]);
 
   useEffect(() => {
     const hasActive = jobs.some((j) => j.status === 'queued' || j.status === 'processing');
@@ -279,7 +342,7 @@ export function FacelessView({
   return (
     <div className="mx-auto max-w-[1220px] space-y-6 pb-12">
       {/* Header Banner */}
-      <div className="relative overflow-hidden rounded-3xl border border-white/[0.08] bg-[#141418] p-6 sm:p-6">
+      <div className="relative overflow-hidden rounded-3xl border border-white/[0.08] bg-layer-1 p-6 sm:p-6">
         <div
           className="pointer-events-none absolute inset-0 opacity-30"
           style={{
@@ -314,7 +377,7 @@ export function FacelessView({
         {/* Left: Script & Style Controls */}
         <form
           onSubmit={(e) => void handleGenerate(e)}
-          className="space-y-6 rounded-[24px] border border-white/[0.08] bg-[#141418] p-6 sm:p-6"
+          className="space-y-6 rounded-[24px] border border-white/[0.08] bg-layer-1 p-6 sm:p-6"
         >
           {/* Starter Scripts */}
           <div className="flex flex-wrap items-center gap-2">
@@ -326,13 +389,25 @@ export function FacelessView({
                 key={s.label}
                 type="button"
                 onClick={() => applyStarter(s)}
-                className="rounded-full border border-white/[0.1] bg-[#1c1c22] px-3 py-1 text-[11.5px] font-medium text-zinc-200 transition-colors hover:border-sky-400/50 hover:text-sky-200"
+                className="rounded-full border border-white/[0.1] bg-layer-2 px-3 py-1 text-[11.5px] font-medium text-zinc-200 transition-colors hover:border-sky-400/50 hover:text-sky-200"
               >
                 <Wand2 className="mr-1 inline h-3 w-3 text-violet-300" />
                 {s.label}
               </button>
             ))}
           </div>
+
+          {drafting ? (
+            <div role="status" className="flex items-start gap-3 rounded-xl border border-violet-400/30 bg-violet-500/10 px-4 py-3 text-xs text-violet-100">
+              <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
+              <div>
+                <p className="font-semibold">Writing a script from your description…</p>
+                <p className="mt-0.5 text-violet-200/80">“{drafting.slice(0, 140)}” · The first run after the PC starts can take a few minutes while the AI model loads.</p>
+              </div>
+            </div>
+          ) : draftNote ? (
+            <p className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-[11px] text-zinc-300">{draftNote}</p>
+          ) : null}
 
           {/* Hook Input */}
           <div className="space-y-1.5">
@@ -346,7 +421,7 @@ export function FacelessView({
               value={hook}
               onChange={(e) => setHook(e.target.value)}
               placeholder="e.g. Most creators lose 70% of viewers in the first two seconds."
-              className="w-full rounded-xl border border-white/[0.09] bg-[#1d1d23] px-4 py-2.5 text-sm text-white placeholder:text-zinc-500 outline-none transition-colors focus:border-sky-400/60"
+              className="w-full rounded-xl border border-white/[0.09] bg-layer-2 px-4 py-2.5 text-sm text-white placeholder:text-zinc-500 outline-none transition-colors focus:border-sky-400/60"
             />
           </div>
 
@@ -364,7 +439,7 @@ export function FacelessView({
               value={script}
               onChange={(e) => setScript(e.target.value)}
               placeholder="Write what the narrator should say. Each sentence becomes a synced visual beat with dynamic captions — no face on screen."
-              className="w-full resize-y rounded-xl border border-white/[0.09] bg-[#1d1d23] px-4 py-3 text-sm leading-relaxed text-white placeholder:text-zinc-500 outline-none transition-colors focus:border-violet-400/60"
+              className="w-full resize-y rounded-xl border border-white/[0.09] bg-layer-2 px-4 py-3 text-sm leading-relaxed text-white placeholder:text-zinc-500 outline-none transition-colors focus:border-violet-400/60"
             />
           </div>
 
@@ -385,7 +460,7 @@ export function FacelessView({
                     className={`group flex items-center gap-2 rounded-xl border p-3 text-left transition-all ${
                       active
                         ? 'border-sky-400/65 bg-sky-500/10'
-                        : 'border-white/[0.08] bg-[#1b1b21] hover:border-white/20'
+                        : 'border-white/[0.08] bg-layer-2 hover:border-white/20'
                     }`}
                   >
                     <span
@@ -412,7 +487,7 @@ export function FacelessView({
               <select
                 value={voice}
                 onChange={(e) => setVoice(e.target.value)}
-                className="w-full rounded-xl border border-white/[0.09] bg-[#1d1d23] px-3 py-2.5 text-xs font-medium text-white outline-none focus:border-sky-400/60"
+                className="w-full rounded-xl border border-white/[0.09] bg-layer-2 px-3 py-2.5 text-xs font-medium text-white outline-none focus:border-sky-400/60"
               >
                 {options.voices.map((v) => (
                   <option key={v.id} value={v.id}>
@@ -435,7 +510,7 @@ export function FacelessView({
                       className={`rounded-xl border py-2 text-xs font-semibold transition-colors ${
                         active
                           ? 'border-orange-400/65 bg-orange-500/15 text-orange-100'
-                          : 'border-white/[0.08] bg-[#1b1b21] text-zinc-300 hover:border-white/20'
+                          : 'border-white/[0.08] bg-layer-2 text-zinc-300 hover:border-white/20'
                       }`}
                     >
                       {ar.id}
@@ -468,7 +543,7 @@ export function FacelessView({
                     className={`rounded-xl border px-4 py-2.5 text-left transition-colors ${
                       active
                         ? 'border-sky-400/70 bg-sky-500/15 text-white'
-                        : 'border-white/[0.08] bg-[#1b1b21] text-zinc-300 hover:border-white/20'
+                        : 'border-white/[0.08] bg-layer-2 text-zinc-300 hover:border-white/20'
                     } ${disabled ? 'cursor-not-allowed opacity-45' : ''}`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -523,7 +598,7 @@ export function FacelessView({
                         className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
                           active
                             ? 'border-sky-400/70 bg-sky-500/15 text-white'
-                            : 'border-white/[0.08] bg-[#1b1b21] text-zinc-300 hover:border-white/20'
+                            : 'border-white/[0.08] bg-layer-2 text-zinc-300 hover:border-white/20'
                         }`}
                       >
                         {eng.label}
@@ -546,7 +621,7 @@ export function FacelessView({
                             className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                               active
                                 ? 'border-purple-400/70 bg-purple-500/15 text-white'
-                                : 'border-white/[0.08] bg-[#1b1b21] text-zinc-300 hover:border-white/20'
+                                : 'border-white/[0.08] bg-layer-2 text-zinc-300 hover:border-white/20'
                             }`}
                           >
                             {tpl.label}
@@ -575,7 +650,7 @@ export function FacelessView({
                       className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium capitalize transition-colors ${
                         active
                           ? 'border-violet-400/70 bg-violet-500/20 text-violet-100'
-                          : 'border-white/[0.08] bg-[#1b1b21] text-zinc-300 hover:border-white/20'
+                          : 'border-white/[0.08] bg-layer-2 text-zinc-300 hover:border-white/20'
                       }`}
                     >
                       {style}
@@ -599,7 +674,7 @@ export function FacelessView({
                       className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-all ${
                         active
                           ? 'border-white/50 bg-white/10 text-white'
-                          : 'border-white/[0.08] bg-[#1b1b21] text-zinc-400 hover:border-white/20'
+                          : 'border-white/[0.08] bg-layer-2 text-zinc-400 hover:border-white/20'
                       }`}
                     >
                       <span
@@ -614,7 +689,7 @@ export function FacelessView({
           </div>
 
           {/* Ambient Music Toggle */}
-          <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/[0.08] bg-[#1b1b21] px-4 py-2.5">
+          <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/[0.08] bg-layer-2 px-4 py-2.5">
             <span className="flex items-center gap-2 text-xs font-medium text-zinc-200">
               <Music2 className="h-4 w-4 text-violet-300" />
               Include subtle ambient synth bed underneath voiceover
@@ -657,7 +732,7 @@ export function FacelessView({
 
         {/* Right: Live Preview + Recent Outputs */}
         <div className="space-y-6">
-          <div className="rounded-[24px] border border-white/[0.08] bg-[#141418] p-6">
+          <div className="rounded-[24px] border border-white/[0.08] bg-layer-1 p-6">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-white">Preview & Export</h2>
               {selectedJob?.status === 'complete' && selectedJob.has_output ? (
@@ -692,7 +767,7 @@ export function FacelessView({
 
             {selectedJob ? (
               isRendering ? (
-                <div className="space-y-4 rounded-2xl border border-violet-400/30 bg-[#1a1a22] p-6 text-center">
+                <div className="space-y-4 rounded-2xl border border-violet-400/30 bg-layer-2 p-6 text-center">
                   <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-sky-400/35 bg-sky-500/15">
                     <Loader2 className="h-6 w-6 animate-spin text-sky-300" />
                   </div>
@@ -753,7 +828,7 @@ export function FacelessView({
                 </div>
               ) : null
             ) : (
-              <div className="grid min-h-[260px] place-items-center rounded-2xl border border-dashed border-white/[0.12] bg-[#18181e] p-6 text-center">
+              <div className="grid min-h-[260px] place-items-center rounded-2xl border border-dashed border-white/[0.12] bg-layer-2 p-6 text-center">
                 <div className="space-y-2">
                   <Clapperboard className="mx-auto h-8 w-8 text-violet-300/70" />
                   <p className="text-sm font-medium text-zinc-200">Your faceless video will appear here</p>
@@ -767,7 +842,7 @@ export function FacelessView({
 
           {/* Recent History */}
           {jobs.length > 0 ? (
-            <div className="rounded-[24px] border border-white/[0.08] bg-[#141418] p-6 space-y-3">
+            <div className="rounded-[24px] border border-white/[0.08] bg-layer-1 p-6 space-y-3">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                 Recent Faceless Videos ({jobs.length})
               </h3>
@@ -781,7 +856,7 @@ export function FacelessView({
                       className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border p-3 transition-colors ${
                         active
                           ? 'border-sky-400/50 bg-sky-500/10'
-                          : 'border-white/[0.07] bg-[#1b1b21] hover:border-white/20'
+                          : 'border-white/[0.07] bg-layer-2 hover:border-white/20'
                       }`}
                     >
                       <div className="min-w-0">

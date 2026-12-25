@@ -1,6 +1,17 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowLeftToLine,
+  Captions,
+  Eraser,
+  MonitorPlay,
+  TrendingUp,
+  Film,
+  Languages,
+  LayoutGrid,
+  Mic,
+  Plus,
+  Sparkles,
+  ImageIcon,
   BarChart2,
   BookOpen,
   CalendarDays,
@@ -17,7 +28,7 @@ import {
   Link2,
   LogOut,
   PanelLeftOpen,
-  Plug,
+  Compass,
   UserPlus,
   Users,
   X,
@@ -43,7 +54,12 @@ export type StudioView =
   | 'teams'
   | 'gallery'
   | 'api'
-  | 'engines';
+  | 'engines'
+  | 'tools'
+  | 'voice'
+  | 'cutout'
+  | 'videotools'
+  | 'trends';
 
 export type ProducerTabId = 'produce' | 'comments' | 'thumbnails' | 'captions' | 'dubbing' | 'search';
 
@@ -58,6 +74,32 @@ interface NavItem {
   dot?: boolean;
 }
 
+const CREATE_MENU: Array<{
+  heading: string;
+  items: Array<{ label: string; icon: typeof Plus; view: StudioView; tab?: ProducerTabId }>;
+}> = [
+  {
+    heading: 'Make',
+    items: [
+      { label: 'Shorts from a long video', icon: Film, view: 'home' },
+      { label: 'Faceless video', icon: Clapperboard, view: 'faceless' },
+      { label: 'AI video', icon: Sparkles, view: 'videogen' },
+      { label: 'Voiceover', icon: Mic, view: 'voice' },
+    ],
+  },
+  {
+    heading: 'Quick tools',
+    items: [
+      { label: 'Auto captions', icon: Captions, view: 'producer', tab: 'captions' },
+      { label: 'Video dubbing', icon: Languages, view: 'producer', tab: 'dubbing' },
+      { label: 'Remove background', icon: Eraser, view: 'cutout' },
+      { label: 'Video tools', icon: MonitorPlay, view: 'videotools' },
+      { label: 'Thumbnails', icon: ImageIcon, view: 'producer', tab: 'thumbnails' },
+      { label: 'All tools', icon: LayoutGrid, view: 'tools' },
+    ],
+  },
+];
+
 export interface StudioSidebarProps {
   activeView: StudioView;
   activeProducerTab: ProducerTabId;
@@ -70,6 +112,7 @@ export interface StudioSidebarProps {
   onToggleCollapse: () => void;
   onCloseMobile: () => void;
   onNavigate: (view: StudioView, producerTab?: ProducerTabId) => void;
+  onOpenQuickTour: () => void;
   onLogout: () => Promise<void>;
   onOpenUpgrade?: () => void;
   desktopBridge?: {
@@ -90,6 +133,7 @@ export function StudioSidebar({
   onToggleCollapse,
   onCloseMobile,
   onNavigate,
+  onOpenQuickTour,
   onLogout,
   onOpenUpgrade,
   desktopBridge,
@@ -97,6 +141,16 @@ export function StudioSidebar({
   const [teams, setTeams] = useState<TeamItem[]>([]);
   const [workspaceId, setWorkspaceId] = useState<string>('personal');
   const [wsMenuOpen, setWsMenuOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+
+  useEffect(() => {
+    if (!createOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setCreateOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [createOpen]);
 
   const accountEmail = account?.email ?? '';
   useEffect(() => {
@@ -134,6 +188,7 @@ export function StudioSidebar({
       items: [
         { id: 'home', label: 'Home', icon: Home, targetView: 'home' },
         { id: 'projects', label: 'My projects', icon: FolderOpen, targetView: 'projects', badge: projectsCount || undefined },
+        { id: 'tools', label: 'All tools', icon: LayoutGrid, targetView: 'tools' },
         { id: 'faceless', label: 'Faceless video', icon: Clapperboard, targetView: 'faceless' },
         { id: 'brand', label: 'Brand kit', icon: Layers, targetView: 'brand', crown: true, dot: true },
         { id: 'assets', label: 'Asset library', icon: Library, targetView: 'assets' },
@@ -142,6 +197,7 @@ export function StudioSidebar({
     {
       heading: 'Post',
       items: [
+        { id: 'trends', label: 'Trend research', icon: TrendingUp, targetView: 'trends' },
         { id: 'calendar', label: 'Calendar', icon: CalendarDays, targetView: 'calendar', badge: plansCount || undefined },
         { id: 'analytics', label: 'Analytics', icon: BarChart2, targetView: 'analytics' },
         { id: 'socials', label: 'Social accounts', icon: Link2, targetView: 'socials' },
@@ -150,6 +206,9 @@ export function StudioSidebar({
   ];
 
   function isItemActive(targetView: StudioView): boolean {
+    if (targetView === 'tools') {
+      return activeView === 'tools' || activeView === 'voice' || activeView === 'cutout' || activeView === 'videotools';
+    }
     if (targetView === 'projects') {
       return activeView === 'projects' || activeView === 'results' || activeView === 'editor';
     }
@@ -169,7 +228,7 @@ export function StudioSidebar({
   const sidebarContent = (isMobile: boolean) => {
     const showFull = isMobile || !collapsed;
     return (
-      <div className="flex h-full flex-col bg-[#141416]">
+      <div className="flex h-full flex-col bg-layer-1">
         {/* Brand Header */}
         <div className={`flex h-14 items-center ${showFull ? 'justify-between px-4' : 'justify-center px-2'}`}>
           <button
@@ -191,7 +250,7 @@ export function StudioSidebar({
             <button
               type="button"
               onClick={onCloseMobile}
-              className="grid h-8 w-8 place-items-center rounded-lg border border-white/[0.08] bg-[#1c1c20] text-zinc-400 hover:bg-[#25252b] hover:text-white"
+              className="grid h-8 w-8 place-items-center rounded-lg border border-white/[0.08] bg-layer-2 text-zinc-400 hover:bg-layer-3 hover:text-white"
               aria-label="Close navigation"
             >
               <X className="h-4 w-4" />
@@ -200,7 +259,7 @@ export function StudioSidebar({
             <button
               type="button"
               onClick={onToggleCollapse}
-              className="grid h-8 w-8 place-items-center rounded-lg border border-white/[0.08] bg-[#1c1c20] text-zinc-400 transition-colors hover:bg-[#25252b] hover:text-white"
+              className="grid h-8 w-8 place-items-center rounded-lg border border-white/[0.08] bg-layer-2 text-zinc-400 transition-colors hover:bg-layer-3 hover:text-white"
               title="Collapse sidebar"
               aria-label="Collapse sidebar"
             >
@@ -230,15 +289,15 @@ export function StudioSidebar({
             <button
               type="button"
               onClick={() => setWsMenuOpen((v) => !v)}
-              className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#1a1a1e] p-3 text-left transition-colors hover:border-white/15 hover:bg-[#202025]"
+              className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-layer-2 p-3 text-left transition-colors hover:border-white/15 hover:bg-layer-2"
             >
               <div className="flex min-w-0 items-center gap-2">
                 <div className="relative shrink-0">
-                  <span className="grid h-8 w-8 place-items-center rounded-full bg-[#2a2a32] text-xs font-semibold text-white">
+                  <span className="grid h-8 w-8 place-items-center rounded-full bg-layer-4 text-xs font-semibold text-white">
                     {workspaceLabel.slice(0, 1).toUpperCase()}
                   </span>
                   {offline ? (
-                    <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#1a1a1e] bg-red-500" />
+                    <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-layer-2 bg-red-500" />
                   ) : null}
                 </div>
                 <div className="min-w-0">
@@ -259,7 +318,7 @@ export function StudioSidebar({
             </button>
 
             {wsMenuOpen ? (
-              <div className="studio-menu absolute left-3 right-3 top-[66px] z-40 origin-top rounded-2xl border border-white/12 bg-[#1c1c21] p-2 shadow-2xl space-y-1">
+              <div className="studio-menu absolute left-3 right-3 top-[66px] z-40 origin-top rounded-2xl border border-white/12 bg-layer-2 p-2 shadow-2xl space-y-1">
                 {account ? (
                   <div className="px-2.5 py-1.5 border-b border-white/[0.06]">
                     <p className="truncate text-xs font-medium text-white">{account.email}</p>
@@ -276,7 +335,7 @@ export function StudioSidebar({
                     setWsMenuOpen(false);
                   }}
                   className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs ${
-                    workspaceId === 'personal' ? 'bg-[#2a2a30] text-white' : 'text-zinc-300 hover:bg-white/[0.05]'
+                    workspaceId === 'personal' ? 'bg-layer-4 text-white' : 'text-zinc-300 hover:bg-white/[0.05]'
                   }`}
                 >
                   <span>Personal Studio</span>
@@ -292,7 +351,7 @@ export function StudioSidebar({
                       setWsMenuOpen(false);
                     }}
                     className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs ${
-                      workspaceId === team.id ? 'bg-[#2a2a30] text-white' : 'text-zinc-300 hover:bg-white/[0.05]'
+                      workspaceId === team.id ? 'bg-layer-4 text-white' : 'text-zinc-300 hover:bg-white/[0.05]'
                     }`}
                   >
                     <span className="truncate">{team.name}</span>
@@ -378,7 +437,7 @@ export function StudioSidebar({
               }}
               className={`mt-2 flex w-full items-center gap-2 rounded-xl border border-white/[0.08] px-3 py-2 text-[13px] font-medium transition-colors ${
                 activeView === 'teams'
-                  ? 'bg-[#232327] text-white'
+                  ? 'bg-layer-3 text-white'
                   : 'text-zinc-200 hover:bg-white/[0.04]'
               }`}
             >
@@ -393,7 +452,7 @@ export function StudioSidebar({
               type="button"
               onClick={() => setWsMenuOpen((v) => !v)}
               title={workspaceLabel}
-              className="grid h-9 w-9 place-items-center rounded-full bg-[#2a2a32] text-xs font-semibold text-white hover:bg-[#34343e]"
+              className="grid h-9 w-9 place-items-center rounded-full bg-layer-4 text-xs font-semibold text-white hover:bg-layer-4"
             >
               {workspaceLabel.slice(0, 1).toUpperCase()}
             </button>
@@ -406,7 +465,7 @@ export function StudioSidebar({
               <UserPlus className="h-4 w-4" />
             </button>
             {wsMenuOpen && account ? (
-              <div className="studio-menu absolute left-16 top-20 z-40 w-56 origin-top-left rounded-2xl border border-white/12 bg-[#1c1c21] p-2 shadow-2xl space-y-1">
+              <div className="studio-menu absolute left-16 top-20 z-40 w-56 origin-top-left rounded-2xl border border-white/12 bg-layer-2 p-2 shadow-2xl space-y-1">
                 <p className="truncate px-2 py-1 text-xs font-medium text-white">{account.email}</p>
                 <a
                   href="/account/billing"
@@ -429,8 +488,62 @@ export function StudioSidebar({
           </div>
         )}
 
+        {/* Create menu */}
+        <div className={`relative mt-4 ${showFull ? 'px-2.5' : 'flex justify-center px-2'}`}>
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={createOpen}
+            title="Create"
+            onClick={() => setCreateOpen((open) => !open)}
+            className={`studio-cta flex items-center justify-center gap-2 rounded-xl bg-white font-semibold text-canvas transition-colors hover:bg-zinc-200 ${
+              showFull ? 'w-full px-3 py-2 text-[13px]' : 'h-10 w-10'
+            }`}
+          >
+            <Plus className="h-4 w-4" />
+            {showFull ? <span>Create</span> : null}
+          </button>
+          {createOpen ? (
+            <>
+              <div className="fixed inset-0 z-30" aria-hidden="true" onClick={() => setCreateOpen(false)} />
+              <div
+                role="menu"
+                aria-label="Create"
+                className={`studio-menu absolute z-40 w-60 rounded-2xl border border-white/12 bg-layer-2 p-2 shadow-2xl ${
+                  showFull ? 'left-2.5 top-full mt-1.5' : 'left-14 top-0'
+                }`}
+              >
+                {CREATE_MENU.map((group) => (
+                  <div key={group.heading} className="py-1">
+                    <p className="px-2 pb-1 text-[10.5px] font-medium uppercase tracking-wide text-zinc-500">{group.heading}</p>
+                    {group.items.map((entry) => {
+                      const EntryIcon = entry.icon;
+                      return (
+                        <button
+                          key={entry.label}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setCreateOpen(false);
+                            onNavigate(entry.view, entry.tab);
+                            if (isMobile) onCloseMobile();
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-[13px] text-zinc-200 hover:bg-white/[0.06] hover:text-white"
+                        >
+                          <EntryIcon className="h-4 w-4 shrink-0 text-zinc-400" />
+                          <span className="truncate">{entry.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : null}
+        </div>
+
         {/* Primary Navigation Sections */}
-        <nav className="mt-4 flex-1 space-y-6 overflow-y-auto px-2.5">
+        <nav className="mt-3 flex-1 space-y-6 overflow-y-auto px-2.5">
           {sections.map((section) => (
             <div key={section.heading} className="space-y-0.5">
               {showFull ? (
@@ -452,7 +565,7 @@ export function StudioSidebar({
                       showFull ? 'gap-2 px-2.5 py-2' : 'justify-center p-3'
                     } ${
                       active
-                        ? 'bg-[#232327] font-medium text-white'
+                        ? 'bg-layer-3 font-medium text-white'
                         : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
                     }`}
                   >
@@ -495,7 +608,7 @@ export function StudioSidebar({
               showFull ? 'gap-2 px-2.5 py-2' : 'justify-center p-3'
             } ${
               isItemActive('labs')
-                ? 'bg-[#232327] font-medium text-white'
+                ? 'bg-layer-3 font-medium text-white'
                 : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
             }`}
           >
@@ -505,26 +618,20 @@ export function StudioSidebar({
 
           <button
             type="button"
-            title="MCP & API"
+            title="Quick tour"
+            aria-label="Quick tour"
+            aria-haspopup="dialog"
+            data-testid="quick-tour-open"
             onClick={() => {
-              onNavigate('api');
+              onOpenQuickTour();
               if (isMobile) onCloseMobile();
             }}
-            className={`flex w-full items-center rounded-lg transition-colors ${
+            className={`flex w-full items-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.05] hover:text-zinc-100 ${
               showFull ? 'gap-2 px-2.5 py-2' : 'justify-center p-3'
-            } ${
-              activeView === 'api'
-                ? 'bg-[#232327] font-medium text-white'
-                : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
             }`}
           >
-            <Plug className={`h-4 w-4 shrink-0 ${activeView === 'api' ? 'text-white' : 'text-zinc-400'}`} />
-            {showFull ? (
-              <>
-                <span className="truncate text-[13px]">MCP &amp; API</span>
-                <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-              </>
-            ) : null}
+            <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {showFull ? <span className="truncate text-[13px]">Quick tour</span> : null}
           </button>
 
           <a
@@ -568,7 +675,7 @@ export function StudioSidebar({
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div className="studio-overlay fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={onCloseMobile} />
-          <aside className="studio-drawer relative z-10 h-full w-[268px] max-w-[85vw] border-r border-white/10 bg-[#141416] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-2xl">
+          <aside className="studio-drawer relative z-10 h-full w-[268px] max-w-[85vw] border-r border-white/10 bg-layer-1 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-2xl">
             {sidebarContent(true)}
           </aside>
         </div>

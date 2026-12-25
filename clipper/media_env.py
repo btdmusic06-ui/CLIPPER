@@ -528,6 +528,12 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'clipanything_search': bool(cv.get('available')),
                 'catalog_search': bool(fts5.get('available')),
                 'ai_video_gen': bool(vgen.get('ready')),
+                'voice_studio': True,
+                'background_removal': True,
+                'caption_translation': True,
+                'video_tools': bool(ff.get('available') and fp.get('available')),
+                'trend_research': bool(yt.get('available')),
+                'script_writer': bool(ol.get('available') and ol.get('models')),
             },
             'wave_a': {
                 'api': 'ready',

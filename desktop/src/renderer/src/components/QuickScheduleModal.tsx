@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { CalendarDays, Sparkles, X } from 'lucide-react';
 import * as api from '../lib/api';
+import { isStudioSocialPlatform, onlyStudioPlatforms } from '../lib/studioSocialPlatforms';
 
 const PLATFORMS = [
   { id: 'youtube', label: 'YouTube Shorts', accent: 'border-rose-500/40 bg-rose-500/15 text-rose-200' },
@@ -47,6 +48,7 @@ export function QuickScheduleModal({
   useEffect(() => {
     if (!open) return;
     setError('');
+    setPlatform('youtube');
     setScheduledAt(defaultFutureLocal());
     setCaption(initialCaption);
     setHashtags([]);
@@ -75,6 +77,7 @@ export function QuickScheduleModal({
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError('');
+    if (!isStudioSocialPlatform(platform)) { setError('Select YouTube Shorts or TikTok.'); return; }
     if (!scheduledAt) {
       setError('Choose a future date and time.');
       return;
@@ -101,7 +104,7 @@ export function QuickScheduleModal({
       <form
         onSubmit={(e) => void submit(e)}
         onClick={(e) => e.stopPropagation()}
-        className="studio-dialog w-full max-w-lg rounded-2xl border border-white/12 bg-[#14141a] p-6 shadow-2xl space-y-4"
+        className="studio-dialog w-full max-w-lg rounded-2xl border border-white/12 bg-layer-1 p-6 shadow-2xl space-y-4"
       >
         <div className="flex items-start justify-between gap-2">
           <div>
@@ -124,8 +127,8 @@ export function QuickScheduleModal({
 
         <div className="space-y-2">
           <span className="text-xs font-medium text-zinc-400">Platform</span>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {PLATFORMS.map((item) => {
+          <div className="grid grid-cols-2 gap-2">
+            {onlyStudioPlatforms(PLATFORMS, (item) => item.id).map((item) => {
               const active = platform === item.id;
               return (
                 <button

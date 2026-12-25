@@ -26,6 +26,9 @@
       "@/*": [
         "./*"
       ],
+      "@shared/*": [
+        "../desktop/src/shared/*"
+      ],
       "@studio/*": [
         "../desktop/src/renderer/src/*"
       ],

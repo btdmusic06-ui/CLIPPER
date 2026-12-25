@@ -107,10 +107,13 @@ const QUALITY_NOTES: Record<VideoGenQuality, string> = {
 export function VideoGenView({
   offline,
   hostedGpu = false,
+  initialPrompt = '',
   onOpenInEditor,
   onNotify,
 }: {
   offline: boolean;
+  /** A scene described on Home: opens Text to Video with it. */
+  initialPrompt?: string;
   // Reached through the /gpu queue gateway: slower polling and a 4 MB upload cap.
   hostedGpu?: boolean;
   onOpenInEditor: (projectId: string) => void;
@@ -121,8 +124,8 @@ export function VideoGenView({
   const [jobs, setJobs] = useState<VideoGenJob[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
 
-  const [mode, setMode] = useState<VideoGenMode>('live_transition');
-  const [prompt, setPrompt] = useState(PROMPT_TEMPLATES[0]!.prompt);
+  const [mode, setMode] = useState<VideoGenMode>(initialPrompt.trim() ? 'text_to_video' : 'live_transition');
+  const [prompt, setPrompt] = useState(initialPrompt.trim() || PROMPT_TEMPLATES[0]!.prompt);
   const [negativePrompt, setNegativePrompt] = useState('');
   const [style, setStyle] = useState('anime_ink_wash');
   const [aspectRatio, setAspectRatio] = useState<VideoGenAspect>('9:16');
@@ -363,7 +366,7 @@ export function VideoGenView({
               </span>
             ) : status?.ready ? (
               <span className="inline-flex items-center gap-2 rounded-full border border-orange-400/35 bg-orange-400/12 px-3 py-1 font-mono text-[11px] text-orange-200">
-                <span className="h-1.5 w-1.5 rounded-full bg-orange-400 shadow-[0_0_6px_#ff5e1a]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-orange-400" />
                 Model Ready
               </span>
             ) : (
@@ -449,7 +452,7 @@ export function VideoGenView({
         {/* Left: Generator Form */}
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="lg:col-span-6 space-y-4 rounded-2xl border border-white/[0.08] bg-[#111115] p-6"
+          className="lg:col-span-6 space-y-4 rounded-2xl border border-white/[0.08] bg-layer-1 p-6"
         >
           {/* Mode Tabs */}
           <div className="space-y-2">
@@ -789,7 +792,7 @@ export function VideoGenView({
 
         {/* Right: Active Job Progress, Preview & History */}
         <div className="lg:col-span-6 space-y-4">
-          <div className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4 min-h-[380px] flex flex-col">
+          <div className="rounded-2xl border border-white/[0.08] bg-layer-1 p-6 space-y-4 min-h-[380px] flex flex-col">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-white">Preview &amp; Live Progress</h3>
               {selectedJob ? (
@@ -941,7 +944,7 @@ export function VideoGenView({
           </div>
 
           {/* History List */}
-          <div className="rounded-2xl border border-white/[0.08] bg-[#111115] p-4 space-y-3">
+          <div className="rounded-2xl border border-white/[0.08] bg-layer-1 p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold text-zinc-200">Recent Generations ({jobs.length})</h3>
               <button

@@ -6,7 +6,9 @@
     "dev": "next dev --port 3000",
     "build": "next build",
     "start": "next start --port 3000",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:qr": "node --test scripts/test-qr-signin.mjs",
+    "test:stale-build": "node --test scripts/test-stale-build.mjs"
   },
   "dependencies": {
     "@vercel/queue": "0.12.1",
@@ -14,6 +16,7 @@
     "motion": "^15.0.3",
     "next": "^15.5.0",
     "openid-client": "6.9.1",
+    "qrcode-generator": "2.0.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "zod": "^3.25.76"

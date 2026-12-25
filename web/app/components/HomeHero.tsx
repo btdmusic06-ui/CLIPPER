@@ -167,6 +167,16 @@ export function HomeHero() {
           </p>
           <div className={styles.heroActions}>
             <HeroImport compact align="left" />
+            <figure id="hero-phone-qr" aria-labelledby="hero-phone-qr-title" className="mt-5 flex w-full max-w-[25rem] items-center gap-3 rounded-xl border border-sky-200/20 bg-[#111724] p-3 sm:gap-4">
+              <img src="/brand/clipex-site-qr.png" alt="QR code for https://clipper.chaseros.eu/" width={330} height={330} className="block h-[132px] w-[132px] shrink-0 bg-white [image-rendering:pixelated]" decoding="async" />
+              <figcaption className="min-w-0">
+                <h2 id="hero-phone-qr-title" className="text-sm font-semibold leading-snug text-white">Scan to open CLIPEX on your phone</h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-300">Open in your mobile browser.</p>
+                <a href="https://clipper.chaseros.eu/" className="mt-1 inline-flex min-h-11 max-w-full items-center rounded-md text-xs font-medium text-sky-200 underline underline-offset-4 [overflow-wrap:anywhere] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-300">
+                  https://clipper.chaseros.eu/
+                </a>
+              </figcaption>
+            </figure>
           </div>
         </div>
 

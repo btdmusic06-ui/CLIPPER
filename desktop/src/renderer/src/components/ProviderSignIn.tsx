@@ -27,7 +27,7 @@ export function ProviderSignIn({ theme = 'dark' }: { theme?: 'dark' | 'light' } 
   const isLight = theme === 'light';
   return (
     <div className="space-y-2">
-      <div className={isLight ? 'pb-1 text-center text-[11px] text-[#8d8b84]' : 'pb-1 text-center text-[11px] text-[#7e818c]'}>
+      <div className={isLight ? 'pb-1 text-center text-[11px] text-[#5f6874]' : 'pb-1 text-center text-[11px] text-zinc-400'}>
         or continue with
       </div>
       <div className="flex flex-wrap justify-center gap-2">
@@ -37,8 +37,8 @@ export function ProviderSignIn({ theme = 'dark' }: { theme?: 'dark' | 'light' } 
             href={'/gpu/oauth/' + name}
             className={
               isLight
-                ? 'flex-1 min-w-[96px] flex items-center justify-center rounded-full bg-[#f4f3ef] px-3 py-2 text-[12px] font-semibold text-[#161820] shadow-[3px_3px_8px_rgba(168,165,156,0.5),-3px_-3px_8px_rgba(255,255,255,0.95)] hover:text-[#ea5a36] transition-colors'
-                : 'flex-1 min-w-[96px] flex items-center justify-center rounded-full bg-[#24262e] px-3 py-2 text-[12px] font-semibold text-[#f5f5f7] shadow-[4px_4px_10px_rgba(5,6,9,0.75),-3px_-3px_8px_rgba(255,255,255,0.04)] hover:text-[#ea5a36] transition-colors'
+                ? 'flex-1 min-w-[96px] flex items-center justify-center rounded-full bg-[#f7f8fa] px-3 py-2 text-[12px] font-semibold text-[#14161a] shadow-[3px_3px_8px_rgba(160,166,178,0.5),-3px_-3px_8px_rgba(255,255,255,0.95)] hover:text-[#8c9eff] transition-colors'
+                : 'flex-1 min-w-[96px] flex items-center justify-center rounded-full bg-layer-3 px-3 py-2 text-[12px] font-semibold text-white shadow-[4px_4px_10px_rgba(5,6,9,0.75),-3px_-3px_8px_rgba(255,255,255,0.04)] hover:text-[#8c9eff] transition-colors'
             }
           >
             {labels[name]}

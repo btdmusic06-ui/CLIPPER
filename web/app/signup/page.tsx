@@ -15,6 +15,7 @@ import {
   type PlanId,
 } from '../lib/authClient';
 import { SoftAuthCard } from '@studio/components/SoftAuthCard';
+import { PhoneQrSignIn } from '../components/PhoneQrSignIn';
 
 function parseRequestedPlan(raw: string | null): Exclude<PlanId, 'free'> | null {
   if (raw === 'starter' || raw === 'pro' || raw === 'business') return raw;
@@ -92,6 +93,12 @@ function SignupForm() {
     }
   }
 
+  async function handlePhoneSignIn() {
+    await refresh();
+    router.replace(safeNext);
+    router.refresh();
+  }
+
   const planNotice =
     requestedPlan && billingStatus.configured
       ? `Start free, then continue to ${planLabel(requestedPlan)} (${requestedInterval === 'year' ? 'Annual' : 'Monthly'})`
@@ -102,6 +109,7 @@ function SignupForm() {
       initialMode="join"
       allowJoin
       showProviders
+      phoneSignIn={<PhoneQrSignIn onSignedIn={handlePhoneSignIn} />}
       backendOffline={backendOffline}
       statusNote={statusNote}
       planNotice={planNotice}

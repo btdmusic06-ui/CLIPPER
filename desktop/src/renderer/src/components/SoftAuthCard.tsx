@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -16,8 +16,7 @@ import {
 } from 'lucide-react';
 import { ProviderSignIn } from './ProviderSignIn';
 import styles from './SoftAuthCard.module.css';
-
-const THEME_KEY = 'clipper_auth_theme';
+import { useStudioTheme } from '../lib/theme';
 const ORB_R = 63;
 const ORB_C = 2 * Math.PI * ORB_R;
 const BTN_R = 30.5;
@@ -28,6 +27,8 @@ export interface SoftAuthCardProps {
   allowJoin?: boolean;
   linkProviderLabel?: string | null;
   showProviders?: boolean;
+  /** Optional hosted-web-only phone sign-in; omitted by the native desktop renderer. */
+  phoneSignIn?: ReactNode;
   backendOffline?: boolean;
   backendStarting?: boolean;
   onRetryEngine?: () => void;
@@ -36,7 +37,6 @@ export interface SoftAuthCardProps {
   alreadySignedIn?: { email: string; continueHref: string } | null;
   statusNote?: string | null;
   externalError?: string | null;
-  footerStatus?: string | null;
   forgotHref?: string | null;
   planNotice?: string | null;
   overlay?: boolean;
@@ -54,6 +54,7 @@ export function SoftAuthCard({
   allowJoin = true,
   linkProviderLabel = null,
   showProviders = false,
+  phoneSignIn,
   backendOffline = false,
   backendStarting = false,
   onRetryEngine,
@@ -62,7 +63,6 @@ export function SoftAuthCard({
   alreadySignedIn = null,
   statusNote = null,
   externalError = null,
-  footerStatus = null,
   forgotHref = '/forgot-password',
   planNotice = null,
   overlay = false,
@@ -72,7 +72,7 @@ export function SoftAuthCard({
   onModeChange,
 }: SoftAuthCardProps) {
   const canJoin = allowJoin && !linkProviderLabel && typeof onJoin === 'function';
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useStudioTheme();
   const [mode, setMode] = useState<'signin' | 'join'>(canJoin ? initialMode : 'signin');
   const [step, setStep] = useState(0);
   const [slideDir, setSlideDir] = useState<'right' | 'left'>('right');
@@ -88,17 +88,6 @@ export function SoftAuthCard({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(THEME_KEY);
-      if (saved === 'light' || saved === 'dark') {
-        setTheme(saved);
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
-
-  useEffect(() => {
     if (phase === 'idle') {
       inputRef.current?.focus();
     }
@@ -110,15 +99,7 @@ export function SoftAuthCard({
   const errorMessage = localError || externalError;
 
   function toggleTheme() {
-    setTheme((prev) => {
-      const next = prev === 'dark' ? 'light' : 'dark';
-      try {
-        window.localStorage.setItem(THEME_KEY, next);
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
+    setTheme(theme === 'dark' ? 'light' : 'dark');
   }
 
   function switchMode(nextMode: 'signin' | 'join') {
@@ -516,20 +497,8 @@ export function SoftAuthCard({
               <ProviderSignIn theme={theme} />
             </div>
           ) : null}
-
-          {footerStatus ? (
-            <p className={styles.footerStatus}>
-              <span
-                style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: 999,
-                  backgroundColor: '#ff9a3c',
-                  display: 'inline-block',
-                }}
-              />
-              {footerStatus}
-            </p>
+          {phoneSignIn && mode === 'signin' && !linkProviderLabel && !alreadySignedIn && phase === 'idle' ? (
+            <div className={styles.providersWrap}>{phoneSignIn}</div>
           ) : null}
         </section>
       </div>

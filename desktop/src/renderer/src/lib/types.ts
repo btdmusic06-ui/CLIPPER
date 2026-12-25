@@ -106,6 +106,13 @@ export interface Capabilities {
   engines: Record<string, EngineFlag>;
   features: {
     ai_video_gen?: boolean;
+    manual_caption_cues?: boolean;
+    voice_studio?: boolean;
+    background_removal?: boolean;
+    caption_translation?: boolean;
+    video_tools?: boolean;
+    trend_research?: boolean;
+    script_writer?: boolean;
     url_import: boolean;
     auto_transcription: boolean;
     semantic_scoring: boolean;
@@ -385,6 +392,75 @@ export interface DubItem {
   voice?: string;
   download?: string;
   created_at?: string;
+}
+
+export type TrendFocus = 'any' | 'shorts' | 'long';
+
+export interface TrendVideo {
+  url: string;
+  title: string;
+  channel: string;
+  views: number | null;
+  duration: number | null;
+  thumbnail: string;
+}
+
+export interface TrendIdea {
+  title: string;
+  hook: string;
+  format: 'short' | 'long';
+  why: string;
+}
+
+export interface TrendReport {
+  topic: string;
+  focus: TrendFocus;
+  videos_read: number;
+  median_views: number | null;
+  month_median_views: number | null;
+  phrases: Array<{ phrase: string; videos: number }>;
+  rising_phrases: Array<{ phrase: string; videos: number }>;
+  hashtags: string[];
+  formats: Array<{ id: string; label: string; share: number; median_views: number | null; lift: number | null; example: string }>;
+  lengths: Array<{ id: string; label: string; share: number; median_views: number | null }>;
+  channels: Array<{ channel: string; videos: number }>;
+  top_videos: TrendVideo[];
+  rising_videos: TrendVideo[];
+  summary: string;
+  ideas: TrendIdea[];
+  plan: Array<{ day: number; title: string; format: 'short' | 'long'; note: string }>;
+  ideas_source: 'ai' | 'counts';
+  ai_model: string | null;
+  made_at: number;
+}
+
+export interface TrendJob {
+  id: string;
+  topic: string;
+  focus: TrendFocus;
+  status: 'queued' | 'working' | 'done' | 'error';
+  step: string;
+  error: string | null;
+  created_at: number;
+  finished_at: number | null;
+  report?: TrendReport | null;
+}
+
+export interface TrendStatus {
+  available: boolean;
+  ai_model: string | null;
+  focuses: TrendFocus[];
+  max_runs_per_hour: number;
+}
+
+export interface ScriptDraft {
+  id: string;
+  description: string;
+  seconds: number;
+  status: 'working' | 'done' | 'error';
+  error: string | null;
+  model: string | null;
+  result: { title: string; hook: string; script: string; seconds: number; words: number; estimated_seconds: number } | null;
 }
 
 export interface GalleryItem {
@@ -860,4 +936,57 @@ export interface SocialAnalyticsSummary {
   };
   by_platform: Record<string, { published: number; views: number; likes: number; comments: number; shares: number }>;
   recent_published: SocialPost[];
+}
+
+export interface StudioVoice {
+  id: string;
+  name: string;
+  locale: string;
+  language: string;
+  language_code: string;
+  gender: string;
+  personalities: string[];
+  styles: string[];
+}
+
+export interface CutoutStatus {
+  ready: boolean;
+  downloading: boolean;
+  progress: number;
+  size_mb: number;
+  error: string;
+}
+
+export type VideoToolId = 'stabilize' | 'slow_motion' | 'resize' | 'remove_background';
+
+export interface VideoToolsStatus {
+  available: boolean;
+  max_upload_mb: number;
+  tools: Record<VideoToolId, { label: string; max_seconds: number }>;
+  transparent_video: boolean;
+  background_model: CutoutStatus;
+}
+
+export interface VideoToolJob {
+  id: string;
+  tool: VideoToolId;
+  label: string;
+  options: Record<string, string | number | boolean>;
+  status: 'uploading' | 'queued' | 'working' | 'done' | 'error';
+  progress: number;
+  message: string;
+  error: string;
+  source_name: string;
+  duration: number;
+  jobs_ahead: number;
+  created_at: number;
+  finished_at: number | null;
+  expires_at: number | null;
+  output: { filename: string; size_bytes: number; media_type: string } | null;
+}
+
+export interface CaptionTranslation {
+  language: string;
+  engine: string;
+  segments: CaptionSegmentItem[];
 }

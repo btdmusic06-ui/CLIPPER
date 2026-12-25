@@ -130,7 +130,7 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
       </div>
 
       {/* API Keys */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
+      <section className="rounded-2xl border border-white/[0.08] bg-layer-1 p-6 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
             <KeyRound className="h-4 w-4 text-orange-400" /> Bearer API Keys
@@ -206,7 +206,7 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
       </section>
 
       {/* Webhooks */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
+      <section className="rounded-2xl border border-white/[0.08] bg-layer-1 p-6 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
             <Webhook className="h-4 w-4 text-orange-400" /> Event Webhooks

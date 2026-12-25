@@ -113,7 +113,7 @@ export function BrandKitView({
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="flex rounded-xl border border-white/[0.08] bg-[#111115] p-0.5 text-xs">
+          <div className="flex rounded-xl border border-white/[0.08] bg-layer-1 p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setSection('templates')}
@@ -140,12 +140,12 @@ export function BrandKitView({
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Sticky 9:16 Live Preview */}
           <div className="lg:col-span-4">
-            <div className="lg:sticky lg:top-20 rounded-2xl border border-white/[0.08] bg-[#111115] p-4 space-y-3">
+            <div className="lg:sticky lg:top-20 rounded-2xl border border-white/[0.08] bg-layer-1 p-4 space-y-3">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="font-mono uppercase tracking-[0.14em] text-zinc-500">Live 9:16 Preview</span>
                 <span className="font-mono text-orange-300">{kit.caption_style}</span>
               </div>
-              <div className="studio-stage-bg relative mx-auto aspect-[9/16] max-h-[460px] overflow-hidden rounded-2xl border border-white/12 shadow-2xl">
+              <div data-true-color className="studio-stage-bg relative mx-auto aspect-[9/16] max-h-[460px] overflow-hidden rounded-2xl border border-white/12 shadow-2xl">
                 <div className="absolute inset-0 bg-gradient-to-b from-violet-950/35 via-transparent to-black/85" />
                 <div className="absolute left-3 top-3 rounded-full bg-black/60 px-2 py-0.5 font-mono text-[9px] text-zinc-200">
                   {kit.name || 'Default template'}
@@ -193,7 +193,7 @@ export function BrandKitView({
 
           {/* Controls */}
           <div className="lg:col-span-8 space-y-6">
-            <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
+            <section className="rounded-2xl border border-white/[0.08] bg-layer-1 p-6 space-y-4">
               <div className="grid sm:grid-cols-2 gap-4">
                 <label className="block space-y-1.5 text-xs">
                   <span className="text-zinc-400">Template name</span>
@@ -230,7 +230,7 @@ export function BrandKitView({
                             : 'border-white/[0.08] bg-black/45 hover:border-white/20'
                         }`}
                       >
-                        <div className="grid h-12 place-items-center overflow-hidden rounded-xl bg-black/80 px-1">
+                        <div data-true-color className="grid h-12 place-items-center overflow-hidden rounded-xl bg-black/80 px-1">
                           <CaptionStylePreview
                             style={preset.id}
                             accent={kit.highlight}
@@ -249,7 +249,7 @@ export function BrandKitView({
               </div>
             </section>
 
-            <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
+            <section className="rounded-2xl border border-white/[0.08] bg-layer-1 p-6 space-y-4">
               <h3 className="text-sm font-semibold text-white">Typography &amp; Colors</h3>
               <div className="grid sm:grid-cols-2 gap-4 text-xs">
                 <div className="space-y-2">
@@ -353,7 +353,7 @@ export function BrandKitView({
               return (
                 <article
                   key={kind}
-                  className="flex flex-col justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#111115] p-6"
+                  className="flex flex-col justify-between gap-4 rounded-2xl border border-white/[0.08] bg-layer-1 p-6"
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
@@ -406,7 +406,7 @@ export function BrandKitView({
           </div>
 
           {/* Multi-Asset B-Roll Library */}
-          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
+          <section className="rounded-2xl border border-white/[0.08] bg-layer-1 p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-base font-semibold text-white">Multi-Asset B-Roll Library</h3>

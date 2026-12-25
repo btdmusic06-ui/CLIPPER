@@ -52,7 +52,7 @@ const QUICK_COMMANDS: Array<{
   { id: 'producer', label: 'AI Producer', hint: 'Multi-clip & reference style', view: 'producer', producerTab: 'produce', icon: Wand2 },
   { id: 'search', label: 'ClipAnything Search', hint: 'Find moments across footage', view: 'producer', producerTab: 'search', icon: Sparkles },
   { id: 'dubbing', label: 'AI Dubbing', hint: 'Offline voice dubbing', view: 'producer', producerTab: 'dubbing', icon: Languages },
-  { id: 'gallery', label: 'Inspiration Gallery', hint: 'Clone preset templates', view: 'gallery', icon: LayoutGrid },
+  { id: 'gallery', label: 'Clip templates', hint: 'Caption and layout looks for your clips', view: 'gallery', icon: LayoutGrid },
   { id: 'teams', label: 'Teams & RBAC', hint: 'Members & audit logs', view: 'teams', icon: Users },
   { id: 'api', label: 'API & Webhooks', hint: 'Keys & event webhooks', view: 'api', icon: KeyRound },
   { id: 'engines', label: 'Local Engines', hint: 'GPU, Whisper & FFmpeg status', view: 'engines', icon: Activity },
@@ -132,7 +132,7 @@ export function CommandSearchModal({
       onClick={onClose}
     >
       <div
-        className="studio-dialog w-full max-w-2xl overflow-hidden rounded-2xl border border-white/12 bg-[#131318] shadow-[0_24px_80px_rgba(4,7,24,0.32)]"
+        className="studio-dialog w-full max-w-2xl overflow-hidden rounded-2xl border border-white/12 bg-layer-1 shadow-[0_24px_80px_rgba(4,7,24,0.32)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 border-b border-white/[0.08] px-4 py-3.5">

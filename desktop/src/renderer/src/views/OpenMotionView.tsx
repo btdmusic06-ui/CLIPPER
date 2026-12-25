@@ -473,9 +473,9 @@ export function OpenMotionView({
   return (
     <div className="mx-auto max-w-[1200px] space-y-6 pb-14">
       {/* Header */}
-      <section className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#151518] p-6">
+      <section className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-white/[0.08] bg-layer-1 p-6">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#1c1c21] px-2.5 py-0.5 text-[11px] text-zinc-300">
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-layer-2 px-2.5 py-0.5 text-[11px] text-zinc-300">
             <Wand2 className="h-3 w-3 text-orange-400" />
             <span>OpenMotion Auto-Edit</span>
             <span className="text-zinc-500">·</span>
@@ -494,13 +494,13 @@ export function OpenMotionView({
             className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 font-mono ${
               status?.capabilities.nvenc
                 ? 'border-orange-500/30 bg-orange-500/10 text-orange-300'
-                : 'border-white/10 bg-[#1d1d22] text-zinc-300'
+                : 'border-white/10 bg-layer-2 text-zinc-300'
             }`}
           >
             <span className={`h-1.5 w-1.5 rounded-full ${offline ? 'bg-amber-400' : 'bg-orange-400'}`} />
             {offline ? 'Offline' : status?.capabilities.nvenc ? 'RTX NVENC' : 'FFmpeg CPU'}
           </span>
-          <span className="rounded-lg border border-white/[0.08] bg-[#1d1d22] px-2.5 py-1.5 font-mono text-zinc-300">
+          <span className="rounded-lg border border-white/[0.08] bg-layer-2 px-2.5 py-1.5 font-mono text-zinc-300">
             Storage: {status?.storage?.backend === 'r2' ? 'Cloudflare R2' : 'Private local'}
           </span>
         </div>
@@ -510,17 +510,17 @@ export function OpenMotionView({
         {/* Left column: Controls */}
         <div className="lg:col-span-7 space-y-6">
           {/* 1. Video Source */}
-          <section className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 sm:p-6 space-y-4">
+          <section className="rounded-2xl border border-white/[0.08] bg-layer-1 p-4 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
                 <Film className="h-4 w-4 text-zinc-400" /> 1. Choose video source
               </h3>
-              <div className="flex rounded-lg border border-white/[0.08] bg-[#0e0e10] p-0.5 text-[11px]">
+              <div className="flex rounded-lg border border-white/[0.08] bg-canvas p-0.5 text-[11px]">
                 <button
                   type="button"
                   onClick={() => setSourceMode('project')}
                   className={`rounded-md px-3 py-1 font-medium transition-colors ${
-                    sourceMode === 'project' ? 'bg-[#26262d] text-white' : 'text-zinc-400 hover:text-zinc-200'
+                    sourceMode === 'project' ? 'bg-layer-3 text-white' : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
                   Existing project / clip
@@ -529,7 +529,7 @@ export function OpenMotionView({
                   type="button"
                   onClick={() => setSourceMode('upload')}
                   className={`rounded-md px-3 py-1 font-medium transition-colors ${
-                    sourceMode === 'upload' ? 'bg-[#26262d] text-white' : 'text-zinc-400 hover:text-zinc-200'
+                    sourceMode === 'upload' ? 'bg-layer-3 text-white' : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
                   Upload new video
@@ -547,7 +547,7 @@ export function OpenMotionView({
                       setSelectedProjectId(e.target.value);
                       setSelectedClipIndex(0);
                     }}
-                    className="w-full rounded-xl border border-white/10 bg-[#0e0e10] px-3 py-2 text-xs text-white outline-none focus:border-white/25"
+                    className="w-full rounded-xl border border-white/10 bg-canvas px-3 py-2 text-xs text-white outline-none focus:border-white/25"
                   >
                     {completedProjects.length === 0 ? (
                       <option value="">No completed projects — upload a video</option>
@@ -567,7 +567,7 @@ export function OpenMotionView({
                     value={selectedClipIndex}
                     disabled={clipsProjectId !== selectedProjectId}
                     onChange={(e) => setSelectedClipIndex(Number(e.target.value))}
-                    className="w-full rounded-xl border border-white/10 bg-[#0e0e10] px-3 py-2 text-xs text-white outline-none focus:border-white/25"
+                    className="w-full rounded-xl border border-white/10 bg-canvas px-3 py-2 text-xs text-white outline-none focus:border-white/25"
                   >
                     <option value={0}>Full uploaded source video</option>
                     {projectClips.map((c, idx) => (
@@ -584,7 +584,7 @@ export function OpenMotionView({
                 </label>
               </div>
             ) : (
-              <label className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/15 bg-[#0e0e10]/70 px-4 py-6 text-center cursor-pointer hover:border-white/30 transition-colors">
+              <label className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/15 bg-canvas/70 px-4 py-6 text-center cursor-pointer hover:border-white/30 transition-colors">
                 <Upload className="h-5 w-5 text-zinc-400" />
                 <span className="text-xs font-medium text-white">
                   {videoFile ? videoFile.name : 'Click to select MP4, MOV, MKV, or WebM'}
@@ -603,7 +603,7 @@ export function OpenMotionView({
           </section>
 
           {/* 2. Editing Styles */}
-          <section className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 sm:p-6 space-y-4">
+          <section className="rounded-2xl border border-white/[0.08] bg-layer-1 p-4 sm:p-6 space-y-4">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
               <Sparkles className="h-4 w-4 text-zinc-400" /> 2. Select editing style
             </h3>
@@ -617,8 +617,8 @@ export function OpenMotionView({
                     onClick={() => applyStylePreset(st)}
                     className={`flex flex-col justify-between rounded-xl border p-4 text-left transition-all cursor-pointer ${
                       selected
-                        ? 'border-white/35 bg-[#1e1e24] ring-1 ring-white/15'
-                        : 'border-white/[0.07] bg-[#0e0e10]/60 hover:border-white/18 hover:bg-[#18181d]'
+                        ? 'border-white/35 bg-layer-2 ring-1 ring-white/15'
+                        : 'border-white/[0.07] bg-canvas/60 hover:border-white/18 hover:bg-layer-2'
                     }`}
                   >
                     <div>
@@ -648,7 +648,7 @@ export function OpenMotionView({
           </section>
 
           {/* 3. Brand Identity & Controls */}
-          <section className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 sm:p-6 space-y-4">
+          <section className="rounded-2xl border border-white/[0.08] bg-layer-1 p-4 sm:p-6 space-y-4">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
               <Palette className="h-4 w-4 text-zinc-400" /> 3. Brand identity, format &amp; copy
             </h3>
@@ -660,14 +660,14 @@ export function OpenMotionView({
                   value={brandName}
                   onChange={(e) => setBrandName(e.target.value)}
                   placeholder="e.g. Acme Studio"
-                  className="w-full rounded-xl border border-white/10 bg-[#0e0e10] px-3 py-2 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
+                  className="w-full rounded-xl border border-white/10 bg-canvas px-3 py-2 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
                 />
               </label>
 
               <label className="space-y-1.5">
                 <span className="text-[11px] font-medium text-zinc-400">Logo image (PNG / WebP / JPG)</span>
                 <div className="flex items-center gap-2">
-                  <label className="flex-1 truncate rounded-xl border border-white/10 bg-[#0e0e10] px-3 py-2 text-xs text-zinc-300 cursor-pointer hover:border-white/25">
+                  <label className="flex-1 truncate rounded-xl border border-white/10 bg-canvas px-3 py-2 text-xs text-zinc-300 cursor-pointer hover:border-white/25">
                     {logoFile ? logoFile.name : logoSavedName ? `Saved kit logo (${logoSavedName})` : 'Upload brand logo…'}
                     <input
                       type="file"
@@ -690,7 +690,7 @@ export function OpenMotionView({
 
               <label className="space-y-1.5">
                 <span className="text-[11px] font-medium text-zinc-400">Primary color</span>
-                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0e0e10] p-2">
+                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-canvas p-2">
                   <input
                     type="color"
                     value={primaryColor}
@@ -713,7 +713,7 @@ export function OpenMotionView({
 
               <label className="space-y-1.5">
                 <span className="text-[11px] font-medium text-zinc-400">Accent color</span>
-                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0e0e10] p-2">
+                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-canvas p-2">
                   <input
                     type="color"
                     value={accentColor}
@@ -741,7 +741,7 @@ export function OpenMotionView({
                 <select
                   value={platformId}
                   onChange={(e) => setPlatformId(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-[#0e0e10] px-3 py-2 text-xs text-white outline-none focus:border-white/25"
+                  className="w-full rounded-xl border border-white/10 bg-canvas px-3 py-2 text-xs text-white outline-none focus:border-white/25"
                 >
                   {platforms.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -756,7 +756,7 @@ export function OpenMotionView({
                 <select
                   value={resolution}
                   onChange={(e) => setResolution(e.target.value as '720p' | '1080p')}
-                  className="w-full rounded-xl border border-white/10 bg-[#0e0e10] px-3 py-2 text-xs text-white outline-none focus:border-white/25"
+                  className="w-full rounded-xl border border-white/10 bg-canvas px-3 py-2 text-xs text-white outline-none focus:border-white/25"
                 >
                   <option value="1080p">Full HD (1080p)</option>
                   <option value="720p">HD (720p)</option>
@@ -769,7 +769,7 @@ export function OpenMotionView({
                   value={headline}
                   onChange={(e) => setHeadline(e.target.value)}
                   placeholder="Optional hook headline"
-                  className="w-full rounded-xl border border-white/10 bg-[#0e0e10] px-3 py-2 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
+                  className="w-full rounded-xl border border-white/10 bg-canvas px-3 py-2 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
                 />
               </label>
 
@@ -779,7 +779,7 @@ export function OpenMotionView({
                   value={subtitle}
                   onChange={(e) => setSubtitle(e.target.value)}
                   placeholder="Shown in intro & lower-third"
-                  className="w-full rounded-xl border border-white/10 bg-[#0e0e10] px-3 py-2 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
+                  className="w-full rounded-xl border border-white/10 bg-canvas px-3 py-2 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
                 />
               </label>
             </div>
@@ -791,7 +791,7 @@ export function OpenMotionView({
                   value={outroCta}
                   onChange={(e) => setOutroCta(e.target.value)}
                   placeholder="e.g. Follow for daily drops"
-                  className="w-full rounded-xl border border-white/10 bg-[#0e0e10] px-3 py-2 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
+                  className="w-full rounded-xl border border-white/10 bg-canvas px-3 py-2 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
                 />
               </label>
               <label className="space-y-1.5">
@@ -800,7 +800,7 @@ export function OpenMotionView({
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
                   placeholder="e.g. crisp 15s cut, fade transitions"
-                  className="w-full rounded-xl border border-white/10 bg-[#0e0e10] px-3 py-2 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
+                  className="w-full rounded-xl border border-white/10 bg-canvas px-3 py-2 text-xs text-white placeholder:text-zinc-600 outline-none focus:border-white/25"
                 />
               </label>
             </div>
@@ -866,7 +866,7 @@ export function OpenMotionView({
                           className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
                             active
                               ? 'border-sky-400/70 bg-sky-500/15 text-white'
-                              : 'border-white/[0.08] bg-[#0e0e10] text-zinc-300 hover:border-white/20'
+                              : 'border-white/[0.08] bg-canvas text-zinc-300 hover:border-white/20'
                           }`}
                         >
                           {eng.label}
@@ -887,7 +887,7 @@ export function OpenMotionView({
                             className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                               active
                                 ? 'border-purple-400/70 bg-purple-500/15 text-white'
-                                : 'border-white/[0.08] bg-[#0e0e10] text-zinc-300 hover:border-white/20'
+                                : 'border-white/[0.08] bg-canvas text-zinc-300 hover:border-white/20'
                             }`}
                           >
                             {tpl.label}
@@ -902,7 +902,7 @@ export function OpenMotionView({
           </section>
 
           {/* 4. Reference Video Style Inspiration */}
-          <section className="rounded-2xl border border-white/[0.08] bg-[#151518] overflow-hidden">
+          <section className="rounded-2xl border border-white/[0.08] bg-layer-1 overflow-hidden">
             <button
               type="button"
               onClick={() => setRefOpen((v) => !v)}
@@ -919,7 +919,7 @@ export function OpenMotionView({
             {refOpen ? (
               <div className="border-t border-white/[0.06] px-4 py-4 sm:px-6 space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="flex-1 min-w-[200px] truncate rounded-xl border border-white/10 bg-[#0e0e10] px-3 py-2 text-xs text-zinc-300 cursor-pointer hover:border-white/25">
+                  <label className="flex-1 min-w-[200px] truncate rounded-xl border border-white/10 bg-canvas px-3 py-2 text-xs text-zinc-300 cursor-pointer hover:border-white/25">
                     {refFile ? refFile.name : 'Choose reference video (MP4/MOV/WebM)…'}
                     <input
                       type="file"
@@ -982,13 +982,13 @@ export function OpenMotionView({
 
         {/* Right column: Actions, Job Progress, Preview Player & Exports */}
         <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-20">
-          <section className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 sm:p-6 space-y-4">
+          <section className="rounded-2xl border border-white/[0.08] bg-layer-1 p-4 sm:p-6 space-y-4">
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 disabled={isRunning || submittingMode !== null || offline}
                 onClick={() => void startRender('preview')}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#222228] px-3 py-2.5 text-xs font-semibold text-white hover:bg-[#2c2c34] disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-layer-3 px-3 py-2.5 text-xs font-semibold text-white hover:bg-layer-4 disabled:opacity-50 cursor-pointer"
               >
                 {submittingMode === 'preview' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
                 Preview Edit
@@ -997,7 +997,7 @@ export function OpenMotionView({
                 type="button"
                 disabled={isRunning || submittingMode !== null || offline}
                 onClick={() => void startRender('export')}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-3 py-2.5 text-xs font-semibold text-[#10121a] hover:bg-zinc-200 disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-3 py-2.5 text-xs font-semibold text-canvas hover:bg-zinc-200 disabled:opacity-50 cursor-pointer"
               >
                 {submittingMode === 'export' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
                 Export Final MP4
@@ -1013,7 +1013,7 @@ export function OpenMotionView({
 
             {/* Active Background Job Progress */}
             {activeJob && isRunning ? (
-              <div className="rounded-xl border border-white/10 bg-[#0e0e10] p-4 space-y-2">
+              <div className="rounded-xl border border-white/10 bg-canvas p-4 space-y-2">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="inline-flex items-center gap-2 font-medium text-white">
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-400" />
@@ -1118,7 +1118,7 @@ export function OpenMotionView({
                   <button
                     type="button"
                     onClick={() => setShowMotionMd((v) => !v)}
-                    className="w-full rounded-lg border border-white/[0.07] bg-[#141418] px-3 py-1.5 text-[11px] text-zinc-300 hover:bg-[#1b1b21]"
+                    className="w-full rounded-lg border border-white/[0.07] bg-layer-1 px-3 py-1.5 text-[11px] text-zinc-300 hover:bg-layer-2"
                   >
                     {showMotionMd ? 'Hide' : 'Inspect'} generated MOTION.md blueprint
                   </button>
@@ -1130,7 +1130,7 @@ export function OpenMotionView({
                 </div>
               ) : (
                 <div className="py-16 text-center space-y-2">
-                  <div className="mx-auto grid h-11 w-11 place-items-center rounded-xl border border-white/10 bg-[#1a1a1f] text-zinc-400">
+                  <div className="mx-auto grid h-11 w-11 place-items-center rounded-xl border border-white/10 bg-layer-2 text-zinc-400">
                     <Wand2 className="h-5 w-5" />
                   </div>
                   <p className="text-xs font-medium text-zinc-200">Preview your branded edit here</p>
@@ -1144,7 +1144,7 @@ export function OpenMotionView({
 
           {/* Recent OpenMotion Jobs */}
           {jobs.length > 0 ? (
-            <section className="rounded-2xl border border-white/[0.08] bg-[#151518] p-4 space-y-2">
+            <section className="rounded-2xl border border-white/[0.08] bg-layer-1 p-4 space-y-2">
               <h4 className="text-xs font-semibold text-white">Recent OpenMotion renders</h4>
               <div className="space-y-1.5 max-h-52 overflow-y-auto">
                 {jobs.slice(0, 8).map((job) => (
@@ -1154,8 +1154,8 @@ export function OpenMotionView({
                     onClick={() => { if (job.id !== activeJob?.id) pollGeneration.current += 1; setActiveJob(job); }}
                     className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
                       activeJob?.id === job.id
-                        ? 'border-white/25 bg-[#1f1f26] text-white'
-                        : 'border-white/[0.06] bg-[#0e0e10]/60 text-zinc-300 hover:bg-[#19191f]'
+                        ? 'border-white/25 bg-layer-2 text-white'
+                        : 'border-white/[0.06] bg-canvas/60 text-zinc-300 hover:bg-layer-2'
                     }`}
                   >
                     <div className="min-w-0">

@@ -1,5 +1,5 @@
 import './components/studio-ui.css';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Activity,
   Bell,
@@ -12,21 +12,26 @@ import {
   HelpCircle,
   Home,
   Menu,
+  Moon,
   MoreHorizontal,
   RefreshCw,
   Search,
   Sparkles,
+  Sun,
   Wand2,
   X,
   Zap,
 } from 'lucide-react';
 import { CommandSearchModal } from './components/CommandSearchModal';
+import { QuickTourModal } from './components/QuickTourModal';
 import { SoftAuthCard } from './components/SoftAuthCard';
 import { StudioSidebar, type ProducerTabId, type StudioView } from './components/StudioSidebar';
 import { ToastBar, type ToastItem, type ToastTone } from './components/ToastBar';
 import { UpgradeResolutionModal } from './components/UpgradeResolutionModal';
 import * as api from './lib/api';
+import { useStudioTheme } from './lib/theme';
 import { shortId } from './lib/format';
+import { setPendingVideoTool } from './lib/videoTools';
 import type { Account, Capabilities, ProjectSummary, PublishingPlan } from './lib/types';
 import { Dashboard } from './views/Dashboard';
 
@@ -46,6 +51,11 @@ const TeamsView = lazy(() => import('./views/TeamsView').then((m) => ({ default:
 const VideoGenView = lazy(() => import('./views/VideoGenView').then((m) => ({ default: m.VideoGenView })));
 const FacelessView = lazy(() => import('./views/FacelessView').then((m) => ({ default: m.FacelessView })));
 const OpenMotionView = lazy(() => import('./views/OpenMotionView').then((m) => ({ default: m.OpenMotionView })));
+const AllToolsView = lazy(() => import('./views/AllToolsView').then((m) => ({ default: m.AllToolsView })));
+const VoiceStudioView = lazy(() => import('./views/VoiceStudioView').then((m) => ({ default: m.VoiceStudioView })));
+const CutoutView = lazy(() => import('./views/CutoutView').then((m) => ({ default: m.CutoutView })));
+const TrendsView = lazy(() => import('./views/TrendsView').then((m) => ({ default: m.TrendsView })));
+const VideoToolsView = lazy(() => import('./views/VideoToolsView').then((m) => ({ default: m.VideoToolsView })));
 
 const viewFallback = (
   <div className="grid min-h-[260px] place-items-center text-zinc-500">
@@ -77,6 +87,19 @@ const TOOL_VIEW: Record<string, StudioView> = {
   gallery: 'gallery',
   api: 'api',
   mcp: 'api',
+  tools: 'tools',
+  'all-tools': 'tools',
+  'voice-studio': 'voice',
+  'text-to-speech': 'voice',
+  voiceover: 'voice',
+  'remove-background': 'cutout',
+  cutout: 'cutout',
+  'video-tools': 'videotools',
+  stabilize: 'videotools',
+  'slow-motion': 'videotools',
+  'resize-video': 'videotools',
+  trends: 'trends',
+  'trend-research': 'trends',
 };
 
 const TOOL_LABEL: Record<string, string> = {
@@ -102,7 +125,20 @@ const TOOL_LABEL: Record<string, string> = {
   'enhance-speech': 'Enhance speech',
   api: 'API',
   mcp: 'MCP',
-  gallery: 'Inspiration gallery',
+  gallery: 'Clip templates',
+  tools: 'All tools',
+  'all-tools': 'All tools',
+  'voice-studio': 'Voice Studio',
+  'text-to-speech': 'Voice Studio',
+  voiceover: 'Voice Studio',
+  'remove-background': 'Remove background',
+  cutout: 'Remove background',
+  'video-tools': 'Video tools',
+  stabilize: 'Video tools',
+  'slow-motion': 'Video tools',
+  'resize-video': 'Video tools',
+  trends: 'Trend research',
+  'trend-research': 'Trend research',
 };
 
 const VIEW_TITLE: Record<StudioView, string> = {
@@ -121,9 +157,14 @@ const VIEW_TITLE: Record<StudioView, string> = {
   faceless: 'Faceless video',
   openmotion: 'OpenMotion Auto-Edit',
   teams: 'Team Workspaces',
-  gallery: 'Inspiration Gallery',
+  gallery: 'Clip templates',
   api: 'MCP & API',
   engines: 'Local AI Engines',
+  tools: 'All tools',
+  voice: 'Voice Studio',
+  cutout: 'Remove background',
+  videotools: 'Video tools',
+  trends: 'Trend research',
 };
 
 const LABS_SUBNAV: Array<{
@@ -138,7 +179,7 @@ const LABS_SUBNAV: Array<{
   { id: 'producer', label: 'AI Producer', view: 'producer', producerTab: 'produce' },
   { id: 'clipanything', label: 'ClipAnything', view: 'producer', producerTab: 'search' },
   { id: 'dubbing', label: 'AI Dubbing', view: 'producer', producerTab: 'dubbing' },
-  { id: 'gallery', label: 'Inspiration', view: 'gallery' },
+  { id: 'gallery', label: 'Templates', view: 'gallery' },
   { id: 'engines', label: 'Local Engines', view: 'engines' },
 ];
 
@@ -155,7 +196,12 @@ function sameAccount(a: Account | null, b: Account): boolean {
   );
 }
 
-export default function App({ onReady, gateway = false }: { onReady?: () => void; gateway?: boolean }) {
+export default function App({ onReady, gateway = false, renderPhoneSignIn }: {
+  onReady?: () => void;
+  gateway?: boolean;
+  renderPhoneSignIn?: (onSignedIn: () => Promise<void>) => ReactNode;
+}) {
+  const [theme, setTheme] = useStudioTheme();
   const [booting, setBooting] = useState(true);
   const [account, setAccount] = useState<Account | null>(null);
   const [health, setHealth] = useState('Checking local engine…');
@@ -172,6 +218,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [quickTourOpen, setQuickTourOpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notificationsOrigin, setNotificationsOrigin] = useState('100% 0');
@@ -188,6 +235,9 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
   const [launchUrl, setLaunchUrl] = useState('');
   const [launchAutoEdit, setLaunchAutoEdit] = useState(false);
   const [launchQuery, setLaunchQuery] = useState('');
+  // Text typed on Home that a tool should start with (a script for a faceless video or a voiceover).
+  // Text typed elsewhere for a tool to start with. 'brief' is a description to write a script from.
+  const [toolDraft, setToolDraft] = useState<{ view: StudioView; text: string; kind?: 'brief' } | null>(null);
   const [handoff, setHandoff] = useState<Record<string, unknown> | null>(null);
 
   const desktopBridge = typeof window !== 'undefined' ? window.clipper : undefined;
@@ -273,6 +323,9 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
 
     const tool = params.get('tool') || '';
     if (tool && TOOL_VIEW[tool]) setView(TOOL_VIEW[tool]);
+    if (tool === 'stabilize') setPendingVideoTool('stabilize');
+    else if (tool === 'slow-motion') setPendingVideoTool('slow_motion');
+    else if (tool === 'resize-video') setPendingVideoTool('resize');
     if (tool === 'thumbnails') setProducerTab('thumbnails');
     else if (tool === 'captions' || tool === 'enhance-speech') setProducerTab('captions');
     else if (tool === 'ai-dubbing') setProducerTab('dubbing');
@@ -437,6 +490,14 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
     }, 650);
   }
 
+  async function onStudioPhoneSignIn() {
+    const session = await api.getSession();
+    if (!session.authenticated || !session.account) throw new Error('Browser session could not be verified');
+    setAccount(session.account);
+    void refreshWorkspace();
+    notify(`Welcome back, ${session.account.email}`, 'success');
+  }
+
   async function onStudioJoin(displayName: string, nextEmail: string, nextPassword: string) {
     await api.register(nextEmail, nextPassword);
     const next = await api.login(nextEmail, nextPassword);
@@ -462,6 +523,10 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
     setOpenMotionClipIndex(0);
     setView('home');
   }
+
+  useEffect(() => {
+    if (toolDraft && view !== toolDraft.view) setToolDraft(null);
+  }, [view, toolDraft]);
 
   function navigate(nextView: StudioView, nextProducerTab?: ProducerTabId) {
     const safeView: StudioView = nextView === 'engines' && account?.role !== 'admin' && account?.role !== 'owner' ? 'labs' : nextView;
@@ -506,11 +571,11 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
       initialMode={signupMode ? 'join' : 'signin'}
       allowJoin={!hostedGpu}
       showProviders={!desktopApp}
+      phoneSignIn={!desktopApp && !hostedGpu && !account ? renderPhoneSignIn?.(onStudioPhoneSignIn) : undefined}
       backendStarting={desktopApp && (engineLabel === 'starting' || reconnecting)}
       backendOffline={desktopApp && offline && engineLabel !== 'starting' && !reconnecting}
       onRetryEngine={desktopApp ? () => void checkConnection(true) : undefined}
       onOpenLogs={desktopApp ? () => void window.clipper?.openLogsDir() : undefined}
-      footerStatus={desktopApp && (engineLabel === 'starting' || reconnecting) ? 'Starting local engine…' : health}
       onModeChange={(nextMode) => setSignupMode(nextMode === 'join')}
       onSignIn={onStudioSignIn}
       onJoin={onStudioJoin}
@@ -519,7 +584,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
 
   if (desktopApp && !account) {
     return (
-      <main className="studio-ui grid min-h-screen place-items-center bg-[#0e0e10] px-4 py-8">
+      <main className="studio-ui grid min-h-screen place-items-center bg-canvas px-4 py-8">
         {signInCard}
       </main>
     );
@@ -540,7 +605,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
       : 'Engine limited';
 
   return (
-    <div className="studio-ui flex min-h-screen w-full max-w-full overflow-x-hidden bg-[#0e0e10] text-[#f4f4f5]">
+    <div className="studio-ui flex min-h-screen w-full max-w-full overflow-x-hidden bg-canvas text-white">
       <StudioSidebar
         activeView={view}
         activeProducerTab={producerTab}
@@ -553,6 +618,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
         onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
         onCloseMobile={() => setMobileMenuOpen(false)}
         onNavigate={navigate}
+        onOpenQuickTour={() => setQuickTourOpen(true)}
         onLogout={onLogout}
         onOpenUpgrade={() => setUpgradeOpen(true)}
         desktopBridge={desktopBridge}
@@ -565,12 +631,12 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
       >
         {/* Minimal obsidian top bar matching reference video */}
         {!isEditor ? (
-          <header className="sticky top-0 z-20 flex min-h-14 min-w-0 items-center justify-between gap-2 bg-[#0e0e10]/92 px-4 pt-[env(safe-area-inset-top)] sm:gap-2 sm:px-6 backdrop-blur-md border-b border-white/[0.05] lg:border-b-0">
+          <header className="sticky top-0 z-20 flex min-h-14 min-w-0 items-center justify-between gap-2 bg-canvas/92 px-4 pt-[env(safe-area-inset-top)] sm:gap-2 sm:px-6 backdrop-blur-md border-b border-white/[0.05] lg:border-b-0">
             <div className="flex min-w-0 shrink items-center gap-2 sm:gap-2">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-[#1a1a1e] text-zinc-300 hover:bg-[#242429] sm:h-8 sm:w-8 sm:rounded-lg lg:hidden"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-layer-2 text-zinc-300 hover:bg-layer-3 sm:h-8 sm:w-8 sm:rounded-lg lg:hidden"
                 aria-label="Open navigation"
               >
                 <Menu className="h-4 w-4" />
@@ -591,7 +657,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
 
             {/* Centered Upgrade Pill */}
             {showUpgradePill ? (
-              <div className="hidden md:flex items-center gap-2 rounded-lg border border-white/[0.07] bg-[#1a1a1e] py-1 pl-3 pr-1.5 text-xs text-zinc-200">
+              <div className="hidden md:flex items-center gap-2 rounded-lg border border-white/[0.07] bg-layer-2 py-1 pl-3 pr-1.5 text-xs text-zinc-200">
                 <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                 <span className="truncate">
                   Unlock more minutes and higher-resolution exports.
@@ -599,7 +665,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
                 <button
                   type="button"
                   onClick={() => setUpgradeOpen(true)}
-                  className="shrink-0 rounded-md bg-[#28282d] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#323239]"
+                  className="shrink-0 rounded-md bg-layer-3 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-layer-4"
                 >
                   Upgrade plan
                 </button>
@@ -619,6 +685,15 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
                 className="grid h-8 w-8 place-items-center rounded-lg text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-50"
               >
                 <RefreshCw className={`h-4 w-4 ${reconnecting ? 'animate-spin' : ''}`} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+                aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+                title={theme === 'light' ? 'Dark mode' : 'Light mode'}
+                className="grid h-8 w-8 place-items-center rounded-lg text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-white"
+              >
+                {theme === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
               </button>
 
               <button
@@ -655,7 +730,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
               <button
                 type="button"
                 onClick={() => setUpgradeOpen(true)}
-                className="rounded-lg border border-white/[0.08] bg-[#232328] px-2.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#2e2e35] sm:px-4 sm:py-1.5"
+                className="rounded-lg border border-white/[0.08] bg-layer-3 px-2.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-layer-4 sm:px-4 sm:py-1.5"
               >
                 <span className="hidden sm:inline">Add credits</span>
                 <span className="sm:hidden">Credits</span>
@@ -663,7 +738,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
 
               {/* Notifications & Engine Status Popover */}
               {notificationsOpen ? (
-                <div style={{ transformOrigin: notificationsOrigin }} className="studio-menu fixed right-4 top-14 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/12 bg-[#16161a] p-4 shadow-2xl space-y-3">
+                <div style={{ transformOrigin: notificationsOrigin }} className="studio-menu fixed right-4 top-14 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/12 bg-layer-1 p-4 shadow-2xl space-y-3">
                   <div className="flex items-center justify-between">
                     <p className="text-xs font-semibold text-white">Activity &amp; Engine</p>
                     <button
@@ -677,7 +752,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
                   </div>
 
                   {isAdmin ? (
-                  <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#1e1e23] p-3 text-[11px]">
+                  <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-layer-2 p-3 text-[11px]">
                     <span className="inline-flex items-center gap-2 text-zinc-200">
                       <span
                         className={`h-2 w-2 rounded-full ${
@@ -702,7 +777,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
                       setNotificationsOpen(false);
                       setSearchOpen(true);
                     }}
-                    className="flex w-full items-center justify-between rounded-xl border border-white/[0.07] bg-[#1e1e23] p-3 text-xs text-zinc-300 hover:text-white"
+                    className="flex w-full items-center justify-between rounded-xl border border-white/[0.07] bg-layer-2 p-3 text-xs text-zinc-300 hover:text-white"
                   >
                     <span className="inline-flex items-center gap-2">
                       <Search className="h-3.5 w-3.5" /> Search projects &amp; transcripts
@@ -778,7 +853,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
 
           {/* Labs Navigation Strip for AI tools */}
           {showLabsStrip ? (
-            <div className="mx-auto mb-6 flex max-w-[1160px] items-center gap-2 overflow-x-auto scrollbar-none rounded-xl border border-white/[0.06] bg-[#141416] p-1">
+            <div className="mx-auto mb-6 flex max-w-[1160px] items-center gap-2 overflow-x-auto scrollbar-none rounded-xl border border-white/[0.06] bg-layer-1 p-1">
               <span className="hidden sm:inline-flex items-center gap-2 px-2.5 text-[11px] font-medium text-zinc-500 shrink-0">
                 <FlaskConical className="h-3.5 w-3.5 text-orange-400" />
                 Labs
@@ -795,7 +870,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
                     onClick={() => navigate(item.view, item.producerTab)}
                     className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                       active
-                        ? 'bg-[#25252a] text-white'
+                        ? 'bg-layer-3 text-white'
                         : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
                     }`}
                   >
@@ -817,6 +892,10 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
               onOpen={openProjectResults}
               onEdit={(id) => openProjectEditor(id, 1)}
               onNavigate={navigate}
+              onStartTool={(nextView, text, kind) => {
+                setToolDraft({ view: nextView, text, kind });
+                navigate(nextView);
+              }}
               onOpenUpgrade={() => setUpgradeOpen(true)}
               onCreated={async (id) => {
                 notify(`Project ${shortId(id)} queued for clipping.`, 'success');
@@ -918,6 +997,8 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
             <FacelessView
               key={account?.email || 'signed-out'}
               offline={offline}
+              initialScript={toolDraft?.view === 'faceless' && toolDraft.kind !== 'brief' ? toolDraft.text : ''}
+              initialBrief={toolDraft?.view === 'faceless' && toolDraft.kind === 'brief' ? toolDraft.text : ''}
               onNotify={notify}
             />
           ) : null}
@@ -927,6 +1008,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
               key={account?.email || 'signed-out'}
               offline={offline}
               hostedGpu={hostedGpu}
+              initialPrompt={toolDraft?.view === 'videogen' ? toolDraft.text : ''}
               onOpenInEditor={(projectId) => {
                 void refreshWorkspace();
                 openProjectEditor(projectId, 1);
@@ -946,8 +1028,39 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
             />
           ) : null}
 
+          {view === 'tools' ? <AllToolsView caps={caps} onNavigate={navigate} /> : null}
+          {view === 'voice' ? (
+            <VoiceStudioView
+              key={account?.email || 'signed-out'}
+              caps={caps}
+              offline={offline}
+              initialText={toolDraft?.view === 'voice' ? toolDraft.text : ''}
+              onNotify={notify}
+            />
+          ) : null}
+          {view === 'cutout' ? <CutoutView caps={caps} offline={offline} hostedGpu={hostedGpu} website={!desktopApp} onNotify={notify} /> : null}
+          {view === 'trends' ? (
+            <TrendsView
+              caps={caps}
+              offline={offline}
+              website={!desktopApp}
+              initialTopic={toolDraft?.view === 'trends' ? toolDraft.text : ''}
+              onMakeVideo={(text) => {
+                setToolDraft({ view: 'faceless', text, kind: 'brief' });
+                navigate('faceless');
+              }}
+              onClipUrl={(url) => {
+                setLaunchUrl(url);
+                navigate('home');
+              }}
+              onNotify={notify}
+            />
+          ) : null}
+          {view === 'videotools' ? (
+            <VideoToolsView caps={caps} offline={offline} website={!desktopApp} onOpenCutout={() => navigate('cutout')} onNotify={notify} />
+          ) : null}
           {view === 'teams' ? <TeamsView offline={offline} /> : null}
-          {view === 'gallery' ? <GalleryView projects={projects} offline={offline} onNotify={notify} /> : null}
+          {view === 'gallery' ? <GalleryView projects={projects} offline={offline} onNotify={notify} onOpenClip={openProjectEditor} /> : null}
           {view === 'api' ? <DeveloperApiView offline={offline} /> : null}
           {view === 'engines' && isAdmin ? (
             <EnginesView
@@ -966,7 +1079,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
       {!isEditor && (account || offline) ? (
         <nav
           aria-label="Mobile Studio Navigation"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.09] bg-[#0e0e12]/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.09] bg-canvas/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] lg:hidden"
         >
           <div className="mx-auto grid max-w-md grid-cols-5 px-1 py-1">
             {(
@@ -974,7 +1087,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
                 { id: 'home', label: 'Home', icon: Home, active: view === 'home', action: () => navigate('home') },
                 { id: 'projects', label: 'Projects', icon: FolderKanban, active: view === 'projects' || view === 'results', action: () => navigate('projects') },
                 { id: 'faceless', label: 'Faceless', icon: Clapperboard, active: view === 'faceless', action: () => navigate('faceless') },
-                { id: 'producer', label: 'AI Tools', icon: Wand2, active: view === 'producer' || view === 'openmotion' || view === 'videogen', action: () => navigate('producer') },
+                { id: 'producer', label: 'Tools', icon: Wand2, active: view === 'tools' || view === 'voice' || view === 'cutout' || view === 'videotools' || view === 'producer' || view === 'openmotion' || view === 'videogen', action: () => navigate('tools') },
                 { id: 'more', label: 'More', icon: MoreHorizontal, active: mobileMenuOpen, action: () => setMobileMenuOpen(true) },
               ] as const
             ).map((item) => {
@@ -1003,7 +1116,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
       {!isEditor ? (
         <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-30 lg:bottom-5 lg:right-5">
           {supportOpen ? (
-            <div className="studio-menu mb-3 w-64 origin-[calc(100%-22px)_calc(100%+34px)] rounded-2xl border border-white/12 bg-[#16161a] p-4 shadow-2xl space-y-2">
+            <div className="studio-menu mb-3 w-64 origin-[calc(100%-22px)_calc(100%+34px)] rounded-2xl border border-white/12 bg-layer-1 p-4 shadow-2xl space-y-2">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-white">CLIPEX Help</p>
                 <button
@@ -1053,7 +1166,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
               setSupportOpen((v) => !v);
             }}
             aria-label="Help and support"
-            className="ml-auto grid h-11 w-11 place-items-center rounded-full border border-white/12 bg-[#1e1e23] text-zinc-200 shadow-xl transition-colors hover:bg-[#2a2a31] hover:text-white"
+            className="ml-auto grid h-11 w-11 place-items-center rounded-full border border-white/12 bg-layer-2 text-zinc-200 shadow-xl transition-colors hover:bg-layer-4 hover:text-white"
           >
             <Headphones className="h-4 w-4" />
           </button>
@@ -1074,6 +1187,16 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
         upgradeUrl="/pricing"
         onClose={() => setUpgradeOpen(false)}
       />
+
+      {quickTourOpen ? (
+        <QuickTourModal
+          onClose={() => setQuickTourOpen(false)}
+          onNavigate={(destination) => {
+            setQuickTourOpen(false);
+            navigate(destination);
+          }}
+        />
+      ) : null}
 
       <CommandSearchModal
         open={searchOpen}
