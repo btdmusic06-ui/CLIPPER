@@ -41,6 +41,7 @@ class SocialProviderError(RuntimeError):
         transient: bool = False,
         auth_required: bool = False,
         error_code: str = '',
+        action: str = '',
     ) -> None:
         super().__init__(message)
         self.platform = platform
@@ -48,6 +49,7 @@ class SocialProviderError(RuntimeError):
         self.transient = transient
         self.auth_required = auth_required
         self.error_code = error_code
+        self.action = action
 
 
 @dataclass(frozen=True)
@@ -327,12 +329,19 @@ def _raise_for_response(resp: httpx.Response, platform: str, action: str) -> Non
     status = resp.status_code
     detail = ''
     err_code = ''
+    reasons: set[str] = set()
     try:
         body = resp.json()
         if isinstance(body, dict):
             if isinstance(body.get('error'), dict):
                 err_code = str(body['error'].get('code') or body['error'].get('status') or body['error'].get('type') or '')
                 detail = str(body['error'].get('message') or body['error'].get('error_description') or '')
+                entries = body['error'].get('errors')
+                if isinstance(entries, list):
+                    reasons = {str(item.get('reason') or '') for item in entries if isinstance(item, dict)}
+                    # Preserve a reason for diagnostic classification; never display it directly.
+                    if len(reasons) == 1:
+                        err_code = next(iter(reasons)) or err_code
             elif body.get('error_description'):
                 err_code = str(body.get('error') or '')
                 detail = str(body['error_description'])
@@ -345,6 +354,19 @@ def _raise_for_response(resp: httpx.Response, platform: str, action: str) -> Non
                 detail = str(body['error'])
     except Exception:
         detail = (resp.text or '')[:300]
+    # Google's documented authenticatedUserAccountSuspended error is a platform restriction,
+    # not a broken OAuth client. Match only a channel-lookup 403, never arbitrary failures.
+    if platform == 'youtube' and action == 'channel lookup' and status == 403 and (
+        'authenticatedUserAccountSuspended' in reasons
+        or detail.strip().rstrip('.').casefold() == 'the youtube account of the authenticated user is suspended'
+    ):
+        raise SocialProviderError(
+            'This YouTube account is suspended. Restore its access through YouTube before reconnecting. '
+            'CLIPEX cannot remove this restriction.',
+            platform='youtube',
+            error_code='youtube_account_suspended',
+            action=action,
+        )
     msg = f'{get_spec(platform).label} {action} failed ({status})'
     if detail:
         msg += f': {detail[:300]}'
@@ -358,6 +380,7 @@ def _raise_for_response(resp: httpx.Response, platform: str, action: str) -> Non
         transient=transient,
         auth_required=auth_required,
         error_code=err_code,
+        action=action,
     )
 
 

@@ -631,3 +631,103 @@ def test_tiktok_asks_only_for_what_the_app_has(monkeypatch):
     assert query()['code_challenge'] == [hashlib.sha256(b'verifier').hexdigest()]
     monkeypatch.setenv('TIKTOK_DIRECT_POST', '1')
     assert query()['scope'] == ['user.info.basic,video.upload,video.publish']
+
+
+@pytest.mark.parametrize(('reason', 'provider_message', 'expected_status', 'suspended'), [
+    ('authenticatedUserAccountSuspended', 'PRIVATE_PROVIDER_DETAIL', 400, True),
+    ('forbidden', 'The YouTube account of the authenticated user is suspended.', 400, True),
+    ('insufficientPermissions', 'PRIVATE_PROVIDER_DETAIL', 502, False),
+])
+def test_youtube_callback_suspension_mapping_and_safe_diagnostics(
+    social_env, monkeypatch, caplog, reason, provider_message, expected_status, suspended,
+):
+    _, db_path = social_env
+    _set_all_platform_creds(monkeypatch)
+    owner_client = TestClient(api.app)
+    _register_and_login(owner_client, 'owner@example.com')
+    owner_id = _account_id(db_path, 'owner@example.com')
+    accounts.set_role(db_path, owner_id, 'owner')
+    started = social.start_oauth(
+        db_path, owner=owner_id, platform='youtube', base_url='https://app.clipex.test', desktop=True,
+    )
+    state = parse_qs(urlsplit(started['authorize_url']).query)['state'][0]
+    calls = []
+
+    def provider(request):
+        calls.append(request.url.path)
+        if str(request.url) == 'https://oauth2.googleapis.com/token':
+            return httpx.Response(200, json={
+                'access_token': 'PRIVATE_ACCESS_TOKEN',
+                'refresh_token': 'PRIVATE_REFRESH_TOKEN',
+                'expires_in': 3600,
+                'scope': 'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly',
+            })
+        assert request.url.path == '/youtube/v3/channels'
+        return httpx.Response(403, json={'error': {
+            'code': 403, 'message': provider_message, 'errors': [{'reason': reason}],
+        }})
+
+    with httpx.Client(transport=httpx.MockTransport(provider)) as mock_http:
+        monkeypatch.setattr(social_providers, '_client', lambda *args, **kwargs: (mock_http, False))
+        response = owner_client.get('/api/social/oauth/youtube/callback',
+                                    params={'state': state, 'code': 'PRIVATE_AUTH_CODE'})
+        assert response.status_code == expected_status
+        assert response.headers['referrer-policy'] == 'no-referrer'
+        assert ('This YouTube account is suspended.' in response.text) == suspended
+        if suspended:
+            assert 'Restore its access through YouTube before reconnecting.' in response.text
+            assert 'code=youtube_account_suspended' in caplog.text
+        else:
+            assert 'could not complete the connection' in response.text
+            assert 'action=channel lookup status=403 code=insufficientPermissions' in caplog.text
+
+        poll = social.poll_desktop_flow(db_path, owner=owner_id, flow_id=started['flow_id'],
+                                       poll_token=started['poll_token'])
+        assert poll is not None and poll['status'] == 'error' and not poll['connections']
+        assert ('This YouTube account is suspended.' in poll['error']) == suspended
+        assert social.list_connections(db_path, owner_id, 'youtube') == []
+        assert len(calls) == 2
+
+        replay = owner_client.get('/api/social/oauth/youtube/callback',
+                                  params={'state': state, 'code': 'PRIVATE_AUTH_CODE'})
+        assert replay.status_code == 400
+        assert 'already used' in replay.text
+        assert len(calls) == 2
+
+    for private in ('PRIVATE_PROVIDER_DETAIL', 'PRIVATE_ACCESS_TOKEN', 'PRIVATE_REFRESH_TOKEN',
+                    'PRIVATE_AUTH_CODE', state):
+        assert private not in response.text
+        assert private not in poll['error']
+        assert private not in caplog.text
+
+
+def test_oauth_callback_access_query_is_redacted():
+    import logging
+    from clipper import social_api, social_relay
+    for path in ('/api/social/oauth/youtube/callback', social_relay.RETURN_PATH, '/oauth/authorize'):
+        record = logging.LogRecord('uvicorn.access', logging.INFO, __file__, 1,
+                                   '%s - "%s %s HTTP/%s" %d',
+                                   ('127.0.0.1', 'GET', path + '?state=PRIVATE_STATE&code=PRIVATE_CODE', '1.1', 400),
+                                   None)
+        assert social_api._OAuthCallbackAccessFilter().filter(record)
+        assert path in record.getMessage()
+        assert 'PRIVATE_STATE' not in record.getMessage()
+        assert 'PRIVATE_CODE' not in record.getMessage()
+
+
+def test_oauth_authorization_error_does_not_log_provider_description(social_env, monkeypatch, caplog):
+    _, db_path = social_env
+    _set_all_platform_creds(monkeypatch)
+    owner_client = TestClient(api.app)
+    _register_and_login(owner_client, 'owner@example.com')
+    owner = _account_id(db_path, 'owner@example.com')
+    started = social.start_oauth(db_path, owner=owner, platform='youtube',
+                                 base_url='https://app.clipex.test', desktop=True)
+    state = parse_qs(urlsplit(started['authorize_url']).query)['state'][0]
+    response = owner_client.get('/api/social/oauth/youtube/callback', params={
+        'state': state, 'error': 'server_error', 'error_description': 'PRIVATE_PROVIDER_DESCRIPTION',
+    })
+    assert response.status_code == 400
+    assert 'could not complete the connection' in response.text
+    assert 'code=server_error' in caplog.text
+    assert 'PRIVATE_PROVIDER_DESCRIPTION' not in response.text + caplog.text
