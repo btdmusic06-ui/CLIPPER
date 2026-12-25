@@ -2626,13 +2626,22 @@ async def api_cutout(image: UploadFile = File(...), account: dict = Depends(curr
 # --- Caption translation ---
 
 @app.post('/projects/{id}/clips/{index}/captions/translate')
-def translate_clip_captions(id: str, index: int, body: CaptionTranslateRequest, account: dict = Depends(current_account)):
+def translate_clip_captions(id: str, index: int, body: CaptionTranslateRequest, poll: int = 0, account: dict = Depends(current_account)):
     items = clip_list(id, account['id'])
     if not 1 <= index <= len(items):
         raise HTTPException(404, 'Clip not found')
     segments = [{'start': seg.start, 'end': seg.end, 'text': seg.text} for seg in body.segments]
     try:
-        translated, engine = caption_translate.translate_segments(segments, body.language)
+        if poll:
+            # Answer within caption_translate.POLL_WAIT seconds; the Studio asks again until it is ready.
+            state, result = caption_translate.translate_job(account['id'], f'{id}:{index}', segments, body.language)
+            if result is None:
+                return JSONResponse(status_code=202, content={'status': state, 'language': body.language})
+            translated, engine = result
+        else:
+            translated, engine = caption_translate.translate_segments(segments, body.language)
+    except caption_translate.Busy as exc:
+        raise HTTPException(429, str(exc))
     except ValueError as exc:
         raise HTTPException(422, str(exc))
     except RuntimeError as exc:

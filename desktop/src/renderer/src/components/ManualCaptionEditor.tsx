@@ -97,7 +97,12 @@ export function ManualCaptionEditor(p: Props) {
       </select>
     </label>
   ) : null;
-  const translatingHint = translating ? <p role="status" className="mt-2 text-[11px] text-zinc-400">Translating on this computer with your local AI model. The first translation can take a few minutes while the model loads.</p> : null;
+  const onWebsite = typeof window !== 'undefined' && !window.clipper && window.location.protocol !== 'app:';
+  const translatingHint = translating ? (
+    <p role="status" className="mt-2 text-[11px] text-zinc-400">
+      {onWebsite ? 'Translating on the CLIPEX PC with its AI model.' : 'Translating on this computer with your local AI model.'} The first translation can take a few minutes while the model loads.
+    </p>
+  ) : null;
   if (!supported && cues === null) return (
     <div className="shrink-0 rounded-xl border border-white/10 bg-black/25 p-2.5 text-xs text-zinc-400">
       <span className="font-semibold text-zinc-200">Caption correction</span>
