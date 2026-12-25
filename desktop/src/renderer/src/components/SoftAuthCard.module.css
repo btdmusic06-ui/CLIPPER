@@ -624,17 +624,6 @@
   border-top: 1px solid var(--border-subtle);
 }
 
-.footerStatus {
-  margin-top: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: 11px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--text-muted);
-}
-
 @keyframes softOrbit {
   from {
     transform: rotate(-90deg);

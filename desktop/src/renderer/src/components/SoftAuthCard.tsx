@@ -36,7 +36,6 @@ export interface SoftAuthCardProps {
   alreadySignedIn?: { email: string; continueHref: string } | null;
   statusNote?: string | null;
   externalError?: string | null;
-  footerStatus?: string | null;
   forgotHref?: string | null;
   planNotice?: string | null;
   overlay?: boolean;
@@ -62,7 +61,6 @@ export function SoftAuthCard({
   alreadySignedIn = null,
   statusNote = null,
   externalError = null,
-  footerStatus = null,
   forgotHref = '/forgot-password',
   planNotice = null,
   overlay = false,
@@ -515,21 +513,6 @@ export function SoftAuthCard({
             <div className={styles.providersWrap}>
               <ProviderSignIn theme={theme} />
             </div>
-          ) : null}
-
-          {footerStatus ? (
-            <p className={styles.footerStatus}>
-              <span
-                style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: 999,
-                  backgroundColor: '#ff9a3c',
-                  display: 'inline-block',
-                }}
-              />
-              {footerStatus}
-            </p>
           ) : null}
         </section>
       </div>
