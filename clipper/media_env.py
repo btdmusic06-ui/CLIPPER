@@ -488,6 +488,9 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'clipanything_search': bool(cv.get('available')),
                 'catalog_search': bool(fts5.get('available')),
                 'ai_video_gen': bool(vgen.get('ready')),
+                'voice_studio': True,
+                'background_removal': True,
+                'caption_translation': True,
             },
             'wave_a': {
                 'api': 'ready',

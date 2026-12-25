@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { routeHomeIntent } from './homeIntent';
+
+describe('routeHomeIntent', () => {
+  it('leaves links and empty input to the clip importer', () => {
+    expect(routeHomeIntent('')).toBeNull();
+    expect(routeHomeIntent('https://youtu.be/abc')).toBeNull();
+    expect(routeHomeIntent('a podcast about cooking')).toBeNull();
+  });
+
+  it.each([
+    ['remove the background from my photo', 'cutout', undefined],
+    ['make a transparent png', 'cutout', undefined],
+    ['voiceover for my intro', 'voice', undefined],
+    ['text to speech please', 'voice', undefined],
+    ['faceless video about saving money', 'faceless', undefined],
+    ['add captions to my clip', 'producer', 'captions'],
+    ['dub this into Spanish', 'producer', 'dubbing'],
+    ['make a thumbnail', 'producer', 'thumbnails'],
+    ['generate a sunset over the sea', 'videogen', undefined],
+    ['show me templates', 'gallery', undefined],
+    ['schedule my posts', 'calendar', undefined],
+    ['find the moment where he laughs', 'producer', 'search'],
+  ])('routes "%s"', (text, view, tab) => {
+    const intent = routeHomeIntent(text);
+    expect(intent?.view).toBe(view);
+    expect(intent?.tab).toBe(tab);
+  });
+
+  it('carries the script after a colon or in quotes to voice and faceless tools', () => {
+    expect(routeHomeIntent('voiceover: Welcome to my channel. Subscribe!')?.text).toBe('Welcome to my channel. Subscribe!');
+    expect(routeHomeIntent('read aloud "Hello world"')?.text).toBe('Hello world');
+    expect(routeHomeIntent('faceless video: Ten habits of rich people')?.text).toBe('Ten habits of rich people');
+    expect(routeHomeIntent('voiceover for my intro')?.text).toBeUndefined();
+    expect(routeHomeIntent('captions: whatever')?.text).toBeUndefined();
+  });
+});

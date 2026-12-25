@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Captions, Loader2, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Captions, Languages, Loader2, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import type { CaptionSegmentItem, Clip, Word } from '../lib/types';
 import { activeCaption, captionTime, MAX_CAPTION_CUES, MAX_CAPTION_TEXT, nextCaptionCue, seedCaptionCues } from '../lib/manualCaptions';
 
@@ -19,14 +19,26 @@ interface Props {
   onSeek: (sourceTime: number) => void;
   onCleanPreview: () => void;
   onCancelPreview: () => void;
+  /** Present when the engine can translate captions. Resolves to cues with the same timings. */
+  onTranslate?: (language: string, cues: CaptionSegmentItem[]) => Promise<CaptionSegmentItem[]>;
 }
+
+// Must match clipper/caption_translate.py LANGUAGES.
+export const CAPTION_LANGUAGES: Array<[string, string]> = [
+  ['ar', 'Arabic'], ['bn', 'Bengali'], ['zh', 'Chinese (Simplified)'], ['nl', 'Dutch'], ['en', 'English'],
+  ['fil', 'Filipino'], ['fr', 'French'], ['de', 'German'], ['el', 'Greek'], ['ha', 'Hausa'], ['hi', 'Hindi'],
+  ['id', 'Indonesian'], ['it', 'Italian'], ['ja', 'Japanese'], ['ko', 'Korean'], ['ms', 'Malay'], ['pl', 'Polish'],
+  ['pt', 'Portuguese'], ['ro', 'Romanian'], ['ru', 'Russian'], ['es', 'Spanish'], ['sw', 'Swahili'], ['sv', 'Swedish'],
+  ['th', 'Thai'], ['tr', 'Turkish'], ['tw', 'Twi'], ['uk', 'Ukrainian'], ['ur', 'Urdu'], ['vi', 'Vietnamese'], ['yo', 'Yoruba'],
+];
 
 const button = 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40';
 const field = 'w-full min-w-0 rounded-lg border border-white/10 bg-black/45 px-2 py-1.5 text-xs text-white outline-none focus:border-orange-400/70';
 
 export function ManualCaptionEditor(p: Props) {
-  const { supported, clip, words, cues, savedCues, validation, busy, sourceTime, cleanPreview, previewBusy, onChange, onHistory, onSeek, onCleanPreview, onCancelPreview } = p;
+  const { supported, clip, words, cues, savedCues, validation, busy, sourceTime, cleanPreview, previewBusy, onChange, onHistory, onSeek, onCleanPreview, onCancelPreview, onTranslate } = p;
   const [notice, setNotice] = useState('');
+  const [translating, setTranslating] = useState('');
   const pendingFocus = useRef<number | null>(null);
   const fields = useRef<(HTMLTextAreaElement | null)[]>([]);
   useEffect(() => {
@@ -49,6 +61,43 @@ export function ManualCaptionEditor(p: Props) {
     }
     change(next);
   };
+  const translate = async (language: string) => {
+    if (!onTranslate || !language) return;
+    const source = cues ?? seedCaptionCues(words, clip);
+    if (!source || !source.length) {
+      setNotice(cues === null ? 'These auto captions cannot be grouped safely, so they cannot be translated. Write your own captions instead.' : 'Add captions before translating them.');
+      return;
+    }
+    const name = CAPTION_LANGUAGES.find(([code]) => code === language)?.[1] || language;
+    setTranslating(name);
+    setNotice('');
+    try {
+      const next = await onTranslate(language, source);
+      change(next);
+      setNotice(`Captions translated to ${name}. Check the wording, then Save & Render. Undo brings back the original.`);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'The captions could not be translated.');
+    } finally {
+      setTranslating('');
+    }
+  };
+  const translateMenu = (disabledMenu: boolean) => onTranslate ? (
+    <label className={`${button} relative cursor-pointer`}>
+      {translating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Languages className="h-3 w-3" />}
+      <span>{translating ? `Translating to ${translating}…` : 'Translate'}</span>
+      <select
+        aria-label="Translate captions"
+        value=""
+        disabled={disabledMenu || !!translating}
+        onChange={(e) => void translate(e.target.value)}
+        className="absolute inset-0 cursor-pointer opacity-0 disabled:cursor-not-allowed"
+      >
+        <option value="">Translate captions to…</option>
+        {CAPTION_LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+      </select>
+    </label>
+  ) : null;
+  const translatingHint = translating ? <p role="status" className="mt-2 text-[11px] text-zinc-400">Translating on this computer with your local AI model. The first translation can take a few minutes while the model loads.</p> : null;
   if (!supported && cues === null) return (
     <div className="shrink-0 rounded-xl border border-white/10 bg-black/25 p-2.5 text-xs text-zinc-400">
       <span className="font-semibold text-zinc-200">Caption correction</span>
@@ -63,7 +112,9 @@ export function ManualCaptionEditor(p: Props) {
         {words.length > 0 && <button type="button" disabled={busy} onClick={loadAuto} className="inline-flex items-center gap-1.5 rounded-lg bg-orange-400 px-2.5 py-1.5 font-semibold text-black disabled:opacity-40"><Pencil className="h-3.5 w-3.5" /> Edit auto captions</button>}
         <button type="button" disabled={busy} onClick={() => change([])} className={button}><Plus className="h-3.5 w-3.5" /> Write my own</button>
         {savedCues !== null && <button type="button" disabled={busy} onClick={() => change(savedCues)} className={button}>Load last saved captions</button>}
+        {words.length > 0 && translateMenu(busy)}
       </div>
+      {translatingHint}
       {!words.length && <p className="mt-2 text-zinc-400">No speech was detected. You can still add captions manually.</p>}
       {notice && <p role="status" className="mt-2 text-amber-200">{notice}</p>}
     </div>
@@ -107,7 +158,9 @@ export function ManualCaptionEditor(p: Props) {
           {previewBusy && <button type="button" onClick={onCancelPreview} className={button}>Cancel preview</button>}
           <button type="button" disabled={busy} onClick={() => change(null)} className={button}><RotateCcw className="h-3 w-3" /> Use auto captions</button>
           {!!cues.length && <button type="button" disabled={disabled} onClick={() => change([])} className={button}>Clear all</button>}
+          {!!cues.length && translateMenu(disabled || !!validation)}
         </div>
+        {translatingHint}
         <p className="mt-2 text-[10px] leading-relaxed text-zinc-400">{cleanPreview ? 'Live caption preview is approximate. Save & Render shows the final styled subtitles.' : 'The original video may show older burned-in subtitles. Use clean video preview, then Save & Render to replace them.'}</p>
       </div>
       {!supported && <p role="alert" className="rounded-lg border border-amber-400/25 p-2 text-xs text-amber-200">The video engine no longer supports manual captions. Export is blocked until it is updated or you return to auto captions.</p>}
