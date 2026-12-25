@@ -469,6 +469,14 @@ export async function getBrollSuggestions(projectId: string, index: number): Pro
   return res.suggestions || [];
 }
 
+export async function prepareCaptionPreview(projectId: string, index: number, signal?: AbortSignal): Promise<{ download: string }> {
+  return request(`/projects/${projectId}/clips/${index}/caption-preview`, { method: 'POST', signal });
+}
+
+export function revisionCaptionsUrl(projectId: string, revision: string, format: 'srt' | 'vtt'): string {
+  return `/projects/${projectId}/edits/${encodeURIComponent(revision)}/captions.${format}`;
+}
+
 export function captionsSrtUrl(projectId: string, index: number): string {
   return `/projects/${projectId}/clips/${index}/captions.srt`;
 }

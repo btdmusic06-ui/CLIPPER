@@ -106,6 +106,7 @@ export interface Capabilities {
   engines: Record<string, EngineFlag>;
   features: {
     ai_video_gen?: boolean;
+    manual_caption_cues?: boolean;
     url_import: boolean;
     auto_transcription: boolean;
     semantic_scoring: boolean;
