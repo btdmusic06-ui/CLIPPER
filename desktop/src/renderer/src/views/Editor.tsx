@@ -1220,7 +1220,7 @@ export function Editor({
           </div>
           {leftTab === 'transcript' ? (
             <div className="flex flex-1 min-h-0 flex-col p-3 gap-2">
-              {clip && <ManualCaptionEditor key={editKey} supported={manualCaptionsSupported} clip={clip} words={words} cues={captionCues} savedCues={savedCaptionCues} validation={captionError} busy={rendering} sourceTime={sourceClockReady ? clip.start + current : null} cleanPreview={cleanCaptionPreview && sourceClockReady} previewBusy={captionPreviewBusy} onChange={changeCaptionCues} onHistory={pushHistory} onSeek={seekSource} onCleanPreview={() => void showCleanCaptionPreview()} onCancelPreview={cancelCaptionPreview} />}
+              {clip && <ManualCaptionEditor key={editKey} supported={manualCaptionsSupported} clip={clip} words={words} cues={captionCues} savedCues={savedCaptionCues} validation={captionError} busy={rendering} sourceTime={sourceClockReady ? clip.start + current : null} cleanPreview={cleanCaptionPreview && sourceClockReady} previewBusy={captionPreviewBusy} onChange={changeCaptionCues} onHistory={pushHistory} onSeek={seekSource} onCleanPreview={() => void showCleanCaptionPreview()} onCancelPreview={cancelCaptionPreview} onTranslate={caps?.features?.caption_translation === true ? (language, segs) => api.translateClipCaptions(projectId, clipIndex, language, segs).then((result) => result.segments) : undefined} />}
               {captionCues === null && <>
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />

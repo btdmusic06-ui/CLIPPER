@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowLeftToLine,
+  Captions,
+  Eraser,
+  Film,
+  Languages,
+  LayoutGrid,
+  Mic,
+  Plus,
+  Sparkles,
+  ImageIcon,
   BarChart2,
   BookOpen,
   CalendarDays,
@@ -43,7 +52,10 @@ export type StudioView =
   | 'teams'
   | 'gallery'
   | 'api'
-  | 'engines';
+  | 'engines'
+  | 'tools'
+  | 'voice'
+  | 'cutout';
 
 export type ProducerTabId = 'produce' | 'comments' | 'thumbnails' | 'captions' | 'dubbing' | 'search';
 
@@ -57,6 +69,31 @@ interface NavItem {
   crown?: boolean;
   dot?: boolean;
 }
+
+const CREATE_MENU: Array<{
+  heading: string;
+  items: Array<{ label: string; icon: typeof Plus; view: StudioView; tab?: ProducerTabId }>;
+}> = [
+  {
+    heading: 'Make',
+    items: [
+      { label: 'Shorts from a long video', icon: Film, view: 'home' },
+      { label: 'Faceless video', icon: Clapperboard, view: 'faceless' },
+      { label: 'AI video', icon: Sparkles, view: 'videogen' },
+      { label: 'Voiceover', icon: Mic, view: 'voice' },
+    ],
+  },
+  {
+    heading: 'Quick tools',
+    items: [
+      { label: 'Auto captions', icon: Captions, view: 'producer', tab: 'captions' },
+      { label: 'Video dubbing', icon: Languages, view: 'producer', tab: 'dubbing' },
+      { label: 'Remove background', icon: Eraser, view: 'cutout' },
+      { label: 'Thumbnails', icon: ImageIcon, view: 'producer', tab: 'thumbnails' },
+      { label: 'All tools', icon: LayoutGrid, view: 'tools' },
+    ],
+  },
+];
 
 export interface StudioSidebarProps {
   activeView: StudioView;
@@ -99,6 +136,16 @@ export function StudioSidebar({
   const [teams, setTeams] = useState<TeamItem[]>([]);
   const [workspaceId, setWorkspaceId] = useState<string>('personal');
   const [wsMenuOpen, setWsMenuOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+
+  useEffect(() => {
+    if (!createOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setCreateOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [createOpen]);
 
   const accountEmail = account?.email ?? '';
   useEffect(() => {
@@ -136,6 +183,7 @@ export function StudioSidebar({
       items: [
         { id: 'home', label: 'Home', icon: Home, targetView: 'home' },
         { id: 'projects', label: 'My projects', icon: FolderOpen, targetView: 'projects', badge: projectsCount || undefined },
+        { id: 'tools', label: 'All tools', icon: LayoutGrid, targetView: 'tools' },
         { id: 'faceless', label: 'Faceless video', icon: Clapperboard, targetView: 'faceless' },
         { id: 'brand', label: 'Brand kit', icon: Layers, targetView: 'brand', crown: true, dot: true },
         { id: 'assets', label: 'Asset library', icon: Library, targetView: 'assets' },
@@ -152,6 +200,9 @@ export function StudioSidebar({
   ];
 
   function isItemActive(targetView: StudioView): boolean {
+    if (targetView === 'tools') {
+      return activeView === 'tools' || activeView === 'voice' || activeView === 'cutout';
+    }
     if (targetView === 'projects') {
       return activeView === 'projects' || activeView === 'results' || activeView === 'editor';
     }
@@ -431,8 +482,62 @@ export function StudioSidebar({
           </div>
         )}
 
+        {/* Create menu */}
+        <div className={`relative mt-4 ${showFull ? 'px-2.5' : 'flex justify-center px-2'}`}>
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={createOpen}
+            title="Create"
+            onClick={() => setCreateOpen((open) => !open)}
+            className={`studio-cta flex items-center justify-center gap-2 rounded-xl bg-white font-semibold text-canvas transition-colors hover:bg-zinc-200 ${
+              showFull ? 'w-full px-3 py-2 text-[13px]' : 'h-10 w-10'
+            }`}
+          >
+            <Plus className="h-4 w-4" />
+            {showFull ? <span>Create</span> : null}
+          </button>
+          {createOpen ? (
+            <>
+              <div className="fixed inset-0 z-30" aria-hidden="true" onClick={() => setCreateOpen(false)} />
+              <div
+                role="menu"
+                aria-label="Create"
+                className={`studio-menu absolute z-40 w-60 rounded-2xl border border-white/12 bg-layer-2 p-2 shadow-2xl ${
+                  showFull ? 'left-2.5 top-full mt-1.5' : 'left-14 top-0'
+                }`}
+              >
+                {CREATE_MENU.map((group) => (
+                  <div key={group.heading} className="py-1">
+                    <p className="px-2 pb-1 text-[10.5px] font-medium uppercase tracking-wide text-zinc-500">{group.heading}</p>
+                    {group.items.map((entry) => {
+                      const EntryIcon = entry.icon;
+                      return (
+                        <button
+                          key={entry.label}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setCreateOpen(false);
+                            onNavigate(entry.view, entry.tab);
+                            if (isMobile) onCloseMobile();
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-[13px] text-zinc-200 hover:bg-white/[0.06] hover:text-white"
+                        >
+                          <EntryIcon className="h-4 w-4 shrink-0 text-zinc-400" />
+                          <span className="truncate">{entry.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : null}
+        </div>
+
         {/* Primary Navigation Sections */}
-        <nav className="mt-4 flex-1 space-y-6 overflow-y-auto px-2.5">
+        <nav className="mt-3 flex-1 space-y-6 overflow-y-auto px-2.5">
           {sections.map((section) => (
             <div key={section.heading} className="space-y-0.5">
               {showFull ? (

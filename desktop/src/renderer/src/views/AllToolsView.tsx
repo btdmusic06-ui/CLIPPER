@@ -1,0 +1,170 @@
+import { useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  AudioLines,
+  CalendarDays,
+  Captions,
+  Clapperboard,
+  Eraser,
+  Film,
+  ImageIcon,
+  Languages,
+  LayoutGrid,
+  Mic,
+  Palette,
+  Scissors,
+  Search,
+  Sparkles,
+  Wand2,
+} from 'lucide-react';
+import type { ProducerTabId, StudioView } from '../components/StudioSidebar';
+import type { Capabilities } from '../lib/types';
+
+export type ToolCategory = 'video' | 'audio' | 'image' | 'ai' | 'publish';
+
+export interface StudioToolEntry {
+  id: string;
+  title: string;
+  desc: string;
+  icon: typeof Sparkles;
+  view: StudioView;
+  tab?: ProducerTabId;
+  categories: ToolCategory[];
+  badge?: 'New' | 'Beta';
+}
+
+export const STUDIO_TOOLS: StudioToolEntry[] = [
+  { id: 'shorts', title: 'Long video to shorts', desc: 'Drop a link or upload a video and get captioned short clips ranked by moment.', icon: Scissors, view: 'home', categories: ['video', 'ai'] },
+  { id: 'faceless', title: 'Faceless video', desc: 'Turn a script into a narrated video with stock footage, voiceover and captions.', icon: Clapperboard, view: 'faceless', categories: ['video', 'ai'] },
+  { id: 'videogen', title: 'AI video', desc: 'Generate short video beats from a prompt or a still image on your GPU.', icon: Sparkles, view: 'videogen', categories: ['video', 'ai'] },
+  { id: 'motion', title: 'Motion graphics', desc: 'Add branded intros, lower-thirds, kinetic captions and waveforms to a clip.', icon: Wand2, view: 'openmotion', categories: ['video'] },
+  { id: 'captions', title: 'Auto captions', desc: 'Animated caption styles, SRT and VTT files, and speech clean-up for any clip.', icon: Captions, view: 'producer', tab: 'captions', categories: ['video', 'audio'] },
+  { id: 'voice', title: 'Voice Studio', desc: 'Type a script and pick from hundreds of natural voices in dozens of languages.', icon: Mic, view: 'voice', categories: ['audio', 'ai'], badge: 'New' },
+  { id: 'dubbing', title: 'Video dubbing', desc: 'Translate a clip and add a dubbed voice track, with the original audio ducked.', icon: Languages, view: 'producer', tab: 'dubbing', categories: ['audio', 'video', 'ai'] },
+  { id: 'cutout', title: 'Remove background', desc: 'Cut the subject out of a photo and download a transparent PNG.', icon: Eraser, view: 'cutout', categories: ['image', 'ai'], badge: 'New' },
+  { id: 'thumbnails', title: 'Thumbnails', desc: 'Make 16:9, 9:16 and 1:1 covers from your best frames.', icon: ImageIcon, view: 'producer', tab: 'thumbnails', categories: ['image'] },
+  { id: 'search', title: 'Moment search', desc: 'Find any spoken line or visual moment across all your projects.', icon: Search, view: 'producer', tab: 'search', categories: ['video', 'ai'] },
+  { id: 'producer', title: 'AI Producer', desc: 'Direct multi-clip cuts and reference styles in one workspace.', icon: Film, view: 'producer', tab: 'produce', categories: ['video', 'ai'] },
+  { id: 'brand', title: 'Brand kit', desc: 'Fonts, colours, logos and caption templates applied to every export.', icon: Palette, view: 'brand', categories: ['image', 'publish'] },
+  { id: 'gallery', title: 'Inspiration', desc: 'Browse ready-made caption and layout setups and copy them to your Brand kit.', icon: LayoutGrid, view: 'gallery', categories: ['video', 'image'] },
+  { id: 'calendar', title: 'Schedule posts', desc: 'Plan and queue clips for TikTok, YouTube, Instagram and more.', icon: CalendarDays, view: 'calendar', categories: ['publish'] },
+  { id: 'audio', title: 'Speech clean-up', desc: 'Reduce background noise and level the voice in a clip.', icon: AudioLines, view: 'producer', tab: 'captions', categories: ['audio'] },
+];
+
+const TABS: Array<{ id: 'all' | ToolCategory; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'video', label: 'For videos' },
+  { id: 'audio', label: 'For audio' },
+  { id: 'image', label: 'For images' },
+  { id: 'ai', label: 'Create with AI' },
+  { id: 'publish', label: 'Publish' },
+];
+
+export function AllToolsView({
+  caps,
+  onNavigate,
+}: {
+  caps: Capabilities | null;
+  onNavigate: (view: StudioView, producerTab?: ProducerTabId) => void;
+}) {
+  const [tab, setTab] = useState<'all' | ToolCategory>('all');
+  const [query, setQuery] = useState('');
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return STUDIO_TOOLS.filter((tool) => {
+      if (tab !== 'all' && !tool.categories.includes(tab)) return false;
+      if (!q) return true;
+      return `${tool.title} ${tool.desc}`.toLowerCase().includes(q);
+    });
+  }, [tab, query]);
+
+  const unavailable = (tool: StudioToolEntry): boolean => {
+    if (!caps) return false;
+    if (tool.id === 'voice') return caps.features?.voice_studio !== true;
+    if (tool.id === 'cutout') return caps.features?.background_removal !== true;
+    return false;
+  };
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6 pb-10">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-white">All tools</h2>
+          <p className="mt-1 text-sm text-zinc-400">Everything CLIPEX can make, in one place.</p>
+        </div>
+        <label className="flex w-full max-w-xs items-center gap-2 rounded-xl border border-white/[0.09] bg-layer-2 px-3 py-2 text-sm text-zinc-300 focus-within:border-white/25">
+          <Search className="h-4 w-4 shrink-0 text-zinc-500" />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search tools"
+            aria-label="Search tools"
+            className="min-w-0 flex-1 bg-transparent text-[13px] text-white placeholder:text-zinc-500 outline-none"
+          />
+        </label>
+      </div>
+
+      <div role="tablist" aria-label="Tool categories" className="flex flex-wrap gap-2">
+        {TABS.map((item) => {
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setTab(item.id)}
+              className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                active
+                  ? 'border-white/25 bg-white text-canvas'
+                  : 'border-white/[0.08] bg-layer-2 text-zinc-300 hover:border-white/20 hover:text-white'
+              }`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {visible.length === 0 ? (
+        <p className="rounded-2xl border border-white/[0.08] bg-layer-1 p-8 text-center text-sm text-zinc-400">
+          No tools match “{query.trim()}”.
+        </p>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {visible.map((tool) => {
+            const Icon = tool.icon;
+            const off = unavailable(tool);
+            return (
+              <button
+                key={tool.id}
+                type="button"
+                onClick={() => onNavigate(tool.view, tool.tab)}
+                className="group flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-layer-1 p-5 text-left transition-colors hover:border-white/20 hover:bg-layer-2"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="grid h-10 w-10 place-items-center rounded-xl border border-white/[0.08] bg-layer-3 text-white">
+                      <Icon className="h-[18px] w-[18px]" />
+                    </span>
+                    {off ? (
+                      <span className="text-[11px] font-medium text-zinc-500">Desktop app</span>
+                    ) : tool.badge ? (
+                      <span className="text-[11px] font-semibold text-orange-400">{tool.badge}</span>
+                    ) : null}
+                  </div>
+                  <h3 className="mt-4 text-[15px] font-semibold text-white">{tool.title}</h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{tool.desc}</p>
+                </div>
+                <span className="mt-5 inline-flex items-center gap-1 text-[11px] font-medium text-zinc-300 group-hover:text-white">
+                  Open <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

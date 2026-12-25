@@ -1,12 +1,18 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRight,
+  Captions,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clapperboard,
   Clock,
+  Eraser,
   Film,
+  Languages,
+  Mic,
   Play,
+  Sparkles,
   SlidersHorizontal,
   Upload,
   X,
@@ -15,6 +21,7 @@ import { CaptionStylePreview } from '../components/CaptionStylePreview';
 import { DemoPreviewModal, type PreviewModalItem } from '../components/DemoPreviewModal';
 import { VideoSearch } from '../components/VideoSearch';
 import type { ProducerTabId, StudioView } from '../components/StudioSidebar';
+import { routeHomeIntent } from '../lib/homeIntent';
 import * as api from '../lib/api';
 import {
   DEMO_PROJECTS,
@@ -28,6 +35,14 @@ import { isVideoFile, pickLocalFile } from '../lib/files';
 import { CAPTION_PRESET_META, formatClock, shortId, type CaptionStyleId } from '../lib/format';
 import { takePendingFile } from '../lib/pending';
 import { LANGUAGES, type Capabilities, type ProjectSummary } from '../lib/types';
+
+const QUICK_TOOLS: Array<{ label: string; icon: typeof Film; view: StudioView; tab?: ProducerTabId }> = [
+  { label: 'Auto captions', icon: Captions, view: 'producer', tab: 'captions' },
+  { label: 'Voiceover', icon: Mic, view: 'voice' },
+  { label: 'Remove background', icon: Eraser, view: 'cutout' },
+  { label: 'AI video', icon: Sparkles, view: 'videogen' },
+  { label: 'Video dubbing', icon: Languages, view: 'producer', tab: 'dubbing' },
+];
 
 const LENGTH_OPTIONS = [
   { id: 'auto', label: 'Auto 15–60s' },
@@ -43,6 +58,7 @@ export function Dashboard({
   onEdit,
   onCreated,
   onNavigate,
+  onStartTool,
   initialUrl = '',
   initialAutoEdit = false,
   initialQuery = '',
@@ -53,6 +69,8 @@ export function Dashboard({
   onEdit: (id: string) => void;
   onCreated: (id: string) => Promise<void>;
   onNavigate: (view: StudioView, producerTab?: ProducerTabId) => void;
+  /** Opens a tool with text typed on Home (a script for a voiceover or faceless video). */
+  onStartTool?: (view: StudioView, text: string) => void;
   onOpenUpgrade?: () => void;
   initialUrl?: string;
   initialAutoEdit?: boolean;
@@ -120,6 +138,7 @@ export function Dashboard({
   }, []);
 
   const looksLikeUrl = useMemo(() => /^https?:\/\//i.test(value.trim()), [value]);
+  const intent = useMemo(() => (file ? null : routeHomeIntent(value)), [file, value]);
 
   function scrollTrack(ref: React.RefObject<HTMLDivElement | null>, delta: number) {
     ref.current?.scrollBy({ left: delta, behavior: 'smooth' });
@@ -202,8 +221,12 @@ export function Dashboard({
           auto_edit: autoEdit,
         });
         await onCreated(result.id);
+      } else if (intent) {
+        if (intent.text && onStartTool) onStartTool(intent.view, intent.text);
+        else onNavigate(intent.view, intent.tab);
+        return;
       } else {
-        throw new Error('Drop a video link or upload a local video file.');
+        throw new Error('Paste a video link, upload a video, or say what you want to make, for example “remove background” or “voiceover: welcome to my channel”.');
       }
       setFile(null);
       setValue('');
@@ -258,7 +281,12 @@ export function Dashboard({
 
           {/* Subtle Hover/Focus Tooltip */}
           <div className="flex h-5 items-center justify-center">
-            {inputFocused || dragOver ? (
+            {intent && !dragOver ? (
+              <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/15 px-2.5 py-0.5 text-[11px] text-sky-200">
+                Start creating opens {intent.label}
+                {intent.text ? ' with your text' : ''} <ArrowRight className="h-3 w-3" />
+              </span>
+            ) : inputFocused || dragOver ? (
               <span className="rounded-md bg-layer-3 px-2.5 py-0.5 text-[11px] text-zinc-300">
                 {dragOver
                   ? 'Drop your MP4, MOV, MKV, or WebM file to start'
@@ -522,6 +550,31 @@ export function Dashboard({
             </div>
           ) : null}
         </form>
+
+        {/* Quick tools */}
+        <div className="mx-auto mt-6 flex max-w-[760px] flex-wrap items-center justify-center gap-2">
+          {QUICK_TOOLS.map((tool) => {
+            const Icon = tool.icon;
+            return (
+              <button
+                key={tool.label}
+                type="button"
+                onClick={() => onNavigate(tool.view, tool.tab)}
+                className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-layer-2 px-3.5 py-1.5 text-[12px] font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white"
+              >
+                <Icon className="h-3.5 w-3.5 text-zinc-400" />
+                {tool.label}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => onNavigate('tools')}
+            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium text-sky-300 transition-colors hover:text-sky-200"
+          >
+            All tools <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
 
         {/* Start with a Recipe Carousel */}
         <div className="mt-8">

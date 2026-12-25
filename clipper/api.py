@@ -7,11 +7,13 @@ from concurrent.futures import ThreadPoolExecutor
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request, Response, Depends
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from clipper import media_env
 from clipper import ingestion
 from clipper import vision
 from clipper import faceless
+from clipper import caption_translate, cutout, voice_studio
 from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, social, social_api, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
 from clipper.engine import candidates
 from clipper.advanced import rank, render
@@ -2122,6 +2124,18 @@ class DubRequest(BaseModel):
     burn_captions: bool = False
 
 
+class VoiceSpeakRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=voice_studio.MAX_TEXT)
+    voice: str = Field(min_length=6, max_length=80)
+    rate: int = Field(default=0, ge=-50, le=100)
+    pitch: int = Field(default=0, ge=-50, le=50)
+
+
+class CaptionTranslateRequest(BaseModel):
+    language: str = Field(min_length=2, max_length=8)
+    segments: list[CaptionSegment] = Field(min_length=1, max_length=caption_translate.MAX_SEGMENTS)
+
+
 class GalleryPublishRequest(BaseModel):
     project_id: str = Field(min_length=32, max_length=32)
     clip_index: int = Field(ge=1, le=50)
@@ -2476,6 +2490,69 @@ def download_project_dub(id: str, dub_id: str, account: dict = Depends(current_a
     if p is None:
         raise HTTPException(404, 'Dubbed clip not found')
     return FileResponse(p, media_type='video/mp4', filename=f'dub-{dub_id[:8]}.mp4')
+
+
+# --- Voice Studio (text to speech) ---
+
+@app.get('/api/voice-studio/voices')
+def api_voice_studio_voices(refresh: bool = False, account: dict = Depends(current_account)):
+    try:
+        voices = voice_studio.list_voices(refresh=refresh)
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc))
+    return {'engine': 'edge-tts', 'voices': voices, 'max_text': voice_studio.MAX_TEXT}
+
+
+@app.post('/api/voice-studio/speak')
+def api_voice_studio_speak(body: VoiceSpeakRequest, account: dict = Depends(current_account)):
+    try:
+        audio = voice_studio.synthesize(body.text, body.voice, rate=body.rate, pitch=body.pitch)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except (RuntimeError, subprocess.SubprocessError) as exc:
+        raise HTTPException(503, str(exc)[:220])
+    return Response(content=audio, media_type='audio/mpeg', headers={'Content-Disposition': 'attachment; filename="clipex-voice.mp3"'})
+
+
+# --- Background removal ---
+
+@app.get('/api/cutout/status')
+def api_cutout_status(account: dict = Depends(current_account)):
+    return cutout.status()
+
+
+@app.post('/api/cutout/prepare')
+def api_cutout_prepare(account: dict = Depends(current_account)):
+    return cutout.prepare()
+
+
+@app.post('/api/cutout')
+async def api_cutout(image: UploadFile = File(...), account: dict = Depends(current_account)):
+    data = await image.read(cutout.MAX_UPLOAD + 1)
+    try:
+        png = await run_in_threadpool(cutout.remove_background, data)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+    return Response(content=png, media_type='image/png', headers={'Content-Disposition': 'attachment; filename="clipex-cutout.png"'})
+
+
+# --- Caption translation ---
+
+@app.post('/projects/{id}/clips/{index}/captions/translate')
+def translate_clip_captions(id: str, index: int, body: CaptionTranslateRequest, account: dict = Depends(current_account)):
+    items = clip_list(id, account['id'])
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    segments = [{'start': seg.start, 'end': seg.end, 'text': seg.text} for seg in body.segments]
+    try:
+        translated, engine = caption_translate.translate_segments(segments, body.language)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)[:220])
+    return {'language': body.language, 'engine': engine, 'segments': translated}
 
 
 # --- 4. Inspiration Gallery ---

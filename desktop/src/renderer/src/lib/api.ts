@@ -2,6 +2,9 @@ import { z } from 'zod';
 import { assertStudioSocialPlatform, isStudioSocialPlatform, onlyStudioPlatforms } from './studioSocialPlatforms';
 import type {
   Account,
+  CaptionTranslation,
+  CutoutStatus,
+  StudioVoice,
   BrandKit,
   Capabilities,
   Clip,
@@ -950,4 +953,55 @@ export async function getSocialAnalytics(): Promise<SocialAnalyticsSummary> {
   // The five metrics displayed by Studio are exact sums of the enabled-platform rows.
   for (const key of metrics) totals[key] = visible.reduce((sum, row) => sum + (Number(row[key]) || 0), 0);
   return { ...data, totals, by_platform, recent_published: onlyStudioPlatforms(data.recent_published || [], (post) => post.platform) };
+}
+
+// --- Voice Studio, background removal and caption translation ---
+
+export async function listStudioVoices(refresh = false): Promise<{ voices: StudioVoice[]; max_text: number }> {
+  return request(`/api/voice-studio/voices${refresh ? '?refresh=true' : ''}`);
+}
+
+async function binaryRequest(path: string, init: RequestInit): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(path, { credentials: 'include', ...init });
+  } catch {
+    throw new ApiError(0, OFFLINE_MESSAGE);
+  }
+  if (!response.ok) {
+    const parsed = await parseErrorDetail(response);
+    throw new ApiError(response.status, parsed.message, { code: parsed.code, upgradeUrl: parsed.upgradeUrl });
+  }
+  return response.blob();
+}
+
+export async function speakText(body: { text: string; voice: string; rate: number; pitch: number }): Promise<Blob> {
+  return binaryRequest('/api/voice-studio/speak', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function getCutoutStatus(): Promise<CutoutStatus> {
+  return request('/api/cutout/status');
+}
+
+export async function prepareCutout(): Promise<CutoutStatus> {
+  return request('/api/cutout/prepare', { method: 'POST' });
+}
+
+export async function removeBackground(image: File): Promise<Blob> {
+  const form = new FormData();
+  form.set('image', image);
+  return binaryRequest('/api/cutout', { method: 'POST', body: form });
+}
+
+export async function translateClipCaptions(
+  projectId: string,
+  index: number,
+  language: string,
+  segments: CaptionSegmentItem[],
+): Promise<CaptionTranslation> {
+  return jsonRequest(`/projects/${projectId}/clips/${index}/captions/translate`, 'POST', { language, segments });
 }

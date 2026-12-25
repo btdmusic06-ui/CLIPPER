@@ -107,6 +107,9 @@ export interface Capabilities {
   features: {
     ai_video_gen?: boolean;
     manual_caption_cues?: boolean;
+    voice_studio?: boolean;
+    background_removal?: boolean;
+    caption_translation?: boolean;
     url_import: boolean;
     auto_transcription: boolean;
     semantic_scoring: boolean;
@@ -861,4 +864,29 @@ export interface SocialAnalyticsSummary {
   };
   by_platform: Record<string, { published: number; views: number; likes: number; comments: number; shares: number }>;
   recent_published: SocialPost[];
+}
+
+export interface StudioVoice {
+  id: string;
+  name: string;
+  locale: string;
+  language: string;
+  language_code: string;
+  gender: string;
+  personalities: string[];
+  styles: string[];
+}
+
+export interface CutoutStatus {
+  ready: boolean;
+  downloading: boolean;
+  progress: number;
+  size_mb: number;
+  error: string;
+}
+
+export interface CaptionTranslation {
+  language: string;
+  engine: string;
+  segments: CaptionSegmentItem[];
 }
