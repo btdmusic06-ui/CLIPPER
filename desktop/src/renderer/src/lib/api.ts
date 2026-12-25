@@ -38,6 +38,7 @@ import type {
   TrendFocus,
   TrendJob,
   TrendStatus,
+  ScriptDraft,
 } from './types';
 
 const accountSchema = z.object({
@@ -637,6 +638,15 @@ export async function publishToGallery(body: {
 
 export async function applyGalleryTemplate(itemId: string): Promise<Record<string, unknown>> {
   return request(`/api/gallery/${encodeURIComponent(itemId)}/apply-template`, { method: 'POST' });
+}
+
+/** Have the local AI model write a hook and script for a faceless video from a plain description. */
+export async function startScriptDraft(description: string, seconds?: number): Promise<ScriptDraft> {
+  return jsonRequest('/api/faceless/script-drafts', 'POST', { description, ...(seconds ? { seconds } : {}) });
+}
+
+export async function getScriptDraft(id: string): Promise<ScriptDraft> {
+  return request(`/api/faceless/script-drafts/${encodeURIComponent(id)}`);
 }
 
 export async function getTrendStatus(): Promise<TrendStatus> {

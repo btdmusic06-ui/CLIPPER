@@ -107,10 +107,13 @@ const QUALITY_NOTES: Record<VideoGenQuality, string> = {
 export function VideoGenView({
   offline,
   hostedGpu = false,
+  initialPrompt = '',
   onOpenInEditor,
   onNotify,
 }: {
   offline: boolean;
+  /** A scene described on Home: opens Text to Video with it. */
+  initialPrompt?: string;
   // Reached through the /gpu queue gateway: slower polling and a 4 MB upload cap.
   hostedGpu?: boolean;
   onOpenInEditor: (projectId: string) => void;
@@ -121,8 +124,8 @@ export function VideoGenView({
   const [jobs, setJobs] = useState<VideoGenJob[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
 
-  const [mode, setMode] = useState<VideoGenMode>('live_transition');
-  const [prompt, setPrompt] = useState(PROMPT_TEMPLATES[0]!.prompt);
+  const [mode, setMode] = useState<VideoGenMode>(initialPrompt.trim() ? 'text_to_video' : 'live_transition');
+  const [prompt, setPrompt] = useState(initialPrompt.trim() || PROMPT_TEMPLATES[0]!.prompt);
   const [negativePrompt, setNegativePrompt] = useState('');
   const [style, setStyle] = useState('anime_ink_wash');
   const [aspectRatio, setAspectRatio] = useState<VideoGenAspect>('9:16');

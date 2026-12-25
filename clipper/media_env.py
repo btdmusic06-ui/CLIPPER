@@ -492,6 +492,7 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'caption_translation': True,
                 'video_tools': bool(ff.get('available') and fp.get('available')),
                 'trend_research': bool(yt.get('available')),
+                'script_writer': bool(ol.get('available') and ol.get('models')),
             },
             'wave_a': {
                 'api': 'ready',

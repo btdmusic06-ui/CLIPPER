@@ -387,9 +387,10 @@ export function GalleryView({
                     accent={accent}
                     highlight={highlight}
                     weight={weight}
-                    words={words}
+                    words={ratio === '9:16' || ratio === '4:5' ? words.slice(0, 3) : words}
                     activeIndex={1}
-                    fontSize={ratio === '16:9' ? 13 : 11}
+                    fontSize={ratio === '16:9' ? 12 : ratio === '1:1' ? 10 : 8}
+                    compact
                   />
                 </div>
               </div>
