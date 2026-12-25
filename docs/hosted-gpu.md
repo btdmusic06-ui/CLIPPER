@@ -27,7 +27,11 @@ The [production login page](https://clipper-wheat.vercel.app/login) and the host
 | Microsoft | `https://clipper-wheat.vercel.app/gpu/oauth/microsoft/callback` | `CLIPPER_MICROSOFT_ID`, `CLIPPER_MICROSOFT_SECRET` |
 | Discord | `https://clipper-wheat.vercel.app/gpu/oauth/discord/callback` | `CLIPPER_DISCORD_ID`, `CLIPPER_DISCORD_SECRET` |
 
-Store both values in Vercel as sensitive production variables and deploy again after a change. Never commit client secrets. The worker stores a provider identifier and account link in SQLite. Provider access tokens stay in the Vercel callback and are discarded after the identity check.
+Store both values in Vercel as sensitive production variables and deploy again after a change. Never commit client secrets.
+
+The provider buttons appear on every domain of the site (`clipper.chaseros.eu`, `clipper.chasory.com`, `clipper-wheat.vercel.app`). The providers only redirect to the callbacks above, so sign-in started on another domain runs on `clipper-wheat.vercel.app` and then returns to the domain it started on. A cookie set on that domain when sign-in started ties the result to the same browser. To move the callbacks to another domain, register `https://<domain>/gpu/oauth/<provider>/callback` with every provider first, then set `CLIPPER_OAUTH_ORIGIN=https://<domain>` in Vercel and deploy again.
+
+When `CLIPPER_API_URL` is set, `/auth` and the rest of Studio go straight to the engine. A provider sign-in then also sets the engine's own `clipper_session` cookie, so the session works on the full Studio. Connecting a provider to an account (the password step) always goes through `/gpu/auth/login`. The worker stores a provider identifier and account link in SQLite. Provider access tokens stay in the Vercel callback and are discarded after the identity check.
 
 On first sign-in, Google can match a verified Gmail address to an approved account. Other identities require entering the approved CLIPPER credentials once on the connection screen. Verify that the provider and account are yours before connecting. Revoking an approval removes the provider links. Sign-in attempts expire after ten minutes.
 

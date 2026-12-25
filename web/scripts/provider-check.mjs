@@ -95,3 +95,38 @@ for (const provider of providers) {
     console.log('github RFC 9207 issuer checks passed');
   } finally { globalThis.fetch = original; }
 }
+
+{
+  // The provider callback stays on clipper-wheat unless CLIPPER_OAUTH_ORIGIN names another https origin.
+  assert.equal(site, 'https://clipper-wheat.vercel.app');
+  process.env.CLIPPER_OAUTH_ORIGIN = 'https://clipper.chaseros.eu/';
+  const moved = await import('../app/gpu/providers.ts?moved');
+  assert.equal(moved.site, 'https://clipper.chaseros.eu');
+  const { url } = await moved.begin('github', { origin: 'https://clipper.chasory.com', bind: 'b' });
+  assert.equal(url.searchParams.get('redirect_uri'), 'https://clipper.chaseros.eu/gpu/oauth/github/callback');
+  process.env.CLIPPER_OAUTH_ORIGIN = 'http://insecure.example';
+  assert.equal((await import('../app/gpu/providers.ts?insecure')).site, 'https://clipper-wheat.vercel.app');
+  delete process.env.CLIPPER_OAUTH_ORIGIN;
+  console.log('callback origin checks passed');
+}
+
+{
+  // Connecting a provider must go through the /gpu gateway, which holds the pending identity:
+  // with CLIPPER_API_URL set, plain /auth/login goes straight to the engine and drops the link.
+  const { login } = await import('../app/lib/authClient.ts');
+  const original = globalThis.fetch;
+  const calls = [];
+  try {
+    globalThis.fetch = async (input, init) => {
+      calls.push({ url: String(input), link: new Headers(init.headers).get('x-clipper-link') });
+      return Response.json({ email: 'a@example.invalid', plan: 'free', used: 0, allowance: 30, remaining: 30 });
+    };
+    await login('a@example.invalid', 'password', 'google');
+    await login('a@example.invalid', 'password');
+    assert.deepEqual(calls, [
+      { url: '/gpu/auth/login', link: 'google' },
+      { url: '/auth/login', link: null },
+    ]);
+    console.log('provider link sign-in path checks passed');
+  } finally { globalThis.fetch = original; }
+}

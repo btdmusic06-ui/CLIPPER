@@ -13,7 +13,9 @@ export function providerLabel(name: string | null) {
 export function ProviderSignIn({ theme = 'dark' }: { theme?: 'dark' | 'light' } = {}) {
   const [providers, setProviders] = useState<string[]>([]);
   useEffect(() => {
-    if (location.hostname !== 'clipper-wheat.vercel.app') return;
+    // Every domain of the hosted site offers providers; /gpu/providers lists the configured ones.
+    // The desktop app (app:) and local dev (http:) have no gateway.
+    if (location.protocol !== 'https:') return;
     const controller = new AbortController();
     fetch('/gpu/providers', { cache: 'no-store', signal: controller.signal })
       .then(r => r.ok ? r.json() : [])

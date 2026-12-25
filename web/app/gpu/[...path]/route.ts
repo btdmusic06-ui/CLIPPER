@@ -1,7 +1,10 @@
 import { PollingQueueClient } from '@vercel/queue';
-import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { begin, describeProviderError, enabledProviders, finish, site as origin, type Identity, type Provider } from '../providers';
+import {
+  acceptHandoff, beginHandoff, bindCookie, loginCookies, originOf, receiveIdentity, returnIdentity, sealer,
+} from '../handoff';
+import { begin, describeProviderError, enabledProviders, finish, site, type Identity, type Provider } from '../providers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,22 +28,8 @@ function json(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: noCache });
 }
 
-// Bind ciphertext to its purpose so a cookie cannot be used as a queue message.
-function seal(value: unknown, purpose: string) {
-  const nonce = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key, nonce);
-  cipher.setAAD(Buffer.from(purpose));
-  const body = Buffer.concat([cipher.update(JSON.stringify(value)), cipher.final()]);
-  return Buffer.concat([nonce, cipher.getAuthTag(), body]).toString('base64url');
-}
-
-function open(value: string, purpose: string) {
-  const data = Buffer.from(value, 'base64url');
-  const cipher = createDecipheriv('aes-256-gcm', key, data.subarray(0, 12));
-  cipher.setAAD(Buffer.from(purpose));
-  cipher.setAuthTag(data.subarray(12, 28));
-  return JSON.parse(Buffer.concat([cipher.update(data.subarray(28)), cipher.final()]).toString());
-}
+const sealed = sealer(key);
+const { seal, open } = sealed;
 
 async function worker(req: NextRequest, queue: PollingQueueClient) {
   const auth = Buffer.from(req.headers.get('authorization') || '');
@@ -89,40 +78,67 @@ const allowed = [
   /^GET \/projects\/[a-f0-9]{32}(\/(clips|transcript|revisions|poster|clips\/1\/download))?$/,
 ];
 
-function redirect(path: string) {
-  const res = NextResponse.redirect(new URL(path, origin), 303);
+function redirect(path: string | URL, base: string) {
+  const res = NextResponse.redirect(new URL(path, base), 303);
   res.headers.set('Cache-Control', 'private, no-store');
   res.headers.set('Referrer-Policy', 'no-referrer');
-  for (const name of [flowCookie, pendingCookie]) res.cookies.set(name, '', { ...secure, maxAge: 0 });
+  for (const name of [flowCookie, pendingCookie, bindCookie]) res.cookies.set(name, '', { ...secure, maxAge: 0 });
   return res;
+}
+
+function signIn(response: NextResponse, login: string) {
+  for (const { name, value } of loginCookies(sealed, cookie, login, Boolean(process.env.CLIPPER_API_URL))) {
+    response.cookies.set(name, value, { ...secure, maxAge: 7 * 86400 });
+  }
 }
 
 async function handle(req: NextRequest, ctx: Context) {
   if (key.length !== 32) return json({ detail: 'GPU bridge unavailable' }, 503);
   let path = '/' + (await ctx.params).path.join('/');
-  const callback = path.startsWith('/oauth/') && path.endsWith('/callback');
+  const oauth = path.startsWith('/oauth/');
+  const callback = oauth && path.endsWith('/callback');
+  // Vercel sends only this project's own domains here, so Host is the domain the browser is on.
+  const here = originOf(req.headers.get('host')) || site;
+  let home = here;
   try {
     const queue = new PollingQueueClient({ region: 'iad1' });
     if (path === '/worker') return await worker(req, queue);
     if (path === '/providers' && req.method === 'GET') return json(enabledProviders());
     let identity: Identity | undefined;
-    if (path.startsWith('/oauth/')) {
+    if (oauth) {
       const provider = path.split('/')[2] as Provider;
       if (req.method !== 'GET' || !enabledProviders().includes(provider) ||
           path !== '/oauth/' + provider + (callback ? '/callback' : '')) return json({}, 404);
+      const params = req.nextUrl.searchParams;
       if (!callback) {
-        const { flow, url } = await begin(provider);
+        // Providers redirect only to the callback on `site`, so other domains sign in there.
+        if (here !== site) {
+          const handoff = beginHandoff(sealed, provider, here, site);
+          const response = NextResponse.redirect(handoff.url, 303);
+          response.headers.set('Cache-Control', 'private, no-store');
+          response.cookies.set(bindCookie, handoff.cookie, { ...secure, maxAge: 600 });
+          return response;
+        }
+        const from = params.get('from');
+        const { flow, url } = await begin(provider, from ? acceptHandoff(sealed, provider, from) : {});
         const response = NextResponse.redirect(url, 303);
         response.headers.set('Cache-Control', 'private, no-store');
         response.cookies.set(flowCookie, seal(flow, flowCookie), { ...secure, maxAge: 600 });
         response.cookies.set(pendingCookie, '', { ...secure, maxAge: 0 });
         return response;
       }
-      const flow = open(req.cookies.get(flowCookie)?.value || '', flowCookie);
-      identity = await finish(provider, flow, req.nextUrl.searchParams);
+      const handoff = params.get('handoff');
+      if (handoff) {
+        identity = receiveIdentity(sealed, provider, handoff, req.cookies.get(bindCookie)?.value || '', here) as Identity;
+      } else {
+        const flow = open(req.cookies.get(flowCookie)?.value || '', flowCookie);
+        home = flow.origin || here;
+        identity = await finish(provider, flow, params);
+        if (home !== here) return redirect(returnIdentity(sealed, provider, identity, flow), here);
+      }
       path = '/auth/login';
     }
-    if (req.method !== 'GET' && req.headers.get('origin') !== origin) {
+    if (req.method !== 'GET' && req.headers.get('origin') !== here) {
       return json({ detail: 'Use the production Studio to submit requests.' }, 403);
     }
     if (path === '/auth/register') return json({ detail: 'Access is by approval only. Ask the owner to provision your account locally.' }, 403);
@@ -165,14 +181,14 @@ async function handle(req: NextRequest, ctx: Context) {
     const first = await waitForPart(queue, id, 0, path === '/health' ? expires : Date.now() + 65000);
     if (callback && identity) {
       if (first.status === 409) {
-        const response = redirect('/login?link=' + identity.provider + '&next=/studio%3Ftool%3Dvideo-gen');
+        const response = redirect('/login?link=' + identity.provider + '&next=/studio%3Ftool%3Dvideo-gen', here);
         response.cookies.set(pendingCookie, seal({ identity, expires: Date.now() + 600000 }, pendingCookie),
           { ...secure, maxAge: 600 });
         return response;
       }
-      if (!first.login || first.status !== 200) return redirect('/login?oauth=denied');
-      const response = redirect('/studio?tool=video-gen');
-      response.cookies.set(cookie, seal(first.login, cookie), { ...secure, maxAge: 7 * 86400 });
+      if (!first.login || first.status !== 200) return redirect('/login?oauth=denied', here);
+      const response = redirect('/studio?tool=video-gen', here);
+      signIn(response, first.login);
       return response;
     }
     const headers = new Headers(noCache);
@@ -191,16 +207,14 @@ async function handle(req: NextRequest, ctx: Context) {
     const response = new NextResponse(first.status === 204 ? null : stream, { status: first.status, headers });
     if (path === '/auth/login' && first.login && first.status === 200) {
       response.cookies.set(pendingCookie, '', { ...secure, maxAge: 0 });
-      response.cookies.set(cookie, seal(first.login, cookie), {
-        httpOnly: true, secure: true, path: '/', sameSite: 'lax', maxAge: 7 * 86400,
-      });
+      signIn(response, first.login);
     } else if (path === '/auth/logout' || first.status === 401) {
       response.cookies.set(cookie, '', { path: '/', secure: true, httpOnly: true, maxAge: 0 });
     }
     return response;
   } catch (e) {
     console.error('GPU request failed', describeProviderError(e));
-    if (callback) return redirect('/login?oauth=failed');
+    if (oauth) return redirect('/login?oauth=failed', home);
     return json({ detail: 'The GPU worker is offline or busy. Please try again shortly.' }, 503);
   }
 }

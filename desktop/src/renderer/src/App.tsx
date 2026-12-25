@@ -446,7 +446,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
       forgotHref={desktopApp ? null : undefined}
       initialMode={signupMode ? 'join' : 'signin'}
       allowJoin={!hostedGpu}
-      showProviders={hostedGpu}
+      showProviders
       footerStatus={health}
       onModeChange={(nextMode) => setSignupMode(nextMode === 'join')}
       onSignIn={onStudioSignIn}

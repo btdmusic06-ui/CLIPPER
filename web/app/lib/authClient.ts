@@ -406,7 +406,9 @@ export async function fetchSession(): Promise<SessionResponse> {
 }
 
 export async function login(email: string, password: string, link?: string): Promise<Account> {
-  const data = await requestJson('/auth/login', {
+  // Connecting a sign-in provider is done by the /gpu gateway, which holds the pending
+  // provider identity. Plain /auth may go straight to the engine (CLIPPER_API_URL).
+  const data = await requestJson(link ? '/gpu/auth/login' : '/auth/login', {
     method: 'POST',
     headers: link ? { 'x-clipper-link': link } : undefined,
     body: JSON.stringify({ email: email.trim(), password }),
