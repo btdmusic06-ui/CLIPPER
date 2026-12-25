@@ -27,7 +27,13 @@ The [production login page](https://clipper-wheat.vercel.app/login) and the host
 | Microsoft | `https://clipper-wheat.vercel.app/gpu/oauth/microsoft/callback` | `CLIPPER_MICROSOFT_ID`, `CLIPPER_MICROSOFT_SECRET` |
 | Discord | `https://clipper-wheat.vercel.app/gpu/oauth/discord/callback` | `CLIPPER_DISCORD_ID`, `CLIPPER_DISCORD_SECRET` |
 
-Store both values in Vercel as sensitive production variables and deploy again after a change. Never commit client secrets. The worker stores a provider identifier and account link in SQLite. Provider access tokens stay in the Vercel callback and are discarded after the identity check.
+Store both values in Vercel as sensitive production variables and deploy again after a change. Never commit client secrets.
+
+The provider buttons appear on every domain of the site (`clipper.chaseros.eu`, `clipper-wheat.vercel.app`). The providers only redirect to the callbacks above, so sign-in started on another domain runs on `clipper-wheat.vercel.app` and then returns to the domain it started on. A cookie set on that domain when sign-in started ties the result to the same browser. To move the callbacks to another domain, register `https://<domain>/gpu/oauth/<provider>/callback` with every provider first, then set `CLIPPER_OAUTH_ORIGIN=https://<domain>` in Vercel and deploy again.
+
+Sign-in only returns to domains on an allowed list: the callback domain plus `CLIPPER_SIGNIN_ORIGINS` (comma-separated https origins, default `https://clipper.chaseros.eu`). The verified identity is sent to those domains, so list only domains you have registered and control. Vercel serves the site on every domain attached to the project, including one nobody has bought yet, and anyone who later registers such a domain would receive sign-ins sent there. Before adding a domain to the project, buy it, then add it to `CLIPPER_SIGNIN_ORIGINS` and deploy again.
+
+When `CLIPPER_API_URL` is set, `/auth` and the rest of Studio go straight to the engine. A provider sign-in then also sets the engine's own `clipper_session` cookie, so the session works on the full Studio. Connecting a provider to an account (the password step) always goes through `/gpu/auth/login`. The worker stores a provider identifier and account link in SQLite. Provider access tokens stay in the Vercel callback and are discarded after the identity check.
 
 On first sign-in, Google can match a verified Gmail address to an approved account. Other identities require entering the approved CLIPPER credentials once on the connection screen. Verify that the provider and account are yours before connecting. Revoking an approval removes the provider links. Sign-in attempts expire after ten minutes.
 
@@ -41,6 +47,7 @@ The Windows sign-in shortcut named **CLIPPER GPU Backend** runs `start-clipper.p
 - Check `%LOCALAPPDATA%\ClipperGpu\backend.err.log` for connectivity errors. Internet outages trigger retries with increasing delays.
 - Keep the Windows user-protected `worker.dpapi` file private. The matching production secret is `CLIPPER_GPU_KEY` in Vercel. Neither belongs in source control. To disable the connection, stop the backend, remove the key from the launcher configuration and restart without the secret.
 - The Vercel project uses `web` as its root and requires the shared renderer sources. Keep `CLIPPER_API_URL` unset for this deployment. Setting it overrides the approval gateway with direct API rewrites.
+- The Studio follows the same setting when the site is built (`CLIPPER_GATEWAY` in `web/next.config.ts`), not the domain it is served from. Through the gateway it hides account creation, skips the background workspace refresh and caps video generation uploads at 4 MB. With direct rewrites every domain gets the full Studio. Redeploy after changing `CLIPPER_API_URL`.
 
 ## Data and limits
 

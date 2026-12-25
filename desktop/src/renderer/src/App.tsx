@@ -155,7 +155,7 @@ function sameAccount(a: Account | null, b: Account): boolean {
   );
 }
 
-export default function App({ onReady }: { onReady?: () => void }) {
+export default function App({ onReady, gateway = false }: { onReady?: () => void; gateway?: boolean }) {
   const [booting, setBooting] = useState(true);
   const [account, setAccount] = useState<Account | null>(null);
   const [health, setHealth] = useState('Checking local engine…');
@@ -197,7 +197,9 @@ export default function App({ onReady }: { onReady?: () => void }) {
     setToast({ id: Date.now(), message, tone });
   }, []);
 
-  const hostedGpu = window.location.hostname === 'clipper-wheat.vercel.app';
+  // The web build says whether it reaches the engine through the /gpu gateway, which serves approved
+  // accounts only. Direct deployments (CLIPPER_API_URL set) get the full Studio on every domain.
+  const hostedGpu = gateway;
   const refreshCapabilities = useCallback(async (refresh = false) => {
     try {
       setCaps(await api.getCapabilities(refresh));
@@ -503,7 +505,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
       forgotHref={desktopApp ? null : undefined}
       initialMode={signupMode ? 'join' : 'signin'}
       allowJoin={!hostedGpu}
-      showProviders={hostedGpu}
+      showProviders={!desktopApp}
       backendStarting={desktopApp && (engineLabel === 'starting' || reconnecting)}
       backendOffline={desktopApp && offline && engineLabel !== 'starting' && !reconnecting}
       onRetryEngine={desktopApp ? () => void checkConnection(true) : undefined}
@@ -924,6 +926,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
             <VideoGenView
               key={account?.email || 'signed-out'}
               offline={offline}
+              hostedGpu={hostedGpu}
               onOpenInEditor={(projectId) => {
                 void refreshWorkspace();
                 openProjectEditor(projectId, 1);

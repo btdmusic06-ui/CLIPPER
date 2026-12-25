@@ -15,7 +15,14 @@ function shouldPlay() {
 }
 
 // Keep one timeline alive while the web bundle loads and the app checks sign-in.
-export function StudioLaunch({ Studio }: { Studio: ComponentType<{ onReady?: () => void }> }) {
+// gateway: the web build routes the engine through the /gpu approval gateway (never in the desktop app).
+export function StudioLaunch({
+  Studio,
+  gateway = false,
+}: {
+  Studio: ComponentType<{ onReady?: () => void; gateway?: boolean }>;
+  gateway?: boolean;
+}) {
   const [ready, setReady] = useState(false);
   const [finished, setFinished] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -84,7 +91,7 @@ export function StudioLaunch({ Studio }: { Studio: ComponentType<{ onReady?: () 
   return (
     <>
       <div style={{ display: 'contents' }} inert={!hidden}>
-        <Studio onReady={onReady} />
+        <Studio onReady={onReady} gateway={gateway} />
       </div>
       {!hidden && (
         <button
