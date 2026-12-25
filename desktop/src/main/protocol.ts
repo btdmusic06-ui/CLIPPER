@@ -3,6 +3,7 @@ import { join, normalize } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { existsSync, statSync } from 'node:fs';
 import { enginePort } from './paths';
+import { forwardProxyResponse, proxyCancellation } from './proxyResponse';
 
 const API_PREFIXES = ['/auth', '/projects', '/api', '/health', '/publishing'];
 
@@ -79,17 +80,26 @@ export function installAppProtocol(rendererRoot: string): void {
       const headers = new Headers(request.headers);
       headers.delete('host');
       headers.set('origin', 'app://clipper');
-      const cookie = await engineCookieHeader();
-      if (cookie) headers.set('cookie', cookie);
-      const proxied = await net.fetch(target, {
-        method: request.method,
-        headers,
-        body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
-        credentials: 'include',
-        duplex: 'half',
-      } as RequestInit);
-      await persistEngineCookies(proxied);
-      return proxied;
+      const cancellation = proxyCancellation(request.signal);
+      try {
+        const cookie = await engineCookieHeader();
+        if (cookie) headers.set('cookie', cookie);
+        const proxied = await net.fetch(target, {
+          method: request.method,
+          headers,
+          body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
+          credentials: 'include',
+          signal: cancellation.signal,
+          duplex: 'half',
+        } as RequestInit);
+        await persistEngineCookies(proxied);
+        return forwardProxyResponse(proxied, cancellation);
+      } catch {
+        cancellation.detach();
+        cancellation.abort();
+        if (request.signal.aborted) return new Response(null, { status: 499 });
+        return Response.json({ detail: 'The local CLIPEX engine could not be reached. Retry the request.' }, { status: 503 });
+      }
     }
 
     let relative = pathname === '/' || pathname === '' ? '/index.html' : pathname;

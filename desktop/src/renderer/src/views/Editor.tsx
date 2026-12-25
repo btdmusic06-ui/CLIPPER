@@ -49,6 +49,7 @@ import { QuickScheduleModal } from '../components/QuickScheduleModal';
 import { SocialPublishModal } from '../components/SocialPublishModal';
 import { UpgradeResolutionModal } from '../components/UpgradeResolutionModal';
 import * as api from '../lib/api';
+import { EDITOR_OPTIONAL_TIMEOUT_MS, loadEditorCore, withEditorDeadline } from '../lib/editorLoad';
 import { deleteSegment, editFingerprint, moveSegment, setSegmentBounds, splitSource, trimSource, type TimelineChange } from '../lib/editState';
 import { pickLocalFile, shareOrSaveVideoBlob } from '../lib/files';
 import {
@@ -155,6 +156,9 @@ export function Editor({
   const dragLogo = useRef<{ ox: number; oy: number; sx: number; sy: number; mode: 'move' | 'resize' } | null>(null);
 
   const [project, setProject] = useState<ProjectSummary | null>(null);
+  const [bootLoading, setBootLoading] = useState(true);
+  const [bootError, setBootError] = useState('');
+  const [bootAttempt, setBootAttempt] = useState(0);
   const [clips, setClips] = useState<Clip[]>([]);
   const [revisions, setRevisions] = useState<Revision[]>([]);
   const [kit, setKit] = useState<BrandKit | null>(null);
@@ -205,6 +209,7 @@ export function Editor({
   const renderLock = useRef(false);
   const pendingSourceSeek = useRef<number | null>(null);
   const userPickedResRef = useRef(false);
+  const kitDefaultsAllowed = useRef(true);
   const [upgradePrompt, setUpgradePrompt] = useState<{
     resolution: ExportResolution;
     requiredPlan: 'starter' | 'pro';
@@ -312,38 +317,53 @@ export function Editor({
     restoreHistory(next);
   }, [future, captureHistory, restoreHistory]);
 
-  const load = useCallback(async () => {
-    const info = await api.getProject(projectId);
-    setProject(info);
-    const [brandKit, assets] = await Promise.all([
-      api.getBrandKit().catch(() => null),
-      api.listBrollAssets().catch(() => []),
-    ]);
-    setKit(brandKit);
-    setBrollAssets(assets);
-    if (info.status !== 'complete') {
-      setStatus(info.error || `Project is ${info.status}`);
-      return;
-    }
-    const [nextClips, nextRevs] = await Promise.all([
-      api.getClips(projectId),
-      api.getRevisions(projectId),
-    ]);
-    setClips(nextClips);
-    setRevisions(nextRevs);
-    const safeIdx = Math.max(1, Math.min(nextClips.length || 1, initialClipIndex));
-    setClipIndex(safeIdx);
-    const chosen = nextClips[safeIdx - 1];
-    if (chosen) {
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    kitDefaultsAllowed.current = true;
+    setBootLoading(true);
+    setBootError('');
+    setStatus('Loading studio…');
+    setProject(null);
+    setClips([]);
+    setRevisions([]);
+    setKit(null);
+    setBrollAssets([]);
+    setPreview('');
+
+    void loadEditorCore(api, projectId, initialClipIndex, signal).then(({ project: info, clips: nextClips, clipIndex: safeIdx }) => {
+      if (signal.aborted) return;
+      setProject(info);
+      setClips(nextClips);
+      setClipIndex(safeIdx);
+      setBootLoading(false);
+      if (info.status !== 'complete') {
+        setStatus(info.error || `Project is ${info.status}`);
+        return;
+      }
+      const chosen = nextClips[safeIdx - 1];
+      if (!chosen) { setBootError('The selected clip is not ready. Retry.'); return; }
       setSegments([{ start: chosen.start, end: chosen.end }]);
       setPreview(`/projects/${projectId}/clips/${safeIdx}/download`);
       setStatus(`Editing clip #${safeIdx}`);
-    }
-  }, [projectId, initialClipIndex]);
 
-  useEffect(() => {
-    void load().catch((error: unknown) => setStatus(error instanceof Error ? error.message : 'Could not load project'));
-  }, [load]);
+      // Preferences, B-roll and revision history must not block opening the clip.
+      void withEditorDeadline(api.getBrandKit, signal, EDITOR_OPTIONAL_TIMEOUT_MS).then((value) => {
+        if (!signal.aborted) setKit(value);
+      }).catch(() => undefined);
+      void withEditorDeadline(api.listBrollAssets, signal, EDITOR_OPTIONAL_TIMEOUT_MS).then((value) => {
+        if (!signal.aborted) setBrollAssets(value);
+      }).catch(() => undefined);
+      void withEditorDeadline((requestSignal) => api.getRevisions(projectId, requestSignal), signal, EDITOR_OPTIONAL_TIMEOUT_MS).then((value) => {
+        if (!signal.aborted) setRevisions(value);
+      }).catch(() => undefined);
+    }).catch((error: unknown) => {
+      if (signal.aborted) return;
+      setBootLoading(false);
+      setBootError(error instanceof Error ? error.message : 'Could not load project');
+    });
+    return () => controller.abort();
+  }, [projectId, initialClipIndex, bootAttempt]);
 
   useEffect(() => {
     if (!userPickedResRef.current && account?.entitlements?.max_resolution === '720p' && account?.entitlements?.enforced !== false) {
@@ -352,7 +372,7 @@ export function Editor({
   }, [account?.entitlements?.max_resolution, account?.entitlements?.enforced]);
 
   useEffect(() => {
-    if (!kit) return;
+    if (!kit || !kitDefaultsAllowed.current) return;
     setBrand((prev) => ({
       ...prev,
       style: kit.caption_style,
@@ -420,11 +440,15 @@ export function Editor({
   useEffect(() => {
     if (!preview) return;
     let cancelled = false;
+    const controller = new AbortController();
+    let ctx: AudioContext | undefined;
     (async () => {
       try {
-        const response = await fetch(preview, { credentials: 'include' });
+        const response = await fetch(preview, { credentials: 'include', signal: controller.signal });
+        if (!response.ok) throw new Error('Clip audio unavailable');
         const buffer = await response.arrayBuffer();
-        const ctx = new AudioContext();
+        if (controller.signal.aborted) return;
+        ctx = new AudioContext();
         const decoded = await ctx.decodeAudioData(buffer.slice(0));
         const data = decoded.getChannelData(0);
         const buckets = 160;
@@ -436,13 +460,15 @@ export function Editor({
           next.push(peak);
         }
         if (!cancelled) setPeaks(next);
-        await ctx.close();
       } catch {
         if (!cancelled) setPeaks([]);
+      } finally {
+        if (ctx) await ctx.close().catch(() => undefined);
       }
     })();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [preview]);
 
@@ -864,24 +890,25 @@ export function Editor({
     }
   }
 
-  if (!project) {
+  if (bootLoading || bootError || !project || project.status !== 'complete' || !clip) {
+    const message = bootLoading ? 'Opening your clip…' : bootError || status || 'The selected clip is not ready.';
     return (
-      <div className="grid h-64 place-items-center text-xs text-zinc-400">
-        <span className="inline-flex items-center gap-2">
-          <Loader2 className="h-4 w-4 animate-spin text-violet-400" /> {status}
-        </span>
-      </div>
-    );
-  }
-
-  if (project.status !== 'complete') {
-    return (
-      <div className="mx-auto max-w-2xl rounded-2xl border border-white/10 bg-layer-1 p-6 space-y-3">
+      <section className="mx-auto mt-8 max-w-2xl rounded-2xl border border-white/10 bg-layer-1 p-6 space-y-4"
+               aria-busy={bootLoading} aria-live="polite">
         <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white">
           <ArrowLeft className="h-3.5 w-3.5" /> Back to clips
         </button>
-        <p className="text-sm text-white">{status}</p>
-      </div>
+        <div className="flex items-center gap-2 text-sm text-white">
+          {bootLoading ? <Loader2 className="h-4 w-4 animate-spin text-violet-400" /> : null}
+          <span>{message}</span>
+        </div>
+        {!bootLoading ? (
+          <button type="button" onClick={() => setBootAttempt((value) => value + 1)}
+                  className="rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-500">
+            Retry opening studio
+          </button>
+        ) : null}
+      </section>
     );
   }
 
@@ -891,7 +918,9 @@ export function Editor({
   const totalClipSpan = Math.max(0.1, (clip?.end ?? 1) - (clip?.start ?? 0));
 
   return (
-    <div className="flex min-h-[calc(100dvh-1rem)] flex-col gap-1.5 lg:h-[calc(100dvh-1rem)] lg:overflow-hidden">
+    <div className="flex min-h-[calc(100dvh-1rem)] flex-col gap-1.5 lg:h-[calc(100dvh-1rem)] lg:overflow-hidden"
+         onPointerDownCapture={() => { kitDefaultsAllowed.current = false; }}
+         onKeyDownCapture={() => { kitDefaultsAllowed.current = false; }}>
       {/* TOP STUDIO BAR */}
       <header className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 min-h-[48px] rounded-[20px] border border-white/[0.07] bg-layer-1 p-2">
         <div className="flex shrink-0 min-w-0 items-center gap-1.5">
