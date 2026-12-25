@@ -167,7 +167,21 @@ export function HomeHero() {
           </p>
           <div className={styles.heroActions}>
             <HeroImport compact align="left" />
-            <a href="#open-on-phone" className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-sm font-medium text-sky-200 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-300">
+            <a
+              href="#open-on-phone"
+              onClick={(event) => {
+                if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+                const target = document.getElementById('open-on-phone');
+                if (!target) return;
+                event.preventDefault();
+                // Native smooth scrolling can stop short as the long marketing page reveals sections.
+                // Keep a real anchor for no-JS and modified clicks, but jump directly and preserve focus.
+                if (location.hash !== '#open-on-phone') history.pushState(null, '', '#open-on-phone');
+                target.scrollIntoView({ block: 'center', behavior: 'instant' });
+                target.focus({ preventScroll: true });
+              }}
+              className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg px-1 text-sm font-medium text-sky-200 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-300"
+            >
               <QrCode size={18} aria-hidden="true" />
               Scan to open CLIPEX on your phone
             </a>
