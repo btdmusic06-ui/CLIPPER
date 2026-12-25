@@ -152,3 +152,60 @@ def test_batched_failure_falls_back_to_sequential_on_same_device(fakes):
     assert meta['device'] == 'cuda'
     assert meta['batch_size'] == 0
     assert 'out of memory' in meta['batched_error']
+
+
+def test_missing_library_is_recognised_but_out_of_memory_is_not():
+    assert ingestion._is_missing_library_error('Library cublas64_12.dll is not found or cannot be loaded')
+    assert ingestion._is_missing_library_error('Could not load library cudnn_ops64_9.dll. Error code 126')
+    assert ingestion._is_missing_library_error('libcublas.so.12: cannot open shared object file')
+    assert not ingestion._is_missing_library_error('CUDA out of memory')
+
+
+def test_missing_cublas_on_batched_call_does_not_retry_on_the_same_gpu(fakes):
+    # The sequential retry on a GPU without cuBLAS hangs inside CTranslate2, so it must not run.
+    def fail(self, audio, **kwargs):
+        raise RuntimeError('Library cublas64_12.dll is not found or cannot be loaded')
+
+    with patch.object(FakePipeline, 'transcribe', fail):
+        with pytest.raises(RuntimeError, match='cublas64_12.dll'):
+            ingestion._run_whisper('x.mp4', 'small', 'cuda', 'float16', None)
+    assert fakes.calls == []
+
+
+def _gpu_machine(monkeypatch, libs):
+    from clipper import media_env
+    monkeypatch.delenv('CLIPPER_WHISPER_DEVICE', raising=False)
+    monkeypatch.setattr(media_env, 'configure_cuda_dlls', lambda: [])
+    monkeypatch.setattr(media_env, 'configure_model_cache_env', lambda: None)
+    monkeypatch.setattr(media_env, 'capabilities', lambda refresh=False: {'cuda': {'available': True}})
+    monkeypatch.setattr(media_env, 'cuda_whisper_libs', lambda: libs)
+    devices = []
+
+    def run(video, size, device, compute_type, language):
+        devices.append(device)
+        if device == 'cuda':
+            raise RuntimeError('Whisper cannot run on cuda: Library cublas64_12.dll is not found or cannot be loaded')
+        return [{'text': 'ok'}], {'device': device}
+
+    monkeypatch.setattr(ingestion, '_run_whisper', run)
+    return devices
+
+
+def test_gpu_without_cublas_transcribes_on_cpu_without_touching_the_gpu(monkeypatch):
+    devices = _gpu_machine(monkeypatch, (False, 'cublas64_12.dll cannot be loaded'))
+    words, meta = ingestion.transcribe_video('x.mp4')
+
+    assert devices == ['cpu']
+    assert words == [{'text': 'ok'}]
+    assert meta['fallback_from_cuda'] is True
+    assert 'cublas64_12.dll' in meta['cuda_error']
+
+
+def test_gpu_library_error_falls_back_to_cpu(monkeypatch):
+    devices = _gpu_machine(monkeypatch, (True, None))
+    words, meta = ingestion.transcribe_video('x.mp4')
+
+    assert devices == ['cuda', 'cpu']
+    assert meta['device'] == 'cpu'
+    assert meta['fallback_from_cuda'] is True
+    assert 'cublas64_12.dll' in meta['cuda_error']

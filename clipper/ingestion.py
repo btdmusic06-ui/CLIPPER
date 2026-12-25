@@ -494,6 +494,23 @@ def _collect_words(segments_gen) -> list[dict[str, Any]]:
     return raw_words
 
 
+_MISSING_LIBRARY_MARKERS = (
+    'cannot be loaded',
+    'could not load library',
+    'could not locate',
+    'cannot open shared object file',
+    'error loading',
+)
+
+
+def _is_missing_library_error(message: str) -> bool:
+    """True for errors that mean a GPU library (cuBLAS, cuDNN) is missing or will not load."""
+    text = (message or '').lower()
+    if any(marker in text for marker in _MISSING_LIBRARY_MARKERS):
+        return True
+    return ('.dll' in text or '.so' in text) and 'not found' in text
+
+
 def _run_whisper(video_path: str, model_size: str, device: str, compute_type: str, language: str | None):
     t0 = time.perf_counter()
     model = _get_whisper_model(model_size, device, compute_type)
@@ -515,6 +532,10 @@ def _run_whisper(video_path: str, model_size: str, device: str, compute_type: st
             raw_words = _collect_words(segments_gen)
         except Exception as exc:
             batched_error = str(exc)[:240]
+            if _is_missing_library_error(batched_error):
+                # Retrying on the same device cannot load the library either, and CTranslate2
+                # can hang on that second call, so let the caller fall back to the CPU.
+                raise RuntimeError(f'Whisper cannot run on {device}: {batched_error}') from exc
             LOG.warning('Batched Whisper failed on %s (%s); retrying sequentially', device, batched_error)
             raw_words = None
             batch_size = 0
@@ -568,13 +589,16 @@ def transcribe_video(
     if forced_device == 'cpu' or not can_cuda:
         return _run_whisper(str(video_path), size, 'cpu', 'int8', language)
 
-    # Try RTX 5070 CUDA float16 first under GPU_LOCK, falling back cleanly to CPU int8 on any CUDA/cuDNN error
-    cuda_error: str | None = None
-    try:
-        with media_env.GPU_LOCK:
-            return _run_whisper(str(video_path), size, 'cuda', 'float16', language)
-    except Exception as exc:
-        cuda_error = str(exc)
+    # A GPU without cuBLAS fails the first call and can hang the next, so check before touching it.
+    libs_ok, cuda_error = media_env.cuda_whisper_libs()
+    if libs_ok:
+        # Try RTX 5070 CUDA float16 first under GPU_LOCK, falling back cleanly to CPU int8 on any CUDA/cuDNN error
+        try:
+            with media_env.GPU_LOCK:
+                return _run_whisper(str(video_path), size, 'cuda', 'float16', language)
+        except Exception as exc:
+            cuda_error = str(exc)
+    LOG.warning('Transcribing on the CPU instead of the GPU: %s', (cuda_error or '')[:240])
 
     words, meta = _run_whisper(str(video_path), size, 'cpu', 'int8', language)
     meta['fallback_from_cuda'] = True

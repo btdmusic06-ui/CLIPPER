@@ -94,7 +94,8 @@ class TranscriptionContractTests(unittest.TestCase):
                 'engine': 'faster-whisper', 'device': device, 'compute_type': compute_type,
             }
 
-        with patch.object(media_env, 'capabilities', return_value={'cuda': {'available': True}}):
+        with patch.object(media_env, 'capabilities', return_value={'cuda': {'available': True}}), \
+                patch.object(media_env, 'cuda_whisper_libs', return_value=(True, None)):
             with patch.object(ingestion, '_run_whisper', side_effect=fake_run):
                 words, meta = ingestion.transcribe_video('dummy.mp4', model_size='tiny', device='auto')
         self.assertEqual(calls, [('cuda', 'float16'), ('cpu', 'int8')])

@@ -19,6 +19,7 @@ _CAP_LOCK = threading.Lock()
 _CAP_CACHE: dict[str, Any] | None = None
 _DLL_HANDLES: list[Any] = []
 _CUDA_DLLS_CONFIGURED = False
+_CUDA_WHISPER_LIBS: tuple[bool, str | None] | None = None
 
 
 def clipper_home() -> Path:
@@ -121,6 +122,39 @@ def configure_cuda_dlls() -> list[str]:
     os.environ['PATH'] = os.pathsep.join(path_parts)
     _CUDA_DLLS_CONFIGURED = True
     return added
+
+
+def cuda_whisper_libs() -> tuple[bool, str | None]:
+    """Whether faster-whisper can use the GPU here: (ok, reason when it cannot).
+
+    On Windows, CTranslate2 needs cuBLAS for CUDA 12 (cublas64_12.dll) on the GPU. Without
+    it the first GPU transcription fails, and the next call on the same GPU model hangs, so
+    a missing cuBLAS has to send transcription to the CPU before the GPU is touched.
+    """
+    global _CUDA_WHISPER_LIBS
+    if _CUDA_WHISPER_LIBS is not None:
+        return _CUDA_WHISPER_LIBS
+    if os.name != 'nt':
+        _CUDA_WHISPER_LIBS = (True, None)
+        return _CUDA_WHISPER_LIBS
+    configure_cuda_dlls()
+    import ctypes
+    last_error: OSError | None = None
+    # Default mode searches the folders added with os.add_dll_directory (pip-installed
+    # NVIDIA wheels); winmode=0 also searches PATH, as a system-wide CUDA install uses.
+    for kwargs in ({}, {'winmode': 0}):
+        try:
+            ctypes.WinDLL('cublas64_12.dll', **kwargs)
+            _CUDA_WHISPER_LIBS = (True, None)
+            return _CUDA_WHISPER_LIBS
+        except OSError as exc:
+            last_error = exc
+    _CUDA_WHISPER_LIBS = (
+        False,
+        f'cublas64_12.dll cannot be loaded ({last_error}); transcription runs on the CPU. '
+        'For GPU transcription run: pip install nvidia-cublas-cu12',
+    )
+    return _CUDA_WHISPER_LIBS
 
 
 def configure_model_cache_env() -> Path:
@@ -308,13 +342,20 @@ def _probe_faster_whisper(cuda_info: dict[str, Any]) -> dict[str, Any]:
     except Exception:
         return {'available': False}
     use_cuda = bool(cuda_info.get('available')) and os.environ.get('CLIPPER_WHISPER_DEVICE', '').lower() != 'cpu'
-    return {
+    libs_error = None
+    if use_cuda:
+        libs_ok, libs_error = cuda_whisper_libs()
+        use_cuda = libs_ok
+    result = {
         'available': True,
         'version': version,
         'default_device': 'cuda' if use_cuda else 'cpu',
         'default_compute_type': 'float16' if use_cuda else 'int8',
         'default_model': os.environ.get('CLIPPER_WHISPER_MODEL', 'small'),
     }
+    if libs_error:
+        result['cuda_unavailable_reason'] = libs_error
+    return result
 
 
 def _probe_yt_dlp() -> dict[str, Any]:
