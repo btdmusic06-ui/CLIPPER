@@ -122,7 +122,7 @@ const TOOL_LABEL: Record<string, string> = {
   'enhance-speech': 'Enhance speech',
   api: 'API',
   mcp: 'MCP',
-  gallery: 'Inspiration gallery',
+  gallery: 'Clip templates',
   tools: 'All tools',
   'all-tools': 'All tools',
   'voice-studio': 'Voice Studio',
@@ -152,7 +152,7 @@ const VIEW_TITLE: Record<StudioView, string> = {
   faceless: 'Faceless video',
   openmotion: 'OpenMotion Auto-Edit',
   teams: 'Team Workspaces',
-  gallery: 'Inspiration Gallery',
+  gallery: 'Clip templates',
   api: 'MCP & API',
   engines: 'Local AI Engines',
   tools: 'All tools',
@@ -173,7 +173,7 @@ const LABS_SUBNAV: Array<{
   { id: 'producer', label: 'AI Producer', view: 'producer', producerTab: 'produce' },
   { id: 'clipanything', label: 'ClipAnything', view: 'producer', producerTab: 'search' },
   { id: 'dubbing', label: 'AI Dubbing', view: 'producer', producerTab: 'dubbing' },
-  { id: 'gallery', label: 'Inspiration', view: 'gallery' },
+  { id: 'gallery', label: 'Templates', view: 'gallery' },
   { id: 'engines', label: 'Local Engines', view: 'engines' },
 ];
 
@@ -1034,7 +1034,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn }: {
             <VideoToolsView caps={caps} offline={offline} website={!desktopApp} onOpenCutout={() => navigate('cutout')} onNotify={notify} />
           ) : null}
           {view === 'teams' ? <TeamsView offline={offline} /> : null}
-          {view === 'gallery' ? <GalleryView projects={projects} offline={offline} onNotify={notify} /> : null}
+          {view === 'gallery' ? <GalleryView projects={projects} offline={offline} onNotify={notify} onOpenClip={openProjectEditor} /> : null}
           {view === 'api' ? <DeveloperApiView offline={offline} /> : null}
           {view === 'engines' && isAdmin ? (
             <EnginesView
