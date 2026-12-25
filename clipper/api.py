@@ -587,6 +587,21 @@ def _finish_render(out, spec, account_id):
     from clipper import compose
     try:
         spec['finishing'] = compose.apply_finishing(out, spec, ROOT, account_id)
+        if 'caption_output' in spec:
+            intro = spec['finishing'].get('intro_duration', 0.0)
+            if spec.get('use_intro') and not intro:
+                # No inaccurate subtitle file if actual intro timing is unavailable.
+                spec.pop('caption_output', None)
+            else:
+                duration = probe_duration(out)
+                shifted = []
+                for cue in spec['caption_output']:
+                    start, end = float(cue['start']) + float(intro), float(cue['end']) + float(intro)
+                    if duration is not None:
+                        end = min(end, duration)
+                    if end > start:
+                        shifted.append({'start': start, 'end': end, 'text': cue['text']})
+                spec['caption_output'] = shifted
     except ValueError as exc:
         raise HTTPException(422, str(exc))
     except HTTPException:
@@ -1324,7 +1339,7 @@ def edit_clip(id: str, index: int, edit: Edit, account: dict = Depends(current_a
     original = clip_list(id, account['id'], require_write=True)
     if not 1 <= index <= len(original):
         raise HTTPException(404, 'Clip not found')
-    clip_src = _apply_caption_override(ROOT / id, original[index - 1], index) if not edit.words else original[index - 1]
+    clip_src = original[index - 1] if edit.words or edit.caption_cues is not None else _apply_caption_override(ROOT / id, original[index - 1], index)
     spec = prepare(clip_src, edit)
     _attach_logo(spec, account['id'])
     rev = uuid.uuid4().hex
@@ -1481,7 +1496,7 @@ def timeline_edit(id: str, index: int, timeline: Timeline, account: dict = Depen
     originals = clip_list(id, account['id'], require_write=True)
     if not 1 <= index <= len(originals):
         raise HTTPException(404, 'Clip not found')
-    clip_src = _apply_caption_override(ROOT / id, originals[index - 1], index) if not timeline.words else originals[index - 1]
+    clip_src = originals[index - 1] if timeline.words or timeline.caption_cues is not None else _apply_caption_override(ROOT / id, originals[index - 1], index)
     spec = timeline_spec(clip_src, timeline)
     _attach_logo(spec, account['id'])
     rev = uuid.uuid4().hex
@@ -1943,6 +1958,76 @@ def clip_broll_suggestions(id: str, index: int, account: dict = Depends(current_
 
 
 # --- 4. Animated Captions (SRT, VTT, Override) ---
+
+
+@app.post('/projects/{id}/clips/{index}/caption-preview')
+def prepare_clip_caption_preview(id: str, index: int, account: dict = Depends(current_account)):
+    from clipper import caption_preview
+    items = clip_list(id, account['id'], require_write=True)
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    try:
+        caption_preview.prepare_preview(ROOT / id, items[index - 1], index)
+    except FileNotFoundError:
+        raise HTTPException(404, 'Source video unavailable')
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except subprocess.TimeoutExpired:
+        raise HTTPException(503, 'Caption preview timed out. Retry or use the caption draft list.')
+    except RuntimeError as exc:
+        if str(exc).startswith('Another caption preview'):
+            raise HTTPException(409, 'Another caption preview is being prepared. Try again shortly.')
+        raise HTTPException(503, 'Caption preview unavailable. Retry or use the caption draft list.')
+    except Exception:
+        raise HTTPException(503, 'Caption preview unavailable. Retry or use the caption draft list.')
+    return {'download': f'/projects/{id}/clips/{index}/caption-preview'}
+
+
+@app.get('/projects/{id}/clips/{index}/caption-preview')
+def download_clip_caption_preview(id: str, index: int, account: dict = Depends(current_account)):
+    from clipper import caption_preview
+    items = clip_list(id, account['id'])
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    try:
+        path = caption_preview.preview_path(ROOT / id, items[index - 1], index)
+    except (ValueError, FileNotFoundError, OSError):
+        raise HTTPException(404, 'Caption preview unavailable')
+    if not path.is_file():
+        raise HTTPException(404, 'Prepare the caption preview first')
+    return FileResponse(path, media_type='video/mp4', headers={'Cache-Control': 'private, no-store'})
+
+
+def _revision_caption_segments(id: str, rev: str, owner: str) -> list[dict]:
+    from clipper.caption_cues import subtitle_caption_text
+    job(id, owner)
+    if not re.fullmatch(r'[a-f0-9]{32}', rev):
+        raise HTTPException(404, 'Revision not found')
+    path = ROOT / id / f'edit-{rev}.json'
+    if not path.is_file() or not path.with_suffix('.mp4').is_file():
+        raise HTTPException(404, 'Revision not found')
+    try:
+        segments = json.loads(path.read_text(encoding='utf-8')).get('caption_output')
+        if not isinstance(segments, list):
+            raise HTTPException(404, 'Render this revision again to export its edited captions')
+        return [dict(start=seg['start'], end=seg['end'], text=subtitle_caption_text(seg['text'])) for seg in segments]
+    except HTTPException:
+        raise
+    except (ValueError, KeyError, TypeError, OSError):
+        raise HTTPException(404, 'Revision caption file unavailable')
+
+
+@app.get('/projects/{id}/edits/{rev}/captions.srt')
+def export_revision_captions_srt(id: str, rev: str, account: dict = Depends(current_account)):
+    content = branding.format_srt(_revision_caption_segments(id, rev, account['id']))
+    return Response(content=content, media_type='application/x-subrip', headers={'Cache-Control': 'private, no-store'})
+
+
+@app.get('/projects/{id}/edits/{rev}/captions.vtt')
+def export_revision_captions_vtt(id: str, rev: str, account: dict = Depends(current_account)):
+    content = branding.format_vtt(_revision_caption_segments(id, rev, account['id']))
+    return Response(content=content, media_type='text/vtt', headers={'Cache-Control': 'private, no-store'})
+
 
 @app.get('/projects/{id}/clips/{index}/captions.srt')
 def export_captions_srt(id: str, index: int, account: dict = Depends(current_account)):

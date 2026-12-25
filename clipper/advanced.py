@@ -2,6 +2,7 @@ import math, os, re
 from pathlib import Path
 
 from clipper import media_env, watermark
+from clipper.caption_cues import ass_caption_text, clip_caption_cues
 
 
 def rank(clips, query):
@@ -42,6 +43,18 @@ def captions(clip):
         'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
     )
     lines = []
+    if clip.get('caption_cues') is not None:
+        # Manual cues are whole-line timed captions rather than invented word timings.
+        # The highlight marker is intentionally generated, then branded_captions
+        # applies the selected existing caption preset.
+        for cue in clip_caption_cues(clip):
+            start, end = ass_time(cue['start']), ass_time(cue['end'])
+            safe = ass_caption_text(cue['text'])
+            if start != end and safe:
+                lines.append(
+                    f"Dialogue: 0,{start},{end},Default,,0,0,0,,{{\\c&H00FFFF&}}{safe}"
+                )
+        return header + '\n'.join(lines) + '\n'
     words = clip['words']
     base = clip['start']
     for i in range(0, len(words), 4):
@@ -52,7 +65,7 @@ def captions(clip):
                 continue
             parts = []
             for k, v in enumerate(group):
-                safe = v['text'].strip().replace('\\', '').replace('{', '').replace('}', '').replace('\n', ' ')
+                safe = ass_caption_text(v['text'], multiline=False)
                 parts.append((r'{\c&H00FFFF&}' if k == j else r'{\c&HFFFFFF&}') + safe)
             lines.append(
                 f"Dialogue: 0,{ass_time(w['start'] - base)},{ass_time(end - base)},Default,,0,0,0,,{' '.join(parts)}"

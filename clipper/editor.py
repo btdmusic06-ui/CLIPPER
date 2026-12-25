@@ -4,7 +4,8 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from clipper.branding import Brand, branded_captions, ffmpeg_export_args, logo_overlay_geom, resolve_logo_asset, remap_text_overlays
+from clipper.branding import Brand, branded_captions, ffmpeg_export_args, logo_overlay_geom, resolve_logo_asset, remap_text_overlays, words_to_segments
+from clipper.caption_cues import CaptionCue, MAX_CAPTION_CUES, validated_cues, map_caption_cues, clip_caption_cues, normalize_caption_text
 from clipper.vision import ReframeOptions, build_reframe_filter, analyze_video_tracking
 from clipper.audio_ops import AudioOptions, detect_silence_intervals, compute_keep_segments, build_audio_filter, apply_source_audio
 from clipper import media_env, watermark
@@ -40,6 +41,7 @@ class Edit(BaseModel):
     reframe: ReframeOptions | None = None
     audio: AudioOptions | None = None
     words: list[str] = Field(default_factory=list, max_length=10000)
+    caption_cues: list[CaptionCue] | None = Field(default=None, max_length=MAX_CAPTION_CUES)
     transition: Literal['cut', 'fade', 'zoom'] = 'cut'
     broll_asset: str = Field(default='', max_length=80)
     broll_start: float = 0.0
@@ -79,6 +81,13 @@ def prepare(original, e):
             raise HTTPException(422, 'Caption too long')
         ws.append(dict(start=max(e.start, w['start']), end=min(e.end, w['end']), text=text))
     spec = dict(start=e.start, end=e.end, words=ws, ratio=e.ratio, brand=e.brand.model_dump())
+    if e.caption_cues is not None:
+        try:
+            # Keep source-clock cues, including those outside the current trim,
+            # so reopening a saved revision does not lose a user's caption draft.
+            spec['caption_cues'] = validated_cues(e.caption_cues, float(original['start']), float(original['end']))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
     if e.resolution:
         spec['resolution'] = e.resolution
     if e.fps:
@@ -132,6 +141,20 @@ def _resolve_reframe(source, clip, w, h):
     return (None, frag) if is_split else (frag, None)
 
 
+def output_caption_segments(clip):
+    """Output-relative subtitle text for the rendered clip/revision."""
+    if clip.get('caption_cues') is not None:
+        return clip_caption_cues(clip)
+    duration = float(clip['end'] - clip['start'])
+    result = []
+    for seg in words_to_segments(clip.get('words') or [], base_start=float(clip['start'])):
+        lo, hi = max(0.0, float(seg['start'])), min(duration, float(seg['end']))
+        text = normalize_caption_text(seg['text'])
+        if hi > lo and text:
+            result.append({'start': lo, 'end': hi, 'text': text})
+    return result
+
+
 def _export_with_cuts(source, clip, out, w, h, keep_segments, remapped_words, audio_opts, reframe_vf, reframe_split_fc, marked=False):
     """Render dead-air/filler-removed clip with cumulative remapped ASS captions and GPU/CPU fallback."""
     out = Path(out).resolve()
@@ -144,6 +167,9 @@ def _export_with_cuts(source, clip, out, w, h, keep_segments, remapped_words, au
         'words': remapped_words,
         'brand': clip.get('brand', {}),
     }
+    if clip.get('caption_cues') is not None:
+        remapped_clip['caption_cues'] = map_caption_cues(clip['caption_cues'], float(clip['start']), keep_segments)
+    clip['caption_output'] = output_caption_segments(remapped_clip)
     bw, bh = RATIOS.get(clip.get('ratio') or '9:16', (1080, 1920))
     ass = out.with_suffix('.ass')
     ass.write_text(
@@ -258,6 +284,7 @@ def export(source, clip, out, *, marked: bool | None = None):
                 source, clip, out, w, h, keep, remapped_words, audio_opts, reframe_vf, reframe_split_fc, marked
             )
 
+    clip['caption_output'] = output_caption_segments(clip)
     bw, bh = RATIOS.get(clip.get('ratio') or '9:16', (1080, 1920))
     ass = out.with_suffix('.ass')
     ass.write_text(
@@ -304,6 +331,7 @@ class Timeline(BaseModel):
     reframe: ReframeOptions | None = None
     audio: AudioOptions | None = None
     words: list[str] = Field(default_factory=list, max_length=10000)
+    caption_cues: list[CaptionCue] | None = Field(default=None, max_length=MAX_CAPTION_CUES)
     transition: Literal['cut', 'fade', 'zoom'] = 'cut'
     broll_asset: str = Field(default='', max_length=80)
     broll_start: float = 0.0
@@ -327,6 +355,7 @@ def timeline_spec(original, t):
                 reframe=t.reframe,
                 audio=t.audio,
                 words=t.words,
+                caption_cues=t.caption_cues,
                 brand=t.brand,
                 transition=t.transition,
                 broll_asset=t.broll_asset,
@@ -342,6 +371,8 @@ def timeline_spec(original, t):
     if duration > 120:
         raise HTTPException(422, 'Timeline exceeds 120 seconds')
     spec = {'parts': parts, 'ratio': t.ratio, 'duration': duration}
+    if t.caption_cues is not None:
+        spec['caption_cues'] = validated_cues(t.caption_cues, float(original['start']), float(original['end']))
     if t.resolution:
         spec['resolution'] = t.resolution
     if t.fps:
@@ -375,6 +406,19 @@ def export_timeline(source, spec, out):
             export(source, p, folder / name, marked=marked)
             names.append(name)
         transition = spec.get('transition') or 'cut'
+        # Match the actual rendered part durations/transition offsets rather than
+        # guessing from untrimmed source times (audio cleanup can remove footage).
+        offset = 0.0
+        subtitles = []
+        for i, (part, name) in enumerate(zip(spec['parts'], names)):
+            measured = media_env.probe_media(folder / name).get('duration')
+            duration = float(measured or (part.get('audio_stats') or {}).get('trimmed_duration') or part['end'] - part['start'])
+            for cue in part.get('caption_output', []):
+                lo, hi = max(0.0, cue['start']), min(duration, cue['end'])
+                if hi > lo:
+                    subtitles.append({'start': offset + lo, 'end': offset + hi, 'text': cue['text']})
+            offset += max(0.05, duration - 0.25) if transition in ('fade', 'zoom') and i < len(names) - 1 else duration
+        spec['caption_output'] = sorted(subtitles, key=lambda cue: (cue['start'], cue['end']))
         if transition in ('fade', 'zoom') and len(names) > 1:
             _concat_with_transition(ff, folder, names, out, transition)
         else:

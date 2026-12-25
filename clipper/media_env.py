@@ -483,6 +483,7 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'thumbnail_generator': bool(ff.get('available') and cv.get('available') and pil.get('available')),
                 'broll_library': bool(ff.get('available') and fp.get('available')),
                 'animated_captions': bool(ff.get('available') and ff.get('libass')),
+                'manual_caption_cues': bool(ff.get('available') and ff.get('libass')),
                 'enhance_speech': bool(ff.get('available') and ff.get('afftdn') and ff.get('loudnorm')),
                 'clipanything_search': bool(cv.get('available')),
                 'catalog_search': bool(fts5.get('available')),
