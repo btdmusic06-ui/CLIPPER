@@ -45,12 +45,14 @@ import {
   Wand2,
 } from 'lucide-react';
 import { CaptionStylePreview } from '../components/CaptionStylePreview';
+import { ManualCaptionEditor } from '../components/ManualCaptionEditor';
 import { QuickScheduleModal } from '../components/QuickScheduleModal';
 import { SocialPublishModal } from '../components/SocialPublishModal';
 import { UpgradeResolutionModal } from '../components/UpgradeResolutionModal';
 import * as api from '../lib/api';
 import { EDITOR_OPTIONAL_TIMEOUT_MS, loadEditorCore, withEditorDeadline } from '../lib/editorLoad';
 import { deleteSegment, editFingerprint, moveSegment, setSegmentBounds, splitSource, trimSource, type TimelineChange } from '../lib/editState';
+import { activeCaption, canonicalCaptionCues, readSavedCaptionCues, validateCaptionCues } from '../lib/manualCaptions';
 import { pickLocalFile, shareOrSaveVideoBlob } from '../lib/files';
 import {
   CAPTION_PRESET_META,
@@ -76,6 +78,7 @@ import {
   type Capabilities,
   type Clip,
   type ClipComment,
+  type CaptionSegmentItem,
   type DubItem,
   type EnhanceSpeechResult,
   type ExportResolution,
@@ -92,8 +95,8 @@ type Tool = 'style' | 'framing' | 'notes';
 type LeftTab = 'transcript' | 'captions' | 'broll' | 'audio' | 'brand' | 'ai';
 
 const LEFT_TABS: Array<{ id: LeftTab; label: string; short: string; icon: typeof Sparkles }> = [
-  { id: 'transcript', label: 'Transcript', short: 'Transcript', icon: FileText },
-  { id: 'captions', label: 'Caption templates', short: 'Captions', icon: Captions },
+  { id: 'transcript', label: 'Edit captions and transcript', short: 'Captions', icon: FileText },
+  { id: 'captions', label: 'Caption styles and templates', short: 'Styles', icon: Captions },
   { id: 'broll', label: 'B-Roll', short: 'B-Roll', icon: Clapperboard },
   { id: 'audio', label: 'Audio', short: 'Audio', icon: AudioLines },
   { id: 'brand', label: 'Brand & Text', short: 'Brand', icon: Palette },
@@ -115,6 +118,7 @@ interface HistorySnapshot {
   reframe: Reframe;
   segments: Segment[];
   wordEdits: string[] | null;
+  captionCues: CaptionSegmentItem[] | null;
   ratio: string;
   layout: 'Fill' | 'Split' | 'Fit';
   trackOn: boolean;
@@ -173,6 +177,11 @@ export function Editor({
   const [audio, setAudio] = useState<AudioOptions>(DEFAULT_AUDIO);
   const [segments, setSegments] = useState<Segment[]>([]);
   const [wordEdits, setWordEdits] = useState<string[] | null>(null);
+  const [captionCues, setCaptionCues] = useState<CaptionSegmentItem[] | null>(null);
+  const [cleanCaptionUrl, setCleanCaptionUrl] = useState('');
+  const [captionPreviewBusy, setCaptionPreviewBusy] = useState(false);
+  const captionPreviewAbort = useRef<AbortController | null>(null);
+  const captionDraftTouched = useRef(false);
   const [tracking, setTracking] = useState<Tracking | null>(null);
   const [preview, setPreview] = useState('');
   const [status, setStatus] = useState('Loading studio…');
@@ -202,7 +211,7 @@ export function Editor({
   const [resolution, setResolution] = useState<ExportResolution>(
     account?.entitlements?.max_resolution === '720p' ? '720p' : '1080p',
   );
-  const [lastRendered, setLastRendered] = useState<{ fingerprint: string; url: string } | null>(null);
+  const [lastRendered, setLastRendered] = useState<{ fingerprint: string; url: string; revision: string } | null>(null);
   const [selectedSegment, setSelectedSegment] = useState(0);
   const [assetEpoch, setAssetEpoch] = useState(0);
   const activeEdit = useRef('');
@@ -251,7 +260,17 @@ export function Editor({
 
   const clip = clips[clipIndex - 1];
   const sourceUrl = `/projects/${projectId}/clips/${clipIndex}/download`;
-  const sourcePreview = preview === sourceUrl;
+  const cleanCaptionPreview = !!cleanCaptionUrl && preview === cleanCaptionUrl;
+  const sourcePreview = preview === sourceUrl || cleanCaptionPreview;
+  const manualCaptionsSupported = caps?.features?.manual_caption_cues === true;
+  const captionError = captionCues !== null && clip
+    ? !manualCaptionsSupported ? 'Update the video engine to render manual captions, or return to auto captions.' : validateCaptionCues(captionCues, clip)
+    : '';
+  const savedCaptionCues = useMemo(() => {
+    if (!clip || !manualCaptionsSupported) return null;
+    const latest = revisions.find((item) => Number(item.spec?.index) === clipIndex);
+    return readSavedCaptionCues(latest?.spec?.caption_cues, clip);
+  }, [clip, clipIndex, revisions, manualCaptionsSupported]);
   const sourceClockReady = sourcePreview && !!clip && Number.isFinite(duration) && Math.abs(duration - (clip.end - clip.start)) <= 0.3;
   const editKey = `${projectId}:${clipIndex}`;
   activeEdit.current = editKey;
@@ -280,14 +299,14 @@ export function Editor({
   const breakdown = useMemo(() => (clip ? computeScoreBreakdown(clip) : null), [clip]);
 
   const captureHistory = useCallback((): HistorySnapshot => ({
-    brand, reframe, segments, wordEdits, ratio, layout, trackOn, audio, transition, useIntro, useOutro,
+    brand, reframe, segments, wordEdits, captionCues, ratio, layout, trackOn, audio, transition, useIntro, useOutro,
     brollOn, brollStart, brollEnd, selectedBroll, selectedSegment, resolution,
-  }), [brand, reframe, segments, wordEdits, ratio, layout, trackOn, audio, transition, useIntro, useOutro,
+  }), [brand, reframe, segments, wordEdits, captionCues, ratio, layout, trackOn, audio, transition, useIntro, useOutro,
     brollOn, brollStart, brollEnd, selectedBroll, selectedSegment, resolution]);
 
   const restoreHistory = useCallback((snapshot: HistorySnapshot) => {
     setBrand(snapshot.brand); setReframe(snapshot.reframe); setSegments(snapshot.segments);
-    setWordEdits(snapshot.wordEdits); setRatio(snapshot.ratio); setLayout(snapshot.layout);
+    setWordEdits(snapshot.wordEdits); setCaptionCues(snapshot.captionCues); setRatio(snapshot.ratio); setLayout(snapshot.layout);
     setTrackOn(snapshot.trackOn); setAudio(snapshot.audio); setTransition(snapshot.transition);
     setUseIntro(snapshot.useIntro); setUseOutro(snapshot.useOutro); setBrollOn(snapshot.brollOn);
     setBrollStart(snapshot.brollStart); setBrollEnd(snapshot.brollEnd); setSelectedBroll(snapshot.selectedBroll);
@@ -401,6 +420,14 @@ export function Editor({
     setBrollStart(0);
     setBrollEnd(Math.min(2, clip.end - clip.start));
     setWordEdits(null);
+    setCaptionCues(null);
+    captionDraftTouched.current = false;
+    setEditWord(null);
+    setCleanCaptionUrl('');
+    captionPreviewAbort.current?.abort();
+    captionPreviewAbort.current = null;
+    setCaptionPreviewBusy(false);
+    setLiveCaptionPreview(false);
     setPast([]);
     setFuture([]);
     setPreview(`/projects/${projectId}/clips/${clipIndex}/download`);
@@ -435,6 +462,8 @@ export function Editor({
   useEffect(() => {
     if (videoRef.current) videoRef.current.playbackRate = playbackRate;
   }, [playbackRate, preview]);
+
+  useEffect(() => () => captionPreviewAbort.current?.abort(), []);
 
   // Decode waveform peaks
   useEffect(() => {
@@ -550,9 +579,65 @@ export function Editor({
     } else {
       videoRef.current?.pause();
       pendingSourceSeek.current = next;
-      setPreview(sourceUrl);
+      setDuration(0);
+      setPreview(cleanCaptionUrl || sourceUrl);
     }
-  }, [clip, sourcePreview, sourceUrl]);
+  }, [clip, sourcePreview, sourceUrl, cleanCaptionUrl]);
+
+  async function showCleanCaptionPreview() {
+    if (!clip || !manualCaptionsSupported || renderLock.current || captionPreviewAbort.current) return;
+    if (cleanCaptionPreview) {
+      setLiveCaptionPreview(true);
+      return;
+    }
+    const key = editKey;
+    const controller = new AbortController();
+    captionPreviewAbort.current = controller;
+    setCaptionPreviewBusy(true);
+    const sourcePosition = sourceClockReady ? current : Math.max(0, (captionCues?.[0]?.start ?? clip.start) - clip.start);
+    try {
+      const expected = `/projects/${projectId}/clips/${clipIndex}/caption-preview`;
+      const result = cleanCaptionUrl ? { download: cleanCaptionUrl } : await api.prepareCaptionPreview(projectId, clipIndex, controller.signal);
+      if (controller.signal.aborted || activeEdit.current !== key || renderLock.current) return;
+      if (result.download !== expected) throw new Error('Unexpected preview response');
+      videoRef.current?.pause();
+      pendingSourceSeek.current = sourcePosition;
+      setDuration(0);
+      setCleanCaptionUrl(expected);
+      setPreview(expected);
+      setLiveCaptionPreview(true);
+      setStatus('Captionless source preview. Save & Render for final crop and subtitle styling.');
+    } catch {
+      if (!controller.signal.aborted && activeEdit.current === key) {
+        setStatus('Clean preview unavailable. You can still edit captions and Save & Render.');
+        onNotify?.('Clean preview unavailable. Caption edits are still in your draft.', 'info');
+      }
+    } finally {
+      if (captionPreviewAbort.current === controller) {
+        captionPreviewAbort.current = null;
+        setCaptionPreviewBusy(false);
+      }
+    }
+  }
+
+  function cancelCaptionPreview() {
+    captionPreviewAbort.current?.abort();
+    captionPreviewAbort.current = null;
+    setCaptionPreviewBusy(false);
+    setStatus('Caption preview request cancelled. Your draft is unchanged.');
+  }
+
+  function changeCaptionCues(next: CaptionSegmentItem[] | null) {
+    captionDraftTouched.current = true;
+    setCaptionCues(next);
+    setEditWord(null);
+    if (next === null) {
+      captionPreviewAbort.current?.abort();
+      captionPreviewAbort.current = null;
+      setCaptionPreviewBusy(false);
+    }
+    setStatus(next === null ? 'Auto captions restored. Save & Render to apply.' : 'Manual subtitles changed. Save & Render to apply.');
+  }
 
   const selectSegment = (index: number) => {
     if (rendering || !segments[index]) return;
@@ -672,7 +757,7 @@ export function Editor({
   const activeWord = activeWordIdx >= 0 ? words[activeWordIdx] : undefined;
 
   const captionWindow = useMemo(() => {
-    if (!words.length || !sourcePreview) return { slice: [] as string[], activePos: 0 };
+    if (captionCues !== null || !words.length || !sourcePreview) return { slice: [] as string[], activePos: 0 };
     const abs = (clip?.start ?? 0) + current;
     let center = activeWordIdx;
     if (center < 0) {
@@ -691,7 +776,9 @@ export function Editor({
     const start = Math.max(0, center - 1);
     const slice = words.slice(start, start + 4).map((w) => w.text);
     return { slice, activePos: Math.max(0, center - start) };
-  }, [words, activeWordIdx, clip, current, sourcePreview]);
+  }, [words, activeWordIdx, clip, current, sourcePreview, captionCues]);
+  const manualActiveCue = captionCues !== null && cleanCaptionPreview && sourceClockReady && clip
+    ? activeCaption(captionCues, clip.start + current) : undefined;
 
   function seekByClientX(clientX: number) {
     const bar = timelineRef.current;
@@ -720,7 +807,7 @@ export function Editor({
   }
 
   const buildEditRequest = (targetRes: ExportResolution) => {
-    if (!clip) return null;
+    if (!clip || captionError) return null;
     const body: Record<string, unknown> = {
       ratio,
       resolution: targetRes,
@@ -735,6 +822,7 @@ export function Editor({
       broll_end: brollEnd,
       broll_ranges: brollOn && selectedBroll && brollAssets.some((a) => a.id === selectedBroll) ? [{ asset_id: selectedBroll, start: brollStart, end: brollEnd }] : [],
       ...(wordEdits ? { words: wordEdits } : {}),
+      ...(captionCues !== null ? { caption_cues: canonicalCaptionCues(captionCues) } : {}),
     };
     const timeline = segments.length > 1;
     if (timeline) body.segments = segments;
@@ -751,6 +839,11 @@ export function Editor({
     overrideRes?: ExportResolution,
   ): Promise<{ download: string; revision: string; resolution: ExportResolution } | null> {
     if (!clip) return null;
+    if (captionError) {
+      setStatus(captionError);
+      onNotify?.(captionError, 'error');
+      return null;
+    }
     const targetRes = overrideRes ?? resolution;
     const gate = isResolutionLocked(targetRes, account ?? null);
     if (gate.locked && gate.requiredPlan) {
@@ -773,7 +866,7 @@ export function Editor({
       const result = await api.saveEdit(projectId, clipIndex, body, timeline);
       if (activeEdit.current !== capturedKey) return null;
       pendingSourceSeek.current = null;
-      setLastRendered({ fingerprint, url: result.download });
+      setLastRendered({ fingerprint, url: result.download, revision: result.revision });
       setPreview(result.download);
       setLiveCaptionPreview(false);
       setResolution(targetRes);
@@ -808,7 +901,7 @@ export function Editor({
       return;
     }
     const request = buildEditRequest(targetRes);
-    if (!request) return;
+    if (!request) { if (captionError) onNotify?.(captionError, 'error'); return; }
     let dlUrl = lastRendered?.fingerprint === request.fingerprint ? lastRendered.url : '';
     if (!dlUrl) {
       const rendered = await saveRevision(targetRes);
@@ -873,8 +966,35 @@ export function Editor({
     } else {
       next[editWord.index] = editWord.text;
     }
+    captionDraftTouched.current = true;
     setWordEdits(next);
     setEditWord(null);
+  }
+
+  async function exportCaptionFile(format: 'srt' | 'vtt') {
+    setExportOpen(false);
+    if (!manualCaptionsSupported) return;
+    const revision = renderedCurrent ? lastRendered?.revision : (await saveRevision())?.revision;
+    if (!revision) return;
+    try {
+      const blob = await api.downloadUrlAsBlob(api.revisionCaptionsUrl(projectId, revision, format));
+      api.downloadBlob(blob, `clipper-${shortId(projectId)}-clip-${clipIndex}.${format}`);
+    } catch {
+      onNotify?.('Caption file could not be downloaded. Try Save & Render again.', 'error');
+    }
+  }
+
+  async function exportAllClips() {
+    setExportOpen(false);
+    if (captionError) { onNotify?.(captionError, 'error'); return; }
+    // The bundle uses latest saved revisions, so never export a stale caption draft.
+    if (!renderedCurrent && (captionDraftTouched.current || captionCues !== null || wordEdits !== null || lastRendered) && !(await saveRevision())) return;
+    try {
+      const blob = await api.exportZip(projectId, clips.map((_, i) => i + 1));
+      api.downloadBlob(blob, `clipper-${shortId(projectId)}.zip`);
+    } catch {
+      onNotify?.('Clip bundle could not be downloaded.', 'error');
+    }
   }
 
   async function runEnhanceSpeech() {
@@ -952,6 +1072,7 @@ export function Editor({
             onChange={(e) => {
               const nextUrl = e.target.value;
               pendingSourceSeek.current = null;
+              setDuration(0);
               setPreview(nextUrl);
               setStatus(nextUrl === sourceUrl ? 'Original source preview' : 'Viewing revision only; Export uses the current edit draft.');
             }}
@@ -959,6 +1080,7 @@ export function Editor({
             title="Revision history"
           >
             <option value={`/projects/${projectId}/clips/${clipIndex}/download`}>Original</option>
+            {!!cleanCaptionUrl && <option value={cleanCaptionUrl}>Captionless source</option>}
             {clipRevs.map((rev) => (
               <option key={rev.revision} value={rev.download}>
                 Rev {shortId(rev.revision)}
@@ -1013,7 +1135,10 @@ export function Editor({
 
           <button
             type="button"
-            onClick={() => setPublishOpen(true)}
+              onClick={() => {
+                if ((captionCues !== null || captionDraftTouched.current) && !renderedCurrent) { onNotify?.('Save & Render captions before publishing.', 'info'); return; }
+                setPublishOpen(true);
+              }}
             className="hidden sm:inline-flex items-center gap-1 rounded-xl bg-white px-2.5 py-1.5 text-xs font-semibold text-black hover:bg-zinc-200"
           >
             <Send className="h-3.5 w-3.5" /> Publish
@@ -1021,7 +1146,10 @@ export function Editor({
 
           <button
             type="button"
-            onClick={() => setScheduleOpen(true)}
+              onClick={() => {
+                if ((captionCues !== null || captionDraftTouched.current) && !renderedCurrent) { onNotify?.('Save & Render captions before scheduling.', 'info'); return; }
+                setScheduleOpen(true);
+              }}
             className="hidden sm:inline-flex items-center gap-1 rounded-xl border border-white/12 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.06]"
           >
             <CalendarDays className="h-3.5 w-3.5" /> Schedule
@@ -1092,12 +1220,17 @@ export function Editor({
                   <span>Premiere / Resolve XML</span>
                   <span className="font-mono text-[10px] text-zinc-500">FCPXML</span>
                 </button>
+                {manualCaptionsSupported ? (['srt', 'vtt'] as const).map((format) => (
+                  <button key={format} type="button" disabled={rendering || !!captionError} onClick={() => void exportCaptionFile(format)} className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-zinc-100 hover:bg-white/[0.07] disabled:opacity-40">
+                    <span>Edited captions ({format.toUpperCase()})</span><span className="font-mono text-[10px] text-zinc-500">.{format}</span>
+                  </button>
+                )) : <>
                 <a
                   href={api.captionsSrtUrl(projectId, clipIndex)}
                   download
                   className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-zinc-100 hover:bg-white/[0.07]"
                 >
-                  <span>Captions (SRT)</span>
+                  <span>Original captions (SRT)</span>
                   <span className="font-mono text-[10px] text-zinc-500">.srt</span>
                 </a>
                 <a
@@ -1105,18 +1238,14 @@ export function Editor({
                   download
                   className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-zinc-100 hover:bg-white/[0.07]"
                 >
-                  <span>Captions (VTT)</span>
+                  <span>Original captions (VTT)</span>
                   <span className="font-mono text-[10px] text-zinc-500">.vtt</span>
-                </a>
+                </a></>}
                 <div className="my-1 border-t border-white/[0.07]" />
                 <button
                   type="button"
-                  onClick={() => {
-                    setExportOpen(false);
-                    void api
-                      .exportZip(projectId, clips.map((_, i) => i + 1))
-                      .then((blob) => api.downloadBlob(blob, `clipper-${shortId(projectId)}.zip`));
-                  }}
+                  disabled={rendering || !!captionError}
+                  onClick={() => void exportAllClips()}
                   className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-zinc-100 hover:bg-white/[0.07]"
                 >
                   <span>All Clips Bundle</span>
@@ -1160,6 +1289,8 @@ export function Editor({
           </div>
           {leftTab === 'transcript' ? (
             <div className="flex flex-1 min-h-0 flex-col p-3 gap-2">
+              {clip && <ManualCaptionEditor key={editKey} supported={manualCaptionsSupported} clip={clip} words={words} cues={captionCues} savedCues={savedCaptionCues} validation={captionError} busy={rendering} sourceTime={sourceClockReady ? clip.start + current : null} cleanPreview={cleanCaptionPreview && sourceClockReady} previewBusy={captionPreviewBusy} onChange={changeCaptionCues} onHistory={pushHistory} onSeek={seekSource} onCleanPreview={() => void showCleanCaptionPreview()} onCancelPreview={cancelCaptionPreview} />}
+              {captionCues === null && <>
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
                 <input
@@ -1198,6 +1329,7 @@ export function Editor({
                     type="button"
                     onClick={() => {
                       pushHistory();
+                      captionDraftTouched.current = true;
                       setWordEdits(null);
                     }}
                     className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-zinc-300 hover:text-white"
@@ -1284,6 +1416,7 @@ export function Editor({
               ) : (
                 <p className="text-[11px] text-zinc-500">Click to seek · Double-click a word to fix captions.</p>
               )}
+              </>}
             </div>
           ) : null}
           {leftTab === 'captions' ? (
@@ -1353,12 +1486,13 @@ export function Editor({
                               <div className="flex items-center justify-between">
                                 <p className="text-sm font-semibold text-white">Animated Captions</p>
                                 <span className="flex gap-2 font-mono text-[10px]">
+                                  {manualCaptionsSupported ? (['srt', 'vtt'] as const).map((format) => <button key={format} type="button" disabled={rendering || !!captionError} onClick={() => void exportCaptionFile(format)} className="text-orange-300 hover:underline disabled:opacity-40">{format.toUpperCase()}</button>) : <>
                                   <a href={api.captionsSrtUrl(projectId, clipIndex)} download className="text-orange-300 hover:underline">
-                                    SRT
+                                    Original SRT
                                   </a>
                                   <a href={api.captionsVttUrl(projectId, clipIndex)} download className="text-orange-300 hover:underline">
-                                    VTT
-                                  </a>
+                                    Original VTT
+                                  </a></>}
                                 </span>
                               </div>
 
@@ -2079,6 +2213,14 @@ export function Editor({
                       setCurrent(next);
                     }
                   }}
+                  onError={() => {
+                    if (!cleanCaptionPreview) return;
+                    setCleanCaptionUrl('');
+                    setDuration(0);
+                    setPreview(sourceUrl);
+                    setLiveCaptionPreview(false);
+                    setStatus('Captionless preview could not play. Your caption draft is unchanged.');
+                  }}
                   onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
                   onSeeked={(e) => setCurrent(e.currentTarget.currentTime)}
                   onPlay={() => setPlaying(true)}
@@ -2137,6 +2279,11 @@ export function Editor({
                 </div>
               ) : null}
 
+              {liveCaptionPreview && manualActiveCue?.text.trim() && (
+                <div data-true-color data-testid="manual-caption-preview" className={`pointer-events-none absolute inset-x-3 z-10 flex justify-center ${brand.position === 'top' ? 'top-16' : brand.position === 'middle' ? 'top-1/2 -translate-y-1/2' : 'bottom-9'}`}>
+                  <span className="max-w-full whitespace-pre-wrap break-words rounded-lg bg-black/55 px-2.5 py-1 text-center leading-tight text-white drop-shadow-lg" style={{ fontSize: Math.max(13, Math.min(28, Math.round(brand.font_size / 3.4))), fontWeight: brand.weight === 'bold' ? 800 : 500 }}>{manualActiveCue.text}</span>
+                </div>
+              )}
               {/* Live Animated Caption Overlay (opt-in preview — rendered clip MP4 already has burned-in captions) */}
               {liveCaptionPreview && captionWindow.slice.length > 0 ? (
                 <div
@@ -2874,6 +3021,7 @@ export function Editor({
         open={publishOpen}
         projectId={projectId}
         clipIndex={clipIndex}
+        editRevision={renderedCurrent ? lastRendered?.revision : null}
         initialCaption={social ? `${social.caption}\n\n${social.hashtags.join(' ')}` : ''}
         onClose={() => setPublishOpen(false)}
         onDone={onRefreshPlans}
