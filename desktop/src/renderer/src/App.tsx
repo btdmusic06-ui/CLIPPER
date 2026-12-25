@@ -1002,7 +1002,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
               onNotify={notify}
             />
           ) : null}
-          {view === 'cutout' ? <CutoutView caps={caps} offline={offline} onNotify={notify} /> : null}
+          {view === 'cutout' ? <CutoutView caps={caps} offline={offline} hostedGpu={hostedGpu} onNotify={notify} /> : null}
           {view === 'teams' ? <TeamsView offline={offline} /> : null}
           {view === 'gallery' ? <GalleryView projects={projects} offline={offline} onNotify={notify} /> : null}
           {view === 'api' ? <DeveloperApiView offline={offline} /> : null}
