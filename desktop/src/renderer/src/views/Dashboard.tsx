@@ -476,7 +476,7 @@ export function Dashboard({
                             : 'border-white/[0.08] bg-layer-1 hover:border-white/20'
                         }`}
                       >
-                        <div className="grid h-9 place-items-center overflow-hidden rounded-lg bg-black/80 px-1">
+                        <div data-true-color className="grid h-9 place-items-center overflow-hidden rounded-lg bg-black/80 px-1">
                           <CaptionStylePreview
                             style={preset.id}
                             accent={preset.defaultAccent}

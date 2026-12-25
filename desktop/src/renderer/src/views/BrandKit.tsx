@@ -145,7 +145,7 @@ export function BrandKitView({
                 <span className="font-mono uppercase tracking-[0.14em] text-zinc-500">Live 9:16 Preview</span>
                 <span className="font-mono text-orange-300">{kit.caption_style}</span>
               </div>
-              <div className="studio-stage-bg relative mx-auto aspect-[9/16] max-h-[460px] overflow-hidden rounded-2xl border border-white/12 shadow-2xl">
+              <div data-true-color className="studio-stage-bg relative mx-auto aspect-[9/16] max-h-[460px] overflow-hidden rounded-2xl border border-white/12 shadow-2xl">
                 <div className="absolute inset-0 bg-gradient-to-b from-violet-950/35 via-transparent to-black/85" />
                 <div className="absolute left-3 top-3 rounded-full bg-black/60 px-2 py-0.5 font-mono text-[9px] text-zinc-200">
                   {kit.name || 'Default template'}
@@ -230,7 +230,7 @@ export function BrandKitView({
                             : 'border-white/[0.08] bg-black/45 hover:border-white/20'
                         }`}
                       >
-                        <div className="grid h-12 place-items-center overflow-hidden rounded-xl bg-black/80 px-1">
+                        <div data-true-color className="grid h-12 place-items-center overflow-hidden rounded-xl bg-black/80 px-1">
                           <CaptionStylePreview
                             style={preset.id}
                             accent={kit.highlight}

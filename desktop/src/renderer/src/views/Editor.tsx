@@ -1466,7 +1466,7 @@ export function Editor({
                                         : 'border-white/[0.08] bg-black/45 hover:border-white/20'
                                     }`}
                                   >
-                                    <div className="grid h-12 place-items-center overflow-hidden rounded-lg bg-black/80 px-1">
+                                    <div data-true-color className="grid h-12 place-items-center overflow-hidden rounded-lg bg-black/80 px-1">
                                       <CaptionStylePreview
                                         style={preset.id}
                                         accent={preset.defaultAccent}
@@ -1511,7 +1511,7 @@ export function Editor({
                                         : 'border-white/[0.08] bg-black/50 hover:border-white/20'
                                     }`}
                                   >
-                                    <div className="grid h-9 place-items-center overflow-hidden rounded-lg bg-black/80 px-1">
+                                    <div data-true-color className="grid h-9 place-items-center overflow-hidden rounded-lg bg-black/80 px-1">
                                       <CaptionStylePreview
                                         style={preset.id}
                                         accent={brand.highlight}
@@ -2958,7 +2958,7 @@ export function Editor({
                 </div>
 
                 {/* V1 Video Track */}
-                <div className="relative flex h-12 overflow-hidden rounded-md border border-sky-400/25 bg-black">
+                <div data-true-color className="relative flex h-12 overflow-hidden rounded-md border border-sky-400/25 bg-black">
                   {(frames.length ? frames : Array.from({ length: 12 }, () => '')).map((src, index) => (
                     <div key={index} className="relative flex-1 border-r border-black/40 last:border-r-0">
                       {src ? <img src={src} alt="" className="h-full w-full object-cover opacity-85" /> : null}

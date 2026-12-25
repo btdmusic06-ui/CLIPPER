@@ -86,7 +86,7 @@ export function DemoPreviewModal({
           </button>
         </div>
 
-        <div className="relative aspect-video w-full bg-black">
+        <div data-true-color className="relative aspect-video w-full bg-black">
           <video
             key={item.video}
             src={item.video}
