@@ -112,6 +112,7 @@ export interface Capabilities {
     caption_translation?: boolean;
     video_tools?: boolean;
     trend_research?: boolean;
+    script_writer?: boolean;
     url_import: boolean;
     auto_transcription: boolean;
     semantic_scoring: boolean;
@@ -471,6 +472,16 @@ export interface TrendStatus {
   ai_model: string | null;
   focuses: TrendFocus[];
   max_runs_per_hour: number;
+}
+
+export interface ScriptDraft {
+  id: string;
+  description: string;
+  seconds: number;
+  status: 'working' | 'done' | 'error';
+  error: string | null;
+  model: string | null;
+  result: { title: string; hook: string; script: string; seconds: number; words: number; estimated_seconds: number } | null;
 }
 
 export interface GalleryItem {

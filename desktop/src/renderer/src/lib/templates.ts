@@ -29,10 +29,10 @@ export function frameShape(ratio: string): { aspect: string; width: string } {
     case '16:9':
       return { aspect: '16 / 9', width: '100%' };
     case '1:1':
-      return { aspect: '1 / 1', width: '62%' };
+      return { aspect: '1 / 1', width: '64%' };
     case '4:5':
-      return { aspect: '4 / 5', width: '52%' };
+      return { aspect: '4 / 5', width: '56%' };
     default:
-      return { aspect: '9 / 16', width: '40%' };
+      return { aspect: '9 / 16', width: '44%' };
   }
 }

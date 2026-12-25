@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import * as api from '../lib/api';
 import { shareOrSaveMediaUrl } from '../lib/files';
-import type { FacelessJob, FacelessOptions, FacelessVisualModeId, RenderEngineId } from '../lib/types';
+import type { FacelessJob, FacelessOptions, FacelessVisualModeId, RenderEngineId, ScriptDraft } from '../lib/types';
 
 const STARTER_SCRIPTS: Array<{ label: string; hook: string; script: string; theme: string }> = [
   {
@@ -137,10 +137,13 @@ function formatBytes(bytes?: number | null): string {
 export function FacelessView({
   offline,
   initialScript = '',
+  initialBrief = '',
   onNotify,
 }: {
   offline: boolean;
   initialScript?: string;
+  /** A plain description from Home; the local AI model turns it into a hook and script to review. */
+  initialBrief?: string;
   onNotify: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }) {
   const [options, setOptions] = useState<FacelessOptions>(FALLBACK_OPTIONS);
@@ -161,6 +164,10 @@ export function FacelessView({
   const [savingVideo, setSavingVideo] = useState(false);
   const [error, setError] = useState('');
   const pollRef = useRef<number | null>(null);
+  const [drafting, setDrafting] = useState('');
+  const [draftNote, setDraftNote] = useState('');
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const briefStarted = useRef(false);
 
   const selectedJob = useMemo(
     () => jobs.find((j) => j.id === selectedId) ?? jobs[0] ?? null,
@@ -192,6 +199,62 @@ export function FacelessView({
     }).catch(() => {});
     void loadJobs();
   }, [offline, loadJobs]);
+
+  const showDraft = useCallback(
+    (draft: ScriptDraft | null, failure?: string) => {
+      setDrafting('');
+      setDraftId(null);
+      if (draft?.status === 'done' && draft.result) {
+        setHook(draft.result.hook.slice(0, 180));
+        setScript(draft.result.script);
+        setDraftNote(`Written by ${draft.model || 'the local AI model'} from your description. Read it through and change anything before you make the video.`);
+        onNotify('Your script is ready to review.', 'success');
+        return;
+      }
+      const brief = initialBrief.trim();
+      setScript((current) => current || brief);
+      setDraftNote(`${draft?.error || failure || 'The script could not be written.'} Your description is in the script box: edit it into the words you want spoken.`);
+    },
+    [initialBrief, onNotify],
+  );
+  // The poller reads the latest showDraft without restarting when the parent re-renders.
+  const showDraftRef = useRef(showDraft);
+  showDraftRef.current = showDraft;
+
+  // Start writing a script once for a description handed over from Home or Trend research.
+  useEffect(() => {
+    const brief = initialBrief.trim();
+    if (!brief || offline || briefStarted.current) return;
+    briefStarted.current = true;
+    setDrafting(brief);
+    setDraftNote('');
+    api
+      .startScriptDraft(brief)
+      .then((draft) => (draft.status === 'working' ? setDraftId(draft.id) : showDraft(draft)))
+      .catch((e) => showDraft(null, e instanceof Error ? e.message : undefined));
+  }, [initialBrief, offline, showDraft]);
+
+  // Follow the draft until the model answers; safe to stop and start again.
+  useEffect(() => {
+    if (!draftId) return;
+    let stopped = false;
+    let timer = 0;
+    const tick = async () => {
+      try {
+        const draft = await api.getScriptDraft(draftId);
+        if (stopped) return;
+        if (draft.status === 'working') timer = window.setTimeout(tick, 2000);
+        else showDraftRef.current(draft);
+      } catch (e) {
+        if (!stopped) showDraftRef.current(null, e instanceof Error ? e.message : undefined);
+      }
+    };
+    timer = window.setTimeout(tick, 2000);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [draftId]);
 
   useEffect(() => {
     const hasActive = jobs.some((j) => j.status === 'queued' || j.status === 'processing');
@@ -333,6 +396,18 @@ export function FacelessView({
               </button>
             ))}
           </div>
+
+          {drafting ? (
+            <div role="status" className="flex items-start gap-3 rounded-xl border border-violet-400/30 bg-violet-500/10 px-4 py-3 text-xs text-violet-100">
+              <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
+              <div>
+                <p className="font-semibold">Writing a script from your description…</p>
+                <p className="mt-0.5 text-violet-200/80">“{drafting.slice(0, 140)}” · The first run after the PC starts can take a few minutes while the AI model loads.</p>
+              </div>
+            </div>
+          ) : draftNote ? (
+            <p className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-[11px] text-zinc-300">{draftNote}</p>
+          ) : null}
 
           {/* Hook Input */}
           <div className="space-y-1.5">

@@ -13,7 +13,7 @@ from clipper import media_env
 from clipper import ingestion
 from clipper import vision
 from clipper import faceless
-from clipper import caption_translate, cutout, trends, video_tools, voice_studio
+from clipper import caption_translate, cutout, script_writer, trends, video_tools, voice_studio
 from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, social, social_api, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
 from clipper.engine import candidates
 from clipper.advanced import rank, render
@@ -3034,6 +3034,30 @@ class FacelessJobRequest(BaseModel):
     visual_mode: Literal['ai_scenes', 'ai_motion'] = 'ai_scenes'
     engine: str = Field(default='ffmpeg', max_length=24)
     template: str = Field(default='', max_length=64)
+
+
+class ScriptDraftRequest(BaseModel):
+    description: str = Field(min_length=1, max_length=1000)
+    seconds: int | None = Field(default=None, ge=5, le=600)
+
+
+@app.post('/api/faceless/script-drafts', status_code=202)
+def api_script_draft_start(body: ScriptDraftRequest, account: dict = Depends(current_account)):
+    """Have the local AI model write a hook and script from a plain description."""
+    try:
+        return script_writer.start(account['id'], body.description, body.seconds)
+    except script_writer.Busy as exc:
+        raise HTTPException(429, str(exc))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@app.get('/api/faceless/script-drafts/{job_id}')
+def api_script_draft_get(job_id: str, account: dict = Depends(current_account)):
+    try:
+        return script_writer.get_job(account['id'], job_id)
+    except KeyError:
+        raise HTTPException(404, 'That script was not found. Drafts are kept for an hour.')
 
 
 @app.get('/api/faceless/options')

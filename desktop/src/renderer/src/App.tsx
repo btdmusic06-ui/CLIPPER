@@ -232,7 +232,8 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
   const [launchAutoEdit, setLaunchAutoEdit] = useState(false);
   const [launchQuery, setLaunchQuery] = useState('');
   // Text typed on Home that a tool should start with (a script for a faceless video or a voiceover).
-  const [toolDraft, setToolDraft] = useState<{ view: StudioView; text: string } | null>(null);
+  // Text typed elsewhere for a tool to start with. 'brief' is a description to write a script from.
+  const [toolDraft, setToolDraft] = useState<{ view: StudioView; text: string; kind?: 'brief' } | null>(null);
   const [handoff, setHandoff] = useState<Record<string, unknown> | null>(null);
 
   const desktopBridge = typeof window !== 'undefined' ? window.clipper : undefined;
@@ -878,8 +879,8 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
               onOpen={openProjectResults}
               onEdit={(id) => openProjectEditor(id, 1)}
               onNavigate={navigate}
-              onStartTool={(nextView, text) => {
-                setToolDraft({ view: nextView, text });
+              onStartTool={(nextView, text, kind) => {
+                setToolDraft({ view: nextView, text, kind });
                 navigate(nextView);
               }}
               onOpenUpgrade={() => setUpgradeOpen(true)}
@@ -983,7 +984,8 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
             <FacelessView
               key={account?.email || 'signed-out'}
               offline={offline}
-              initialScript={toolDraft?.view === 'faceless' ? toolDraft.text : ''}
+              initialScript={toolDraft?.view === 'faceless' && toolDraft.kind !== 'brief' ? toolDraft.text : ''}
+              initialBrief={toolDraft?.view === 'faceless' && toolDraft.kind === 'brief' ? toolDraft.text : ''}
               onNotify={notify}
             />
           ) : null}
@@ -993,6 +995,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
               key={account?.email || 'signed-out'}
               offline={offline}
               hostedGpu={hostedGpu}
+              initialPrompt={toolDraft?.view === 'videogen' ? toolDraft.text : ''}
               onOpenInEditor={(projectId) => {
                 void refreshWorkspace();
                 openProjectEditor(projectId, 1);
@@ -1030,7 +1033,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
               website={!desktopApp}
               initialTopic={toolDraft?.view === 'trends' ? toolDraft.text : ''}
               onMakeVideo={(text) => {
-                setToolDraft({ view: 'faceless', text });
+                setToolDraft({ view: 'faceless', text, kind: 'brief' });
                 navigate('faceless');
               }}
               onClipUrl={(url) => {
