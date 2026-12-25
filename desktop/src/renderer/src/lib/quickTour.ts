@@ -35,10 +35,10 @@ export const QUICK_TOUR_STEPS: readonly QuickTourStep[] = [
   {
     id: 'edit',
     title: 'Make the clip yours',
-    description: 'In the editor, adjust captions, framing and audio. Split, trim or reorder the source intervals in Edit order, then use Save & Render to see the finished revision.',
+    description: 'In the editor, adjust captions, framing and audio. Use the timeline controls to split or trim your clip, then select Save & Render to generate the finished revision.',
     previewLabel: 'Editor',
     previewControls: ['Captions', 'Framing & reframe', 'Audio', 'Save & Render'],
-    tip: 'Use Original preview when changing source timing. Render your changes before checking the final result.',
+    tip: 'Render your changes and check the preview before exporting.',
     destination: 'projects',
     destinationLabel: 'Open My projects',
   },

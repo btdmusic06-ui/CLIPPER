@@ -10,6 +10,13 @@ describe('Studio quick tour', () => {
     expect(QUICK_TOUR_STEPS[3]?.previewControls).toContain('MP4');
   });
 
+  it('uses the editor timeline and render labels available in the web Studio', () => {
+    const edit = QUICK_TOUR_STEPS[2]!;
+    expect(edit.description).toContain('timeline controls to split or trim');
+    expect(edit.description).not.toContain('Edit order');
+    expect(edit.tip).not.toContain('Original preview');
+  });
+
   it('advances and goes back without exceeding the first or final step', () => {
     const last = QUICK_TOUR_STEPS.length - 1;
     expect(moveTourStep(0, -1)).toBe(0);
