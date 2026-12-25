@@ -2,9 +2,12 @@ import { PollingQueueClient } from '@vercel/queue';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  acceptHandoff, beginHandoff, bindCookie, loginCookies, originOf, receiveIdentity, returnIdentity, sealer,
+  acceptHandoff, allowedOrigins, beginHandoff, bindCookie, loginCookies, originOf, receiveIdentity, returnIdentity, sealer,
 } from '../handoff';
 import { begin, describeProviderError, enabledProviders, finish, site, type Identity, type Provider } from '../providers';
+
+// The domains sign-in may start on and return to (see handoff.ts).
+const signinOrigins = allowedOrigins(process.env.CLIPPER_SIGNIN_ORIGINS, site);
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -97,8 +100,9 @@ async function handle(req: NextRequest, ctx: Context) {
   let path = '/' + (await ctx.params).path.join('/');
   const oauth = path.startsWith('/oauth/');
   const callback = oauth && path.endsWith('/callback');
-  // Vercel sends only this project's own domains here, so Host is the domain the browser is on.
-  const here = originOf(req.headers.get('host')) || site;
+  // Host is the domain the browser is on. Any domain attached to the project reaches this route,
+  // even one nobody owns yet, so only allowed domains are trusted with a sign-in result.
+  const here = originOf(req.headers.get('host'), signinOrigins) || site;
   let home = here;
   try {
     const queue = new PollingQueueClient({ region: 'iad1' });
@@ -120,7 +124,7 @@ async function handle(req: NextRequest, ctx: Context) {
           return response;
         }
         const from = params.get('from');
-        const { flow, url } = await begin(provider, from ? acceptHandoff(sealed, provider, from) : {});
+        const { flow, url } = await begin(provider, from ? acceptHandoff(sealed, provider, from, signinOrigins) : {});
         const response = NextResponse.redirect(url, 303);
         response.headers.set('Cache-Control', 'private, no-store');
         response.cookies.set(flowCookie, seal(flow, flowCookie), { ...secure, maxAge: 600 });

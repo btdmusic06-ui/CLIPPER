@@ -33,10 +33,22 @@ export function sealer(key: Buffer) {
 }
 type Sealer = ReturnType<typeof sealer>;
 
-/** The https origin for a request's Host header, or null if it is not a plain domain name. */
-export function originOf(name: string | null | undefined) {
+// Domains a sign-in may start on and come back to, besides `site`. The verified identity is sent
+// to them, so list only domains you own: a domain attached to the Vercel project is not proof of
+// that, and one nobody has registered yet could be taken by anyone. CLIPPER_SIGNIN_ORIGINS
+// (comma-separated https origins) replaces this list.
+export const defaultSigninOrigins = 'https://clipper.chaseros.eu';
+
+/** `site` plus the https origins in a comma-separated list; anything else in it is dropped. */
+export function allowedOrigins(value: string | undefined, site: string): ReadonlySet<string> {
+  const list = (value ?? defaultSigninOrigins).split(',').map((v) => v.trim().replace(/\/+$/, '').toLowerCase());
+  return new Set([site, ...list.filter((v) => v.startsWith('https://') && host.test(v.slice('https://'.length)))]);
+}
+
+/** The https origin for a request's Host header, or null unless it is one of `allowed`. */
+export function originOf(name: string | null | undefined, allowed: ReadonlySet<string>) {
   const clean = (name || '').trim().toLowerCase();
-  return host.test(clean) ? 'https://' + clean : null;
+  return host.test(clean) && allowed.has('https://' + clean) ? 'https://' + clean : null;
 }
 
 function invalid(): never {
@@ -53,10 +65,10 @@ export function beginHandoff(s: Sealer, provider: string, origin: string, site: 
 }
 
 /** On `site`: where to return the identity, from the `from` value beginHandoff made. */
-export function acceptHandoff(s: Sealer, provider: string, from: string) {
+export function acceptHandoff(s: Sealer, provider: string, from: string, allowed: ReadonlySet<string>) {
   const back = s.open(from, startPurpose);
   if (back.provider !== provider || !(back.expires > Date.now()) || typeof back.bind !== 'string' ||
-      typeof back.origin !== 'string' || originOf(back.origin.slice('https://'.length)) !== back.origin) invalid();
+      typeof back.origin !== 'string' || !allowed.has(back.origin)) invalid();
   return { origin: back.origin as string, bind: back.bind as string };
 }
 

@@ -102,7 +102,7 @@ for (const provider of providers) {
   process.env.CLIPPER_OAUTH_ORIGIN = 'https://clipper.chaseros.eu/';
   const moved = await import('../app/gpu/providers.ts?moved');
   assert.equal(moved.site, 'https://clipper.chaseros.eu');
-  const { url } = await moved.begin('github', { origin: 'https://clipper.chasory.com', bind: 'b' });
+  const { url } = await moved.begin('github', { origin: 'https://clipper-wheat.vercel.app', bind: 'b' });
   assert.equal(url.searchParams.get('redirect_uri'), 'https://clipper.chaseros.eu/gpu/oauth/github/callback');
   process.env.CLIPPER_OAUTH_ORIGIN = 'http://insecure.example';
   assert.equal((await import('../app/gpu/providers.ts?insecure')).site, 'https://clipper-wheat.vercel.app');

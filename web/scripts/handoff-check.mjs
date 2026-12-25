@@ -3,26 +3,40 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import {
-  acceptHandoff, beginHandoff, bindCookie, engineCookie, loginCookies, originOf, receiveIdentity, returnIdentity, sealer,
+  acceptHandoff, allowedOrigins, beginHandoff, bindCookie, engineCookie, loginCookies, originOf, receiveIdentity,
+  returnIdentity, sealer,
 } from '../app/gpu/handoff.ts';
 
 const s = sealer(randomBytes(32));
 const site = 'https://clipper-wheat.vercel.app';
 const here = 'https://clipper.chaseros.eu';
+// A domain attached to the project that nobody owns: anyone could register it and run a server there.
+const unowned = 'https://clipper.unowned.example';
 const identity = { provider: 'google', subject: '1234567890' };
 
-// Host header -> origin. Only plain domain names count.
-assert.equal(originOf('clipper.chaseros.eu'), here);
-assert.equal(originOf('Clipper.Chasory.com'), 'https://clipper.chasory.com');
+// Only allowed domains take part: the callback site plus CLIPPER_SIGNIN_ORIGINS (default chaseros).
+const allowed = allowedOrigins(undefined, site);
+assert.deepEqual([...allowed].sort(), [site, here].sort());
+assert.deepEqual([...allowedOrigins('', site)], [site]);
+assert.deepEqual(
+  [...allowedOrigins(' https://A.example/ ,http://b.example,https://c.example/x,https://d.example:8443,https://e.example', site)],
+  [site, 'https://a.example', 'https://e.example'],
+);
+
+// Host header -> origin. Only plain domain names on the allowed list count.
+assert.equal(originOf('clipper.chaseros.eu', allowed), here);
+assert.equal(originOf('Clipper-Wheat.Vercel.App', allowed), site);
+assert.equal(originOf('clipper.unowned.example', allowed), null);
 for (const bad of ['', null, undefined, 'localhost', 'evil.com/x', 'a.com:443', 'a..b', '-a.com', 'a.com@b.com', 'a b.com']) {
-  assert.equal(originOf(bad), null, String(bad));
+  assert.equal(originOf(bad, new Set(['https://' + bad])), null, String(bad));
 }
+console.log('signin origin checks passed');
 
 // Full round trip: chaseros -> wheat (provider callback) -> back to chaseros.
 const start = beginHandoff(s, 'google', here, site);
 assert.equal(start.url.origin, site);
 assert.equal(start.url.pathname, '/gpu/oauth/google');
-const back = acceptHandoff(s, 'google', start.url.searchParams.get('from'));
+const back = acceptHandoff(s, 'google', start.url.searchParams.get('from'), allowed);
 assert.equal(back.origin, here);
 const ret = returnIdentity(s, 'google', identity, back);
 assert.equal(ret.origin, here);
@@ -36,16 +50,22 @@ const otherBrowser = beginHandoff(s, 'google', here, site).cookie;
 assert.throws(() => receiveIdentity(s, 'google', handoff, otherBrowser, here), /Invalid sign-in handoff/);
 assert.throws(() => receiveIdentity(s, 'google', handoff, '', here));
 assert.throws(() => receiveIdentity(s, 'github', handoff, start.cookie, here), /Invalid sign-in handoff/);
-assert.throws(() => receiveIdentity(s, 'google', handoff, start.cookie, 'https://clipper.chasory.com'), /Invalid sign-in handoff/);
-assert.throws(() => acceptHandoff(s, 'github', start.url.searchParams.get('from')), /Invalid sign-in handoff/);
+assert.throws(() => receiveIdentity(s, 'google', handoff, start.cookie, unowned), /Invalid sign-in handoff/);
+assert.throws(() => acceptHandoff(s, 'github', start.url.searchParams.get('from'), allowed), /Invalid sign-in handoff/);
+
+// The identity is never sent to a domain off the list, even one this site started a sign-in on:
+// whoever controls that domain's DNS would receive it.
+const offList = beginHandoff(s, 'google', unowned, site).url.searchParams.get('from');
+assert.throws(() => acceptHandoff(s, 'google', offList, allowed), /Invalid sign-in handoff/);
+assert.equal(acceptHandoff(s, 'google', offList, new Set([site, unowned])).origin, unowned);
 
 // Values are bound to their purpose and to this deployment's key.
-assert.throws(() => acceptHandoff(s, 'google', start.cookie));
+assert.throws(() => acceptHandoff(s, 'google', start.cookie, allowed));
 assert.throws(() => receiveIdentity(s, 'google', start.url.searchParams.get('from'), start.cookie, here));
 assert.throws(() => receiveIdentity(s, 'google', s.seal({ identity, provider: 'google', origin: here, bind: 'x', expires: Date.now() + 1e5 }, bindCookie), start.cookie, here));
 const stranger = sealer(randomBytes(32));
-assert.throws(() => acceptHandoff(s, 'google', beginHandoff(stranger, 'google', here, site).url.searchParams.get('from')));
-assert.throws(() => acceptHandoff(s, 'google', s.seal({ origin: 'https://evil.example/x', bind: 'b', provider: 'google', expires: Date.now() + 1e5 }, 'clipper-handoff-start')), /Invalid sign-in handoff/);
+assert.throws(() => acceptHandoff(s, 'google', beginHandoff(stranger, 'google', here, site).url.searchParams.get('from'), allowed));
+assert.throws(() => acceptHandoff(s, 'google', s.seal({ origin: 'https://evil.example/x', bind: 'b', provider: 'google', expires: Date.now() + 1e5 }, 'clipper-handoff-start'), allowed), /Invalid sign-in handoff/);
 
 // Expiry.
 const realNow = Date.now;
@@ -53,7 +73,7 @@ try {
   Date.now = () => realNow() + 121000;
   assert.throws(() => receiveIdentity(s, 'google', handoff, start.cookie, here), /Invalid sign-in handoff/);
   Date.now = () => realNow() + 601000;
-  assert.throws(() => acceptHandoff(s, 'google', start.url.searchParams.get('from')), /Invalid sign-in handoff/);
+  assert.throws(() => acceptHandoff(s, 'google', start.url.searchParams.get('from'), allowed), /Invalid sign-in handoff/);
 } finally { Date.now = realNow; }
 console.log('handoff rejection checks passed');
 
