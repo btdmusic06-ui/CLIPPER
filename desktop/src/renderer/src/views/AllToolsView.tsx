@@ -17,6 +17,7 @@ import {
   Scissors,
   Search,
   Sparkles,
+  TrendingUp,
   Turtle,
   Vibrate,
   Wand2,
@@ -49,6 +50,7 @@ export const STUDIO_TOOLS: StudioToolEntry[] = [
   { id: 'voice', title: 'Voice Studio', desc: 'Type a script and pick from hundreds of natural voices in dozens of languages.', icon: Mic, view: 'voice', categories: ['audio', 'ai'], badge: 'New' },
   { id: 'dubbing', title: 'Video dubbing', desc: 'Translate a clip and add a dubbed voice track, with the original audio ducked.', icon: Languages, view: 'producer', tab: 'dubbing', categories: ['audio', 'video', 'ai'] },
   { id: 'cutout', title: 'Remove background', desc: 'Cut the subject out of a photo and download a transparent PNG.', icon: Eraser, view: 'cutout', categories: ['image', 'ai'], badge: 'New' },
+  { id: 'trends', title: 'Trend research', desc: "See what's working on YouTube for a topic and get video ideas, hashtags and a 7-day plan.", icon: TrendingUp, view: 'trends', categories: ['ai'], badge: 'New' },
   { id: 'stabilize', title: 'Stabilize video', desc: 'Steady shaky handheld or action-camera footage in one step.', icon: Vibrate, view: 'videotools', videoTool: 'stabilize', categories: ['video'], badge: 'New' },
   { id: 'slowmo', title: 'Slow motion', desc: 'Slow a moment down 2x or 4x, with smooth in-between frames.', icon: Turtle, view: 'videotools', videoTool: 'slow_motion', categories: ['video', 'ai'], badge: 'New' },
   { id: 'resize', title: 'Resize video', desc: 'Change a video to 9:16, 1:1, 4:5 or 16:9 with a blurred, cropped or black fill.', icon: Ratio, view: 'videotools', videoTool: 'resize', categories: ['video'], badge: 'New' },
@@ -95,6 +97,7 @@ export function AllToolsView({
     if (tool.id === 'voice') return caps.features?.voice_studio !== true;
     if (tool.id === 'cutout') return caps.features?.background_removal !== true;
     if (tool.view === 'videotools') return caps.features?.video_tools !== true;
+    if (tool.view === 'trends') return caps.features?.trend_research !== true;
     return false;
   };
 

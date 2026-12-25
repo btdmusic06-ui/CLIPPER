@@ -13,7 +13,7 @@ from clipper import media_env
 from clipper import ingestion
 from clipper import vision
 from clipper import faceless
-from clipper import caption_translate, cutout, video_tools, voice_studio
+from clipper import caption_translate, cutout, trends, video_tools, voice_studio
 from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, social, social_api, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
 from clipper.engine import candidates
 from clipper.advanced import rank, render
@@ -2683,6 +2683,41 @@ def api_video_tools_media(job_id: str, download: int = 0, account: dict = Depend
 def api_video_tools_cancel(job_id: str, account: dict = Depends(current_account)):
     _video_tool_call(video_tools.cancel, job_id, account)
     return {'ok': True}
+
+
+# --- Trend research ---
+
+class TrendResearchRequest(BaseModel):
+    topic: str = Field(min_length=1, max_length=200)
+    focus: Literal['any', 'shorts', 'long'] = 'any'
+
+
+@app.get('/api/trends/status')
+def api_trends_status(account: dict = Depends(current_account)):
+    return trends.status()
+
+
+@app.get('/api/trends/research')
+def api_trends_list(account: dict = Depends(current_account)):
+    return {'jobs': trends.list_jobs(account['id'])}
+
+
+@app.post('/api/trends/research', status_code=202)
+def api_trends_start(body: TrendResearchRequest, account: dict = Depends(current_account)):
+    try:
+        return trends.start(account['id'], body.topic, body.focus)
+    except trends.Busy as exc:
+        raise HTTPException(429, str(exc))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@app.get('/api/trends/research/{job_id}')
+def api_trends_get(job_id: str, account: dict = Depends(current_account)):
+    try:
+        return trends.get_job(account['id'], job_id)
+    except KeyError:
+        raise HTTPException(404, 'That research was not found. Results are kept for six hours.')
 
 
 # --- Caption translation ---

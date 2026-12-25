@@ -4,6 +4,7 @@ import {
   Captions,
   Eraser,
   MonitorPlay,
+  TrendingUp,
   Film,
   Languages,
   LayoutGrid,
@@ -59,7 +60,8 @@ export type StudioView =
   | 'tools'
   | 'voice'
   | 'cutout'
-  | 'videotools';
+  | 'videotools'
+  | 'trends';
 
 export type ProducerTabId = 'produce' | 'comments' | 'thumbnails' | 'captions' | 'dubbing' | 'search';
 
@@ -197,6 +199,7 @@ export function StudioSidebar({
     {
       heading: 'Post',
       items: [
+        { id: 'trends', label: 'Trend research', icon: TrendingUp, targetView: 'trends' },
         { id: 'calendar', label: 'Calendar', icon: CalendarDays, targetView: 'calendar', badge: plansCount || undefined },
         { id: 'analytics', label: 'Analytics', icon: BarChart2, targetView: 'analytics' },
         { id: 'socials', label: 'Social accounts', icon: Link2, targetView: 'socials' },

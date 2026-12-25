@@ -35,6 +35,9 @@ import type {
   VideoToolId,
   VideoToolJob,
   VideoToolsStatus,
+  TrendFocus,
+  TrendJob,
+  TrendStatus,
 } from './types';
 
 const accountSchema = z.object({
@@ -634,6 +637,23 @@ export async function publishToGallery(body: {
 
 export async function applyGalleryTemplate(itemId: string): Promise<Record<string, unknown>> {
   return request(`/api/gallery/${encodeURIComponent(itemId)}/apply-template`, { method: 'POST' });
+}
+
+export async function getTrendStatus(): Promise<TrendStatus> {
+  return request('/api/trends/status');
+}
+
+export async function listTrendResearch(): Promise<TrendJob[]> {
+  const res = await request<{ jobs: TrendJob[] }>('/api/trends/research');
+  return res.jobs || [];
+}
+
+export async function startTrendResearch(topic: string, focus: TrendFocus): Promise<TrendJob> {
+  return jsonRequest('/api/trends/research', 'POST', { topic, focus });
+}
+
+export async function getTrendResearch(id: string): Promise<TrendJob> {
+  return request(`/api/trends/research/${encodeURIComponent(id)}`);
 }
 
 /** Render one clip again in a template's caption look and frame shape, as a new version of the clip. */

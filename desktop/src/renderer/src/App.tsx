@@ -54,6 +54,7 @@ const OpenMotionView = lazy(() => import('./views/OpenMotionView').then((m) => (
 const AllToolsView = lazy(() => import('./views/AllToolsView').then((m) => ({ default: m.AllToolsView })));
 const VoiceStudioView = lazy(() => import('./views/VoiceStudioView').then((m) => ({ default: m.VoiceStudioView })));
 const CutoutView = lazy(() => import('./views/CutoutView').then((m) => ({ default: m.CutoutView })));
+const TrendsView = lazy(() => import('./views/TrendsView').then((m) => ({ default: m.TrendsView })));
 const VideoToolsView = lazy(() => import('./views/VideoToolsView').then((m) => ({ default: m.VideoToolsView })));
 
 const viewFallback = (
@@ -97,6 +98,8 @@ const TOOL_VIEW: Record<string, StudioView> = {
   stabilize: 'videotools',
   'slow-motion': 'videotools',
   'resize-video': 'videotools',
+  trends: 'trends',
+  'trend-research': 'trends',
 };
 
 const TOOL_LABEL: Record<string, string> = {
@@ -134,6 +137,8 @@ const TOOL_LABEL: Record<string, string> = {
   stabilize: 'Video tools',
   'slow-motion': 'Video tools',
   'resize-video': 'Video tools',
+  trends: 'Trend research',
+  'trend-research': 'Trend research',
 };
 
 const VIEW_TITLE: Record<StudioView, string> = {
@@ -159,6 +164,7 @@ const VIEW_TITLE: Record<StudioView, string> = {
   voice: 'Voice Studio',
   cutout: 'Remove background',
   videotools: 'Video tools',
+  trends: 'Trend research',
 };
 
 const LABS_SUBNAV: Array<{
@@ -1017,6 +1023,23 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
             />
           ) : null}
           {view === 'cutout' ? <CutoutView caps={caps} offline={offline} hostedGpu={hostedGpu} website={!desktopApp} onNotify={notify} /> : null}
+          {view === 'trends' ? (
+            <TrendsView
+              caps={caps}
+              offline={offline}
+              website={!desktopApp}
+              initialTopic={toolDraft?.view === 'trends' ? toolDraft.text : ''}
+              onMakeVideo={(text) => {
+                setToolDraft({ view: 'faceless', text });
+                navigate('faceless');
+              }}
+              onClipUrl={(url) => {
+                setLaunchUrl(url);
+                navigate('home');
+              }}
+              onNotify={notify}
+            />
+          ) : null}
           {view === 'videotools' ? (
             <VideoToolsView caps={caps} offline={offline} website={!desktopApp} onOpenCutout={() => navigate('cutout')} onNotify={notify} />
           ) : null}
