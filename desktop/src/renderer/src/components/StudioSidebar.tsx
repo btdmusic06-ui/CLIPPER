@@ -17,7 +17,7 @@ import {
   Link2,
   LogOut,
   PanelLeftOpen,
-  Plug,
+  Compass,
   UserPlus,
   Users,
   X,
@@ -70,6 +70,7 @@ export interface StudioSidebarProps {
   onToggleCollapse: () => void;
   onCloseMobile: () => void;
   onNavigate: (view: StudioView, producerTab?: ProducerTabId) => void;
+  onOpenQuickTour: () => void;
   onLogout: () => Promise<void>;
   onOpenUpgrade?: () => void;
   desktopBridge?: {
@@ -90,6 +91,7 @@ export function StudioSidebar({
   onToggleCollapse,
   onCloseMobile,
   onNavigate,
+  onOpenQuickTour,
   onLogout,
   onOpenUpgrade,
   desktopBridge,
@@ -505,26 +507,20 @@ export function StudioSidebar({
 
           <button
             type="button"
-            title="MCP & API"
+            title="Quick tour"
+            aria-label="Quick tour"
+            aria-haspopup="dialog"
+            data-testid="quick-tour-open"
             onClick={() => {
-              onNavigate('api');
+              onOpenQuickTour();
               if (isMobile) onCloseMobile();
             }}
-            className={`flex w-full items-center rounded-lg transition-colors ${
+            className={`flex w-full items-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.05] hover:text-zinc-100 ${
               showFull ? 'gap-2 px-2.5 py-2' : 'justify-center p-3'
-            } ${
-              activeView === 'api'
-                ? 'bg-layer-3 font-medium text-white'
-                : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
             }`}
           >
-            <Plug className={`h-4 w-4 shrink-0 ${activeView === 'api' ? 'text-white' : 'text-zinc-400'}`} />
-            {showFull ? (
-              <>
-                <span className="truncate text-[13px]">MCP &amp; API</span>
-                <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-              </>
-            ) : null}
+            <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {showFull ? <span className="truncate text-[13px]">Quick tour</span> : null}
           </button>
 
           <a
