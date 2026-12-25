@@ -108,7 +108,7 @@ export function TeamsView({ offline }: { offline: boolean }) {
           value={teamName}
           onChange={(e) => setTeamName(e.target.value)}
           placeholder="New workspace name…"
-          className="rounded-xl border border-white/10 bg-[#111115] px-4 py-2 text-sm text-white outline-none focus:border-violet-500/60"
+          className="rounded-xl border border-white/10 bg-[#1c1f24] px-4 py-2 text-sm text-white outline-none focus:border-violet-500/60"
         />
         <button
           type="button"
@@ -129,7 +129,7 @@ export function TeamsView({ offline }: { offline: boolean }) {
               className={`rounded-full border px-4 py-1.5 text-xs font-medium transition-colors ${
                 activeTeamId === t.id
                   ? 'border-violet-400/60 bg-violet-500/20 text-white'
-                  : 'border-white/[0.08] bg-[#111115] text-zinc-400 hover:text-zinc-200'
+                  : 'border-white/[0.08] bg-[#1c1f24] text-zinc-400 hover:text-zinc-200'
               }`}
             >
               {t.name}
@@ -137,14 +137,14 @@ export function TeamsView({ offline }: { offline: boolean }) {
           ))}
         </div>
       ) : (
-        <div className="rounded-2xl border border-dashed border-white/12 bg-[#111115]/60 py-10 text-center text-xs text-zinc-500">
+        <div className="rounded-2xl border border-dashed border-white/12 bg-[#1c1f24]/60 py-10 text-center text-xs text-zinc-500">
           No team workspaces yet — create one above to invite collaborators.
         </div>
       )}
 
       {activeTeamId ? (
         <div className="grid gap-6 lg:grid-cols-2">
-          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-4">
+          <section className="rounded-2xl border border-white/[0.08] bg-[#1c1f24] p-6 space-y-4">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
               <Users className="h-4 w-4 text-orange-400" /> Members &amp; Roles
             </h3>
@@ -203,7 +203,7 @@ export function TeamsView({ offline }: { offline: boolean }) {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-white/[0.08] bg-[#111115] p-6 space-y-3">
+          <section className="rounded-2xl border border-white/[0.08] bg-[#1c1f24] p-6 space-y-3">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
               <Shield className="h-4 w-4 text-orange-400" /> Activity Audit Log
             </h3>

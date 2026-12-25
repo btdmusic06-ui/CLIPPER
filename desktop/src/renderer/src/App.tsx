@@ -516,7 +516,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
   if (desktopApp && !account) {
     return (
-      <main className="studio-ui grid min-h-screen place-items-center bg-[#0e0e10] px-4 py-8">
+      <main className="studio-ui grid min-h-screen place-items-center bg-[#121417] px-4 py-8">
         {signInCard}
       </main>
     );
@@ -537,7 +537,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
       : 'Engine limited';
 
   return (
-    <div className="studio-ui flex min-h-screen w-full max-w-full overflow-x-hidden bg-[#0e0e10] text-[#f4f4f5]">
+    <div className="studio-ui flex min-h-screen w-full max-w-full overflow-x-hidden bg-[#121417] text-[#e6e8eb]">
       <StudioSidebar
         activeView={view}
         activeProducerTab={producerTab}
@@ -562,12 +562,12 @@ export default function App({ onReady }: { onReady?: () => void }) {
       >
         {/* Minimal obsidian top bar matching reference video */}
         {!isEditor ? (
-          <header className="sticky top-0 z-20 flex min-h-14 min-w-0 items-center justify-between gap-2 bg-[#0e0e10]/92 px-4 pt-[env(safe-area-inset-top)] sm:gap-2 sm:px-6 backdrop-blur-md border-b border-white/[0.05] lg:border-b-0">
+          <header className="sticky top-0 z-20 flex min-h-14 min-w-0 items-center justify-between gap-2 bg-[#121417]/92 px-4 pt-[env(safe-area-inset-top)] sm:gap-2 sm:px-6 backdrop-blur-md border-b border-white/[0.05] lg:border-b-0">
             <div className="flex min-w-0 shrink items-center gap-2 sm:gap-2">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-[#1a1a1e] text-zinc-300 hover:bg-[#242429] sm:h-8 sm:w-8 sm:rounded-lg lg:hidden"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-[#262a31] text-zinc-300 hover:bg-[#30343c] sm:h-8 sm:w-8 sm:rounded-lg lg:hidden"
                 aria-label="Open navigation"
               >
                 <Menu className="h-4 w-4" />
@@ -588,7 +588,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
             {/* Centered Upgrade Pill */}
             {showUpgradePill ? (
-              <div className="hidden md:flex items-center gap-2 rounded-lg border border-white/[0.07] bg-[#1a1a1e] py-1 pl-3 pr-1.5 text-xs text-zinc-200">
+              <div className="hidden md:flex items-center gap-2 rounded-lg border border-white/[0.07] bg-[#262a31] py-1 pl-3 pr-1.5 text-xs text-zinc-200">
                 <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                 <span className="truncate">
                   Unlock more minutes and higher-resolution exports.
@@ -596,7 +596,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
                 <button
                   type="button"
                   onClick={() => setUpgradeOpen(true)}
-                  className="shrink-0 rounded-md bg-[#28282d] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#323239]"
+                  className="shrink-0 rounded-md bg-[#30343c] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#3a3f48]"
                 >
                   Upgrade plan
                 </button>
@@ -652,7 +652,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
               <button
                 type="button"
                 onClick={() => setUpgradeOpen(true)}
-                className="rounded-lg border border-white/[0.08] bg-[#232328] px-2.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#2e2e35] sm:px-4 sm:py-1.5"
+                className="rounded-lg border border-white/[0.08] bg-[#30343c] px-2.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#3a3f48] sm:px-4 sm:py-1.5"
               >
                 <span className="hidden sm:inline">Add credits</span>
                 <span className="sm:hidden">Credits</span>
@@ -660,7 +660,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
               {/* Notifications & Engine Status Popover */}
               {notificationsOpen ? (
-                <div style={{ transformOrigin: notificationsOrigin }} className="studio-menu fixed right-4 top-14 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/12 bg-[#16161a] p-4 shadow-2xl space-y-3">
+                <div style={{ transformOrigin: notificationsOrigin }} className="studio-menu fixed right-4 top-14 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/12 bg-[#1c1f24] p-4 shadow-2xl space-y-3">
                   <div className="flex items-center justify-between">
                     <p className="text-xs font-semibold text-white">Activity &amp; Engine</p>
                     <button
@@ -674,7 +674,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
                   </div>
 
                   {isAdmin ? (
-                  <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#1e1e23] p-3 text-[11px]">
+                  <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#262a31] p-3 text-[11px]">
                     <span className="inline-flex items-center gap-2 text-zinc-200">
                       <span
                         className={`h-2 w-2 rounded-full ${
@@ -699,7 +699,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
                       setNotificationsOpen(false);
                       setSearchOpen(true);
                     }}
-                    className="flex w-full items-center justify-between rounded-xl border border-white/[0.07] bg-[#1e1e23] p-3 text-xs text-zinc-300 hover:text-white"
+                    className="flex w-full items-center justify-between rounded-xl border border-white/[0.07] bg-[#262a31] p-3 text-xs text-zinc-300 hover:text-white"
                   >
                     <span className="inline-flex items-center gap-2">
                       <Search className="h-3.5 w-3.5" /> Search projects &amp; transcripts
@@ -775,7 +775,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
 
           {/* Labs Navigation Strip for AI tools */}
           {showLabsStrip ? (
-            <div className="mx-auto mb-6 flex max-w-[1160px] items-center gap-2 overflow-x-auto scrollbar-none rounded-xl border border-white/[0.06] bg-[#141416] p-1">
+            <div className="mx-auto mb-6 flex max-w-[1160px] items-center gap-2 overflow-x-auto scrollbar-none rounded-xl border border-white/[0.06] bg-[#1c1f24] p-1">
               <span className="hidden sm:inline-flex items-center gap-2 px-2.5 text-[11px] font-medium text-zinc-500 shrink-0">
                 <FlaskConical className="h-3.5 w-3.5 text-orange-400" />
                 Labs
@@ -792,7 +792,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
                     onClick={() => navigate(item.view, item.producerTab)}
                     className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                       active
-                        ? 'bg-[#25252a] text-white'
+                        ? 'bg-[#30343c] text-white'
                         : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
                     }`}
                   >
@@ -962,7 +962,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
       {!isEditor && (account || offline) ? (
         <nav
           aria-label="Mobile Studio Navigation"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.09] bg-[#0e0e12]/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.09] bg-[#121417]/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] lg:hidden"
         >
           <div className="mx-auto grid max-w-md grid-cols-5 px-1 py-1">
             {(
@@ -999,7 +999,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
       {!isEditor ? (
         <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-30 lg:bottom-5 lg:right-5">
           {supportOpen ? (
-            <div className="studio-menu mb-3 w-64 origin-[calc(100%-22px)_calc(100%+34px)] rounded-2xl border border-white/12 bg-[#16161a] p-4 shadow-2xl space-y-2">
+            <div className="studio-menu mb-3 w-64 origin-[calc(100%-22px)_calc(100%+34px)] rounded-2xl border border-white/12 bg-[#1c1f24] p-4 shadow-2xl space-y-2">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold text-white">CLIPEX Help</p>
                 <button
@@ -1049,7 +1049,7 @@ export default function App({ onReady }: { onReady?: () => void }) {
               setSupportOpen((v) => !v);
             }}
             aria-label="Help and support"
-            className="ml-auto grid h-11 w-11 place-items-center rounded-full border border-white/12 bg-[#1e1e23] text-zinc-200 shadow-xl transition-colors hover:bg-[#2a2a31] hover:text-white"
+            className="ml-auto grid h-11 w-11 place-items-center rounded-full border border-white/12 bg-[#262a31] text-zinc-200 shadow-xl transition-colors hover:bg-[#3a3f48] hover:text-white"
           >
             <Headphones className="h-4 w-4" />
           </button>

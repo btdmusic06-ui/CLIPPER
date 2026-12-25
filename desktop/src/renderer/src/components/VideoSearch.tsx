@@ -26,7 +26,7 @@ export function VideoSearch({ onPick }: { onPick: (url: string) => void }) {
   }
 
   return (
-    <div className="space-y-3 rounded-2xl border border-white/[0.09] bg-[#1a1a1e] p-4">
+    <div className="space-y-3 rounded-2xl border border-white/[0.09] bg-[#262a31] p-4">
       <div className="flex flex-wrap items-center gap-2">
         {(
           [
@@ -45,7 +45,7 @@ export function VideoSearch({ onPick }: { onPick: (url: string) => void }) {
               setError('');
             }}
             className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
-              source === id ? 'bg-white text-[#10121a]' : 'bg-[#242428] text-zinc-300 hover:text-white'
+              source === id ? 'bg-white text-[#121417]' : 'bg-[#30343c] text-zinc-300 hover:text-white'
             }`}
           >
             {label}
@@ -74,13 +74,13 @@ export function VideoSearch({ onPick }: { onPick: (url: string) => void }) {
                 ? 'Twitch channel (clips)…'
                 : 'Twitch channel (VODs)…'
           }
-          className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#121215] px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
+          className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#1c1f24] px-3 py-1.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
         />
         <button
           type="button"
           onClick={() => void run()}
           disabled={busy}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#2a2a30] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#33333a] disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-lg bg-[#3a3f48] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#3a3f48] disabled:opacity-60"
         >
           <Search className="h-3.5 w-3.5" />
           {busy ? 'Searching…' : 'Search'}
@@ -107,7 +107,7 @@ export function VideoSearch({ onPick }: { onPick: (url: string) => void }) {
                 {video.thumbnail ? (
                   <img src={video.thumbnail} alt="" loading="lazy" className="h-12 w-20 shrink-0 rounded-md object-cover" />
                 ) : (
-                  <span className="h-12 w-20 shrink-0 rounded-md bg-[#242428]" />
+                  <span className="h-12 w-20 shrink-0 rounded-md bg-[#30343c]" />
                 )}
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 text-xs font-medium text-zinc-100">{video.title}</span>

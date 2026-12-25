@@ -171,7 +171,7 @@ export function StudioSidebar({
   const sidebarContent = (isMobile: boolean) => {
     const showFull = isMobile || !collapsed;
     return (
-      <div className="flex h-full flex-col bg-[#141416]">
+      <div className="flex h-full flex-col bg-[#1c1f24]">
         {/* Brand Header */}
         <div className={`flex h-14 items-center ${showFull ? 'justify-between px-4' : 'justify-center px-2'}`}>
           <button
@@ -193,7 +193,7 @@ export function StudioSidebar({
             <button
               type="button"
               onClick={onCloseMobile}
-              className="grid h-8 w-8 place-items-center rounded-lg border border-white/[0.08] bg-[#1c1c20] text-zinc-400 hover:bg-[#25252b] hover:text-white"
+              className="grid h-8 w-8 place-items-center rounded-lg border border-white/[0.08] bg-[#262a31] text-zinc-400 hover:bg-[#30343c] hover:text-white"
               aria-label="Close navigation"
             >
               <X className="h-4 w-4" />
@@ -202,7 +202,7 @@ export function StudioSidebar({
             <button
               type="button"
               onClick={onToggleCollapse}
-              className="grid h-8 w-8 place-items-center rounded-lg border border-white/[0.08] bg-[#1c1c20] text-zinc-400 transition-colors hover:bg-[#25252b] hover:text-white"
+              className="grid h-8 w-8 place-items-center rounded-lg border border-white/[0.08] bg-[#262a31] text-zinc-400 transition-colors hover:bg-[#30343c] hover:text-white"
               title="Collapse sidebar"
               aria-label="Collapse sidebar"
             >
@@ -232,15 +232,15 @@ export function StudioSidebar({
             <button
               type="button"
               onClick={() => setWsMenuOpen((v) => !v)}
-              className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#1a1a1e] p-3 text-left transition-colors hover:border-white/15 hover:bg-[#202025]"
+              className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#262a31] p-3 text-left transition-colors hover:border-white/15 hover:bg-[#262a31]"
             >
               <div className="flex min-w-0 items-center gap-2">
                 <div className="relative shrink-0">
-                  <span className="grid h-8 w-8 place-items-center rounded-full bg-[#2a2a32] text-xs font-semibold text-white">
+                  <span className="grid h-8 w-8 place-items-center rounded-full bg-[#3a3f48] text-xs font-semibold text-white">
                     {workspaceLabel.slice(0, 1).toUpperCase()}
                   </span>
                   {offline ? (
-                    <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#1a1a1e] bg-red-500" />
+                    <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#262a31] bg-red-500" />
                   ) : null}
                 </div>
                 <div className="min-w-0">
@@ -261,7 +261,7 @@ export function StudioSidebar({
             </button>
 
             {wsMenuOpen ? (
-              <div className="studio-menu absolute left-3 right-3 top-[66px] z-40 origin-top rounded-2xl border border-white/12 bg-[#1c1c21] p-2 shadow-2xl space-y-1">
+              <div className="studio-menu absolute left-3 right-3 top-[66px] z-40 origin-top rounded-2xl border border-white/12 bg-[#262a31] p-2 shadow-2xl space-y-1">
                 {account ? (
                   <div className="px-2.5 py-1.5 border-b border-white/[0.06]">
                     <p className="truncate text-xs font-medium text-white">{account.email}</p>
@@ -278,7 +278,7 @@ export function StudioSidebar({
                     setWsMenuOpen(false);
                   }}
                   className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs ${
-                    workspaceId === 'personal' ? 'bg-[#2a2a30] text-white' : 'text-zinc-300 hover:bg-white/[0.05]'
+                    workspaceId === 'personal' ? 'bg-[#3a3f48] text-white' : 'text-zinc-300 hover:bg-white/[0.05]'
                   }`}
                 >
                   <span>Personal Studio</span>
@@ -294,7 +294,7 @@ export function StudioSidebar({
                       setWsMenuOpen(false);
                     }}
                     className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs ${
-                      workspaceId === team.id ? 'bg-[#2a2a30] text-white' : 'text-zinc-300 hover:bg-white/[0.05]'
+                      workspaceId === team.id ? 'bg-[#3a3f48] text-white' : 'text-zinc-300 hover:bg-white/[0.05]'
                     }`}
                   >
                     <span className="truncate">{team.name}</span>
@@ -380,7 +380,7 @@ export function StudioSidebar({
               }}
               className={`mt-2 flex w-full items-center gap-2 rounded-xl border border-white/[0.08] px-3 py-2 text-[13px] font-medium transition-colors ${
                 activeView === 'teams'
-                  ? 'bg-[#232327] text-white'
+                  ? 'bg-[#30343c] text-white'
                   : 'text-zinc-200 hover:bg-white/[0.04]'
               }`}
             >
@@ -395,7 +395,7 @@ export function StudioSidebar({
               type="button"
               onClick={() => setWsMenuOpen((v) => !v)}
               title={workspaceLabel}
-              className="grid h-9 w-9 place-items-center rounded-full bg-[#2a2a32] text-xs font-semibold text-white hover:bg-[#34343e]"
+              className="grid h-9 w-9 place-items-center rounded-full bg-[#3a3f48] text-xs font-semibold text-white hover:bg-[#3a3f48]"
             >
               {workspaceLabel.slice(0, 1).toUpperCase()}
             </button>
@@ -408,7 +408,7 @@ export function StudioSidebar({
               <UserPlus className="h-4 w-4" />
             </button>
             {wsMenuOpen && account ? (
-              <div className="studio-menu absolute left-16 top-20 z-40 w-56 origin-top-left rounded-2xl border border-white/12 bg-[#1c1c21] p-2 shadow-2xl space-y-1">
+              <div className="studio-menu absolute left-16 top-20 z-40 w-56 origin-top-left rounded-2xl border border-white/12 bg-[#262a31] p-2 shadow-2xl space-y-1">
                 <p className="truncate px-2 py-1 text-xs font-medium text-white">{account.email}</p>
                 <a
                   href="/account/billing"
@@ -454,7 +454,7 @@ export function StudioSidebar({
                       showFull ? 'gap-2 px-2.5 py-2' : 'justify-center p-3'
                     } ${
                       active
-                        ? 'bg-[#232327] font-medium text-white'
+                        ? 'bg-[#30343c] font-medium text-white'
                         : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
                     }`}
                   >
@@ -502,7 +502,7 @@ export function StudioSidebar({
               showFull ? 'gap-2 px-2.5 py-2' : 'justify-center p-3'
             } ${
               isItemActive('labs')
-                ? 'bg-[#232327] font-medium text-white'
+                ? 'bg-[#30343c] font-medium text-white'
                 : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
             }`}
           >
@@ -521,7 +521,7 @@ export function StudioSidebar({
               showFull ? 'gap-2 px-2.5 py-2' : 'justify-center p-3'
             } ${
               activeView === 'api'
-                ? 'bg-[#232327] font-medium text-white'
+                ? 'bg-[#30343c] font-medium text-white'
                 : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
             }`}
           >
@@ -575,7 +575,7 @@ export function StudioSidebar({
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div className="studio-overlay fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={onCloseMobile} />
-          <aside className="studio-drawer relative z-10 h-full w-[268px] max-w-[85vw] border-r border-white/10 bg-[#141416] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-2xl">
+          <aside className="studio-drawer relative z-10 h-full w-[268px] max-w-[85vw] border-r border-white/10 bg-[#1c1f24] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-2xl">
             {sidebarContent(true)}
           </aside>
         </div>
