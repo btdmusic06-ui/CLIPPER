@@ -85,7 +85,10 @@ export function nextCaptionCue(cues: readonly CaptionSegmentItem[], bounds: Wind
 }
 
 export function activeCaption(cues: readonly CaptionSegmentItem[], sourceTime: number): CaptionSegmentItem | undefined {
-  return cues.find((cue) => sourceTime >= cue.start && sourceTime < cue.end);
+  // HTMLMediaElement may round a seek to one microsecond before the requested
+  // timestamp. Match the preview clock only; cue/export timestamps are unchanged.
+  const previewTime = sourceTime + 0.00001;
+  return cues.find((cue) => previewTime >= cue.start && previewTime < cue.end);
 }
 
 export function captionTime(sourceTime: number, clipStart: number): number | '' {

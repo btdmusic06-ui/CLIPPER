@@ -12,6 +12,8 @@ describe('manual on-video captions', () => {
     ], clip);
     expect(cues).toEqual([{ start: 10.2, end: 11.1, text: 'Corrected words' }, { start: 13, end: 13.6, text: 'New phrase' }]);
     expect(activeCaption(cues!, 10.3)?.text).toBe('Corrected words');
+    expect(activeCaption(cues!, 10.199999)?.text).toBe('Corrected words'); // actual Chrome seek rounding
+    expect(activeCaption(cues!, 10.19)).toBeUndefined();
     expect(activeCaption(cues!, 11.1)).toBeUndefined();
   });
   it('supports authoring from silent footage without auto words', () => {
