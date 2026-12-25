@@ -6,7 +6,8 @@
     "dev": "next dev --port 3000",
     "build": "next build",
     "start": "next start --port 3000",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:stale-build": "node --test scripts/test-stale-build.mjs"
   },
   "dependencies": {
     "@vercel/queue": "0.12.1",
