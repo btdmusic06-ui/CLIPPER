@@ -35,7 +35,17 @@ const nextConfig: NextConfig = {
     return config;
   },
   async headers() {
+    const privateNoStore = [
+      { key: 'Cache-Control', value: 'private, no-store' },
+      { key: 'CDN-Cache-Control', value: 'no-store' },
+      { key: 'Vercel-CDN-Cache-Control', value: 'no-store' },
+      { key: 'Referrer-Policy', value: 'no-referrer' },
+    ];
     return [
+      { source: '/auth/qr/:path*', headers: privateNoStore },
+      { source: '/auth/session', headers: privateNoStore },
+      { source: '/pair/:path*', headers: [...privateNoStore, { key: 'X-Frame-Options', value: 'DENY' }, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+      { source: '/login', headers: [{ key: 'X-Frame-Options', value: 'DENY' }, { key: 'Referrer-Policy', value: 'no-referrer' }] },
       {
         source: '/media/:path*',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],

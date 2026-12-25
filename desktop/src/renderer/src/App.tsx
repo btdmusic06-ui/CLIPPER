@@ -1,5 +1,5 @@
 import './components/studio-ui.css';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Activity,
   Bell,
@@ -159,7 +159,11 @@ function sameAccount(a: Account | null, b: Account): boolean {
   );
 }
 
-export default function App({ onReady, gateway = false }: { onReady?: () => void; gateway?: boolean }) {
+export default function App({ onReady, gateway = false, renderPhoneSignIn }: {
+  onReady?: () => void;
+  gateway?: boolean;
+  renderPhoneSignIn?: (onSignedIn: () => Promise<void>) => ReactNode;
+}) {
   const [theme, setTheme] = useStudioTheme();
   const [booting, setBooting] = useState(true);
   const [account, setAccount] = useState<Account | null>(null);
@@ -443,6 +447,14 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
     }, 650);
   }
 
+  async function onStudioPhoneSignIn() {
+    const session = await api.getSession();
+    if (!session.authenticated || !session.account) throw new Error('Browser session could not be verified');
+    setAccount(session.account);
+    void refreshWorkspace();
+    notify(`Welcome back, ${session.account.email}`, 'success');
+  }
+
   async function onStudioJoin(displayName: string, nextEmail: string, nextPassword: string) {
     await api.register(nextEmail, nextPassword);
     const next = await api.login(nextEmail, nextPassword);
@@ -512,6 +524,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
       initialMode={signupMode ? 'join' : 'signin'}
       allowJoin={!hostedGpu}
       showProviders={!desktopApp}
+      phoneSignIn={!desktopApp && !hostedGpu && !account ? renderPhoneSignIn?.(onStudioPhoneSignIn) : undefined}
       backendStarting={desktopApp && (engineLabel === 'starting' || reconnecting)}
       backendOffline={desktopApp && offline && engineLabel !== 'starting' && !reconnecting}
       onRetryEngine={desktopApp ? () => void checkConnection(true) : undefined}
