@@ -25,10 +25,18 @@ export interface DesktopPrefs {
   theme: 'dark' | 'system';
 }
 
-export type IpcEventName = 'engine:status' | 'app:notice';
+export type UpdatePhase = 'idle' | 'checking' | 'downloading' | 'ready' | 'current' | 'error' | 'unavailable' | 'installing';
+export interface UpdateStatus {
+  phase: UpdatePhase;
+  currentVersion: string;
+  availableVersion?: string;
+  percent?: number;
+}
+export type IpcEventName = 'engine:status' | 'app:notice' | 'app:update-status';
 
 export interface IpcEvents {
   'engine:status': EngineStatus;
+  'app:update-status': UpdateStatus;
   'app:notice': { kind: 'info' | 'error'; message: string };
 }
 
@@ -45,6 +53,9 @@ export interface FileBytes {
 
 export interface ClipperBridge {
   info: () => Promise<AppInfo>;
+  updateStatus: () => Promise<UpdateStatus>;
+  checkForUpdates: () => Promise<UpdateStatus>;
+  installUpdate: () => Promise<UpdateStatus>;
   prefs: () => Promise<DesktopPrefs>;
   setPrefs: (next: Partial<DesktopPrefs>) => Promise<DesktopPrefs>;
   openDataDir: () => Promise<void>;

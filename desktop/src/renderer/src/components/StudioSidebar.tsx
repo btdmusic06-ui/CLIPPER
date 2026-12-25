@@ -8,6 +8,7 @@ import {
   Clapperboard,
   CreditCard,
   Crown,
+  Download,
   FlaskConical,
   FolderOpen,
   HelpCircle,
@@ -23,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import * as api from '../lib/api';
+import { DesktopUpdatePanel } from './DesktopUpdatePanel';
 import type { Account, TeamItem } from '../lib/types';
 
 export type StudioView =
@@ -484,6 +486,11 @@ export function StudioSidebar({
 
         {/* Pinned Bottom Utility Links */}
         <div className="mt-auto space-y-0.5 border-t border-white/[0.05] px-2.5 py-3">
+          {desktopBridge ? (showFull ? <DesktopUpdatePanel /> : (
+            <button type="button" onClick={onToggleCollapse} title="Software updates" aria-label="Expand software update controls" className="grid w-full place-items-center rounded-lg p-2.5 text-zinc-400 hover:bg-white/[0.05] hover:text-white">
+              <Download className="h-4 w-4" />
+            </button>
+          )) : null}
           <button
             type="button"
             title="CLIPEX Labs"

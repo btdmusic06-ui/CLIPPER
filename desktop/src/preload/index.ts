@@ -1,10 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { ClipperBridge, IpcEventName, IpcEvents } from '@shared/ipc';
 
-const EVENTS: ReadonlyArray<IpcEventName> = ['engine:status', 'app:notice'];
+const EVENTS: ReadonlyArray<IpcEventName> = ['engine:status', 'app:notice', 'app:update-status'];
 
 const bridge: ClipperBridge = {
   info: () => ipcRenderer.invoke('app:info'),
+  updateStatus: () => ipcRenderer.invoke('app:update-status'),
+  checkForUpdates: () => ipcRenderer.invoke('app:update-check'),
+  installUpdate: () => ipcRenderer.invoke('app:update-install'),
   prefs: () => ipcRenderer.invoke('app:prefs'),
   setPrefs: (next) => ipcRenderer.invoke('app:set-prefs', next),
   openDataDir: () => ipcRenderer.invoke('app:open-data-dir'),

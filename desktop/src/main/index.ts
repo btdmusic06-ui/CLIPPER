@@ -1,8 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
-import electronUpdater from 'electron-updater';
-const { autoUpdater } = electronUpdater;
+import { installUpdater } from './updater';
 import type { AppInfo, DesktopPrefs } from '@shared/ipc';
 import { registerAppScheme, installAppProtocol } from './protocol';
 import { EngineSupervisor } from './engine';
@@ -133,30 +132,7 @@ async function main(): Promise<void> {
     logger.error('engine failed to start', error);
   });
 
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.logger = logger;
-
-  if (app.isPackaged) {
-    autoUpdater.on('error', (error: unknown) => {
-      logger.warn('auto-update check failed', error);
-    });
-    autoUpdater.on('update-available', (updateInfo) => {
-      logger.info('update available', updateInfo.version);
-    });
-    autoUpdater.on('update-downloaded', (updateInfo) => {
-      logger.info('update downloaded; will install on quit', updateInfo.version);
-    });
-    setTimeout(() => {
-      try {
-        void autoUpdater.checkForUpdates().catch((error: unknown) => {
-          logger.warn('auto-update check failed', error);
-        });
-      } catch (error: unknown) {
-        logger.warn('auto-update check failed', error);
-      }
-    }, 10_000);
-  }
+  installUpdater(() => mainWindow);
 
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', () => {
