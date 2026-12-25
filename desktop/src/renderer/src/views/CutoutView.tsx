@@ -9,13 +9,18 @@ const CHECKER = 'repeating-conic-gradient(#d4d4d8 0% 25%, #f4f4f5 0% 50%) 50% / 
 export function CutoutView({
   caps,
   offline,
+  hostedGpu = false,
   onNotify,
 }: {
   caps: Capabilities | null;
   offline: boolean;
+  /** The website reaches the CLIPEX PC through a gateway that takes uploads up to 4 MB. */
+  hostedGpu?: boolean;
   onNotify: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }) {
   const supported = caps?.features?.background_removal === true;
+  const maxBytes = hostedGpu ? 4_000_000 : 20 * 1024 * 1024;
+  const maxLabel = hostedGpu ? '4 MB' : '20 MB';
   const [status, setStatus] = useState<CutoutStatus | null>(null);
   const [statusError, setStatusError] = useState('');
   const [source, setSource] = useState<{ file: File; url: string } | null>(null);
@@ -65,8 +70,8 @@ export function CutoutView({
       setError('Use a JPG, PNG or WebP photo.');
       return;
     }
-    if (file.size > 20 * 1024 * 1024) {
-      setError('Photos must be 20 MB or smaller.');
+    if (file.size > maxBytes) {
+      setError(`Photos must be ${maxLabel} or smaller${hostedGpu ? ' on the website' : ''}.`);
       return;
     }
     setSource({ file, url: URL.createObjectURL(file) });
@@ -113,7 +118,7 @@ export function CutoutView({
     <div className="mx-auto max-w-5xl space-y-6 pb-10">
       <div>
         <h2 className="text-2xl font-bold tracking-tight text-white">Remove background</h2>
-        <p className="mt-1 text-sm text-zinc-400">Cut the subject out of a photo and save it as a transparent PNG. It runs on this computer.</p>
+        <p className="mt-1 text-sm text-zinc-400">Cut the subject out of a photo and save it as a transparent PNG. {hostedGpu ? 'It runs on the CLIPEX PC.' : 'It runs on this computer.'}</p>
       </div>
 
       {statusError ? (
@@ -129,9 +134,11 @@ export function CutoutView({
         <section className="rounded-2xl border border-white/[0.08] bg-layer-1 p-6">
           <h3 className="text-sm font-semibold text-white">One-time setup</h3>
           <p className="mt-1 text-xs leading-relaxed text-zinc-400">
-            Background removal uses the IS-Net model (Apache-2.0 licence). CLIPEX downloads it once, about {status.size_mb} MB, and keeps it on this computer.
+            {hostedGpu
+              ? 'Background removal is not set up on the CLIPEX PC yet. The owner can set it up from the desktop app.'
+              : `Background removal uses the IS-Net model (Apache-2.0 licence). CLIPEX downloads it once, about ${status.size_mb} MB, and keeps it on this computer.`}
           </p>
-          {status.downloading ? (
+          {hostedGpu ? null : status.downloading ? (
             <div className="mt-4 space-y-2">
               <div className="h-2 overflow-hidden rounded-full bg-layer-3">
                 <div className="h-full rounded-full bg-sky-400 transition-all" style={{ width: `${Math.round(status.progress * 100)}%` }} />
@@ -187,7 +194,7 @@ export function CutoutView({
             >
               <Upload className="h-7 w-7 text-sky-300" />
               <span className="text-sm font-medium text-white">Choose a photo or drop it here</span>
-              <span className="text-xs text-zinc-400">JPG, PNG or WebP, up to 20 MB</span>
+              <span className="text-xs text-zinc-400">JPG, PNG or WebP, up to {maxLabel}</span>
             </button>
           ) : (
             <div className="space-y-4">
