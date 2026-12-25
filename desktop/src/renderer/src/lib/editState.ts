@@ -66,3 +66,13 @@ export function sourceAtSequenceTime(segments: Segment[], seconds: number): { so
   }
   return null;
 }
+
+/** Explicit source times remain reliable even if a generated preview was retimed. */
+export function setSegmentBounds(segments: Segment[], index: number, part: Segment, lower: number, upper: number): TimelineChange | null {
+  if (!segments[index] || ![part.start, part.end, lower, upper].every(Number.isFinite)) return null;
+  if (part.start < lower || part.end > upper || part.end - part.start < 0.5) return null;
+  const next = segments.slice();
+  next[index] = part;
+  if (next.reduce((sum, item) => sum + item.end - item.start, 0) > 120) return null;
+  return { segments: next, selected: index };
+}

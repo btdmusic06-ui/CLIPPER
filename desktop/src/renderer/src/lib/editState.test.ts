@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deleteSegment, editFingerprint, moveSegment, sourceAtSequenceTime, splitSource, trimSource } from './editState';
+import { deleteSegment, editFingerprint, moveSegment, setSegmentBounds, sourceAtSequenceTime, splitSource, trimSource } from './editState';
 const segments = [{ start: 10, end: 12 }, { start: 5, end: 7 }];
 describe('editor state', () => {
   it('fingerprints canonical object keys, but changes for every export-sensitive value', () => {
@@ -31,6 +31,12 @@ describe('editor state', () => {
     expect(trimSource(segments, 1, 'end', 6.5)).toEqual({ segments: [segments[0], { start: 5, end: 6.5 }], selected: 1 });
     expect(trimSource(segments, 0, 'start', 11.9)).toBeNull();
     expect(trimSource(segments, 0, 'end', 13)).toBeNull();
+  });
+  it('accepts explicit source bounds without requiring preview time to match', () => {
+    expect(setSegmentBounds(segments, 1, { start: 5.2, end: 8 }, 4, 12)).toEqual({segments: [segments[0], {start: 5.2, end: 8}], selected: 1});
+    expect(setSegmentBounds(segments, 1, { start: 3, end: 8 }, 4, 12)).toBeNull();
+    expect(setSegmentBounds(segments, 1, { start: 5, end: 5.2 }, 4, 12)).toBeNull();
+    expect(setSegmentBounds(segments, 1, { start: 5, end: Infinity }, 4, 12)).toBeNull();
   });
   it('maps hard-cut sequence time to source without assuming chronological order', () => {
     expect(sourceAtSequenceTime(segments, 0)).toEqual({ sourceTime: 10, index: 0 });

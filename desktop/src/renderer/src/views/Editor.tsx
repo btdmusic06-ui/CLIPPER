@@ -49,7 +49,7 @@ import { QuickScheduleModal } from '../components/QuickScheduleModal';
 import { SocialPublishModal } from '../components/SocialPublishModal';
 import { UpgradeResolutionModal } from '../components/UpgradeResolutionModal';
 import * as api from '../lib/api';
-import { deleteSegment, editFingerprint, moveSegment, splitSource, trimSource, type TimelineChange } from '../lib/editState';
+import { deleteSegment, editFingerprint, moveSegment, setSegmentBounds, splitSource, trimSource, type TimelineChange } from '../lib/editState';
 import { pickLocalFile, shareOrSaveVideoBlob } from '../lib/files';
 import {
   CAPTION_PRESET_META,
@@ -548,6 +548,19 @@ export function Editor({
     const next = trimSource(segments, selectedSegment, edge, clip.start + (videoRef.current?.currentTime ?? current));
     if (!next) { setStatus('Choose a playhead inside the selected segment, keeping at least 0.5s.'); return; }
     applyTimelineChange(next, `Trimmed segment ${selectedSegment + 1} ${edge}`);
+  };
+  const changeSegmentBound = (edge: 'start' | 'end', value: string) => {
+    if (!clip || rendering || !value.trim() || !segments[selectedSegment]) return false;
+    const existing = segments[selectedSegment]!;
+    const part = { ...existing, [edge]: clip.start + Number(value) };
+    if (existing[edge] === part[edge]) return true;
+    const next = setSegmentBounds(segments, selectedSegment, part, clip.start, clip.end);
+    if (!next) {
+      setStatus('Choose valid times within the original clip, at least 0.5s apart (120s sequence maximum).');
+      return false;
+    }
+    applyTimelineChange(next, `Updated segment ${selectedSegment + 1} ${edge}`);
+    return true;
   };
   const moveSelected = (offset: -1 | 1) => {
     if (rendering) return;
@@ -2558,6 +2571,23 @@ export function Editor({
               <button type="button" disabled={rendering || !sourceClockReady || !segments[selectedSegment]} onClick={() => trimAtPlayhead('end')} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10 disabled:opacity-30">Trim end to playhead</button>
               {!sourcePreview && <button type="button" disabled={rendering} onClick={() => seekSource(segments[selectedSegment]?.start ?? clip?.start ?? 0)} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10">Return to source</button>}
             </div>
+            {clip && segments[selectedSegment] && (
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-zinc-300">
+                <span>Segment {selectedSegment + 1} • source time (s)</span>
+                {(['start', 'end'] as const).map((edge) => {
+                  const part = segments[selectedSegment]!;
+                  const value = Number((part[edge] - clip.start).toFixed(2));
+                  return <label key={`${selectedSegment}-${edge}-${value}`} className="flex items-center gap-1">
+                    {edge === 'start' ? 'In' : 'Out'}
+                    <input type="number" step={0.05} min={0} max={clip.end - clip.start} defaultValue={value}
+                      disabled={rendering} aria-label={`Segment ${edge} source seconds`}
+                      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                      onBlur={(e) => { if (!changeSegmentBound(edge, e.currentTarget.value)) e.currentTarget.value = String(value); }}
+                      className="w-16 rounded border border-white/10 bg-black/40 px-1 py-1 text-[11px] text-zinc-100" />
+                  </label>;
+                })}
+              </div>
+            )}
             {!renderedCurrent && <p className="mt-1 text-[10px] text-amber-200">Draft changes — Save &amp; Render for final preview. Export uses current edits.</p>}
           </div>
         ) : null}
