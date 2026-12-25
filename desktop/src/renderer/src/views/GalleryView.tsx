@@ -239,6 +239,7 @@ export function GalleryView({
             >
               {/* Visual Frame Mock */}
               <div
+                data-true-color
                 className={`relative flex h-52 items-center justify-center bg-gradient-to-br ${backdropGradient(item.category)} p-4`}
               >
                 <div className="absolute inset-x-3 top-3 flex items-center justify-between font-mono text-[10px]">
