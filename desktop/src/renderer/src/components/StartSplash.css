@@ -1,3 +1,21 @@
+/* The Studio is mounted under the intro, including its document scrollbar. */
+/* Lock only the splash lifetime (including its fade/loading fallback). */
+:root:has(.clippa-intro),
+:root:has(.clippa-intro) body,
+:root:has(.clippa-intro) #root {
+  overflow: hidden;
+  scrollbar-width: none;
+  scrollbar-gutter: auto;
+  background-color: #050801;
+  color-scheme: dark;
+}
+
+:root:has(.clippa-intro)::-webkit-scrollbar,
+:root:has(.clippa-intro) body::-webkit-scrollbar,
+:root:has(.clippa-intro) #root::-webkit-scrollbar {
+  display: none;
+}
+
 .clippa-intro {
   position: fixed;
   inset: 0;
