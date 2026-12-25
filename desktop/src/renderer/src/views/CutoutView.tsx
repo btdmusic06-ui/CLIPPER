@@ -10,17 +10,21 @@ export function CutoutView({
   caps,
   offline,
   hostedGpu = false,
+  website = false,
   onNotify,
 }: {
   caps: Capabilities | null;
   offline: boolean;
   /** The website reaches the CLIPEX PC through a gateway that takes uploads up to 4 MB. */
   hostedGpu?: boolean;
+  /** Opened on the website, so the work happens on the CLIPEX PC, not the visitor's computer. */
+  website?: boolean;
   onNotify: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }) {
   const supported = caps?.features?.background_removal === true;
   const maxBytes = hostedGpu ? 4_000_000 : 20 * 1024 * 1024;
   const maxLabel = hostedGpu ? '4 MB' : '20 MB';
+  const where = website || hostedGpu ? 'the CLIPEX PC' : 'this computer';
   const [status, setStatus] = useState<CutoutStatus | null>(null);
   const [statusError, setStatusError] = useState('');
   const [source, setSource] = useState<{ file: File; url: string } | null>(null);
@@ -118,7 +122,7 @@ export function CutoutView({
     <div className="mx-auto max-w-5xl space-y-6 pb-10">
       <div>
         <h2 className="text-2xl font-bold tracking-tight text-white">Remove background</h2>
-        <p className="mt-1 text-sm text-zinc-400">Cut the subject out of a photo and save it as a transparent PNG. {hostedGpu ? 'It runs on the CLIPEX PC.' : 'It runs on this computer.'}</p>
+        <p className="mt-1 text-sm text-zinc-400">Cut the subject out of a photo and save it as a transparent PNG. It runs on {where}.</p>
       </div>
 
       {statusError ? (
@@ -136,7 +140,7 @@ export function CutoutView({
           <p className="mt-1 text-xs leading-relaxed text-zinc-400">
             {hostedGpu
               ? 'Background removal is not set up on the CLIPEX PC yet. The owner can set it up from the desktop app.'
-              : `Background removal uses the IS-Net model (Apache-2.0 licence). CLIPEX downloads it once, about ${status.size_mb} MB, and keeps it on this computer.`}
+              : `Background removal uses the IS-Net model (Apache-2.0 licence). CLIPEX downloads it once, about ${status.size_mb} MB, and keeps it on ${where}.`}
           </p>
           {hostedGpu ? null : status.downloading ? (
             <div className="mt-4 space-y-2">
