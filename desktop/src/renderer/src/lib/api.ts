@@ -1003,5 +1003,15 @@ export async function translateClipCaptions(
   language: string,
   segments: CaptionSegmentItem[],
 ): Promise<CaptionTranslation> {
-  return jsonRequest(`/projects/${projectId}/clips/${index}/captions/translate`, 'POST', { language, segments });
+  // The engine answers within about 20 seconds. While the translation is still running it says
+  // "working" (202), and the same request is sent again until the result is ready, so proxies in
+  // front of the website never time out. Engines without this answer at once with the result.
+  const path = `/projects/${projectId}/clips/${index}/captions/translate?poll=1`;
+  const giveUp = Date.now() + 15 * 60 * 1000;
+  for (;;) {
+    const result = await jsonRequest<CaptionTranslation | { status: 'working' }>(path, 'POST', { language, segments });
+    if ('segments' in result) return result;
+    if (Date.now() > giveUp) throw new Error('The translation is taking too long. Try again in a few minutes.');
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
 }

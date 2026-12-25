@@ -108,6 +108,66 @@ def test_translation_without_ollama_says_what_is_missing(monkeypatch):
         caption_translate.translate_segments([{'start': 0, 'end': 1, 'text': 'Hi'}], 'es')
 
 
+@pytest.fixture
+def no_jobs(monkeypatch):
+    monkeypatch.setattr(caption_translate, '_jobs', {})
+
+
+def test_translation_job_says_working_until_it_finishes(no_jobs):
+    import threading
+
+    release, calls = threading.Event(), []
+
+    def slow(prompt):
+        calls.append(prompt)
+        release.wait(5)
+        return '["Hola"]'
+
+    segments = [{'start': 0.0, 'end': 1.0, 'text': 'Hello'}]
+    assert caption_translate.translate_job('acct', 'p:1', segments, 'es', wait=0.05, generate=slow) == ('working', None)
+    # Asking again joins the same job instead of starting another one.
+    assert caption_translate.translate_job('acct', 'p:1', segments, 'es', wait=0.05, generate=slow) == ('working', None)
+    release.set()
+    state, (translated, engine) = caption_translate.translate_job('acct', 'p:1', segments, 'es', wait=5, generate=slow)
+    assert state == 'done' and translated == [{'start': 0.0, 'end': 1.0, 'text': 'Hola'}] and engine == 'supplied'
+    assert len(calls) == 1
+
+
+def test_translation_job_checks_input_first_and_reports_failures(no_jobs):
+    segments = [{'start': 0.0, 'end': 1.0, 'text': 'Hello'}]
+    with pytest.raises(ValueError):
+        caption_translate.translate_job('acct', 'p:1', segments, 'xx', generate=lambda p: '[]')
+    assert caption_translate._jobs == {}
+
+    def broken(prompt):
+        raise RuntimeError('Ollama did not answer: refused')
+
+    with pytest.raises(RuntimeError, match='Ollama'):
+        caption_translate.translate_job('acct', 'p:1', segments, 'es', wait=5, generate=broken)
+    assert caption_translate._jobs == {}  # a failed job is not kept, so the next try starts afresh
+
+
+def test_translation_jobs_are_limited_per_account(no_jobs):
+    import threading
+
+    release = threading.Event()
+
+    def slow(prompt):
+        release.wait(5)
+        return '["x"]'
+
+    try:
+        for n in range(caption_translate.MAX_JOBS_PER_OWNER):
+            seg = [{'start': 0.0, 'end': 1.0, 'text': f'line {n}'}]
+            assert caption_translate.translate_job('acct', 'p:1', seg, 'es', wait=0.01, generate=slow)[0] == 'working'
+        with pytest.raises(caption_translate.Busy):
+            caption_translate.translate_job('acct', 'p:1', [{'start': 0.0, 'end': 1.0, 'text': 'more'}], 'es', wait=0.01, generate=slow)
+        # Another account is not held up by the first one's limit.
+        assert caption_translate.translate_job('other', 'p:1', [{'start': 0.0, 'end': 1.0, 'text': 'more'}], 'es', wait=0.01, generate=slow)[0] == 'working'
+    finally:
+        release.set()
+
+
 # --- Background removal ---
 
 def _png(size=(64, 48), color=(200, 30, 30)) -> bytes:
@@ -203,3 +263,37 @@ def test_quick_tool_endpoints(monkeypatch, tmp_path):
     assert client.post('/projects/nope/clips/1/captions/translate', json=body).status_code == 404
     with closing(accounts.connect(tmp_path / 'jobs.db')):
         pass
+
+
+def test_caption_translation_endpoint_can_answer_in_steps(monkeypatch, tmp_path, no_jobs):
+    import threading
+
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setenv('CLIPPER_DATA', str(tmp_path))
+    from clipper import api
+
+    monkeypatch.setattr(api, 'ROOT', tmp_path)
+    client = TestClient(api.app)
+    password = 'Synthetic-password-123'
+    assert client.post('/auth/register', json={'email': 'captions@example.test', 'password': password}).status_code == 201
+    assert client.post('/auth/login', json={'email': 'captions@example.test', 'password': password}).status_code == 200
+    monkeypatch.setattr(api, 'clip_list', lambda id, owner, require_write=False: [{'index': 1}])
+    release = threading.Event()
+
+    def slow(prompt):
+        release.wait(5)
+        return '["Hola"]'
+
+    monkeypatch.setattr(caption_translate, '_ollama_generate', lambda: (slow, 'ollama:test'))
+    monkeypatch.setattr(api.caption_translate, 'POLL_WAIT', 0.05)
+    body = {'language': 'es', 'segments': [{'start': 0, 'end': 1, 'text': 'Hello'}]}
+    url = '/projects/' + 'a' * 32 + '/clips/1/captions/translate?poll=1'
+    first = client.post(url, json=body)
+    assert first.status_code == 202 and first.json()['status'] == 'working'
+    release.set()
+    monkeypatch.setattr(api.caption_translate, 'POLL_WAIT', 5)
+    done = client.post(url, json=body)
+    assert done.status_code == 200
+    assert done.json() == {'language': 'es', 'engine': 'ollama:test', 'segments': [{'start': 0.0, 'end': 1.0, 'text': 'Hola'}]}
+    assert client.post(url, json={**body, 'language': 'xx'}).status_code == 422
