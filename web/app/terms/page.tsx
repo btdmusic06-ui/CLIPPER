@@ -12,7 +12,7 @@ export default function TermsPage() {
         <header>
           <Kicker>Legal</Kicker>
           <h1 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-white">Terms of Service</h1>
-          <p className="mt-2 text-sm text-zinc-400">Last updated: December 24, 2026</p>
+          <p className="mt-2 text-sm text-zinc-400">Last updated: December 25, 2026</p>
         </header>
 
         <section className="space-y-3 text-sm leading-relaxed">
@@ -56,6 +56,24 @@ export default function TermsPage() {
             <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer" className="text-white underline underline-offset-4 hover:text-zinc-300">YouTube Terms of Service</a>.
             Our <a href="/privacy#youtube" className="text-white underline underline-offset-4 hover:text-zinc-300">Privacy Policy</a> explains
             how we handle your YouTube data.
+          </p>
+        </section>
+
+        <section id="tiktok" className="space-y-3 text-sm leading-relaxed scroll-mt-24">
+          <h2 className="text-lg font-semibold text-white">6. TikTok</h2>
+          <p>
+            Connecting TikTok and using the optional draft-upload workflow requires your authorization of the requested
+            permissions on TikTok. Only upload footage and other materials you own or have the necessary permission to use,
+            including rights to audio and other included content. Before sending a selected clip as a TikTok draft, review
+            the target account and content. For this draft-upload workflow, you finish editing and posting in TikTok yourself.
+          </p>
+          <p>
+            TikTok access, upload limits and processing are subject to TikTok&apos;s policies and may change or be unavailable.
+            A sandbox connection is restricted to authorized test accounts; it is not public access. Disconnecting CLIPEX does
+            not remove a draft or post already sent to TikTok. CLIPEX is independent of TikTok and does not guarantee TikTok&apos;s
+            approval, content visibility or engagement. Our{' '}
+            <a href="/privacy#tiktok" className="text-white underline underline-offset-4 hover:text-zinc-300">Privacy Policy</a>{' '}
+            explains how we handle your TikTok data.
           </p>
         </section>
       </article>
