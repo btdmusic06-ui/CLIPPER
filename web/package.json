@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start --port 3000",
     "typecheck": "tsc --noEmit",
-    "test:qr": "node --test scripts/test-qr-signin.mjs"
+    "test:qr": "node --test scripts/test-qr-signin.mjs",
+    "test:stale-build": "node --test scripts/test-stale-build.mjs"
   },
   "dependencies": {
     "@vercel/queue": "0.12.1",
