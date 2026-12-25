@@ -23,6 +23,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { CommandSearchModal } from './components/CommandSearchModal';
+import { QuickTourModal } from './components/QuickTourModal';
 import { SoftAuthCard } from './components/SoftAuthCard';
 import { StudioSidebar, type ProducerTabId, type StudioView } from './components/StudioSidebar';
 import { ToastBar, type ToastItem, type ToastTone } from './components/ToastBar';
@@ -176,6 +177,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [quickTourOpen, setQuickTourOpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notificationsOrigin, setNotificationsOrigin] = useState('100% 0');
@@ -556,6 +558,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
         onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
         onCloseMobile={() => setMobileMenuOpen(false)}
         onNavigate={navigate}
+        onOpenQuickTour={() => setQuickTourOpen(true)}
         onLogout={onLogout}
         onOpenUpgrade={() => setUpgradeOpen(true)}
         desktopBridge={desktopBridge}
@@ -1086,6 +1089,16 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
         upgradeUrl="/pricing"
         onClose={() => setUpgradeOpen(false)}
       />
+
+      {quickTourOpen ? (
+        <QuickTourModal
+          onClose={() => setQuickTourOpen(false)}
+          onNavigate={(destination) => {
+            setQuickTourOpen(false);
+            navigate(destination);
+          }}
+        />
+      ) : null}
 
       <CommandSearchModal
         open={searchOpen}
