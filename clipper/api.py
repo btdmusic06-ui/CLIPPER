@@ -13,7 +13,7 @@ from clipper import media_env
 from clipper import ingestion
 from clipper import vision
 from clipper import faceless
-from clipper import caption_translate, cutout, voice_studio
+from clipper import caption_translate, cutout, video_tools, voice_studio
 from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, social, social_api, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
 from clipper.engine import candidates
 from clipper.advanced import rank, render
@@ -155,6 +155,7 @@ _DIRECT_UPLOAD_PATH_PREFIXES = (
     '/api/openmotion/',
     '/api/brand-kit/',
     '/api/video-gen/',
+    '/api/video-tools/jobs',
 )
 
 
@@ -2536,6 +2537,67 @@ async def api_cutout(image: UploadFile = File(...), account: dict = Depends(curr
     except RuntimeError as exc:
         raise HTTPException(409, str(exc))
     return Response(content=png, media_type='image/png', headers={'Content-Disposition': 'attachment; filename="clipex-cutout.png"'})
+
+
+# --- Video quick tools (stabilize, slow motion, resize, remove background) ---
+
+@app.get('/api/video-tools/status')
+def api_video_tools_status(account: dict = Depends(current_account)):
+    return video_tools.status()
+
+
+@app.get('/api/video-tools/jobs')
+def api_video_tools_jobs(account: dict = Depends(current_account)):
+    return {'jobs': video_tools.list_jobs(account['id'])}
+
+
+@app.post('/api/video-tools/jobs', status_code=202)
+def api_video_tools_create(
+    tool: str = Form(...),
+    options: str = Form('{}'),
+    video: UploadFile = File(...),
+    account: dict = Depends(current_account),
+):
+    try:
+        return video_tools.create_job(account['id'], tool, options, video.filename or '', video.file)
+    except video_tools.Busy as exc:
+        raise HTTPException(429, str(exc))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+
+
+def _video_tool_call(fn, job_id: str, account: dict):
+    try:
+        return fn(job_id, account['id'], is_admin=accounts.is_admin_account(account))
+    except KeyError:
+        raise HTTPException(404, 'That video job was not found. Finished videos are deleted after an hour.')
+    except PermissionError:
+        raise HTTPException(403, 'Access denied')
+    except FileNotFoundError:
+        raise HTTPException(404, 'The video is not ready yet')
+
+
+@app.get('/api/video-tools/jobs/{job_id}')
+def api_video_tools_job(job_id: str, account: dict = Depends(current_account)):
+    return _video_tool_call(video_tools.get_job, job_id, account)
+
+
+@app.get('/api/video-tools/jobs/{job_id}/media')
+def api_video_tools_media(job_id: str, download: int = 0, account: dict = Depends(current_account)):
+    path, filename, media_type = _video_tool_call(video_tools.media, job_id, account)
+    return FileResponse(
+        path,
+        media_type=media_type,
+        headers={'Content-Disposition': f'{"attachment" if download else "inline"}; filename="{filename}"'},
+    )
+
+
+@app.delete('/api/video-tools/jobs/{job_id}')
+def api_video_tools_cancel(job_id: str, account: dict = Depends(current_account)):
+    _video_tool_call(video_tools.cancel, job_id, account)
+    return {'ok': True}
 
 
 # --- Caption translation ---

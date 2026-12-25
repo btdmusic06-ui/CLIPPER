@@ -3,6 +3,7 @@ import {
   ArrowLeftToLine,
   Captions,
   Eraser,
+  MonitorPlay,
   Film,
   Languages,
   LayoutGrid,
@@ -55,7 +56,8 @@ export type StudioView =
   | 'engines'
   | 'tools'
   | 'voice'
-  | 'cutout';
+  | 'cutout'
+  | 'videotools';
 
 export type ProducerTabId = 'produce' | 'comments' | 'thumbnails' | 'captions' | 'dubbing' | 'search';
 
@@ -89,6 +91,7 @@ const CREATE_MENU: Array<{
       { label: 'Auto captions', icon: Captions, view: 'producer', tab: 'captions' },
       { label: 'Video dubbing', icon: Languages, view: 'producer', tab: 'dubbing' },
       { label: 'Remove background', icon: Eraser, view: 'cutout' },
+      { label: 'Video tools', icon: MonitorPlay, view: 'videotools' },
       { label: 'Thumbnails', icon: ImageIcon, view: 'producer', tab: 'thumbnails' },
       { label: 'All tools', icon: LayoutGrid, view: 'tools' },
     ],
@@ -201,7 +204,7 @@ export function StudioSidebar({
 
   function isItemActive(targetView: StudioView): boolean {
     if (targetView === 'tools') {
-      return activeView === 'tools' || activeView === 'voice' || activeView === 'cutout';
+      return activeView === 'tools' || activeView === 'voice' || activeView === 'cutout' || activeView === 'videotools';
     }
     if (targetView === 'projects') {
       return activeView === 'projects' || activeView === 'results' || activeView === 'editor';

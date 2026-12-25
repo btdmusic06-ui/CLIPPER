@@ -31,6 +31,7 @@ import { UpgradeResolutionModal } from './components/UpgradeResolutionModal';
 import * as api from './lib/api';
 import { useStudioTheme } from './lib/theme';
 import { shortId } from './lib/format';
+import { setPendingVideoTool } from './lib/videoTools';
 import type { Account, Capabilities, ProjectSummary, PublishingPlan } from './lib/types';
 import { Dashboard } from './views/Dashboard';
 
@@ -53,6 +54,7 @@ const OpenMotionView = lazy(() => import('./views/OpenMotionView').then((m) => (
 const AllToolsView = lazy(() => import('./views/AllToolsView').then((m) => ({ default: m.AllToolsView })));
 const VoiceStudioView = lazy(() => import('./views/VoiceStudioView').then((m) => ({ default: m.VoiceStudioView })));
 const CutoutView = lazy(() => import('./views/CutoutView').then((m) => ({ default: m.CutoutView })));
+const VideoToolsView = lazy(() => import('./views/VideoToolsView').then((m) => ({ default: m.VideoToolsView })));
 
 const viewFallback = (
   <div className="grid min-h-[260px] place-items-center text-zinc-500">
@@ -91,6 +93,10 @@ const TOOL_VIEW: Record<string, StudioView> = {
   voiceover: 'voice',
   'remove-background': 'cutout',
   cutout: 'cutout',
+  'video-tools': 'videotools',
+  stabilize: 'videotools',
+  'slow-motion': 'videotools',
+  'resize-video': 'videotools',
 };
 
 const TOOL_LABEL: Record<string, string> = {
@@ -124,6 +130,10 @@ const TOOL_LABEL: Record<string, string> = {
   voiceover: 'Voice Studio',
   'remove-background': 'Remove background',
   cutout: 'Remove background',
+  'video-tools': 'Video tools',
+  stabilize: 'Video tools',
+  'slow-motion': 'Video tools',
+  'resize-video': 'Video tools',
 };
 
 const VIEW_TITLE: Record<StudioView, string> = {
@@ -148,6 +158,7 @@ const VIEW_TITLE: Record<StudioView, string> = {
   tools: 'All tools',
   voice: 'Voice Studio',
   cutout: 'Remove background',
+  videotools: 'Video tools',
 };
 
 const LABS_SUBNAV: Array<{
@@ -305,6 +316,9 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn }: {
 
     const tool = params.get('tool') || '';
     if (tool && TOOL_VIEW[tool]) setView(TOOL_VIEW[tool]);
+    if (tool === 'stabilize') setPendingVideoTool('stabilize');
+    else if (tool === 'slow-motion') setPendingVideoTool('slow_motion');
+    else if (tool === 'resize-video') setPendingVideoTool('resize');
     if (tool === 'thumbnails') setProducerTab('thumbnails');
     else if (tool === 'captions' || tool === 'enhance-speech') setProducerTab('captions');
     else if (tool === 'ai-dubbing') setProducerTab('dubbing');
@@ -1016,6 +1030,9 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn }: {
             />
           ) : null}
           {view === 'cutout' ? <CutoutView caps={caps} offline={offline} hostedGpu={hostedGpu} website={!desktopApp} onNotify={notify} /> : null}
+          {view === 'videotools' ? (
+            <VideoToolsView caps={caps} offline={offline} website={!desktopApp} onOpenCutout={() => navigate('cutout')} onNotify={notify} />
+          ) : null}
           {view === 'teams' ? <TeamsView offline={offline} /> : null}
           {view === 'gallery' ? <GalleryView projects={projects} offline={offline} onNotify={notify} /> : null}
           {view === 'api' ? <DeveloperApiView offline={offline} /> : null}
@@ -1044,7 +1061,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn }: {
                 { id: 'home', label: 'Home', icon: Home, active: view === 'home', action: () => navigate('home') },
                 { id: 'projects', label: 'Projects', icon: FolderKanban, active: view === 'projects' || view === 'results', action: () => navigate('projects') },
                 { id: 'faceless', label: 'Faceless', icon: Clapperboard, active: view === 'faceless', action: () => navigate('faceless') },
-                { id: 'producer', label: 'Tools', icon: Wand2, active: view === 'tools' || view === 'voice' || view === 'cutout' || view === 'producer' || view === 'openmotion' || view === 'videogen', action: () => navigate('tools') },
+                { id: 'producer', label: 'Tools', icon: Wand2, active: view === 'tools' || view === 'voice' || view === 'cutout' || view === 'videotools' || view === 'producer' || view === 'openmotion' || view === 'videogen', action: () => navigate('tools') },
                 { id: 'more', label: 'More', icon: MoreHorizontal, active: mobileMenuOpen, action: () => setMobileMenuOpen(true) },
               ] as const
             ).map((item) => {
