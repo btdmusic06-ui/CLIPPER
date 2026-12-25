@@ -15,7 +15,7 @@ from pathlib import Path
 
 import httpx
 
-from clipper import accounts, auth, media_env
+from clipper import accounts, auth, cutout, media_env, voice_studio
 
 URL = 'https://clipper-wheat.vercel.app/gpu/worker'
 LOG = logging.getLogger('uvicorn.error')
@@ -28,6 +28,8 @@ ROUTES = re.compile(
     r'|DELETE /api/video-gen/jobs/[a-f0-9]{32}'
     r'|GET /api/openmotion/(?:status|styles|jobs(?:/[a-f0-9]{32}(?:/(?:media|package))?)?)'
     r'|POST /api/openmotion/(?:analyze-reference|jobs(?:/[a-f0-9]{32}/cancel)?)'
+    r'|GET /api/(?:voice-studio/voices|cutout/status)'
+    r'|POST /api/(?:voice-studio/speak|cutout)'
     r'|GET /projects/[a-f0-9]{32}(?:/(?:clips|transcript|revisions|poster|clips/1/download))?'
 )
 
@@ -76,6 +78,15 @@ def generated_projects(path, uid):
 
 def error(code, message):
     return httpx.Response(code, json={'detail': message})
+
+
+# Voice Studio and background removal: each approved account gets this many requests per window.
+TOOL_LIMITS = {'/api/voice-studio/speak': (30, 600.0), '/api/cutout': (60, 600.0)}
+
+
+def quick_tools() -> dict:
+    """Offer Voice Studio and background removal on the website only when they work on this PC."""
+    return {'voice_studio': voice_studio.edge_available(), 'background_removal': cutout.status()['ready']}
 
 
 def provider_account(path, identity, link_to=None):
@@ -148,7 +159,12 @@ async def dispatch(app, path: Path, msg: dict):
     if route == '/publishing':
         return httpx.Response(200, json=[])
     if route == '/api/capabilities':
-        return httpx.Response(200, json={'features': {'ai_video_gen': True}})
+        return httpx.Response(200, json={'features': {'ai_video_gen': True, **quick_tools()}})
+    if route in TOOL_LIMITS:
+        limit, window = TOOL_LIMITS[route]
+        ok, _ = auth.auth_rate_limiter.check('gpu-tool:' + uid + ':' + route, limit=limit, window=window)
+        if not ok:
+            return error(429, 'Please wait a few minutes before trying again.')
     if route.startswith('/projects/') and route.split('/')[2] not in generated_projects(path, uid):
         return error(404, 'Unknown generated project')
     if route.endswith('/media'):
@@ -158,7 +174,11 @@ async def dispatch(app, path: Path, msg: dict):
         route += '?variant=' + variant
 
     headers = {'cookie': 'clipper_session=' + token}
-    if raw:
+    if raw and route == '/api/voice-studio/speak':
+        if len(raw) > 64_000 or not re.fullmatch(r'application/json(?:; *charset=utf-8)?', msg['type'], re.I):
+            return error(415, 'Send the voiceover request as JSON.')
+        headers['content-type'] = 'application/json'
+    elif raw:
         if not re.fullmatch(r'multipart/form-data; *boundary=[\w.+-]{1,120}', msg['type']):
             return error(415, 'Use a multipart form to upload media.')
         headers['content-type'] = msg['type']
