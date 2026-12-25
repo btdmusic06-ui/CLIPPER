@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 from clipper.branding import Brand, branded_captions, ffmpeg_export_args, logo_overlay_geom, resolve_logo_asset, remap_text_overlays
 from clipper.vision import ReframeOptions, build_reframe_filter, analyze_video_tracking
-from clipper.audio_ops import AudioOptions, detect_silence_intervals, compute_keep_segments, build_audio_filter
+from clipper.audio_ops import AudioOptions, detect_silence_intervals, compute_keep_segments, build_audio_filter, apply_source_audio
 from clipper import media_env, watermark
 
 RATIOS = {'9:16': (1080, 1920), '1:1': (1080, 1080), '16:9': (1920, 1080), '4:5': (1080, 1350)}
@@ -88,7 +88,20 @@ def prepare(original, e):
     if e.reframe is not None:
         spec['reframe'] = e.reframe.model_dump()
     if e.audio is not None:
-        spec['audio'] = e.audio.model_dump()
+        audio = e.audio.model_dump()
+        window_start = audio['source_start'] if audio['source_start'] is not None else original['start']
+        window_end = audio['source_end'] if audio['source_end'] is not None else original['end']
+        if not original['start'] - 1e-6 <= window_start < window_end <= original['end'] + 1e-6:
+            raise HTTPException(422, 'Original audio window must lie within the source clip')
+        source_edit = audio['source_start'] is not None or audio['source_gain_db'] != 0 or audio['source_fade_in_s'] or audio['source_fade_out_s']
+        if source_edit and (audio['remove_silence'] or audio['remove_fillers']):
+            raise HTTPException(422, 'Render silence/filler removal separately from original audio window, gain and fades')
+        if audio['source_fade_in_s'] + audio['source_fade_out_s'] > window_end - window_start + 1e-6:
+            raise HTTPException(422, 'Original audio fades exceed the selected window')
+        if audio['source_fade_in_s'] or audio['source_fade_out_s']:
+            # Use original bounds, not individual split-part bounds.
+            audio['source_start'], audio['source_end'] = window_start, window_end
+        spec['audio'] = audio
     if original.get('tracking'):
         spec['tracking'] = original['tracking']
     spec['transition'] = e.transition
@@ -270,6 +283,8 @@ def export(source, clip, out, *, marked: bool | None = None):
         )
 
     encoder = media_env.run_ffmpeg_encode(build_cmd, cwd=out.parent, timeout=240, prefer_gpu=_prefer_gpu_for_clip(clip))
+    if audio_opts and has_audio:
+        apply_source_audio(out, audio_opts, clip_start=float(clip['start']), duration=float(clip['end'] - clip['start']))
     clip['encoder'] = encoder
     return encoder
 
@@ -336,7 +351,7 @@ def timeline_spec(original, t):
     if t.reframe is not None:
         spec['reframe'] = t.reframe.model_dump()
     if t.audio is not None:
-        spec['audio'] = t.audio.model_dump()
+        spec['audio'] = parts[0]['audio']
     spec['transition'] = t.transition
     spec['broll_asset'] = t.broll_asset
     spec['broll_start'] = t.broll_start

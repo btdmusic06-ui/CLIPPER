@@ -251,6 +251,22 @@ export function Editor({
   const editKey = `${projectId}:${clipIndex}`;
   activeEdit.current = editKey;
 
+  // Audio edits are source-window settings, never offsets into a previous revision.
+  useEffect(() => {
+    setAudio((prev) => ({
+      ...prev,
+      source_start: null,
+      source_end: null,
+      source_gain_db: 0,
+      source_fade_in_s: 0,
+      source_fade_out_s: 0,
+    }));
+  }, [projectId, clipIndex]);
+  const sourceAudioDuration = clip ? clip.end - clip.start : 0;
+  const sourceAudioIn = Math.max(0, Math.min(sourceAudioDuration, (audio.source_start ?? clip?.start ?? 0) - (clip?.start ?? 0)));
+  const sourceAudioOut = Math.max(sourceAudioIn, Math.min(sourceAudioDuration, (audio.source_end ?? clip?.end ?? 0) - (clip?.start ?? 0)));
+  const sourceAudioLength = sourceAudioOut - sourceAudioIn;
+  const maxSourceFade = (other: number) => Math.min(30, Math.max(0, Math.floor((sourceAudioLength - other) * 100) / 100));
   const words = useMemo(() => {
     if (!clip) return [];
     return clip.words.map((word, index) => ({ ...word, text: wordEdits?.[index] ?? word.text }));
@@ -1527,6 +1543,81 @@ export function Editor({
                   </label>
                 </div>
 
+                {clip && sourceAudioDuration >= 0.5 ? (
+                  <div className="space-y-3 border-t border-white/[0.07] pt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-mono text-[10px] uppercase text-zinc-400">Original audio</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pushHistory();
+                          setAudio((a) => ({ ...a, source_start: null, source_end: null, source_gain_db: 0, source_fade_in_s: 0, source_fade_out_s: 0 }));
+                        }}
+                        className="text-[11px] text-orange-300 hover:underline"
+                      >Reset</button>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-zinc-400">
+                      Keep sound only within this source-time window. Video and captions retain their timing.
+                      Listen to changes after rendering a revision. Disable silence/filler removal before using these controls; positive gain can clip loud material.
+                    </p>
+                    <label className="block space-y-1">
+                      <span className="flex justify-between text-[11px] text-zinc-300"><span>Audio in</span><span className="font-mono">{sourceAudioIn.toFixed(2)}s</span></span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={Math.max(0, sourceAudioOut - 0.05)}
+                        step={0.01}
+                        value={sourceAudioIn}
+                        onPointerDown={pushHistory}
+                        onKeyDown={(e) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) pushHistory(); }}
+                        onChange={(e) => {
+                          const next = Number(e.target.value);
+                          setAudio((a) => ({ ...a, source_start: clip.start + next, source_end: clip.start + sourceAudioOut, source_fade_in_s: Math.min(a.source_fade_in_s, Math.max(0, sourceAudioOut - next)), source_fade_out_s: Math.min(a.source_fade_out_s, Math.max(0, sourceAudioOut - next - a.source_fade_in_s)) }));
+                        }}
+                        className="w-full accent-orange-400"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="flex justify-between text-[11px] text-zinc-300"><span>Audio out</span><span className="font-mono">{sourceAudioOut.toFixed(2)}s</span></span>
+                      <input
+                        type="range"
+                        min={Math.min(sourceAudioDuration, sourceAudioIn + 0.05)}
+                        max={sourceAudioDuration}
+                        step={0.01}
+                        value={sourceAudioOut}
+                        onPointerDown={pushHistory}
+                        onKeyDown={(e) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) pushHistory(); }}
+                        onChange={(e) => {
+                          const next = Number(e.target.value);
+                          setAudio((a) => ({ ...a, source_start: clip.start + sourceAudioIn, source_end: clip.start + next, source_fade_in_s: Math.min(a.source_fade_in_s, Math.max(0, next - sourceAudioIn)), source_fade_out_s: Math.min(a.source_fade_out_s, Math.max(0, next - sourceAudioIn - a.source_fade_in_s)) }));
+                        }}
+                        className="w-full accent-orange-400"
+                      />
+                    </label>
+                    <div className="rounded-lg border border-white/[0.08] bg-black/40 p-2.5 space-y-2.5">
+                      {([
+                        { key: 'source_gain_db', label: 'Gain', min: -24, max: 12, step: 0.5, suffix: 'dB' },
+                        { key: 'source_fade_in_s', label: 'Fade in', min: 0, max: maxSourceFade(audio.source_fade_out_s), step: 0.01, suffix: 's' },
+                        { key: 'source_fade_out_s', label: 'Fade out', min: 0, max: maxSourceFade(audio.source_fade_in_s), step: 0.01, suffix: 's' },
+                      ] as const).map(({ key, label, min, max, step, suffix }) => (
+                        <label key={key} className="block space-y-1">
+                          <span className="flex justify-between text-[11px] text-zinc-300"><span>{label}</span><span className="font-mono">{audio[key].toFixed(key === 'source_gain_db' ? 1 : 2)} {suffix}</span></span>
+                          <input
+                            type="range"
+                            min={min}
+                            max={max}
+                            step={step}
+                            value={audio[key]}
+                            onPointerDown={pushHistory}
+                            onKeyDown={(e) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) pushHistory(); }}
+                            onChange={(e) => setAudio((a) => ({ ...a, [key]: Number(e.target.value) }))}
+                            className="w-full accent-orange-400"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
                 <div className="space-y-2 border-t border-white/[0.07] pt-3">
                   <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-zinc-500">
                     <Music className="h-3 w-3" /> Background music

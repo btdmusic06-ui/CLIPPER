@@ -111,7 +111,7 @@ def ffmpeg_export_args(
         '-ss', str(clip['start']),
         '-i', str(source),
     ]
-    dur_args = ['-t', str(clip['end'] - clip['start'])]
+    dur_args = ['-t', f"{clip['end'] - clip['start']:.6f}"]
     v_enc = media_env.video_encoder_args(gpu)
     fps_args = ['-r', str(int(fps))] if fps else []
     a_args = (['-af', audio_filter] if audio_filter else []) + ['-c:a', 'aac', '-b:a', '192k'] if has_audio else ['-an']

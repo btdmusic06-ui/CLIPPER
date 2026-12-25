@@ -169,6 +169,11 @@ export interface AudioOptions {
   music: boolean;
   music_volume: number;
   music_duck: boolean;
+  source_start: number | null;
+  source_end: number | null;
+  source_gain_db: number;
+  source_fade_in_s: number;
+  source_fade_out_s: number;
 }
 
 export interface Segment {
@@ -254,6 +259,11 @@ export const DEFAULT_AUDIO: AudioOptions = {
   music: false,
   music_volume: 0.22,
   music_duck: true,
+  source_start: null,
+  source_end: null,
+  source_gain_db: 0,
+  source_fade_in_s: 0,
+  source_fade_out_s: 0,
 };
 
 export const LANGUAGES = [
