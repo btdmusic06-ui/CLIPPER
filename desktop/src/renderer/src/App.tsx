@@ -592,7 +592,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
       : 'Engine limited';
 
   return (
-    <div className="studio-ui flex min-h-screen w-full max-w-full overflow-x-hidden bg-canvas text-white">
+    <div className="studio-ui flex min-h-screen w-full max-w-full overflow-x-clip bg-canvas text-white">
       <StudioSidebar
         activeView={view}
         activeProducerTab={producerTab}
