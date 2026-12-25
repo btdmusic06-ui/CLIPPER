@@ -251,12 +251,12 @@ export async function listProjects(): Promise<ProjectSummary[]> {
   return request('/projects');
 }
 
-export async function getProject(id: string): Promise<ProjectSummary> {
-  return request(`/projects/${id}`);
+export async function getProject(id: string, signal?: AbortSignal): Promise<ProjectSummary> {
+  return request(`/projects/${id}`, { signal });
 }
 
-export async function getClips(id: string): Promise<Clip[]> {
-  return request(`/projects/${id}/clips`);
+export async function getClips(id: string, signal?: AbortSignal): Promise<Clip[]> {
+  return request(`/projects/${id}/clips`, { signal });
 }
 
 export async function getTranscript(id: string): Promise<{ words: Clip['words']; meta?: Record<string, unknown> }> {
@@ -267,8 +267,8 @@ export async function getTracking(id: string, index: number, ratio: string): Pro
   return request(`/projects/${id}/clips/${index}/tracking?ratio=${encodeURIComponent(ratio)}`);
 }
 
-export async function getRevisions(id: string): Promise<Revision[]> {
-  return request(`/projects/${id}/revisions`);
+export async function getRevisions(id: string, signal?: AbortSignal): Promise<Revision[]> {
+  return request(`/projects/${id}/revisions`, { signal });
 }
 
 export async function uploadProject(form: FormData): Promise<{ id: string; status: string; billed_minutes: number }> {
@@ -345,8 +345,8 @@ export async function socialCopy(projectId: string, index: number): Promise<{ ca
   return request(`/projects/${projectId}/clips/${index}/social-copy`);
 }
 
-export async function getBrandKit(): Promise<BrandKit> {
-  return request('/api/brand-kit');
+export async function getBrandKit(signal?: AbortSignal): Promise<BrandKit> {
+  return request('/api/brand-kit', { signal });
 }
 
 export async function saveBrandKit(payload: Partial<BrandKit>): Promise<BrandKit> {
@@ -448,8 +448,8 @@ export function thumbnailUrl(projectId: string, thumbId: string): string {
   return `/projects/${projectId}/thumbnails/${encodeURIComponent(thumbId)}`;
 }
 
-export async function listBrollAssets(): Promise<BrollAsset[]> {
-  const res = await request<{ assets: BrollAsset[] }>('/api/brand-kit/broll');
+export async function listBrollAssets(signal?: AbortSignal): Promise<BrollAsset[]> {
+  const res = await request<{ assets: BrollAsset[] }>('/api/brand-kit/broll', { signal });
   return res.assets || [];
 }
 

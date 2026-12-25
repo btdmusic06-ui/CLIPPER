@@ -29,6 +29,7 @@ import { SocialPublishModal } from '../components/SocialPublishModal';
 import type { ProducerTabId } from '../components/StudioSidebar';
 import { UpgradeResolutionModal } from '../components/UpgradeResolutionModal';
 import * as api from '../lib/api';
+import { releaseVideoElement } from '../lib/mediaCleanup';
 import { shareOrSaveVideoBlob } from '../lib/files';
 import {
   clipHookTitle,
@@ -84,10 +85,15 @@ function ClipVideoStage({
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
 
+  useEffect(() => {
+    const element = localRef.current;
+    return () => { if (element) releaseVideoElement(element); };
+  }, []);
+
   function togglePlay() {
     const el = localRef.current;
     if (!el) return;
-    if (el.paused) void el.play();
+    if (el.paused) void el.play().catch(() => undefined);
     else el.pause();
   }
 
@@ -104,7 +110,7 @@ function ClipVideoStage({
         src={src}
         muted={muted}
         playsInline
-        preload="metadata"
+        preload="none"
         onTimeUpdate={(e) => onTimeUpdate(e.currentTarget.currentTime)}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
@@ -245,6 +251,13 @@ export function ProjectResults({
   }
 
   const videoRefs = useRef<Record<number, HTMLVideoElement | null>>({});
+  function openClipEditor(index: number) {
+    // Release every Range request synchronously before opening a new editor fetch.
+    for (const element of Object.values(videoRefs.current)) {
+      if (element) releaseVideoElement(element);
+    }
+    onEditClip(index);
+  }
 
   const load = useCallback(async (background = false) => {
     if (!background) setLoading(true);
@@ -567,7 +580,7 @@ export function ProjectResults({
           </button>
           <button
             type="button"
-            onClick={() => onEditClip(1)}
+            onClick={() => openClipEditor(1)}
             className="inline-flex items-center gap-2 rounded-xl bg-violet-500 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-400"
           >
             <Scissors className="h-3.5 w-3.5" /> Open Editor
@@ -903,7 +916,7 @@ export function ProjectResults({
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => onEditClip(clipNumber)}
+                        onClick={() => openClipEditor(clipNumber)}
                         className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-2 text-xs font-semibold text-white shadow-md hover:opacity-95"
                       >
                         <Scissors className="h-3.5 w-3.5" /> Edit clip
@@ -1089,7 +1102,7 @@ export function ProjectResults({
                 <div className="mt-auto flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => onEditClip(clipNumber)}
+                    onClick={() => openClipEditor(clipNumber)}
                     className="flex-1 rounded-xl bg-violet-500 py-1.5 text-xs font-semibold text-white hover:bg-violet-400"
                   >
                     Edit clip
