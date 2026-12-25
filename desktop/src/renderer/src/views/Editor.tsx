@@ -49,6 +49,7 @@ import { QuickScheduleModal } from '../components/QuickScheduleModal';
 import { SocialPublishModal } from '../components/SocialPublishModal';
 import { UpgradeResolutionModal } from '../components/UpgradeResolutionModal';
 import * as api from '../lib/api';
+import { deleteSegment, editFingerprint, moveSegment, splitSource, trimSource, type TimelineChange } from '../lib/editState';
 import { pickLocalFile, shareOrSaveVideoBlob } from '../lib/files';
 import {
   CAPTION_PRESET_META,
@@ -60,7 +61,6 @@ import {
   isResolutionLocked,
   RESOLUTION_OPTIONS,
   shortId,
-  splitSegment,
 } from '../lib/format';
 import {
   DEFAULT_AUDIO,
@@ -113,6 +113,19 @@ interface HistorySnapshot {
   reframe: Reframe;
   segments: Segment[];
   wordEdits: string[] | null;
+  ratio: string;
+  layout: 'Fill' | 'Split' | 'Fit';
+  trackOn: boolean;
+  audio: AudioOptions;
+  transition: 'cut' | 'fade' | 'zoom';
+  useIntro: boolean;
+  useOutro: boolean;
+  brollOn: boolean;
+  brollStart: number;
+  brollEnd: number;
+  selectedBroll: string;
+  selectedSegment: number;
+  resolution: ExportResolution;
 }
 
 export function Editor({
@@ -184,9 +197,12 @@ export function Editor({
   const [resolution, setResolution] = useState<ExportResolution>(
     account?.entitlements?.max_resolution === '720p' ? '720p' : '1080p',
   );
-  const [renderedResolution, setRenderedResolution] = useState<ExportResolution>(
-    account?.entitlements?.max_resolution === '720p' ? '720p' : '1080p',
-  );
+  const [lastRendered, setLastRendered] = useState<{ fingerprint: string; url: string } | null>(null);
+  const [selectedSegment, setSelectedSegment] = useState(0);
+  const [assetEpoch, setAssetEpoch] = useState(0);
+  const activeEdit = useRef('');
+  const renderLock = useRef(false);
+  const pendingSourceSeek = useRef<number | null>(null);
   const userPickedResRef = useRef(false);
   const [upgradePrompt, setUpgradePrompt] = useState<{
     resolution: ExportResolution;
@@ -228,6 +244,12 @@ export function Editor({
   const [future, setFuture] = useState<HistorySnapshot[]>([]);
 
   const clip = clips[clipIndex - 1];
+  const sourceUrl = `/projects/${projectId}/clips/${clipIndex}/download`;
+  const sourcePreview = preview === sourceUrl;
+  const sourceClockReady = sourcePreview && !!clip && Number.isFinite(duration) && Math.abs(duration - (clip.end - clip.start)) <= 0.3;
+  const editKey = `${projectId}:${clipIndex}`;
+  activeEdit.current = editKey;
+
   const words = useMemo(() => {
     if (!clip) return [];
     return clip.words.map((word, index) => ({ ...word, text: wordEdits?.[index] ?? word.text }));
@@ -235,36 +257,43 @@ export function Editor({
 
   const breakdown = useMemo(() => (clip ? computeScoreBreakdown(clip) : null), [clip]);
 
+  const captureHistory = useCallback((): HistorySnapshot => ({
+    brand, reframe, segments, wordEdits, ratio, layout, trackOn, audio, transition, useIntro, useOutro,
+    brollOn, brollStart, brollEnd, selectedBroll, selectedSegment, resolution,
+  }), [brand, reframe, segments, wordEdits, ratio, layout, trackOn, audio, transition, useIntro, useOutro,
+    brollOn, brollStart, brollEnd, selectedBroll, selectedSegment, resolution]);
+
+  const restoreHistory = useCallback((snapshot: HistorySnapshot) => {
+    setBrand(snapshot.brand); setReframe(snapshot.reframe); setSegments(snapshot.segments);
+    setWordEdits(snapshot.wordEdits); setRatio(snapshot.ratio); setLayout(snapshot.layout);
+    setTrackOn(snapshot.trackOn); setAudio(snapshot.audio); setTransition(snapshot.transition);
+    setUseIntro(snapshot.useIntro); setUseOutro(snapshot.useOutro); setBrollOn(snapshot.brollOn);
+    setBrollStart(snapshot.brollStart); setBrollEnd(snapshot.brollEnd); setSelectedBroll(snapshot.selectedBroll);
+    setSelectedSegment(Math.max(0, Math.min(snapshot.selectedSegment, snapshot.segments.length - 1)));
+    setResolution(snapshot.resolution);
+  }, []);
+
   const pushHistory = useCallback(() => {
-    setPast((prev) => [...prev.slice(-19), { brand, reframe, segments, wordEdits }]);
+    const snapshot = captureHistory();
+    setPast((prev) => [...prev.slice(-19), snapshot]);
     setFuture([]);
-  }, [brand, reframe, segments, wordEdits]);
+  }, [captureHistory]);
 
   const undo = useCallback(() => {
-    setPast((prev) => {
-      const last = prev[prev.length - 1];
-      if (!last) return prev;
-      setFuture((f) => [{ brand, reframe, segments, wordEdits }, ...f.slice(0, 19)]);
-      setBrand(last.brand);
-      setReframe(last.reframe);
-      setSegments(last.segments);
-      setWordEdits(last.wordEdits);
-      return prev.slice(0, -1);
-    });
-  }, [brand, reframe, segments, wordEdits]);
+    const last = past[past.length - 1];
+    if (!last) return;
+    setFuture((prev) => [captureHistory(), ...prev.slice(0, 19)]);
+    setPast(past.slice(0, -1));
+    restoreHistory(last);
+  }, [past, captureHistory, restoreHistory]);
 
   const redo = useCallback(() => {
-    setFuture((prev) => {
-      const next = prev[0];
-      if (!next) return prev;
-      setPast((p) => [...p.slice(-19), { brand, reframe, segments, wordEdits }]);
-      setBrand(next.brand);
-      setReframe(next.reframe);
-      setSegments(next.segments);
-      setWordEdits(next.wordEdits);
-      return prev.slice(1);
-    });
-  }, [brand, reframe, segments, wordEdits]);
+    const next = future[0];
+    if (!next) return;
+    setPast((prev) => [...prev.slice(-19), captureHistory()]);
+    setFuture(future.slice(1));
+    restoreHistory(next);
+  }, [future, captureHistory, restoreHistory]);
 
   const load = useCallback(async () => {
     const info = await api.getProject(projectId);
@@ -302,7 +331,6 @@ export function Editor({
   useEffect(() => {
     if (!userPickedResRef.current && account?.entitlements?.max_resolution === '720p' && account?.entitlements?.enforced !== false) {
       setResolution('720p');
-      setRenderedResolution('720p');
     }
   }, [account?.entitlements?.max_resolution, account?.entitlements?.enforced]);
 
@@ -330,17 +358,30 @@ export function Editor({
   useEffect(() => {
     if (!clip) return;
     setSegments([{ start: clip.start, end: clip.end }]);
+    setSelectedSegment(0);
+    setLastRendered(null);
+    pendingSourceSeek.current = null;
+    setBrollStart(0);
+    setBrollEnd(Math.min(2, clip.end - clip.start));
     setWordEdits(null);
     setPast([]);
     setFuture([]);
     setPreview(`/projects/${projectId}/clips/${clipIndex}/download`);
-    setRenderedResolution('720p');
     setBrand((prev) => ({ ...prev, hook_text: clipHookTitle(clip) }));
     setThumbHeadline(clipHookTitle(clip).slice(0, 48));
     setCurrent(0);
-    void api.getTracking(projectId, clipIndex, ratio).then(setTracking).catch(() => setTracking(null));
     void api.socialCopy(projectId, clipIndex).then(setSocial).catch(() => setSocial(null));
     void api.listClipComments(projectId, clipIndex).then(setComments).catch(() => setComments([]));
+  }, [clip, clipIndex, projectId]);
+
+  useEffect(() => {
+    if (!clip) return;
+    let cancelled = false;
+    setTracking(null);
+    void api.getTracking(projectId, clipIndex, ratio).then((value) => {
+      if (!cancelled) setTracking(value);
+    }).catch(() => { if (!cancelled) setTracking(null); });
+    return () => { cancelled = true; };
   }, [clip, clipIndex, projectId, ratio]);
 
   useEffect(() => {
@@ -430,7 +471,6 @@ export function Editor({
     const onMeta = () => {
       if (cancelled) return;
       setDuration((prev) => (prev > 0 ? prev : probe.duration || 0));
-      setBrollEnd((prev) => Math.min(probe.duration || 2, prev > 0 ? prev : 2));
       void capture();
     };
     probe.addEventListener('loadedmetadata', onMeta);
@@ -457,18 +497,68 @@ export function Editor({
     return () => window.cancelAnimationFrame(rafId);
   }, [playing]);
 
+  const seekSource = useCallback((sourceTime: number) => {
+    if (!clip) return;
+    const next = Math.max(0, sourceTime - clip.start);
+    if (sourcePreview && videoRef.current && videoRef.current.readyState >= 1) {
+      videoRef.current.pause();
+      videoRef.current.currentTime = Math.min(videoRef.current.duration || next, next);
+      setCurrent(videoRef.current.currentTime);
+    } else {
+      videoRef.current?.pause();
+      pendingSourceSeek.current = next;
+      setPreview(sourceUrl);
+    }
+  }, [clip, sourcePreview, sourceUrl]);
+
+  const selectSegment = (index: number) => {
+    if (rendering || !segments[index]) return;
+    setSelectedSegment(index);
+    seekSource(segments[index]!.start);
+  };
+
+  const applyTimelineChange = useCallback((next: TimelineChange, message: string, seek = false) => {
+    pushHistory();
+    setSegments(next.segments);
+    setSelectedSegment(next.selected);
+    setStatus(message);
+    if (seek) seekSource(next.segments[next.selected]!.start);
+  }, [pushHistory, seekSource]);
+
   const splitAtPlayhead = useCallback(() => {
-    const playhead = (clip?.start ?? 0) + (videoRef.current?.currentTime ?? current);
-    const next = splitSegment(segments, playhead);
-    if (!next) {
-      setStatus('Move the playhead at least 0.50s inside a segment to split.');
-      onNotify?.('Move playhead at least 0.5s inside a segment to split.', 'info');
+    if (renderLock.current || !clip || !sourceClockReady || !videoRef.current || !Number.isFinite(videoRef.current.duration) || Math.abs(videoRef.current.duration - (clip.end - clip.start)) > 0.3) {
+      setStatus('Split requires a duration-matched original preview. Choose a segment or return to source.');
       return;
     }
-    pushHistory();
-    setSegments(next);
-    setStatus(`Split into ${next.length} segments`);
-  }, [clip, current, segments, pushHistory, onNotify]);
+    const playhead = clip.start + (videoRef.current?.currentTime ?? current);
+    const next = splitSource(segments, playhead, selectedSegment);
+    if (!next) {
+      setStatus('Move the source playhead at least 0.50s inside a segment to split.');
+      onNotify?.('A split needs at least 0.5s on both sides (20 segments maximum).', 'info');
+      return;
+    }
+    applyTimelineChange(next, `Split into ${next.segments.length} segments`);
+  }, [clip, current, segments, selectedSegment, sourceClockReady, applyTimelineChange, onNotify]);
+
+  const trimAtPlayhead = (edge: 'start' | 'end') => {
+    if (!clip || !sourceClockReady || rendering || !videoRef.current || !Number.isFinite(videoRef.current.duration) || Math.abs(videoRef.current.duration - (clip.end - clip.start)) > 0.3) {
+      setStatus('Trim requires a duration-matched original preview. Choose a segment or return to source.');
+      return;
+    }
+    const next = trimSource(segments, selectedSegment, edge, clip.start + (videoRef.current?.currentTime ?? current));
+    if (!next) { setStatus('Choose a playhead inside the selected segment, keeping at least 0.5s.'); return; }
+    applyTimelineChange(next, `Trimmed segment ${selectedSegment + 1} ${edge}`);
+  };
+  const moveSelected = (offset: -1 | 1) => {
+    if (rendering) return;
+    const next = moveSegment(segments, selectedSegment, offset);
+    if (next) applyTimelineChange(next, 'Reordered segment in output sequence', true);
+  };
+  const deleteSelected = () => {
+    if (rendering) return;
+    const next = deleteSegment(segments, selectedSegment);
+    if (next) applyTimelineChange(next, 'Deleted selected segment', true);
+  };
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -501,14 +591,15 @@ export function Editor({
   }, [duration, splitAtPlayhead]);
 
   const activeWordIdx = useMemo(() => {
+    if (!sourcePreview) return -1;
     const abs = (clip?.start ?? 0) + current;
     return words.findIndex((w) => abs >= w.start && abs <= w.end);
-  }, [words, clip, current]);
+  }, [words, clip, current, sourcePreview]);
 
   const activeWord = activeWordIdx >= 0 ? words[activeWordIdx] : undefined;
 
   const captionWindow = useMemo(() => {
-    if (!words.length) return { slice: [] as string[], activePos: 0 };
+    if (!words.length || !sourcePreview) return { slice: [] as string[], activePos: 0 };
     const abs = (clip?.start ?? 0) + current;
     let center = activeWordIdx;
     if (center < 0) {
@@ -527,7 +618,7 @@ export function Editor({
     const start = Math.max(0, center - 1);
     const slice = words.slice(start, start + 4).map((w) => w.text);
     return { slice, activePos: Math.max(0, center - start) };
-  }, [words, activeWordIdx, clip, current]);
+  }, [words, activeWordIdx, clip, current, sourcePreview]);
 
   function seekByClientX(clientX: number) {
     const bar = timelineRef.current;
@@ -555,21 +646,8 @@ export function Editor({
     window.addEventListener('mouseup', onUp);
   }
 
-  async function saveRevision(
-    overrideRes?: ExportResolution,
-  ): Promise<{ download: string; revision: string; resolution: ExportResolution } | null> {
+  const buildEditRequest = (targetRes: ExportResolution) => {
     if (!clip) return null;
-    const targetRes = overrideRes ?? resolution;
-    const gate = isResolutionLocked(targetRes, account ?? null);
-    if (gate.locked && gate.requiredPlan) {
-      setUpgradePrompt({ resolution: targetRes, requiredPlan: gate.requiredPlan });
-      return null;
-    }
-    if (!isHexColor(brand.accent) || !isHexColor(brand.highlight)) {
-      setStatus('Colors must be 6-digit hex values');
-      onNotify?.('Colors must be valid 6-digit hex values.', 'error');
-      return null;
-    }
     const body: Record<string, unknown> = {
       ratio,
       resolution: targetRes,
@@ -591,15 +669,44 @@ export function Editor({
       body.start = segments[0]?.start ?? clip.start;
       body.end = segments[0]?.end ?? clip.end;
     }
+    return { body, timeline, fingerprint: editFingerprint(projectId, clipIndex, { body, assetEpoch }) };
+  };
+  const draftRequest = buildEditRequest(resolution);
+  const renderedCurrent = !!lastRendered && lastRendered.fingerprint === draftRequest?.fingerprint;
+
+  async function saveRevision(
+    overrideRes?: ExportResolution,
+  ): Promise<{ download: string; revision: string; resolution: ExportResolution } | null> {
+    if (!clip) return null;
+    const targetRes = overrideRes ?? resolution;
+    const gate = isResolutionLocked(targetRes, account ?? null);
+    if (gate.locked && gate.requiredPlan) {
+      setUpgradePrompt({ resolution: targetRes, requiredPlan: gate.requiredPlan });
+      return null;
+    }
+    if (!isHexColor(brand.accent) || !isHexColor(brand.highlight)) {
+      setStatus('Colors must be 6-digit hex values');
+      onNotify?.('Colors must be valid 6-digit hex values.', 'error');
+      return null;
+    }
+    const request = buildEditRequest(targetRes);
+    if (!request || renderLock.current) return null;
+    const { body, timeline, fingerprint } = request;
+    const capturedKey = editKey;
+    renderLock.current = true;
     setRendering(true);
     setStatus(targetRes === '1440p' || targetRes === '4k' ? `Rendering ${targetRes === '4k' ? '4K UHD' : '1440p (2K)'}…` : 'Rendering revision…');
     try {
       const result = await api.saveEdit(projectId, clipIndex, body, timeline);
+      if (activeEdit.current !== capturedKey) return null;
+      pendingSourceSeek.current = null;
+      setLastRendered({ fingerprint, url: result.download });
       setPreview(result.download);
       setLiveCaptionPreview(false);
       setResolution(targetRes);
-      setRenderedResolution(targetRes);
-      setRevisions(await api.getRevisions(projectId));
+      const refreshed = await api.getRevisions(projectId).catch(() => null);
+      if (activeEdit.current !== capturedKey) return null;
+      if (refreshed) setRevisions(refreshed);
       setStatus(`Saved revision ${shortId(result.revision)} (${targetRes === '4k' ? '4K' : targetRes})`);
       onNotify?.(`Revision ${shortId(result.revision)} rendered in ${targetRes === '4k' ? '4K UHD' : targetRes}.`, 'success');
       return { download: result.download, revision: result.revision, resolution: targetRes };
@@ -615,6 +722,7 @@ export function Editor({
       onNotify?.(msg, 'error');
       return null;
     } finally {
+      renderLock.current = false;
       setRendering(false);
     }
   }
@@ -626,8 +734,10 @@ export function Editor({
       setUpgradePrompt({ resolution: targetRes, requiredPlan: gate.requiredPlan });
       return;
     }
-    let dlUrl = preview;
-    if (!preview.includes('/edits/') || renderedResolution !== targetRes) {
+    const request = buildEditRequest(targetRes);
+    if (!request) return;
+    let dlUrl = lastRendered?.fingerprint === request.fingerprint ? lastRendered.url : '';
+    if (!dlUrl) {
       const rendered = await saveRevision(targetRes);
       if (!rendered) return;
       dlUrl = rendered.download;
@@ -666,6 +776,7 @@ export function Editor({
     try {
       const updated = await api.uploadBrandAsset(kind, file);
       setKit(updated);
+      setAssetEpoch((v) => v + 1);
       if (kind === 'broll') {
         setSelectedBroll(updated.assets.broll || '');
         if (updated.assets.broll) setBrollOn(true);
@@ -748,6 +859,7 @@ export function Editor({
 
           <select
             value={clipIndex}
+            disabled={rendering}
             onChange={(e) => setClipIndex(Number(e.target.value))}
             className="max-w-[155px] xl:max-w-[210px] truncate rounded-xl border border-white/10 bg-black/70 px-2 py-1.5 text-xs font-medium text-white outline-none focus:border-violet-500/60"
           >
@@ -760,17 +872,12 @@ export function Editor({
 
           <select
             value={preview}
+            disabled={rendering}
             onChange={(e) => {
               const nextUrl = e.target.value;
+              pendingSourceSeek.current = null;
               setPreview(nextUrl);
-              const found = clipRevs.find((r) => r.download === nextUrl);
-              const revRes = found?.spec?.resolution;
-              if (revRes === '720p' || revRes === '1080p' || revRes === '1440p' || revRes === '4k') {
-                setRenderedResolution(revRes);
-                setResolution(revRes);
-              } else {
-                setRenderedResolution('720p');
-              }
+              setStatus(nextUrl === sourceUrl ? 'Original source preview' : 'Viewing revision only; Export uses the current edit draft.');
             }}
             className="hidden xl:block rounded-xl border border-white/10 bg-black/70 px-2.5 py-1.5 font-mono text-[11px] text-zinc-300 outline-none"
             title="Revision history"
@@ -990,7 +1097,7 @@ export function Editor({
               <div className="flex flex-wrap gap-1.5 text-[11px]">
                 <button
                   type="button"
-                  onClick={() => setAudio((a) => ({ ...a, remove_silence: !a.remove_silence }))}
+                  onClick={() => { pushHistory(); setAudio((a) => ({ ...a, remove_silence: !a.remove_silence })); }}
                   className={`rounded-lg border px-2 py-1 ${
                     audio.remove_silence
                       ? 'border-orange-400/45 bg-orange-400/15 text-orange-200'
@@ -1001,7 +1108,7 @@ export function Editor({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAudio((a) => ({ ...a, remove_fillers: !a.remove_fillers }))}
+                  onClick={() => { pushHistory(); setAudio((a) => ({ ...a, remove_fillers: !a.remove_fillers })); }}
                   className={`rounded-lg border px-2 py-1 ${
                     audio.remove_fillers
                       ? 'border-orange-400/45 bg-orange-400/15 text-orange-200'
@@ -1671,7 +1778,7 @@ export function Editor({
                   <button
                     key={r}
                     type="button"
-                    onClick={() => setRatio(r)}
+                    onClick={() => { if (ratio !== r) { pushHistory(); setRatio(r); } }}
                     className={`rounded-md px-1.5 py-0.5 font-mono ${
                       ratio === r ? 'bg-violet-500 text-white' : 'text-zinc-400 hover:text-zinc-200'
                     }`}
@@ -1775,7 +1882,12 @@ export function Editor({
                   onLoadedMetadata={(e) => {
                     const dur = e.currentTarget.duration || 0;
                     setDuration(dur);
-                    setBrollEnd((prev) => Math.min(dur || 2, prev > 0 ? prev : 2));
+                    if (sourcePreview && pendingSourceSeek.current !== null) {
+                      const next = Math.max(0, Math.min(dur, pendingSourceSeek.current));
+                      pendingSourceSeek.current = null;
+                      e.currentTarget.currentTime = next;
+                      setCurrent(next);
+                    }
                   }}
                   onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
                   onSeeked={(e) => setCurrent(e.currentTarget.currentTime)}
@@ -2363,8 +2475,7 @@ export function Editor({
         </aside>
       </div>
 
-      {/* BOTTOM MULTI-TRACK TIMELINE */}
-      {/* BOTTOM MULTI-TRACK TIMELINE (CapCut-style) */}
+      {/* Clip timeline and preview tracks */}
       <section className="shrink-0 overflow-hidden rounded-xl border border-white/[0.07] bg-[#13151c]">
         <div className="flex flex-wrap items-center gap-1 border-b border-white/[0.06] px-2 py-1 text-xs">
           <button type="button" disabled={!past.length} onClick={undo} title="Undo (Ctrl+Z)" className="grid h-7 w-7 place-items-center rounded-md text-zinc-300 hover:bg-white/[0.06] disabled:opacity-30">
@@ -2374,31 +2485,28 @@ export function Editor({
             <Redo2 className="h-3.5 w-3.5" />
           </button>
           <div className="mx-1 h-4 w-px bg-white/10" />
-          <button type="button" onClick={splitAtPlayhead} title="Split at playhead (S)" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-100 hover:bg-white/[0.07]">
+          <button type="button" disabled={rendering || !sourceClockReady} onClick={splitAtPlayhead} title="Split source at playhead (S)" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-100 hover:bg-white/[0.07]">
             <Scissors className="h-3.5 w-3.5 text-sky-300" /> <span className="hidden sm:inline">Split</span>
           </button>
           <button
             type="button"
-            disabled={segments.length < 2}
-            title="Delete last segment"
-            onClick={() => {
-              pushHistory();
-              setSegments((prev) => prev.slice(0, -1));
-            }}
+            disabled={rendering || segments.length < 2 || !segments[selectedSegment]}
+            title="Delete selected segment"
+            onClick={deleteSelected}
             className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-200 hover:bg-white/[0.07] disabled:opacity-30"
           >
             <Trash2 className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Delete</span>
           </button>
           <button
             type="button"
-            onClick={() => setAudio((a) => ({ ...a, remove_silence: !a.remove_silence }))}
+            onClick={() => { pushHistory(); setAudio((a) => ({ ...a, remove_silence: !a.remove_silence })); }}
             className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px]  ${audio.remove_silence ? 'bg-orange-400/15 text-orange-200' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}
           >
             Cut pauses
           </button>
           <button
             type="button"
-            onClick={() => setAudio((a) => ({ ...a, remove_fillers: !a.remove_fillers }))}
+            onClick={() => { pushHistory(); setAudio((a) => ({ ...a, remove_fillers: !a.remove_fillers })); }}
             className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px]  ${audio.remove_fillers ? 'bg-orange-400/15 text-orange-200' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}
           >
             Cut fillers
@@ -2427,6 +2535,32 @@ export function Editor({
           </div>
         </div>
 
+        {timelineOpen ? (
+          <div className="border-b border-white/10 bg-black/20 px-2 py-2">
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <span className="font-semibold text-zinc-200">Output sequence</span>
+              <span className="text-zinc-400">{segments.reduce((sum, segment) => sum + segment.end - segment.start, 0).toFixed(2)}s before audio cuts/transitions</span>
+              <span className="ml-auto text-zinc-400">{sourcePreview ? (sourceClockReady ? 'Original source timeline' : 'Source timing unavailable for precise trims') : renderedCurrent ? 'Rendered revision' : 'Older preview — render to refresh'}</span>
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-1">
+              {segments.map((segment, index) => (
+                <button key={`${index}-${segment.start}-${segment.end}`} type="button" disabled={rendering}
+                  aria-pressed={selectedSegment === index} onClick={() => selectSegment(index)}
+                  className={`rounded-lg border px-2 py-1 text-[11px] font-mono hover:bg-white/10 ${selectedSegment === index ? 'border-violet-400 bg-violet-500/20 text-white' : 'border-white/10 text-zinc-300'}`}>
+                  #{index + 1} · {(segment.end - segment.start).toFixed(2)}s
+                </button>
+              ))}
+            </div>
+            <div className="mt-1 flex flex-wrap gap-1 text-[11px]">
+              <button type="button" disabled={rendering || selectedSegment <= 0} onClick={() => moveSelected(-1)} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10 disabled:opacity-30">Move earlier</button>
+              <button type="button" disabled={rendering || selectedSegment >= segments.length - 1} onClick={() => moveSelected(1)} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10 disabled:opacity-30">Move later</button>
+              <button type="button" disabled={rendering || !sourceClockReady || !segments[selectedSegment]} onClick={() => trimAtPlayhead('start')} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10 disabled:opacity-30">Trim start to playhead</button>
+              <button type="button" disabled={rendering || !sourceClockReady || !segments[selectedSegment]} onClick={() => trimAtPlayhead('end')} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10 disabled:opacity-30">Trim end to playhead</button>
+              {!sourcePreview && <button type="button" disabled={rendering} onClick={() => seekSource(segments[selectedSegment]?.start ?? clip?.start ?? 0)} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10">Return to source</button>}
+            </div>
+            {!renderedCurrent && <p className="mt-1 text-[10px] text-amber-200">Draft changes — Save &amp; Render for final preview. Export uses current edits.</p>}
+          </div>
+        ) : null}
         {timelineOpen ? (
           <div className="max-h-[260px] overflow-x-auto overflow-y-hidden bg-[#0f1117] py-2 pr-2">
             <div className="flex gap-2" style={{ width: `${zoom * 100}%`, minWidth: '100%' }}>
