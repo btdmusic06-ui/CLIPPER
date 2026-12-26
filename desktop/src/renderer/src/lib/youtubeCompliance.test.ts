@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { directMediaImportError, hasYouTubeAudience, isYouTubeMediaUrl, youtubeAudienceOptions } from './youtubeCompliance';
+import { directMediaImportError, hasYouTubeAudience, isYouTubeMediaUrl, recordingExportGuide, youtubeAudienceOptions } from './youtubeCompliance';
 import { YouTubePublishNotice } from '../components/YouTubePublishNotice';
 
 describe('YouTube upload compliance', () => {
@@ -18,10 +18,18 @@ describe('YouTube upload compliance', () => {
     expect(isYouTubeMediaUrl(url)).toBe(true);
     expect(directMediaImportError(url)).toMatch(/Upload an original video file/);
   });
+  it.each([['https://www.youtube.co.uk/watch?v=a','YouTube','support.google.com'],['https://www.twitch.tv/videos/123','Twitch','help.twitch.tv'],['https://vod-secure.twitch.tv/movie.mp4','Twitch','help.twitch.tv'],['https://video-weaver.ttvnw.net/file.mp4','Twitch','help.twitch.tv'],['https://kick.com/video/123','KICK','help.kick.com'],['https://cdn.kickcdn.com/video.mp4','KICK','help.kick.com']])('guides owner exports rather than platform page imports: %s', (url, provider, helpHost) => {
+    const guide = recordingExportGuide(url);
+    expect(guide?.provider).toBe(provider);
+    expect(new URL(guide!.href).hostname).toBe(helpHost);
+    expect(directMediaImportError(url)).toBe(guide?.message);
+  });
   it('keeps lawful video-file URLs including signed URLs', () => {
     expect(directMediaImportError('https://files.example.org/owned.mp4')).toBeNull();
     expect(directMediaImportError('https://media.example.org/download?sig=example')).toBeNull();
     expect(directMediaImportError('file:///owned.mp4')).not.toBeNull();
+    expect(directMediaImportError('https://username:secret@files.example.org/owned.mp4')).not.toBeNull();
+    expect(recordingExportGuide('https://media.example.org/recording.mp4')).toBeNull();
     expect(directMediaImportError('https://www.twitch.tv/videos/123')).not.toBeNull();
   });
   it('presents the official linked upload notice', () => {

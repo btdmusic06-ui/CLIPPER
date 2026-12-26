@@ -11,6 +11,7 @@ import {
   MonitorPlay,
   Film,
   Languages,
+  Link2,
   Mic,
   Play,
   Sparkles,
@@ -23,7 +24,7 @@ import { CaptionLayerControl } from '../components/CaptionLayerControl';
 import type { CaptionMode } from '../lib/captionLayer';
 import { CaptionStylePreview } from '../components/CaptionStylePreview';
 import { DemoPreviewModal, type PreviewModalItem } from '../components/DemoPreviewModal';
-import { directMediaImportError, DIRECT_MEDIA_NOTICE } from '../lib/youtubeCompliance';
+import { directMediaImportError, DIRECT_MEDIA_NOTICE, RECORDING_EXPORT_GUIDES, recordingExportGuide } from '../lib/youtubeCompliance';
 import type { ProducerTabId, StudioView } from '../components/StudioSidebar';
 import {
   DESCRIBE_PLACEHOLDERS,
@@ -41,7 +42,6 @@ import * as api from '../lib/api';
 import {
   DEMO_PROJECTS,
   MASTER_GUIDES,
-  ROTATING_LINK_PLACEHOLDERS,
   STUDIO_RECIPES,
   WHATS_NEW_ITEMS,
   type StudioRecipe,
@@ -63,7 +63,8 @@ const QUICK_TOOLS: Array<{ label: string; icon: typeof Film; view: StudioView; t
 
 const HOME_TABS: Array<{ id: HomeMode; label: string; icon: typeof Film; on: string }> = [
   { id: 'describe', label: 'Describe a video', icon: Sparkles, on: 'border-violet-400/45 bg-violet-500/15 text-violet-100' },
-  { id: 'clip', label: 'Clip a file / URL', icon: Film, on: 'border-sky-400/45 bg-sky-500/15 text-sky-100' },
+  { id: 'clip', label: 'Upload a video', icon: Film, on: 'border-sky-400/45 bg-sky-500/15 text-sky-100' },
+  { id: 'link', label: 'Paste video link', icon: Link2, on: 'border-sky-400/45 bg-sky-500/15 text-sky-100' },
   { id: 'ideas', label: 'Find ideas', icon: TrendingUp, on: 'border-orange-400/45 bg-orange-500/15 text-orange-100' },
 ];
 
@@ -124,7 +125,7 @@ export function Dashboard({
   const [previewItem, setPreviewItem] = useState<PreviewModalItem | null>(null);
   const [previewAction, setPreviewAction] = useState<(() => void) | null>(null);
   const [recipeScrolled, setRecipeScrolled] = useState(false);
-  const [mode, setMode] = useState<HomeMode>(() => (initialUrl ? 'clip' : readHomeMode()));
+  const [mode, setMode] = useState<HomeMode>(() => (initialUrl ? 'link' : readHomeMode()));
   const [makeAs, setMakeAs] = useState<MakeAs>(() => readMakeAs());
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -136,7 +137,7 @@ export function Dashboard({
   useEffect(() => {
     if (initialUrl) {
       setValue(initialUrl);
-      setMode('clip');
+      setMode('link');
     }
     if (initialAutoEdit) setAutoEdit(true);
     if (initialQuery) setQuery(initialQuery);
@@ -152,7 +153,7 @@ export function Dashboard({
   useEffect(() => {
     if (value || file) return;
     const timer = window.setInterval(() => {
-      setPlaceholderIndex((i) => (i + 1) % ROTATING_LINK_PLACEHOLDERS.length);
+      setPlaceholderIndex((i) => (i + 1) % DESCRIBE_PLACEHOLDERS.length);
     }, 2800);
     return () => window.clearInterval(timer);
   }, [value, file]);
@@ -174,15 +175,23 @@ export function Dashboard({
   }, []);
 
   const looksLikeUrl = useMemo(() => /^https?:\/\//i.test(value.trim()), [value]);
+  const clipMode = mode === 'clip' || mode === 'link';
+  const linkError = mode === 'link' && value.trim() ? directMediaImportError(value.trim()) : null;
+  const guide = mode === 'link' ? recordingExportGuide(value.trim()) : null;
+  const maxHours = (caps?.features.source_import_max_seconds ?? 14400) / 3600;
+  const maxGiB = ((caps?.features.source_import_max_bytes ?? 4294967296) / 1073741824).toFixed(2).replace(/\.?0+$/, '');
   const preview = useMemo(() => routeHomePrompt({ mode, makeAs, text: value, hasFile: Boolean(file) }), [mode, makeAs, value, file]);
 
   /** Recipes and the sample project are for clipping: switch the box to clip mode and focus it. */
   function focusClipInput() {
-    setMode('clip');
+    setMode(looksLikeUrl ? 'link' : 'clip');
     window.setTimeout(() => inputRef.current?.focus(), 0);
   }
 
   function chooseMode(next: HomeMode) {
+    if (busy) return;
+    if (next === 'link' && file) { setFile(null); setValue(''); }
+    if (next === 'clip' && looksLikeUrl) setValue('');
     setMode(next);
     saveHomeMode(next);
     setError('');
@@ -191,7 +200,7 @@ export function Dashboard({
   function onValueChange(next: string) {
     setValue(next);
     if (file && next !== file.name) setFile(null);
-    if (mode !== 'clip' && /^https?:\/\//i.test(next.trim())) setMode('clip');
+    if (mode !== 'link' && /^https?:\/\//i.test(next.trim())) setMode('link');
   }
 
   function scrollTrack(ref: React.RefObject<HTMLDivElement | null>, delta: number) {
@@ -251,6 +260,7 @@ export function Dashboard({
 
   async function submit(event?: FormEvent) {
     event?.preventDefault();
+    if (busy) return;
     const action = routeHomePrompt({ mode, makeAs, text: value, hasFile: Boolean(file) });
     if (action.kind === 'error') {
       setError(action.message);
@@ -346,6 +356,7 @@ export function Dashboard({
                   type="button"
                   role="tab"
                   aria-selected={on}
+                  disabled={busy}
                   onClick={() => chooseMode(tab.id)}
                   className={`inline-flex items-center gap-2 rounded-full border px-4 py-1 text-[11.5px] font-semibold transition-colors max-md:min-h-12 pointer-coarse:min-h-12 ${
                     on ? tab.on : 'border-white/[0.09] bg-layer-2 text-zinc-400 hover:text-zinc-100'
@@ -378,9 +389,9 @@ export function Dashboard({
                     : 'Opens trend research when a compatible source is available'}
                 <ArrowRight className="h-3 w-3" />
               </span>
-            ) : inputFocused && mode === 'clip' ? (
+            ) : inputFocused && clipMode ? (
               <span className="rounded-md bg-layer-3 px-2.5 py-0.5 text-[11px] text-zinc-300">
-                Direct video-file URLs and local MP4, MOV, MKV or WebM up to 4 GiB
+                Direct video files up to {maxGiB} GiB
               </span>
             ) : null}
           </div>
@@ -391,6 +402,7 @@ export function Dashboard({
               <button
                 type="button"
                 onClick={() => void chooseFile()}
+                disabled={busy}
                 className="inline-flex min-h-[44px] sm:min-h-0 shrink-0 items-center gap-2 rounded-xl px-2 py-2 sm:px-0 sm:py-1.5 text-[13.5px] sm:text-[13px] font-medium text-zinc-100 transition-colors hover:text-white active:bg-white/10"
               >
                 <Upload className="h-4 w-4 sm:h-3.5 sm:w-3.5 text-sky-300" />
@@ -423,8 +435,10 @@ export function Dashboard({
                   onFocus={() => setInputFocused(true)}
                   onBlur={() => setInputFocused(false)}
                   onChange={(e) => onValueChange(e.target.value)}
-                  aria-label={mode === 'ideas' ? 'Topic to research' : 'Video link'}
-                  placeholder={mode === 'ideas' ? IDEAS_PLACEHOLDER : ROTATING_LINK_PLACEHOLDERS[placeholderIndex % ROTATING_LINK_PLACEHOLDERS.length]}
+                  aria-label={mode === 'ideas' ? 'Topic to research' : mode === 'link' ? 'Video link' : 'Selected video file or clipping command'}
+                  disabled={busy}
+                  inputMode={mode === 'link' ? 'url' : 'text'}
+                  placeholder={mode === 'ideas' ? IDEAS_PLACEHOLDER : (mode === 'link' ? 'Paste a direct video-file URL' : 'Choose or drop a video recording')}
                   className="min-w-0 flex-1 bg-transparent py-2 text-[13.5px] text-white placeholder:text-zinc-400 outline-none"
                 />
               )}
@@ -445,10 +459,10 @@ export function Dashboard({
 
             <button
               type="submit"
-              disabled={busy}
+              disabled={busy || Boolean(linkError) || (mode === 'link' && !caps?.features.url_import)}
               className="studio-cta whitespace-nowrap rounded-xl bg-white px-6 py-2.5 text-[14px] sm:text-[13.5px] font-semibold text-canvas transition-colors hover:bg-zinc-200 disabled:opacity-60"
             >
-              {busy ? 'Creating…' : mode === 'describe' ? 'Make video' : mode === 'ideas' ? 'Find ideas' : 'Start creating'}
+              {busy ? (file ? 'Uploading and verifying...' : 'Downloading and verifying...') : mode === 'describe' ? 'Make video' : mode === 'ideas' ? 'Find ideas' : 'Find AI clips'}
             </button>
           </div>
 
@@ -484,10 +498,26 @@ export function Dashboard({
             </div>
           ) : null}
 
-          {mode === 'clip' ? (
+          {clipMode ? (
             <>
           {caps?.features.source_caption_policy && <CaptionLayerControl mode={captionMode} onChange={setCaptionMode} disabled={busy} />}
-          <p className="text-[11px] leading-relaxed text-zinc-400">{DIRECT_MEDIA_NOTICE} YouTube downloads are unavailable; publishing to your connected YouTube channel still works.</p>
+          <div className="space-y-2 rounded-xl border border-white/[0.08] bg-layer-2/50 px-3 py-2.5 text-xs leading-relaxed text-zinc-300">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-white">Find highlights in a recording</span>
+              <span className="rounded-full bg-sky-400/10 px-2 py-0.5 text-[11px] text-sky-200">Up to {maxHours} hours / {maxGiB} GiB</span>
+            </div>
+            <p>{mode === 'link' ? DIRECT_MEDIA_NOTICE : 'Upload an original MP4, MOV, MKV or WebM file that you own or have permission to edit.'} Processing uses minutes for the full recording, subject to your plan. Large high-quality recordings may exceed the file-size limit.</p>
+            {mode === 'link' && <>
+              <p>For YouTube, Twitch or KICK, export your own recording from its official creator tools first. YouTube publishing through connected channels is unchanged.</p>
+              {guide ? <div role="status" className="rounded-lg border border-amber-400/25 bg-amber-400/10 p-2 text-amber-100">
+                <p>{guide.message}</p><a href={guide.href} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block font-semibold underline underline-offset-2">{guide.label}</a>
+              </div> : <div className="flex flex-wrap gap-2" aria-label="Official creator export guides">
+                {RECORDING_EXPORT_GUIDES.map(g => <a key={g.provider} href={g.href} target="_blank" rel="noopener noreferrer" className="rounded-full border border-white/10 px-2.5 py-1 text-sky-200 hover:bg-white/10">{g.provider} export guide <span aria-hidden="true">&#8599;</span></a>)}
+              </div>}
+              {linkError && !guide && <p role="status" className="text-amber-100">{linkError}</p>}
+              {!caps?.features.url_import && <p role="status" className="text-amber-100">Direct link import is unavailable on this engine. Upload your original file instead.</p>}
+            </>}
+          </div>
           {/* Recipe + Sample Row */}
             <div className="flex flex-wrap items-center gap-4 pt-0.5 text-xs">
               <button

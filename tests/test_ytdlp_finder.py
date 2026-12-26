@@ -60,9 +60,25 @@ def test_known_youtube_host_rejected_before_dns_or_http(tmp_path, monkeypatch, u
     assert not list(tmp_path.iterdir())
 
 
+@pytest.mark.parametrize('url,provider', [
+    ('https://www.twitch.tv/videos/abc', 'Twitch'),
+    ('https://video-weaver.ttvnw.net/stream.mp4', 'Twitch'),
+    ('https://clips-media-assets2.twitch.tv/clip.mp4', 'Twitch'),
+    ('https://www.kick.com/channel/videos/abc', 'KICK'),
+    ('https://cdn.kickcdn.com/recording.mp4', 'KICK'),
+])
+def test_platform_export_guidance_rejects_before_dns_or_http(tmp_path, monkeypatch, url, provider):
+    monkeypatch.setattr(socket, 'getaddrinfo', lambda *a, **k: pytest.fail('must not resolve prohibited destination'))
+    monkeypatch.setattr(ingestion, '_pinned_connection', lambda *a: pytest.fail('must not make outbound HTTP'))
+    with pytest.raises(ingestion.MediaPolicyError, match=provider):
+        ingestion.download_remote_media(url, tmp_path)
+    assert not list(tmp_path.iterdir())
+
+
 @pytest.mark.parametrize('location', [
     'https://youtu.be/abc', '//www.youtube.com/watch?v=abc',
-    'https://rr7.googlevideo.com/video', 'http://127.0.0.1:8000/private',
+    'https://rr7.googlevideo.com/video', 'https://www.twitch.tv/videos/123',
+    'https://cdn.kickcdn.com/recording.mp4', 'http://127.0.0.1:8000/private',
     'http://169.254.169.254/latest',
 ])
 def test_hidden_redirect_is_rejected_before_fetching_destination(tmp_path, monkeypatch, location):
@@ -155,7 +171,7 @@ def studio(tmp_path,monkeypatch):
 
 def test_all_studio_url_search_and_pending_job_paths(studio, synthetic_video,tmp_path,monkeypatch):
     # Reject direct and hidden YouTube links before charging/queuing a project.
-    for url in ('https://youtu.be/abc','https://www.youtube-nocookie.com/embed/abc'):
+    for url in ('https://youtu.be/abc','https://www.youtube-nocookie.com/embed/abc','https://www.twitch.tv/videos/321','https://kick.com/video/321'):
         assert studio.post('/projects/import-url',json={'url':url}).status_code==422
         assert studio.post('/projects',data={'url':url}).status_code==422
     for source in ('youtube','twitch','twitch_clips'):

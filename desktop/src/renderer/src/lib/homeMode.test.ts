@@ -9,6 +9,13 @@ describe('routeHomePrompt', () => {
     expect(routeHomePrompt({ mode: 'ideas', makeAs: 'faceless', text: '', hasFile: true }).kind).toBe('clip');
   });
 
+  it('keeps link intake separate from description or upload', () => {
+    const link = (text: string) => routeHomePrompt({ mode: 'link', makeAs: 'faceless', text, hasFile: false });
+    expect(link('https://files.example.org/owned.mp4')).toEqual({ kind: 'clip' });
+    expect(link('remove background')).toMatchObject({ kind: 'error' });
+    expect(link('')).toMatchObject({ kind: 'error' });
+  });
+
   it('makes a described video as a faceless video from a script brief, or as an AI video', () => {
     expect(describeAs('A 30-second video on three money habits that make you rich')).toEqual({
       kind: 'tool', view: 'faceless', text: 'A 30-second video on three money habits that make you rich', brief: true,

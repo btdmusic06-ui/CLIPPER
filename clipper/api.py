@@ -1067,6 +1067,11 @@ def _sanitize_capabilities_for_public(caps: dict) -> dict:
 @app.get('/api/capabilities')
 def api_capabilities(request: Request, refresh: int = 0):
     caps = media_env.capabilities(refresh=bool(refresh))
+    caps = {**caps, 'features': {**caps.get('features', {}),
+        'source_import_max_seconds': ingestion.MAX_DURATION_SECONDS,
+        'source_import_max_bytes': ingestion.max_upload_bytes(),
+        'extended_recordings_enabled': False,
+    }}
     acct = _optional_account(request)
     if acct and accounts.is_admin_account(acct):
         return caps

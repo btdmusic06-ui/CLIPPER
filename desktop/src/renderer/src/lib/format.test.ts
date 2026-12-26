@@ -6,6 +6,7 @@ import {
   engineLabel,
   formatClock,
   formatDuration,
+  formatTimecode,
   isHexColor,
   isResolutionLocked,
   RESOLUTION_OPTIONS,
@@ -16,6 +17,9 @@ import {
 describe('format helpers', () => {
   it('formats clocks and durations from real seconds', () => {
     expect(formatClock(75.9)).toBe('1:15');
+    expect(formatClock(36000.123)).toBe('10:00:00');
+    expect(formatClock(43200)).toBe('12:00:00');
+    expect(formatTimecode(36061.5)).toBe('10:01:01:15');
     expect(formatDuration(10, 25.5)).toBe('15.5s');
     expect(shortId('abcdef123456')).toBe('abcdef12');
   });
