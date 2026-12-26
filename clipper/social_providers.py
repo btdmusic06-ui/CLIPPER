@@ -1053,6 +1053,31 @@ def _exchange_x(
 # Token Refresh & Revoke
 # ---------------------------------------------------------------------------
 
+def youtube_channel_profile(access_token: str, channel_id: str, *, http_client: httpx.Client | None = None) -> dict[str, Any]:
+    """Refresh only the channel identity authorized by this existing OAuth grant."""
+    client, owns = _client(http_client, timeout=15.0)
+    try:
+        resp = client.get('https://www.googleapis.com/youtube/v3/channels',
+                          params={'part': 'snippet', 'mine': 'true'},
+                          headers={'Authorization': f'Bearer {access_token}'})
+        _raise_for_response(resp, 'youtube', 'channel validation')
+        items = _safe_json(resp, 'youtube', 'channel validation').get('items')
+        if not isinstance(items, list):
+            raise SocialProviderError('YouTube validation returned an invalid answer.', platform='youtube', transient=True)
+        item = next((i for i in items if i.get('id') == channel_id), None)
+        if not item:
+            raise SocialProviderError('YouTube channel authorization is no longer available.', platform='youtube', auth_required=True, error_code='channel_not_authorized')
+        snippet = item.get('snippet') or {}
+        thumbs = snippet.get('thumbnails') or {}
+        handle = str(snippet.get('customUrl') or snippet.get('title') or channel_id)
+        return {'username': handle, 'display_name': str(snippet.get('title') or handle),
+                'avatar_url': str((thumbs.get('high') or thumbs.get('medium') or thumbs.get('default') or {}).get('url') or ''),
+                'metadata': {'channel_id': channel_id, 'custom_url': snippet.get('customUrl') or ''}}
+    finally:
+        if owns:
+            client.close()
+
+
 def refresh_token(
     platform: str,
     *,
@@ -1086,6 +1111,8 @@ def refresh_token(
             )
             _raise_for_response(resp, 'youtube', 'token refresh')
             data = _safe_json(resp, 'youtube', 'token refresh')
+            if 'scope' in data and not set(requested_scopes('youtube')) <= set(str(data.get('scope') or '').split()):
+                raise SocialProviderError('YouTube authorization no longer grants the required permissions.',platform='youtube',auth_required=True,error_code='permissions_missing')
             return {
                 'access_token': data['access_token'],
                 'refresh_token': data.get('refresh_token') or refresh_tok,
@@ -1239,7 +1266,16 @@ def revoke_token(
                 data={'token': token_to_revoke},
                 headers={'Content-Type': 'application/x-www-form-urlencoded'},
             )
-            return resp.status_code == 200
+            if resp.status_code == 200:
+                return True
+            # A definitive invalid token is already unusable; do not retry an
+            # unknown 400/configuration problem as a successful revocation.
+            if resp.status_code == 400:
+                try:
+                    return resp.json().get('error') == 'invalid_token'
+                except ValueError:
+                    return False
+            return False
         if platform == 'tiktok' and client_id and client_secret:
             resp = client.post(
                 'https://open.tiktokapis.com/v2/oauth/revoke/',
@@ -1997,14 +2033,16 @@ def fetch_post_analytics(
                 headers={'Authorization': f'Bearer {access_token}'},
             )
             _raise_for_response(resp, 'youtube', 'analytics fetch')
-            items = _safe_json(resp, 'youtube', 'analytics fetch').get('items') or []
-            stats = (items[0].get('statistics') or {}) if items else {}
-            return {
-                'supported': True,
-                'views': int(stats.get('viewCount') or 0),
-                'likes': int(stats.get('likeCount') or 0),
-                'comments': int(stats.get('commentCount') or 0),
-            }
+            items = _safe_json(resp, 'youtube', 'analytics fetch').get('items')
+            if not isinstance(items,list) or any(not isinstance(i,dict) for i in items):
+                raise SocialProviderError('YouTube analytics response was incomplete; try again.',platform='youtube',transient=True)
+            item = next((i for i in items if i.get('id') == remote_post_id), None)
+            if not item:
+                return {'supported': False, 'reason': 'YouTube video is no longer available.', 'gone': True}
+            stats = item.get('statistics') or {}
+            # Missing/hidden counts are not zero and are not estimates.
+            return {'supported': True, **{k: int(stats[v]) for k,v in
+                    (('views','viewCount'),('likes','likeCount'),('comments','commentCount')) if v in stats and stats[v] is not None}}
 
         if platform == 'instagram':
             resp = client.get(

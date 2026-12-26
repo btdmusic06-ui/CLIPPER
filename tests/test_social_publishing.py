@@ -414,7 +414,8 @@ def test_all_six_platforms_oauth_encryption_publish_refresh_analytics_and_revoke
         assert synced['analytics']['views'] == expected_views
     summary = owner_client.get('/api/social/analytics').json()
     assert summary['totals']['published'] == 6
-    assert summary['totals']['views'] == 1200 + 840 + 410 + 2400
+    assert summary['totals']['views'] == 840 + 410 + 2400
+    assert summary['by_platform']['youtube']['views'] == 0
 
     # Token refresh (YouTube + Instagram) and upstream revoke on disconnect.
     yt_id = connected_by_platform['youtube'][0]['id']

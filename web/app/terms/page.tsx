@@ -51,11 +51,11 @@ export default function TermsPage() {
         <section className="space-y-3 text-sm leading-relaxed">
           <h2 className="text-lg font-semibold text-white">5. YouTube</h2>
           <p>
-            CLIPEX uses YouTube API Services to connect channels and publish clips. By using these features, you agree
+            CLIPEX uses YouTube API Services to connect channels and publish clips. By using CLIPEX, you agree
             to be bound by the{' '}
             <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer" className="text-white underline underline-offset-4 hover:text-zinc-300">YouTube Terms of Service</a>.
             Our <a href="/privacy#youtube" className="text-white underline underline-offset-4 hover:text-zinc-300">Privacy Policy</a> explains
-            how we handle your YouTube data.
+            how we handle your YouTube data. CLIPEX does not support importing or downloading YouTube watch-page videos. Only use independently obtained original files you own or have the necessary permission to edit.
           </p>
         </section>
       </article>

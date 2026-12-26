@@ -50,7 +50,8 @@ def provider(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={'access_token': f'PROVIDERTOKEN-access-{name}', 'refresh_token': f'PROVIDERTOKEN-refresh-{name}',
                                          'expires_in': 3600, 'scope': scopes, 'open_id': f'tt_{name}'})
     if url.startswith('https://www.googleapis.com/youtube/v3/channels'):
-        return httpx.Response(200, json={'items': [{'id': f'UC{who}', 'snippet': {'title': f'{who.title()} Channel', 'customUrl': f'@{who}'}}]})
+        channel = 'acme' if who.startswith('acme-manager-') else who
+        return httpx.Response(200, json={'items': [{'id': f'UC{channel}', 'snippet': {'title': f'{channel.title()} Channel', 'customUrl': f'@{channel}'}}]})
     if url.startswith('https://open.tiktokapis.com/v2/user/info/'):
         if 'username' in url:  # needs a scope CLIPEX does not have
             return httpx.Response(401, json={'error': {'code': 'scope_not_authorized'}})

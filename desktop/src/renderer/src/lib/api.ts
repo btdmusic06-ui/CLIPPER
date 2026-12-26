@@ -1015,11 +1015,12 @@ export async function syncSocialPostAnalytics(postId: string): Promise<SocialPos
 export async function getSocialAnalytics(): Promise<SocialAnalyticsSummary> {
   const data = await request<SocialAnalyticsSummary>('/api/social/analytics');
   const by_platform = Object.fromEntries(Object.entries(data.by_platform || {}).filter(([platform]) => isStudioSocialPlatform(platform)));
-  const visible = Object.values(by_platform);
-  const metrics = ['published', 'views', 'likes', 'comments', 'shares'] as const;
+  const visible = Object.entries(by_platform);
+  const metrics = ['views','likes','comments','shares'] as const;
   const totals = { ...data.totals };
-  // The five metrics displayed by Studio are exact sums of the enabled-platform rows.
-  for (const key of metrics) totals[key] = visible.reduce((sum, row) => sum + (Number(row[key]) || 0), 0);
+  totals.published=visible.reduce((sum,[,row])=>sum+(Number(row.published)||0),0);
+  // YouTube raw counts appear per video only; never aggregate them across posts/platforms.
+  for (const key of metrics) totals[key]=visible.filter(([id])=>id!=='youtube').reduce((sum,[,row])=>sum+(Number(row[key])||0),0);
   return { ...data, totals, by_platform, recent_published: onlyStudioPlatforms(data.recent_published || [], (post) => post.platform) };
 }
 
