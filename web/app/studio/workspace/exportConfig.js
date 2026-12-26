@@ -141,11 +141,11 @@ export function getExportWarning(resolutionInput, fps, durationSeconds, estimate
     warnings.push(
       'Estimated size (' +
         formatBytes(estimatedBytes) +
-        ') may exceed the 200 MB cloud revision limit. Your full-resolution file will still download directly to your device.',
+        ') may exceed the 200 MB cloud revision limit. Use a shorter timeline or lower bitrate, or select direct download if your account permits it.',
     );
   }
   if (durationSeconds > 120) {
-    warnings.push('Timeline exceeds 120s revision limit; export will download directly to your device.');
+    warnings.push('Timeline exceeds 120s revision limit. Shorten it or select permitted direct download.');
   }
   return warnings;
 }

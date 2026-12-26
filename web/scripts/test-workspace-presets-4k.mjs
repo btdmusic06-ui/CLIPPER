@@ -61,7 +61,7 @@ const hook = registerHooks({
     return next(id);
   },
 });
-const { checkRevision, renderRevision } = await import('../app/studio/workspace/revision.js');
+const { checkRevision, canDirectExport, checkDirectExport, renderRevision } = await import('../app/studio/workspace/revision.js');
 const { makeCaptions } = await import('../app/studio/workspace/project.js');
 hook.deregister();
 
@@ -305,4 +305,30 @@ test('revision validation accepts 1440p/4k and 24/30/60 fps while respecting pla
   });
   const res = await renderRevision(proSession, project, '4k', { segments: [{ start: 0, end: 5, speed: 1 }], audio_tracks: [] }, null, 60);
   assert.equal(res.result.revision, rev);
+});
+
+test('direct-download policy requires affirmative watermark-free entitlement, owner and allowed resolution',()=>{
+  const owner='a'.repeat(64),features={timeline_media:true,resolutions:['720p','1080p','1440p','4k']};
+  const session={features,account:{creative_owner_id:owner,entitlements:{enforced:true,max_resolution:'4k',watermark_free:true}}};
+  assert.equal(canDirectExport(session,'4k'),true);
+  for(const account of [null,{creative_owner_id:owner,entitlements:{max_resolution:'4k',watermark_free:false}},{creative_owner_id:owner,entitlements:{}},{entitlements:{watermark_free:true,max_resolution:'4k'}},{creative_owner_id:owner,entitlements:{enforced:true,max_resolution:'1080p',watermark_free:true}}]){
+    assert.equal(canDirectExport({features,account},'4k'),false);
+  }
+  assert.equal(canDirectExport({...session,features:{...features,resolutions:['720p','1080p']}},'4k'),false);
+  const a={id:'source',kind:'video',duration:3};
+  const project={ratio:'9:16',clips:[clip(a)],layers:[],hidden:{}};
+  assert.equal(checkDirectExport(session,project,'4k',30),'');
+  assert.match(checkDirectExport({...session,account:{...session.account,entitlements:{watermark_free:false}}},project,'4k',30),/unavailable/);
+});
+
+test('server short capture is rejected before a final timeline revision',async(t)=>{
+  const src={id:'source',kind:'video',duration:5};
+  const project={name:'Test',ratio:'9:16',clips:[clip(src)],layers:[],hidden:{}};
+  const session={pid:'p1',index:1,features:{timeline_media:true},source:{start:0,end:5}};
+  const fetch=t.mock.method(globalThis,'fetch',async(url)=>{
+    assert.equal(url,'/projects/p1/editor-assets');
+    return Response.json({id:'c'.repeat(32),kind:'video',name:'short.mp4',width:720,height:1280,bytes:9,duration:4.85,has_audio:true,preview_url:url+'/'+'c'.repeat(32)+'/media'});
+  });
+  await assert.rejects(renderRevision(session,project,'720p',null,new Blob(['synthetic'],{type:'video/mp4'})),/incomplete capture/);
+  assert.equal(fetch.mock.callCount(),1);
 });

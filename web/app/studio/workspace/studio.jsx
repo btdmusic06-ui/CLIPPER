@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDraft } from './useDraft';
 import { makeCaptions, inspectVideo, revisionAsset } from './project';
-import { nativeParts, checkRevision, renderRevision, prepareLocalDownloadBlob } from './revision';
+import { nativeParts, checkRevision, checkDirectExport, verifyDirectCapture, renderRevision, prepareLocalDownloadBlob } from './revision';
 import * as api from '@studio/lib/api';
 import {
   uid,
@@ -47,10 +47,8 @@ import {
   resolveExportDimensions,
   targetVideoBitrate,
   AUDIO_BITRATE_BPS,
-  MAX_REVISION_UPLOAD_BYTES,
   selectExportMimeTypes,
   describeCodec,
-  formatBytes,
 } from './exportConfig';
 
 function stopCapture(ex) {
@@ -705,8 +703,20 @@ export function useStudioState(narrow, session, host) {
     sheet(null);
     toast('Source restored. Undo to return to the last edit.');
   }
+  async function verifyDirectSession(p, resId, fps) {
+    const current = await api.getSession();
+    if (!current.authenticated || !current.account?.creative_owner_id ||
+        current.account.creative_owner_id !== session.account?.creative_owner_id)
+      throw Error('Your Studio session changed. Sign in again before downloading.');
+    const issue = checkDirectExport({ ...session, account: current.account }, p, resId, fps);
+    if (issue) throw Error(issue);
+  }
   async function deliverLocalDownload(p, blob, meta, notice) {
+    await verifyDirectSession(p, meta.resId, meta.fps);
     const prepared = await prepareLocalDownloadBlob(blob, duration(p));
+    await verifyDirectCapture(prepared.blob, duration(p), meta.dims, meta.fps);
+    if (!active.current) return;
+    await verifyDirectSession(p, meta.resId, meta.fps);
     if (!active.current) return;
     const outName = filename(p.name) + '-' + meta.resId + '-' + meta.fps + 'fps.' + prepared.ext;
     clearLocalExport();
@@ -731,50 +741,17 @@ export function useStudioState(narrow, session, host) {
     recording({ saving: true });
     tick(1);
     try {
-      // If user chose local-only download, or recording exceeds the 200 MB backend upload limit,
-      // or duration > 120s, or media bin is full, deliver the full-res file locally without failing.
-      const assetCount = Object.values(assets).filter((a) => a.assetId).length;
-      if (meta?.mode === 'local' && blob) {
+      if (meta?.mode === 'local') {
+        if (!blob) throw Error('No recorded local video is available.');
         await deliverLocalDownload(
-          p,
-          blob,
-          meta,
-          'Downloaded full-resolution ' +
-            meta.dims.width +
-            '×' +
-            meta.dims.height +
-            ' (' +
-            fps +
-            ' fps) directly to your device.',
+          p, blob, meta,
+          'Downloaded the verified full-resolution file directly to your device.'
         );
         return;
       }
-      if (!parts && blob && blob.size > MAX_REVISION_UPLOAD_BYTES) {
-        await deliverLocalDownload(
-          p,
-          blob,
-          meta,
-          'Your ' +
-            meta.resId.toUpperCase() +
-            ' export (' +
-            formatBytes(blob.size) +
-            ') exceeds the 200 MB cloud revision limit, so it was downloaded directly to your device at full resolution.',
-        );
-        return;
-      }
-      if (!parts && blob && (duration(p) > 120 || assetCount >= 20 || !session.features.timeline_media)) {
-        await deliverLocalDownload(
-          p,
-          blob,
-          meta,
-          'Downloaded at full ' +
-            meta.dims.width +
-            '×' +
-            meta.dims.height +
-            ' resolution locally (project revision limit reached or unavailable).',
-        );
-        return;
-      }
+      // A server revision is always subject to server authorization, watermark,
+      // storage, duration and media validation. Never convert a rejected server
+      // request into an unauthorized local download.
       const { result, segmentAsset } = await renderRevision(session, p, resId, parts, blob, fps);
       if (!active.current) return;
       const a = revisionAsset(session.pid, { ...result, duration: duration(p) });
@@ -795,25 +772,6 @@ export function useStudioState(narrow, session, host) {
       }
     } catch (e) {
       if (!active.current) return;
-      // Graceful non-destructive fallback: never lose a finished local 2K/4K capture if revision upload fails.
-      if (!parts && blob && blob.size > 0 && meta) {
-        try {
-          await deliverLocalDownload(
-            p,
-            blob,
-            meta,
-            'Downloaded full-resolution ' +
-              meta.dims.width +
-              '×' +
-              meta.dims.height +
-              ' locally. Cloud revision upload was skipped: ' +
-              (e.message || 'upload limit reached.'),
-          );
-          return;
-        } catch {
-          // fall through to standard error display
-        }
-      }
       setExportError(e.message || 'Could not save your revision. The draft is unchanged.');
     } finally {
       releaseScratch();
@@ -840,16 +798,13 @@ export function useStudioState(narrow, session, host) {
 
     if (mode === 'revision') {
       const issue = checkRevision(session, p, resId, fps);
-      if (issue) {
-        // Allow local fallback if only duration/timeline_media blocks revision, otherwise surface plan/validation error.
-        if (!/plan|aspect ratio|resolution|frame rate/i.test(issue) && duration(p) >= 0.5) {
-          // continue as local-capable capture; finishRevision will deliver locally
-        } else {
-          setExportError(issue);
-          return;
-        }
-      }
+      if (issue) return setExportError(issue);
       if (native) return finishRevision(p, resId, fps, native, null, { resId, fps, dims, mode });
+      if (Object.values(assets).filter(a => a.assetId).length >= 20)
+        return setExportError('This project has reached its media asset limit. Use an existing clip or a fresh project.');
+    } else {
+      try { await verifyDirectSession(p, resId, fps); }
+      catch (e) { return setExportError(e.message || 'Direct download is unavailable.'); }
     }
 
     const candidates = selectExportMimeTypes(resId);

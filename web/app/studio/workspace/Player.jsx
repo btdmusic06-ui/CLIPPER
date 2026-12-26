@@ -14,6 +14,7 @@ import {
   download,
   stickers,
 } from './model';
+import { canDirectExport } from './revision';
 import { recordType } from './media';
 import {
   EXPORT_RESOLUTIONS,
@@ -581,6 +582,8 @@ function Export({ close, srt }) {
     [type, set] = useState(srt ? 'Captions' : 'Video'),
     [probe, setProbe] = useState(null);
 
+  const directAllowed = canDirectExport(session, resId);
+  const selectedMode = directAllowed && mode === 'local' ? 'local' : 'revision';
   const dims = resolveExportDimensions(project.ratio, resId) || { width: 1280, height: 720, id: '720p' };
   const numericFps = Number(fps) || 30;
   const estBytes = estimateExportBytes(total, resId, numericFps, quality);
@@ -609,7 +612,7 @@ function Export({ close, srt }) {
 
   const save = () => {
     if (video) {
-      startExport({ resolution: resId, fps: numericFps, quality, mode });
+      startExport({ resolution: resId, fps: numericFps, quality, mode: selectedMode });
       return;
     }
     const name = filename(project.name);
@@ -723,10 +726,10 @@ function Export({ close, srt }) {
                 set={setQuality}
                 options={EXPORT_QUALITIES.map((q) => [q.id, q.label + ' · ' + q.description])}
               />
-              {!native && (
+              {!native && directAllowed && (
                 <Select
                   label="Destination"
-                  value={mode}
+                  value={selectedMode}
                   set={setMode}
                   options={[
                     ['revision', 'Save revision & download'],
@@ -751,7 +754,7 @@ function Export({ close, srt }) {
                 </div>
                 <div>
                   <span>Encoder</span>
-                  <strong>{native && mode === 'revision' ? 'MP4 · Engine' : probe?.codecLabel || describeCodec(container)}</strong>
+                  <strong>{native && selectedMode === 'revision' ? 'MP4 · Engine' : probe?.codecLabel || describeCodec(container)}</strong>
                 </div>
               </div>
               {warnings.map((w, idx) => (
@@ -767,8 +770,7 @@ function Export({ close, srt }) {
               )}
               {!native && !container && (
                 <p role="alert">
-                  This browser does not support timeline recording for {resId.toUpperCase()}. Use the source editor
-                  for export.
+                  This browser does not support timeline recording for {resId.toUpperCase()}. Use a browser with timeline recording support.
                 </p>
               )}
             </>
@@ -796,7 +798,7 @@ function Export({ close, srt }) {
             }
           >
             {video
-              ? mode === 'local' && !native
+              ? selectedMode === 'local' && !native
                 ? 'Export ' + resId.toUpperCase() + ' video'
                 : 'Save revision & export ' + resId.toUpperCase()
               : sub

@@ -100,17 +100,72 @@ export function checkRevision(session, p, heightOrId, fps = 30) {
   if (!p.clips.length || !Number.isFinite(seconds) || seconds < 0.5 || seconds > 120.000001)
     return 'Use between 0.5 and 120 seconds of video for a project revision.';
   const resId = normalizeResolutionId(heightOrId);
-  if (!ratios.includes(p.ratio) || !resId)
+  if (!ratios.includes(p.ratio) || !resId || (Array.isArray(session.features.resolutions) && !session.features.resolutions.includes(resId)))
     return 'Choose a supported aspect ratio and export resolution.';
   if (!EXPORT_FPS_OPTIONS.includes(Number(fps)))
     return 'Choose a supported frame rate (24, 30, or 60 fps).';
+  if (Array.isArray(session.features.fps_options) && !session.features.fps_options.includes(Number(fps)))
+    return 'This engine does not support the selected frame rate.';
   if (!session.features.timeline_media)
-    return 'This engine does not support media revisions. Use the source editor for export.';
+    return 'This engine does not support media revisions. Reconnect to a supported engine for project export.';
   if (isResolutionLocked(resId, session.account).locked)
     return 'Choose a resolution included in your plan.';
   return '';
 }
 
+// A direct file has no server-rendered watermark. Allow it only for a
+// verified owner session that is explicitly entitled to watermark-free output.
+export function canDirectExport(session, resolution) {
+  const account = session.account, resId = normalizeResolutionId(resolution);
+  return !!(resId && account?.creative_owner_id && account?.entitlements?.watermark_free === true &&
+    (!Array.isArray(session.features.resolutions) || session.features.resolutions.includes(resId)) &&
+    !isResolutionLocked(resId, account).locked);
+}
+export function checkDirectExport(session, p, resolution, fps) {
+  if (!canDirectExport(session, resolution))
+    return 'Direct download is unavailable under the current account and export policy. Save a project revision instead.';
+  if (!p.clips.length || !ratios.includes(p.ratio) || !Number.isFinite(duration(p)) || duration(p) < .5)
+    return 'Choose a playable timeline of at least 0.5 seconds and a valid aspect ratio.';
+  if (!EXPORT_FPS_OPTIONS.includes(Number(fps)))
+    return 'Choose a supported frame rate.';
+  return '';
+}
+// A container duration may have been set by the WebM repair helper. Verify
+// an actual decoded near-end video frame, not just that metadata or blob size.
+export async function verifyDirectCapture(blob, seconds, dims, fps) {
+  if (!Number.isFinite(seconds) || seconds < .5 || !blob?.size) throw Error('The capture is empty or incomplete.');
+  const url = URL.createObjectURL(blob), video = document.createElement('video');
+  video.muted = true; video.playsInline = true; video.preload = 'auto';
+  let frameHandle, timer;
+  try {
+    await new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(Error('Could not verify the captured video.')), 8000);
+      video.onloadedmetadata = () => { clearTimeout(timer); resolve(); };
+      video.onerror = () => reject(Error('The captured video could not be decoded.'));
+      video.src = url;
+    });
+    const tolerance = Math.max(.075, 2 / Number(fps) + .015);
+    if (!Number.isFinite(video.duration) || Math.abs(video.duration - seconds) > tolerance ||
+        video.videoWidth !== dims.width || video.videoHeight !== dims.height ||
+        typeof video.requestVideoFrameCallback !== 'function')
+      throw Error('The capture duration or resolution could not be verified. Use project export or retry.');
+    await new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(Error('The capture did not contain a verified final frame. Retry the export.')), 8000);
+      const inspect = (_, frame) => {
+        if (frame.mediaTime >= seconds - tolerance && frame.mediaTime <= seconds + tolerance) {
+          clearTimeout(timer); resolve();
+        } else frameHandle = video.requestVideoFrameCallback(inspect);
+      };
+      frameHandle = video.requestVideoFrameCallback(inspect);
+      video.currentTime = Math.max(0, seconds - Math.max(.025, 1 / Number(fps)));
+    });
+  } finally {
+    clearTimeout(timer);
+    if (frameHandle !== undefined) video.cancelVideoFrameCallback?.(frameHandle);
+    video.pause(); video.removeAttribute('src'); video.load();
+    URL.revokeObjectURL(url);
+  }
+}
 export async function prepareLocalDownloadBlob(recorded, durationSeconds) {
   if (!recorded?.size || !/^video\/(mp4|webm)\b/i.test(recorded.type))
     throw Error('The browser did not record a playable video.');
@@ -146,7 +201,7 @@ export async function renderRevision(session, p, heightOrId, parts, recorded, fp
         type: prepared.mime,
       });
       const a = await api.uploadEditorAsset(session.pid, 'video', file);
-      if (a.kind !== 'video' || a.duration < 0.5 || a.duration < duration(p) - 0.15)
+      if (a.kind !== 'video' || a.duration < 0.5 || a.duration < duration(p) - 0.075)
         throw Error('This browser returned an incomplete capture. Keep the tab active and retry.');
       segmentAsset = { ...a, id: 'asset-' + a.id, assetId: a.id, src: a.preview_url, remote: true, custom: true };
       pendingMix.set(session, { project: p, resId, fps: safeFps, asset: segmentAsset });
