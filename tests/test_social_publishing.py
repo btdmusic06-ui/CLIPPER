@@ -353,7 +353,7 @@ def test_all_six_platforms_oauth_encryption_publish_refresh_analytics_and_revoke
     published_posts: dict[str, dict] = {}
     for pid in social_providers.PLATFORMS:
         acct = connected_by_platform[pid][0]
-        opts = {'tiktok_mode': 'direct_post'} if pid == 'tiktok' else ({'facebook_format': 'reel'} if pid == 'facebook' else {})
+        opts = {'tiktok_mode': 'direct_post'} if pid == 'tiktok' else ({'facebook_format': 'reel'} if pid == 'facebook' else ({'made_for_kids': False} if pid == 'youtube' else {}))
         post = social.create_post(
             db_path,
             root,
@@ -379,6 +379,7 @@ def test_all_six_platforms_oauth_encryption_publish_refresh_analytics_and_revoke
             project_id=TEST_PROJECT_ID,
             clip_index=1,
             mode='immediate',
+            platform_options=opts,
             idempotency_key=f'idem-{pid}',
         )
         assert dup['id'] == post['id'] and dup.get('duplicate') is True
@@ -495,7 +496,7 @@ def test_retry_backoff_stale_lock_recovery_and_instagram_https_guard(social_env,
     # YouTube transient 503 -> scheduled retry with backoff -> stale lock recovery -> success.
     yt_st = social.start_oauth(db_path, owner=owner_id, platform='youtube', base_url='http://127.0.0.1:8000')
     yt_acct = social.complete_oauth(db_path, platform='youtube', state=parse_qs(urlsplit(yt_st['authorize_url']).query)['state'][0], code='c', http_client=http)['connections'][0]
-    yt_post = social.create_post(db_path, root, owner=owner_id, social_account_id=yt_acct['id'], project_id=TEST_PROJECT_ID, clip_index=1, mode='immediate')
+    yt_post = social.create_post(db_path, root, owner=owner_id, social_account_id=yt_acct['id'], project_id=TEST_PROJECT_ID, clip_index=1, mode='immediate', platform_options={'made_for_kids':False})
     res1 = social.sweep_due_posts(db_path, root, http_client=http)
     assert len(res1) == 1 and res1[0]['status'] == 'scheduled' and res1[0]['next_retry_at'] is not None
     assert res1[0]['attempts'] == 1
@@ -558,7 +559,7 @@ def test_gateway_hmac_exemptions_thumb_cap_async_dispatch_and_streaming(social_e
         'mode': 'immediate',
         'idempotency_key': 'stable-modal-key-1',
         'targets': [
-            {'social_account_id': yt_acct['id'], 'title': 'YT', 'caption': 'cap'},
+            {'social_account_id': yt_acct['id'], 'title': 'YT', 'caption': 'cap', 'platform_options':{'made_for_kids':False}},
             {'social_account_id': fb_accts[0]['id'], 'caption': 'cap'},
         ],
     })
@@ -575,7 +576,7 @@ def test_gateway_hmac_exemptions_thumb_cap_async_dispatch_and_streaming(social_e
         'mode': 'immediate',
         'idempotency_key': 'stable-modal-key-1',
         'targets': [
-            {'social_account_id': yt_acct['id'], 'title': 'YT', 'caption': 'cap'},
+            {'social_account_id': yt_acct['id'], 'title': 'YT', 'caption': 'cap', 'platform_options':{'made_for_kids':False}},
             {'social_account_id': fb_accts[0]['id'], 'caption': 'cap'},
         ],
     })
@@ -590,6 +591,7 @@ def test_gateway_hmac_exemptions_thumb_cap_async_dispatch_and_streaming(social_e
         'mode': 'draft',
         'social_account_id': yt_acct['id'],
         'caption': 'draft cap',
+        'platform_options': {'made_for_kids':False},
     }).json()['post']
     assert draft['status'] == 'draft'
     pn1 = owner_client.post(f"/api/social/posts/{draft['id']}/publish-now")
@@ -631,3 +633,82 @@ def test_tiktok_asks_only_for_what_the_app_has(monkeypatch):
     assert query()['code_challenge'] == [hashlib.sha256(b'verifier').hexdigest()]
     monkeypatch.setenv('TIKTOK_DIRECT_POST', '1')
     assert query()['scope'] == ['user.info.basic,video.upload,video.publish']
+
+@pytest.mark.parametrize('bad_options', [{}, {'made_for_kids': None}, {'made_for_kids': 'false'},
+                                         {'made_for_kids': 'true'}, {'made_for_kids': 0},
+                                         {'made_for_kids': 1}, {'made_for_kids': []}])
+def test_youtube_provider_requires_real_boolean_before_any_network(tmp_path,bad_options):
+    video=tmp_path/'clip.mp4'
+    video.write_bytes(b'local-test-video')
+    client=httpx.Client(transport=httpx.MockTransport(lambda r: pytest.fail('must not contact provider')))
+    with pytest.raises(SocialProviderError,match='made for kids'):
+        social_providers.publish_video(
+            'youtube', access_token='synthetic', video_path=video, title='Test',
+            caption='', hashtags=[], privacy='private', account_metadata={},
+            platform_account_id='synthetic', platform_options=bad_options, http_client=client)
+    client.close()
+
+
+def test_youtube_audience_api_and_old_worker_job_pause(social_env,monkeypatch):
+    root, db_path=social_env
+    _set_all_platform_creds(monkeypatch)
+    client=TestClient(api.app)
+    _register_and_login(client,'policy-audience@example.test')
+    owner=_account_id(db_path,'policy-audience@example.test')
+    accounts.set_role(db_path,owner,'owner')
+    _make_sample_project(root,db_path,owner)
+    recorded=[]
+    mock_http=httpx.Client(transport=_transport_for_all_platforms(recorded))
+    conns={}
+    for platform in ('youtube','tiktok'):
+        start=social.start_oauth(db_path,owner=owner,platform=platform,base_url='https://app.clipex.test',desktop=False)
+        state=parse_qs(urlsplit(start['authorize_url']).query)['state'][0]
+        connected=social.complete_oauth(db_path,platform=platform,state=state,code='synthetic-code',http_client=mock_http)
+        assert connected['ok']
+        conns[platform]=connected['connections'][0]['id']
+    base=dict(project_id=TEST_PROJECT_ID,clip_index=1,title='Test',
+              social_account_id=conns['youtube'],privacy='private')
+    future=(datetime.now(timezone.utc)+timedelta(days=1)).isoformat()
+    for mode in ('draft','scheduled','immediate'):
+        for opts in ({}, {'made_for_kids': None}, {'made_for_kids':'false'}, {'made_for_kids':0}):
+            r=client.post('/api/social/posts',json={**base,'mode':mode,'scheduled_at':future,
+                           'platform_options':opts,'defer_immediate':True})
+            assert r.status_code==422,r.text
+    # Invalid YouTube in a mixed batch must not create even the first TikTok row.
+    mixed={**base,'mode':'draft','targets':[{'social_account_id':conns['tiktok']},
+            {'social_account_id':conns['youtube'],'platform_options':{}}]}
+    assert client.post('/api/social/posts',json=mixed).status_code==422
+    with closing(social.connect(db_path)) as c:
+        assert c.execute('SELECT COUNT(*) FROM social_posts').fetchone()[0]==0
+    # The actual Google API payload preserves false AND true, never coerces.
+    for value in (False,True):
+        created=client.post('/api/social/posts',json={**base,'mode':'draft','platform_options':{'made_for_kids':value}})
+        assert created.status_code==201,created.text
+        post_id=created.json()['post']['id']
+        r=social.publish_post_now(db_path,root,owner,post_id,http_client=mock_http)
+        assert r['status']=='published',r
+        payloads=[json.loads(body) for method,url,headers,body in recorded if method=='POST' and 'upload/youtube/v3/videos?uploadType=resumable' in url]
+        assert payloads[-1]['status']['selfDeclaredMadeForKids'] is value
+    # Existing unclassified scheduled items must stop before token refresh/upload.
+    created=client.post('/api/social/posts',json={**base,'mode':'scheduled','scheduled_at':future,
+                       'platform_options':{'made_for_kids':False}})
+    assert created.status_code==201,created.text
+    old=created.json()['post']['id']
+    past=(datetime.now(timezone.utc)-timedelta(minutes=1)).isoformat()
+    with closing(social.connect(db_path)) as c,c:
+        c.execute("UPDATE social_posts SET platform_options_json='{}',scheduled_at=? WHERE id=?",(past,old))
+    assert old not in social.claim_due_posts(db_path)
+    assert social.get_post(db_path,owner,old)['status']=='needs_audience'
+    assert client.post('/api/social/posts/'+old+'/retry').status_code==409
+    assert client.post('/api/social/posts/'+old+'/publish-now').status_code==409
+    # Explicitly consent later -> draft, not an automatic old scheduled publish.
+    corrected=client.patch('/api/social/posts/'+old,json={'platform_options':{'made_for_kids':True}})
+    assert corrected.status_code==200,corrected.text
+    assert corrected.json()['status']=='draft' and corrected.json()['scheduled_at'] is None
+    assert old not in social.claim_due_posts(db_path)
+    # A worker handed an old already-claimed row still must NOT refresh or publish.
+    with closing(social.connect(db_path)) as c,c:
+        c.execute("UPDATE social_posts SET platform_options_json='{}',status='publishing' WHERE id=?",(old,))
+    monkeypatch.setattr(social,'ensure_valid_access_token',lambda *a,**k:pytest.fail('old row must not refresh'))
+    assert social.execute_claimed_post(db_path,root,old,http_client=mock_http)['status']=='needs_audience'
+    mock_http.close()

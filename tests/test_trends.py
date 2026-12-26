@@ -147,8 +147,8 @@ def test_endpoints(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
 
     from clipper import api
+    monkeypatch.setattr(api, 'ROOT', tmp_path)
 
-    monkeypatch.setattr(trends, 'status', lambda: {'available': True, 'ai_model': 'qwen-test', 'focuses': list(trends.FOCUSES), 'max_runs_per_hour': 12})
     runs = []
     real_start = trends.start
     monkeypatch.setattr(trends, 'start', lambda owner, topic, focus=None: real_start(owner, topic, focus, runner=runs.append))
@@ -156,13 +156,10 @@ def test_endpoints(monkeypatch, tmp_path):
     password = 'Synthetic-password-123'
     assert client.post('/auth/register', json={'email': 'trends@example.test', 'password': password}).status_code == 201
     assert client.post('/auth/login', json={'email': 'trends@example.test', 'password': password}).status_code == 200
-    assert client.get('/api/trends/status').json()['ai_model'] == 'qwen-test'
+    assert client.get('/api/trends/status').json()['available'] is False
     created = client.post('/api/trends/research', json={'topic': 'home workout', 'focus': 'shorts'})
-    assert created.status_code == 202 and runs == [created.json()['id']]
-    trends.run_job(runs[0], search=lambda target, limit: TOP + MONTH, ai=lambda stats: (None, ''))
-    got = client.get(f"/api/trends/research/{runs[0]}")
-    assert got.status_code == 200 and got.json()['report']['focus'] == 'shorts'
-    assert client.get('/api/trends/research').json()['jobs'][0]['id'] == runs[0]
+    assert created.status_code == 422 and not runs
+    assert client.get('/api/trends/research').json()['jobs'] == []
     assert client.get('/api/trends/research/nope').status_code == 404
     assert client.post('/api/trends/research', json={'topic': ' '}).status_code == 422
     client.cookies.clear()

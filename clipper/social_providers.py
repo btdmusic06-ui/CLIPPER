@@ -284,7 +284,21 @@ def requested_scopes(platform: str) -> list[str]:
     return scopes
 
 
+YOUTUBE_AUDIENCE_REQUIRED = 'Choose whether this YouTube video is made for kids or not made for kids before publishing or scheduling.'
+
+
+def has_youtube_audience(options: Any) -> bool:
+    # bool is deliberately exact: int 0/1, strings and null are not consent.
+    return isinstance(options, dict) and type(options.get('made_for_kids')) is bool
+
+
+def require_youtube_audience(platform: str, options: Any) -> None:
+    if platform == 'youtube' and not has_youtube_audience(options):
+        raise SocialProviderError(YOUTUBE_AUDIENCE_REQUIRED, platform='youtube', error_code='made_for_kids_required')
+
+
 def check_post_mode(platform: str, options: dict[str, Any] | None, granted: list[str]) -> None:
+    require_youtube_audience(platform, options)
     if platform == 'tiktok' and str((options or {}).get('tiktok_mode') or '').strip().lower() == 'direct_post' \
             and TIKTOK_DIRECT_POST_SCOPE not in granted:
         raise SocialProviderError(
@@ -1249,6 +1263,7 @@ def publish_video(
 ) -> PublishResult:
     if not video_path.is_file():
         raise SocialProviderError('Rendered video file not found for publishing', platform=platform)
+    require_youtube_audience(platform, platform_options)
     opts = platform_options or {}
     client, owns = _client(http_client, timeout=MAX_HTTP_TIMEOUT)
     try:
@@ -1285,6 +1300,7 @@ def _publish_youtube(
     thumbnail_path: Path | None,
     opts: dict[str, Any],
 ) -> PublishResult:
+    require_youtube_audience('youtube', opts)
     file_size = video_path.stat().st_size
     safe_title = (title or caption or 'CLIPEX Video').strip()[:100]
     description = _format_caption(caption, hashtags, 5000)
@@ -1299,7 +1315,7 @@ def _publish_youtube(
         snippet['tags'] = tags
     status_obj: dict[str, Any] = {
         'privacyStatus': vis,
-        'selfDeclaredMadeForKids': bool(opts.get('made_for_kids', False)),
+        'selfDeclaredMadeForKids': opts['made_for_kids'],
     }
     init_resp = client.post(
         'https://www.googleapis.com/upload/youtube/v3/videos',

@@ -18,7 +18,7 @@ SKILLS_DIR = Path(__file__).parent / 'skills'
 
 INSTRUCTIONS = (
     'CLIPPER turns long videos into short captioned clips on the user\'s own computer. '
-    'To clip a video: use search_videos or take the link the user gives, call import_video, '
+    'To clip a video: use a direct video file URL the user owns or has permission to edit, or ask them to upload it in Studio. Call import_video only for direct files; YouTube and webpage links are disabled. '
     'then call get_project until status is "complete" (processing takes minutes), then get_clips. '
     'Change a clip with edit_clip (plain-language instruction) or render_edit (exact times). '
     'Give the user the download links returned; they open them while signed in to CLIPPER. '
@@ -27,8 +27,8 @@ INSTRUCTIONS = (
 )
 TWISTCLIP_INSTRUCTIONS = ' Tools starting with twistclip_ drive the local TwistClip engine on this computer: start with twistclip_status.'
 
-READ_ONLY = {'list_projects', 'get_clips', 'get_project', 'search_catalog', 'search_videos', 'export_xml'}
-ONLINE = {'search_videos', 'import_video'}
+READ_ONLY = {'list_projects', 'get_clips', 'get_project', 'search_catalog', 'export_xml'}
+ONLINE = {'import_video'}
 # Bulky per-word timing that an assistant has no use for.
 DROPPED_FIELDS = {'words', 'tracking'}
 
@@ -134,21 +134,9 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
-        'name': 'search_videos',
-        'description': 'Search YouTube or Twitch for a video to clip. Returns titles, lengths and links.',
-        'inputSchema': {
-            'type': 'object',
-            'properties': {
-                'q': {'type': 'string'},
-                'source': {'type': 'string', 'enum': ['youtube', 'twitch', 'twitch_clips']},
-            },
-            'required': ['q'],
-        },
-    },
-    {
         'name': 'import_video',
-        'description': 'Import a video link (YouTube, Twitch and others) and start finding its best moments. '
-                       'Returns a project id at once; poll get_project until it is complete.',
+        'description': 'Import a direct downloadable video file that the user is authorized to edit. YouTube and webpage links are not supported. '
+                       'Returns a project id after the video file is checked; poll get_project until complete.',
         'inputSchema': {
             'type': 'object',
             'properties': {
@@ -192,19 +180,33 @@ _S = {'type': 'string'}
 _PID = {'type': 'object', 'properties': {'project_id': _S}, 'required': ['project_id']}
 _CID = {'type': 'object', 'properties': {'clip_id': _S}, 'required': ['clip_id']}
 _JID = {'type': 'object', 'properties': {'job_id': _S}, 'required': ['job_id']}
+def _local_video_path(value: Any) -> str | None:
+    if not isinstance(value, str) or not value.strip() or '://' in value or value.startswith((chr(92) * 2, '//')):
+        return None
+    try:
+        path = Path(value).expanduser().resolve(strict=True)
+        if str(path).startswith((chr(92) * 2, '//')):
+            return None
+        if path.is_file() and path.suffix.lower() in ('.mp4', '.mov', '.mkv', '.webm', '.avi'):
+            return str(path)
+    except (OSError, RuntimeError, ValueError):
+        return None
+    return None
+
+
 TWISTCLIP_TOOLS: list[dict[str, Any]] = [
     {'name': 'twistclip_status', 'description': 'TwistClip: check the local TwistClip engine is running (version, health).',
      'inputSchema': {'type': 'object', 'properties': {}}},
     {'name': 'twistclip_list_projects', 'description': 'TwistClip: list projects in the local TwistClip engine.',
      'inputSchema': {'type': 'object', 'properties': {'limit': {'type': 'integer', 'default': 50}}}},
     {'name': 'twistclip_get_project', 'description': 'TwistClip: get a project with its clips.', 'inputSchema': _PID},
-    {'name': 'twistclip_create_project', 'description': 'TwistClip: create a project from a local file path or a URL and optionally analyse it.',
-     'inputSchema': {'type': 'object', 'properties': {'title': _S, 'path': _S, 'url': _S,
+    {'name': 'twistclip_create_project', 'description': 'TwistClip: create a project from an existing authorized local video file and optionally analyse it.',
+     'inputSchema': {'type': 'object', 'properties': {'title': _S, 'path': _S,
                                                       'analyse': {'type': 'boolean', 'default': True}}}},
     {'name': 'twistclip_delete_project', 'description': 'TwistClip: delete a project and its rendered files.', 'inputSchema': _PID},
     {'name': 'twistclip_patch_project', 'description': 'TwistClip: update a project title.',
      'inputSchema': {'type': 'object', 'properties': {'project_id': _S, 'title': _S}, 'required': ['project_id']}},
-    {'name': 'twistclip_reanalyse', 'description': 'TwistClip: re-run analysis on a project.', 'inputSchema': _PID},
+    {'name': 'twistclip_reanalyse', 'description': 'TwistClip: re-run analysis only for a project with a verified local video source.', 'inputSchema': _PID},
     {'name': 'twistclip_list_clips', 'description': 'TwistClip: list clips for a project.', 'inputSchema': _PID},
     {'name': 'twistclip_get_clip', 'description': 'TwistClip: get one clip.', 'inputSchema': _CID},
     {'name': 'twistclip_update_clip', 'description': 'TwistClip: update a clip title, headline, or state (headline is drawn only when state.show_headline is true).',
@@ -341,15 +343,25 @@ class ClipperMCPServer:
         if name == 'twistclip_get_project':
             return self._twistclip('GET', f"/projects/{a['project_id']}")
         if name == 'twistclip_create_project':
-            if not a.get('path') and not a.get('url'):
-                return {'error': 'Give a local file path or a video URL.'}, True
-            return self._twistclip('POST', '/projects', {'title': a.get('title'), 'path': a.get('path'), 'url': a.get('url'),
+            # The delegated engine has its own downloader. Never pass it URLs
+            # or URL-as-path strings, since we cannot verify redirect policy.
+            path = _local_video_path(a.get('path'))
+            if a.get('url') is not None or not path:
+                return {'error': 'Remote links are disabled for the delegated engine. Select a local video file you own or are authorized to edit.'}, True
+            return self._twistclip('POST', '/projects', {'title': a.get('title'), 'path': path,
                                                          'analyse': a.get('analyse', True), 'options': {}})
         if name == 'twistclip_delete_project':
             return self._twistclip('DELETE', f"/projects/{a['project_id']}")
         if name == 'twistclip_patch_project':
             return self._twistclip('PATCH', f"/projects/{a['project_id']}", {'title': a['title']} if 'title' in a else {})
         if name == 'twistclip_reanalyse':
+            data, err = self._twistclip('GET', f"/projects/{a['project_id']}")
+            if err:
+                return data, err
+            project = data.get('project', data) if isinstance(data, dict) else {}
+            path = next((_local_video_path(project.get(k)) for k in ('source_path', 'file_path', 'video_path', 'path', 'source_file') if _local_video_path(project.get(k))), None) if isinstance(project, dict) else None
+            if not path or any(project.get(k) for k in ('source_url', 'url', 'original_url')):
+                return {'error': 'The delegated project does not have a verified local-only source. Create a project using an authorized local video file instead.'}, True
             return self._twistclip('POST', f"/projects/{a['project_id']}/analyse", {})
         if name == 'twistclip_list_clips':
             data, err = self._twistclip('GET', f"/projects/{a['project_id']}")
@@ -431,8 +443,7 @@ class ClipperMCPServer:
             }
             resp = self._request('POST', f"/projects/{args['project_id']}/clips/{args['clip_index']}/dub", json_body=body)
         elif name == 'search_videos':
-            resp = self._request('GET', '/api/video-search',
-                                 params={'q': args['q'], 'source': args.get('source', 'youtube')})
+            return {'error': 'Scraped video search is disabled; upload a video file you own or are authorized to edit.'}, True
         elif name == 'import_video':
             body = {'url': args['url'], 'query': args.get('query', ''),
                     'target_length': args.get('target_length', 'auto')}

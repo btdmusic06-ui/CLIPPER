@@ -1,7 +1,8 @@
-"""Engine 1 — SSRF-safe URL ingestion (yt-dlp) and local Faster-Whisper transcription."""
+"""Engine 1 — direct video file ingestion and local Faster-Whisper transcription."""
 from __future__ import annotations
 
 import atexit
+import http.client
 import ipaddress
 import json
 import logging
@@ -10,12 +11,14 @@ import os
 import re
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urljoin
 
 from clipper import media_env
 
@@ -38,11 +41,6 @@ def max_upload_bytes() -> int:
 MAX_UPLOAD_BYTES = max_upload_bytes()
 MAX_DURATION_SECONDS = 4 * 3600       # 4 hours
 MAX_VIDEO_DIMENSION = 4096
-YTDLP_FORMAT = (
-    'bv*[ext=mp4][height<=1080]+ba[ext=m4a]/'
-    'b[ext=mp4][height<=1080]/'
-    'bv*[height<=1080]+ba/b'
-)
 
 _BLOCKED_HOST_SUFFIXES = (
     '.localhost',
@@ -132,204 +130,262 @@ def validate_public_url(url: str, *, resolve_dns: bool = True) -> str:
     return cleaned
 
 
-def _yt_dlp_base_cmd() -> list[str]:
-    exe = media_env.yt_dlp_bin()
-    cmd = [exe] if exe else [sys.executable, '-m', 'yt_dlp']
-    # YouTube answers 403 or misses formats unless yt-dlp can run its JavaScript
-    # challenge solver. Prefer Deno (default), otherwise use Node with ejs:github.
-    if shutil.which('deno'):
-        cmd += ['--js-runtimes', 'deno']
-    elif shutil.which('node'):
-        cmd += ['--js-runtimes', 'node', '--remote-components', 'ejs:github']
-    return cmd
+YOUTUBE_MEDIA_DISABLED = (
+    'YouTube video links and scraped search are disabled. Upload a video file you own or are authorized to edit.'
+)
+DIRECT_MEDIA_ONLY = (
+    'Only direct downloadable MP4, MOV, MKV or WebM video file links are supported. '
+    'For a video webpage, upload a video file you own or are authorized to edit.'
+)
+DIRECT_IMPORT_KIND = 'direct-video-file'
+MAX_REDIRECTS = 5
+DOWNLOAD_TIMEOUT_S = 1800.0
+
+# This guard is scoped to media ingestion, NOT Google/YouTube's authorized
+# OAuth, channel metadata or video upload APIs.
+_YOUTUBE_DOMAINS = (
+    'youtube.com', 'youtu.be', 'youtube-nocookie.com', 'googlevideo.com',
+    'ytimg.com', 'yt.be', 'youtubekids.com', 'youtubeeducation.com',
+    'youtube.googleapis.com', 'youtubei.googleapis.com',
+    'youtubeembeddedplayer.googleapis.com',
+)
+_ALLOWED_VIDEO_TYPES = frozenset({
+    'video/mp4', 'video/quicktime', 'video/webm', 'video/x-matroska',
+    'video/x-msvideo', 'video/avi', 'application/mp4',
+    'application/octet-stream', 'binary/octet-stream',
+})
+
+
+class MediaPolicyError(UnsafeURLError):
+    """A file link or an existing job is no longer permitted to download media."""
+
+
+def _check_media_host(host: str) -> None:
+    try:
+        h = host.rstrip('.').encode('idna').decode('ascii').lower()
+    except (UnicodeError, AttributeError) as exc:
+        raise UnsafeURLError('Invalid media hostname') from exc
+    # Match exact hosts and subdomains, including regional YouTube domains.
+    if any(h == d or h.endswith('.' + d) for d in _YOUTUBE_DOMAINS) or any(label in {'youtube','youtube-nocookie','googlevideo','ytimg','youtubei','youtubekids'} for label in h.split('.')):
+        raise MediaPolicyError(YOUTUBE_MEDIA_DISABLED)
+
+
+def validate_media_url(url: str, *, resolve_dns: bool = False) -> str:
+    """Check policy BEFORE making any request, DNS lookup or redirect hop."""
+    safe = validate_public_url(url, resolve_dns=False)
+    parsed = urlparse(safe)
+    _check_media_host(parsed.hostname or '')
+    # Ambiguous host encodings and URL credentials must not become a second
+    # interpretation of the destination in the HTTP client.
+    if any(c in (parsed.hostname or '') for c in ('%', chr(92))):
+        raise UnsafeURLError('Invalid media hostname')
+    if resolve_dns:
+        _resolve_media_target(safe)
+    return safe
+
+
+def _resolve_media_target(safe: str) -> tuple[str, int, str]:
+    parsed = urlparse(safe)
+    raw_host = parsed.hostname or ''
+    host = raw_host.rstrip('.').encode('idna').decode('ascii')
+    _check_media_host(host)
+    try:
+        port = parsed.port or (443 if parsed.scheme == 'https' else 80)
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM, flags=socket.AI_CANONNAME)
+    except (OSError, ValueError, UnicodeError) as exc:
+        raise UnsafeURLError('Media hostname or port could not be resolved') from exc
+    if not infos:
+        raise UnsafeURLError('Media hostname resolved to no addresses')
+    addresses = []
+    for _, _, _, canonical, sockaddr in infos:
+        if canonical:
+            _check_media_host(canonical)
+        address = sockaddr[0]
+        if _is_ip_blocked(ipaddress.ip_address(address)):
+            raise UnsafeURLError('Media hostname resolved to a blocked IP range')
+        addresses.append(address)
+    return host, port, addresses[0]
+
+
+def _pinned_connection(safe: str):
+    """Pin the approved public address while retaining original TLS SNI and Host."""
+    parsed = urlparse(safe)
+    host, port, address = _resolve_media_target(safe)
+    if parsed.scheme == 'https':
+        conn = http.client.HTTPSConnection(host, port, timeout=15, context=ssl.create_default_context())
+    else:
+        conn = http.client.HTTPConnection(host, port, timeout=15)
+    conn._create_connection = lambda _addr, timeout=None, source_address=None: socket.create_connection(
+        (address, port), timeout, source_address,
+    )
+    return conn
+
+
+def _open_direct_video(url: str):
+    """Return a live HTTP response. Do not fetch a rejected redirect destination."""
+    current = validate_media_url(url)
+    for _ in range(MAX_REDIRECTS + 1):
+        conn = _pinned_connection(current)
+        try:
+            parsed = urlparse(current)
+            target = parsed.path or '/'
+            if parsed.params:
+                target += ';' + parsed.params
+            if parsed.query:
+                target += '?' + parsed.query
+            conn.request('GET', target, headers={
+                'User-Agent': 'CLIPEX direct video file import',
+                'Accept': 'video/*, application/octet-stream',
+                'Accept-Encoding': 'identity',
+                'Connection': 'close',
+            })
+            resp = conn.getresponse()
+            if resp.status in (301, 302, 303, 307, 308):
+                location = resp.getheader('Location')
+                if not location:
+                    raise MediaPolicyError(DIRECT_MEDIA_ONLY)
+                # Same validation is repeated for all redirects, including relative
+                # URLs and destinations obtained from originally non-YouTube hosts.
+                current = validate_media_url(urljoin(current, location))
+                resp.close()
+                conn.close()
+                continue
+            if resp.status != 200:
+                raise MediaPolicyError(DIRECT_MEDIA_ONLY)
+            media_type = str(resp.getheader('Content-Type') or '').split(';', 1)[0].strip().lower()
+            encoding = str(resp.getheader('Content-Encoding') or 'identity').strip().lower()
+            if media_type not in _ALLOWED_VIDEO_TYPES or encoding != 'identity':
+                raise MediaPolicyError(DIRECT_MEDIA_ONLY)
+            # Do not trust a successful response declaring YouTube as the actual
+            # content location, even when the original URL was a different host.
+            content_location = resp.getheader('Content-Location')
+            if content_location:
+                validate_media_url(urljoin(current, content_location))
+            return conn, resp
+        except BaseException:
+            conn.close()
+            raise
+    raise MediaPolicyError('Media link exceeded the redirect limit. ' + DIRECT_MEDIA_ONLY)
+
+
+def _video_file_extension(header: bytes) -> str:
+    if len(header) >= 12 and header[4:8] in (b'ftyp', b'moov', b'mdat', b'wide'):
+        return '.mp4'
+    if header.startswith(bytes.fromhex('1A45DFA3')):
+        return '.mkv'
+    if header.startswith(b'RIFF') and header[8:12] == b'AVI ':
+        return '.avi'
+    raise MediaPolicyError(DIRECT_MEDIA_ONLY)
+
+
+def download_remote_media(url: str, dest_dir: Path, *, meta: dict[str, Any] | None = None) -> tuple[Path, dict[str, Any]]:
+    """Download only a direct, validated video response; never run a page extractor."""
+    safe = validate_media_url(url)
+    # Legacy cached metadata is NOT authority to fetch a different destination.
+    if isinstance(meta, dict):
+        for field in ('url', 'webpage_url', 'original_url', 'resolved_url'):
+            if isinstance(meta.get(field), str) and meta[field].strip():
+                validate_media_url(meta[field])
+        if 'youtube' in str(meta.get('extractor') or '').lower():
+            raise MediaPolicyError(YOUTUBE_MEDIA_DISABLED)
+    limit = max_upload_bytes()
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    part = dest_dir / 'direct-video.part'
+    final = None
+    conn = None
+    resp = None
+    owns_part = False
+    owns_final = False
+    deadline = time.monotonic() + DOWNLOAD_TIMEOUT_S
+    try:
+        conn, resp = _open_direct_video(safe)
+        length = resp.getheader('Content-Length')
+        if length is not None:
+            try:
+                if int(length) <= 0 or int(length) > limit:
+                    raise MediaPolicyError('Downloaded video exceeds the permitted file size or is empty.')
+            except (TypeError, ValueError) as exc:
+                if isinstance(exc, MediaPolicyError):
+                    raise
+                raise MediaPolicyError(DIRECT_MEDIA_ONLY) from exc
+        head = resp.read(min(64, limit + 1))
+        ext = _video_file_extension(head)
+        final = dest_dir / ('downloaded' + ext)
+        if final.exists():
+            raise ValueError('Destination already contains media')
+        total = len(head)
+        if total > limit:
+            raise MediaPolicyError('Downloaded video exceeds the permitted file size.')
+        with part.open('xb') as f:
+            owns_part = True
+            f.write(head)
+            while True:
+                if time.monotonic() > deadline:
+                    raise MediaPolicyError('Direct download timed out. Upload the video file instead.')
+                chunk = resp.read(min(1024 * 1024, limit - total + 1))
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > limit:
+                    raise MediaPolicyError('Downloaded video exceeds the permitted file size.')
+                f.write(chunk)
+        part.rename(final)
+        owns_part = False
+        owns_final = True
+        probe = media_env.probe_media(final, local_only=True)
+        if not probe.get('available') or not probe.get('valid') or not probe.get('duration'):
+            raise MediaPolicyError('Could not verify a downloadable video file. ' + DIRECT_MEDIA_ONLY)
+        if probe['duration'] > MAX_DURATION_SECONDS:
+            raise MediaPolicyError(f'Media duration exceeds {MAX_DURATION_SECONDS // 3600}-hour limit')
+        w, h = probe.get('width') or 0, probe.get('height') or 0
+        if w <= 0 or h <= 0 or w > MAX_VIDEO_DIMENSION or h > MAX_VIDEO_DIMENSION:
+            raise MediaPolicyError('Video dimensions are missing or exceed the supported limit.')
+        return final, {
+            'url': safe, 'duration': probe['duration'], 'width': w, 'height': h,
+            'probe': probe, 'import_kind': DIRECT_IMPORT_KIND,
+        }
+    except (OSError, http.client.HTTPException, ssl.SSLError) as exc:
+        if owns_final and final and final.is_file():
+            final.unlink()
+        raise MediaPolicyError('Direct video download failed. ' + DIRECT_MEDIA_ONLY) from exc
+    except Exception:
+        if owns_final and final and final.is_file():
+            final.unlink()
+        raise
+    finally:
+        if resp is not None:
+            resp.close()
+        if conn is not None:
+            conn.close()
+        if owns_part:
+            part.unlink(missing_ok=True)
 
 
 def inspect_remote_media(url: str) -> dict[str, Any]:
-    """Extract metadata without downloading and re-verify extracted direct media URLs for SSRF."""
-    safe_url = validate_public_url(url, resolve_dns=True)
-    cmd = _yt_dlp_base_cmd() + [
-        '--no-playlist',
-        '--skip-download',
-        '--dump-single-json',
-        '--no-warnings',
-        '--socket-timeout', '15',
-        '--extractor-retries', '2',
-        '-f', YTDLP_FORMAT,  # so the size estimate is for what gets downloaded
-        safe_url,
-    ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
-    if proc.returncode != 0:
-        err = (proc.stderr or proc.stdout or 'yt-dlp metadata extraction failed').strip()
-        raise ValueError(f'Unable to inspect URL: {err[:300]}')
-    try:
-        info = json.loads(proc.stdout)
-    except json.JSONDecodeError as exc:
-        raise ValueError('Invalid metadata returned by yt-dlp') from exc
-
-    # Re-validate resolved stream/webpage URLs against SSRF before downloading
-    urls_to_check = []
-    for key in ('webpage_url', 'url'):
-        if isinstance(info.get(key), str) and info[key].startswith(('http://', 'https://')):
-            urls_to_check.append(info[key])
-    for fmt in (info.get('requested_formats') or [])[:4]:
-        u = fmt.get('url') if isinstance(fmt, dict) else None
-        if isinstance(u, str) and u.startswith(('http://', 'https://')):
-            urls_to_check.append(u)
-    for u in urls_to_check:
-        validate_public_url(u, resolve_dns=True)
-
-    duration = info.get('duration')
-    if duration is not None:
-        try:
-            duration = float(duration)
-            if not math.isfinite(duration) or duration <= 0:
-                duration = None
-        except (TypeError, ValueError):
-            duration = None
-    if duration is not None and duration > MAX_DURATION_SECONDS:
-        raise ValueError(f'Media duration exceeds {MAX_DURATION_SECONDS // 3600}-hour limit')
-
-    filesize = info.get('filesize') or info.get('filesize_approx')
-    limit = max_upload_bytes()
-    # Long videos are fetched at 720p, so the 1080p estimate does not apply to them.
-    if filesize is not None and int(filesize) > limit and (duration or 0) <= 40 * 60:
-        raise ValueError(f'Media file size exceeds {limit // (1024 * 1024)} MiB limit')
-
-    return {
-        'url': safe_url,
-        'title': str(info.get('title') or '')[:200],
-        'duration': duration,
-        'width': info.get('width'),
-        'height': info.get('height'),
-        'extractor': info.get('extractor'),
-    }
+    """Compatibility helper: inspect a local copy of a verified direct video file."""
+    with tempfile.TemporaryDirectory() as tmp:
+        _, meta = download_remote_media(url, Path(tmp))
+        return meta
 
 
 def search_videos(query: str, source: str = 'youtube', limit: int = 8) -> list[dict[str, Any]]:
-    """YouTube: search by words. Twitch VODs/Clips: list a channel's videos or top clips."""
-    query = ' '.join(str(query or '').split())[:120]
-    if source in ('twitch', 'twitch_clips'):
-        channel = query.lstrip('@').rstrip('/').rsplit('/', 1)[-1]
-        if channel.lower() in ('videos', 'clips'):
-            parts = [p for p in query.rstrip('/').split('/') if p]
-            channel = parts[-2] if len(parts) >= 2 else ''
-        if not re.fullmatch(r'[A-Za-z0-9_]{3,25}', channel):
-            raise ValueError('Type a Twitch channel name, for example "shroud"')
-        target = (
-            f'https://www.twitch.tv/{channel}/clips'
-            if source == 'twitch_clips'
-            else f'https://www.twitch.tv/{channel}/videos?filter=all&sort=time'
-        )
-    elif len(query) >= 2:
-        target = f'ytsearch{limit}:{query}'
-    else:
-        raise ValueError('Type something to search for')
-    cmd = _yt_dlp_base_cmd() + [
-        '--flat-playlist', '--dump-single-json', '--no-warnings',
-        '--playlist-end', str(limit), '--socket-timeout', '20', target,
-    ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=45,
-                          env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
-    try:
-        entries = json.loads(proc.stdout).get('entries') or []
-    except (json.JSONDecodeError, AttributeError) as exc:
-        raise ValueError('Search failed. Check the spelling and try again.') from exc
-
-    results = []
-    for entry in entries[:limit]:
-        url = entry.get('url') or entry.get('webpage_url') or ''
-        if not url.startswith('https://'):
-            continue
-        duration = entry.get('duration')
-        thumbnails = entry.get('thumbnails') or []
-        thumbnail = entry.get('thumbnail') or (thumbnails[-1].get('url') if thumbnails else '') or ''
-        results.append({
-            'url': url,
-            'title': str(entry.get('title') or 'Untitled')[:200],
-            'channel': str(entry.get('channel') or entry.get('uploader') or '')[:100],
-            'duration': duration,
-            'thumbnail': thumbnail if thumbnail.startswith('https://') else '',
-            'too_long': bool(duration and duration > MAX_DURATION_SECONDS),
-        })
-    return results
+    """Scraped video search is disabled; official social publishing is unaffected."""
+    raise MediaPolicyError(YOUTUBE_MEDIA_DISABLED if source == 'youtube' else DIRECT_MEDIA_ONLY)
 
 
-def download_remote_media(
-    url: str,
-    dest_dir: Path,
-    *,
-    meta: dict[str, Any] | None = None,
-) -> tuple[Path, dict[str, Any]]:
-    """SSRF-safe download via yt-dlp into dest_dir, enforcing size, duration, and dimension limits.
-
-    When meta is already provided (e.g. from POST /projects/import-url), skip the
-    duplicate yt-dlp metadata extraction call and run only a fast SSRF re-validation.
-    """
-    if isinstance(meta, dict) and meta.get('url') and meta.get('duration'):
-        safe_url = validate_public_url(str(meta['url']), resolve_dns=True)
-        meta = dict(meta)
-        meta['url'] = safe_url
-    else:
-        meta = inspect_remote_media(url)
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    out_tpl = str(dest_dir / 'downloaded.%(ext)s')
-    ff_dir = str(Path(media_env.ffmpeg_bin()).parent) if media_env.find_binary('ffmpeg') else None
-
-    limit = max_upload_bytes()
-    # A long stream at 1080p passes the size cap, so take 720p above 40 minutes.
-    long_video = (meta.get('duration') or 0) > 40 * 60
-    video_format = YTDLP_FORMAT.replace('height<=1080', 'height<=720') if long_video else YTDLP_FORMAT
-    cmd = _yt_dlp_base_cmd() + [
-        '--no-playlist',
-        '--no-warnings',
-        '--no-mtime',
-        '--socket-timeout', '15',
-        '--concurrent-fragments', '8',
-        '--retries', '3',
-        '--fragment-retries', '3',
-        '--extractor-retries', '2',
-        '--max-filesize', f'{limit}',
-        '-f', video_format,
-        '--merge-output-format', 'mp4',
-        '-o', out_tpl,
-    ]
-    if ff_dir:
-        cmd += ['--ffmpeg-location', ff_dir]
-    cmd.append(meta['url'])
-
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
-    if proc.returncode != 0:
-        err = (proc.stderr or proc.stdout or 'Download failed').strip()
-        raise ValueError(f'URL download failed: {err[:300]}')
-
-    files = [p for p in dest_dir.glob('downloaded.*') if p.is_file() and not p.name.endswith('.part')]
-    if not files:
-        raise ValueError('Download completed but produced no media file')
-    media_file = max(files, key=lambda p: p.stat().st_size)
-
-    size = media_file.stat().st_size
-    if size <= 0:
-        raise ValueError('Downloaded file is empty')
-    if size > limit:
-        media_file.unlink(missing_ok=True)
-        raise ValueError(f'Downloaded media exceeds {limit // (1024 * 1024)} MiB limit')
-
-    probe = media_env.probe_media(media_file)
-    if probe.get('available') and not probe.get('valid'):
-        media_file.unlink(missing_ok=True)
-        raise ValueError('Downloaded file does not contain a valid video stream')
-    if probe.get('duration') and probe['duration'] > MAX_DURATION_SECONDS:
-        media_file.unlink(missing_ok=True)
-        raise ValueError(f'Media duration exceeds {MAX_DURATION_SECONDS // 3600}-hour limit')
-    w, h = probe.get('width') or 0, probe.get('height') or 0
-    if w > MAX_VIDEO_DIMENSION or h > MAX_VIDEO_DIMENSION:
-        media_file.unlink(missing_ok=True)
-        raise ValueError(f'Media dimensions ({w}x{h}) exceed {MAX_VIDEO_DIMENSION}px limit')
-
-    meta['probe'] = probe
-    if probe.get('duration'):
-        meta['duration'] = probe['duration']
-    return media_file, meta
+def validate_saved_source(request_data: dict[str, Any]) -> None:
+    """Pause unfinished legacy remote imports rather than processing/deleting them."""
+    meta = request_data.get('source_meta')
+    meta = meta if isinstance(meta, dict) else {}
+    url = request_data.get('source_url') or meta.get('url')
+    if not (url or meta.get('extractor') or meta.get('import_kind')):
+        return  # ordinary local upload
+    if url:
+        validate_media_url(url)
+    if 'youtube' in str(meta.get('extractor') or '').lower():
+        raise MediaPolicyError(YOUTUBE_MEDIA_DISABLED)
+    if meta.get('import_kind') != DIRECT_IMPORT_KIND:
+        raise MediaPolicyError('This older link-import job needs a new source. ' + DIRECT_MEDIA_ONLY)
 
 
 def sanitize_words(raw_words: list[dict[str, Any]]) -> list[dict[str, Any]]:

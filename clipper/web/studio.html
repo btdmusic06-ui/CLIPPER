@@ -167,7 +167,7 @@
             <section class="panel" aria-labelledby="createSupportedHeading">
               <header class="panel-head"><h3 id="createSupportedHeading">What the import really does</h3></header>
               <ul id="createCapsList" class="capability-list">
-                <li><span class="dot ok" aria-hidden="true"></span>Uploads a local video up to 4 GiB to <code>POST /projects</code> or imports a public URL via <code>yt-dlp</code></li>
+                <li><span class="dot ok" aria-hidden="true"></span>Uploads a local video up to 4 GiB to <code>POST /projects</code> or imports a direct downloadable video file URL</li>
                 <li><span class="dot ok" aria-hidden="true"></span>Automatic word-level transcription via local Faster-Whisper (no manual transcript required)</li>
                 <li><span class="dot ok" aria-hidden="true"></span>Target clip length, language, and optional focus topic are sent directly to the backend</li>
                 <li><span class="dot ok" aria-hidden="true"></span>Usage is billed in whole minutes at acceptance (quota checked first)</li>
@@ -566,9 +566,9 @@
         </div>
         <div id="importUrlGroup" class="stack" hidden>
           <label class="field"><span>Public video URL</span>
-            <input id="importUrl" name="url" type="url" maxlength="2048" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off">
+            <input id="importUrl" name="url" type="url" maxlength="2048" placeholder="https://example.com/my-video.mp4" autocomplete="off">
           </label>
-          <p id="urlImportNote" class="muted small">SSRF-safe download via local yt-dlp. Only public http/https URLs are accepted; private and loopback addresses are blocked.</p>
+          <p id="urlImportNote" class="muted small">Direct video file URLs only (MP4, MOV, MKV or WebM). YouTube and webpage links are disabled. Upload a video file you own or are authorized to edit.</p>
         </div>
         <label class="field"><span>Focus topic (optional)</span>
           <input id="importQuery" name="query" type="text" maxlength="1000" placeholder="e.g. business advice, retention tips" autocomplete="off">
@@ -682,6 +682,13 @@
                   <option value="instagram">Instagram</option>
                   <option value="youtube">YouTube</option>
                   <option value="facebook">Facebook</option>
+                </select>
+              </label>
+              <label class="field"><span>YouTube audience (required for YouTube)</span>
+                <select id="publishAudience">
+                  <option value="">Choose audience</option>
+                  <option value="yes">Yes, made for kids</option>
+                  <option value="no">No, not made for kids</option>
                 </select>
               </label>
               <label class="field"><span>Scheduled date &amp; time (local)</span>
