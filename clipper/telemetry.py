@@ -11,10 +11,12 @@ from typing import Any
 import httpx
 import psutil
 
-from clipper import media_env, queue_worker, storage, supabase_store
+from clipper import media_env, queue_worker, storage, supabase_store, platform_runtime
 
 
 def _gpu_metrics() -> dict[str, Any]:
+    if platform_runtime.is_macos():
+        return {'available': False, 'reason': 'Native macOS local runtime currently uses CPU; CUDA metrics are not available.'}
     smi = shutil.which('nvidia-smi')
     if not smi:
         return {'available': False, 'reason': 'nvidia-smi not found'}

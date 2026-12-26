@@ -15,7 +15,7 @@ from typing import Any
 
 import numpy as np
 
-from . import media_env
+from . import media_env, platform_runtime
 
 MODEL_NAME = 'isnet-general-use.onnx'
 MODEL_URL = 'https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx'
@@ -44,17 +44,27 @@ def _md5(path: Path) -> str:
     return digest.hexdigest()
 
 
+def runtime_available() -> bool:
+    try:
+        import onnxruntime as ort
+        return 'CPUExecutionProvider' in ort.get_available_providers()
+    except Exception:
+        return False
+
+
 def status() -> dict[str, Any]:
+    available = runtime_available() if platform_runtime.is_macos() else True
     with _lock:
         state = dict(_state)
-    ready = model_path().is_file() and not state['downloading']
+    ready = available and model_path().is_file() and not state['downloading']
     total = state['total'] or MODEL_BYTES
     return {
+        'available': available,
         'ready': ready,
         'downloading': state['downloading'],
         'progress': round(min(1.0, state['received'] / total), 3) if state['downloading'] else (1.0 if ready else 0.0),
         'size_mb': MODEL_MB,
-        'error': state['error'],
+        'error': state['error'] if available else 'Local ONNX CPU inference is unavailable. Re-run local engine setup.',
     }
 
 
@@ -89,6 +99,8 @@ def _download() -> None:
 
 def prepare() -> dict[str, Any]:
     """Start the one-time model download if it is not there yet."""
+    if platform_runtime.is_macos() and not runtime_available():
+        return status()
     if model_path().is_file():
         return status()
     with _lock:
@@ -107,7 +119,12 @@ def _get_session() -> Any:
     import onnxruntime as ort
 
     available = set(ort.get_available_providers())
-    providers = [p for p in ('CUDAExecutionProvider', 'CPUExecutionProvider') if p in available] or None
+    if platform_runtime.is_macos():
+        if 'CPUExecutionProvider' not in available:
+            raise RuntimeError('Local ONNX CPU inference is unavailable.')
+        providers = ['CPUExecutionProvider']
+    else:
+        providers = [p for p in ('CUDAExecutionProvider', 'CPUExecutionProvider') if p in available] or None
     _session = ort.InferenceSession(str(model_path()), providers=providers)
     return _session
 

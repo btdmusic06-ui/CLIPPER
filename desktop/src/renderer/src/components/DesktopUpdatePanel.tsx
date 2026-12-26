@@ -38,7 +38,7 @@ export function DesktopUpdatePanel() {
     : phase === 'downloading' ? `Downloading ${status?.availableVersion ?? 'update'} · ${status?.percent ?? 0}%`
     : phase === 'ready' ? `Version ${status?.availableVersion ?? ''} is ready`
     : phase === 'current' ? 'You’re up to date'
-    : phase === 'unavailable' ? 'Updates are available in installed builds'
+    : phase === 'unavailable' ? (status?.unavailableReason || 'Updates are available in installed builds')
     : phase === 'installing' ? 'Restarting to install…' : 'Software updates';
   const pending = busy || !status || ['checking', 'downloading', 'installing', 'unavailable'].includes(phase);
   return (

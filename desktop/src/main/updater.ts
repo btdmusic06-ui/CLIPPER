@@ -2,13 +2,17 @@ import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'el
 import electronUpdater from 'electron-updater';
 import type { UpdateStatus } from '@shared/ipc';
 import { logger } from './log';
+import { packagedAutoUpdates } from './platform';
 
-const { autoUpdater } = electronUpdater;
-
-export function installUpdater(getWindow: () => BrowserWindow | null): void {
+export function installUpdater(getWindow: () => BrowserWindow | null, platform = process.platform): void {
+  const enabled = packagedAutoUpdates(platform, app.isPackaged);
+  // Mac test artifacts have no trusted distribution signature or update feed.
+  // Do not even instantiate MacUpdater for them.
+  const autoUpdater = enabled ? electronUpdater.autoUpdater : null;
   let status: UpdateStatus = {
-    phase: app.isPackaged ? 'idle' : 'unavailable',
+    phase: enabled ? 'idle' : 'unavailable',
     currentVersion: app.getVersion(),
+    ...(platform === 'darwin' ? { unavailableReason: 'Automatic updates are unavailable in this Mac test build.' } : {}),
   };
   let checkInFlight: Promise<unknown> | null = null;
   let installInFlight = false;
@@ -26,7 +30,7 @@ export function installUpdater(getWindow: () => BrowserWindow | null): void {
     return window;
   };
   const check = async (): Promise<UpdateStatus> => {
-    if (!app.isPackaged || checkInFlight || ['checking', 'downloading', 'ready', 'installing'].includes(status.phase)) return status;
+    if (!autoUpdater || checkInFlight || ['checking', 'downloading', 'ready', 'installing'].includes(status.phase)) return status;
     setStatus({ phase: 'checking' });
     try {
       checkInFlight = autoUpdater.checkForUpdates();
@@ -49,7 +53,7 @@ export function installUpdater(getWindow: () => BrowserWindow | null): void {
   });
   ipcMain.handle('app:update-install', async (event) => {
     const window = requireMainWindow(event);
-    if (!app.isPackaged || status.phase !== 'ready' || installInFlight) return status;
+    if (!autoUpdater || status.phase !== 'ready' || installInFlight) return status;
     installInFlight = true;
     try {
       const { response } = await dialog.showMessageBox(window, {
@@ -75,10 +79,10 @@ export function installUpdater(getWindow: () => BrowserWindow | null): void {
     return status;
   });
 
+  if (!autoUpdater) return;
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.logger = logger;
-  if (!app.isPackaged) return;
   autoUpdater.on('checking-for-update', () => setStatus({ phase: 'checking' }));
   autoUpdater.on('update-available', (info) => setStatus({ phase: 'downloading', availableVersion: info.version, percent: 0 }));
   autoUpdater.on('update-not-available', () => setStatus({ phase: 'current' }));

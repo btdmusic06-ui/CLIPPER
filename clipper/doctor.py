@@ -141,6 +141,8 @@ def check_npm(fam: str, which: Callable[[str], str | None] = shutil.which) -> Ch
 
 
 def check_tts(fam: str, which: Callable[[str], str | None] = shutil.which) -> Check:
+    if fam == 'macos' and which('say'):
+        return Check('offline TTS', PASS, 'macOS system speech (installed voices)')
     for name in ('piper', 'espeak-ng', 'espeak'):
         if which(name):
             return Check('offline TTS', PASS, name)

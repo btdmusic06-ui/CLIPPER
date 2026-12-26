@@ -1,11 +1,10 @@
 import { app } from 'electron';
 import { join } from 'node:path';
+import { desktopHomePath } from './platform';
 
 /** Where the installed app keeps its engine and videos: large, so not roaming. */
 export function appHome(): string {
-  const override = process.env.CLIPPER_DESKTOP_HOME?.trim();
-  if (override) return override;
-  return join(process.env.LOCALAPPDATA || app.getPath('userData'), 'CLIPPER');
+  return desktopHomePath(process.platform, app.getPath('appData'), app.getPath('userData'), process.env.LOCALAPPDATA, process.env.CLIPPER_DESKTOP_HOME);
 }
 
 export function dataRoot(): string {

@@ -161,6 +161,9 @@ LEGACY_HF_HOME = Path(r'E:\AI-Models\VideoGen\hf')
 
 
 def _resolve_worker_python() -> Path | None:
+    from clipper import platform_runtime
+    if platform_runtime.is_macos():
+        return None
     env_py = os.environ.get('CLIPPER_VIDEOGEN_PYTHON', '').strip()
     if env_py and Path(env_py).is_file():
         return Path(env_py)
@@ -171,6 +174,9 @@ def _resolve_worker_python() -> Path | None:
 
 
 def _resolve_hf_home() -> Path:
+    from clipper import platform_runtime
+    if platform_runtime.is_macos():
+        return media_env.models_dir() / 'videogen_hf'
     env_hf = os.environ.get('CLIPPER_VIDEOGEN_HF_HOME', '').strip()
     if env_hf:
         return Path(env_hf)
@@ -279,7 +285,9 @@ def get_options() -> dict[str, Any]:
     caps = media_env.capabilities()
     worker_py = _resolve_worker_python()
     hf_home = _resolve_hf_home()
-    has_cuda_worker = worker_py is not None
+    from clipper import platform_runtime
+    macos = platform_runtime.is_macos()
+    has_cuda_worker = worker_py is not None and not macos
     has_ltx = has_cuda_worker and _has_ltx_cache(hf_home)
 
     visual_modes = [
@@ -292,7 +300,8 @@ def get_options() -> dict[str, Any]:
 
     reng_info = render_engines.sanitize_render_engines_for_public(render_engines.probe_render_engines())
     return {
-        'available': bool(has_edge or has_espeak),
+        'available': bool((has_edge or has_espeak) and not macos),
+        'reason': 'Native macOS does not support this CUDA-only faceless video pipeline. Use Creative Studio or open CLIPEX online.' if macos else None,
         'tts_primary': 'edge-tts' if has_edge else ('espeak-ng' if has_espeak else None),
         'tts_fallback': 'espeak-ng' if has_espeak else None,
         'nvenc': bool(caps.get('nvenc', {}).get('available')),
@@ -1563,6 +1572,9 @@ def create_job(
     template: str = '',
     run_async: bool = True,
 ) -> dict[str, Any]:
+    from clipper import platform_runtime
+    if platform_runtime.is_macos():
+        raise ValueError('This CUDA-only faceless video generator is unavailable in the native macOS engine. Use Creative Studio motion or open CLIPEX online.')
     init_db(db_path)
     clean_hook = _clean_text(hook)[:MAX_HOOK_CHARS]
     clean_script = _normalize_raw_script(script)

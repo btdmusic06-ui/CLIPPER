@@ -14,6 +14,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
+from clipper import platform_runtime
+
 GPU_LOCK = threading.Lock()
 _CAP_LOCK = threading.Lock()
 _CAP_CACHE: dict[str, Any] | None = None
@@ -69,6 +71,13 @@ def bin_search_dirs() -> list[Path]:
         venv_bin = Path(sys.prefix) / 'bin'
         if venv_bin.is_dir():
             dirs.append(venv_bin)
+        # Finder launches with a minimal PATH; respect the explicit CLIPPER_BIN
+        # first and then native Homebrew locations, not Windows or Rosetta tools.
+        if platform_runtime.is_macos():
+            import platform
+            homebrew = Path('/opt/homebrew/bin' if platform.machine().lower() in ('arm64', 'aarch64') else '/usr/local/bin')
+            if homebrew.is_dir():
+                dirs.append(homebrew)
     return dirs
 
 
@@ -78,7 +87,7 @@ def find_binary(name: str) -> str | None:
     for folder in bin_search_dirs():
         for cand in candidates:
             p = folder / cand
-            if p.is_file():
+            if p.is_file() and (os.name == 'nt' or os.access(p, os.X_OK)):
                 return str(p)
     found = shutil.which(name)
     return found
@@ -221,7 +230,7 @@ def _probe_ffmpeg() -> dict[str, Any]:
     loudnorm = ' loudnorm ' in filters or 'EBU R128' in filters
     nvenc_compiled = 'h264_nvenc' in encoders
     nvenc_verified = False
-    if nvenc_compiled and os.environ.get('CLIPPER_DISABLE_NVENC_PROBE') != '1':
+    if nvenc_compiled and not platform_runtime.is_macos() and os.environ.get('CLIPPER_DISABLE_NVENC_PROBE') != '1':
         try:
             with GPU_LOCK:
                 res = subprocess.run(
@@ -260,6 +269,10 @@ def _probe_ffprobe() -> dict[str, Any]:
 
 
 def _probe_cuda_and_gpu() -> dict[str, Any]:
+    if platform_runtime.is_macos():
+        return {'available': False, 'device_count': 0, 'gpu_name': None,
+                'driver_version': None, 'vram_total_mib': None, 'compute_types': [],
+                'reason': 'Native macOS local runtime currently uses CPU; CUDA is unavailable.'}
     configure_cuda_dlls()
     gpu_name = None
     driver = None
@@ -308,7 +321,8 @@ def _probe_faster_whisper(cuda_info: dict[str, Any]) -> dict[str, Any]:
         version = getattr(faster_whisper, '__version__', 'installed')
     except Exception:
         return {'available': False}
-    use_cuda = bool(cuda_info.get('available')) and os.environ.get('CLIPPER_WHISPER_DEVICE', '').lower() != 'cpu'
+    use_cuda = (not platform_runtime.is_macos() and bool(cuda_info.get('available'))
+                and os.environ.get('CLIPPER_WHISPER_DEVICE', '').lower() != 'cpu')
     return {
         'available': True,
         'version': version,
@@ -400,6 +414,13 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
         tts = detect_tts_engine()
         from clipper.analysis.detect import probe_optional_engines
         optional = probe_optional_engines()
+        macos = platform_runtime.is_macos()
+        local_onnx = True
+        online_voice = True
+        if macos:
+            from clipper import cutout, voice_studio
+            local_onnx = cutout.runtime_available()
+            online_voice = voice_studio.edge_available() and bool(ff.get('available'))
         insight_active = bool(optional['insightface']['active'])
         pyannote_active = bool(optional['pyannote']['active'])
         diarization_active = bool(optional['diarization']['active'])
@@ -417,6 +438,7 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
         result = {
             'ffmpeg': ff,
             'ffprobe': fp,
+            **({'runtime_platform': 'macos', 'local_inference_device': 'cpu', 'metal_inference_verified': False} if macos else {}),
             'nvenc': {
                 'available': bool(ff.get('nvenc_verified')),
                 'compiled': bool(ff.get('nvenc_compiled')),
@@ -493,9 +515,9 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'clipanything_search': bool(cv.get('available')),
                 'catalog_search': bool(fts5.get('available')),
                 'ai_video_gen': bool(vgen.get('ready')),
-                'voice_studio': True,
-                'background_removal': True,
-                'caption_translation': True,
+                'voice_studio': online_voice,
+                'background_removal': local_onnx,
+                'caption_translation': bool(ol.get('available') and ol.get('models')) if macos else True,
                 'video_tools': bool(ff.get('available') and fp.get('available')),
                 'trend_research': False,
                 'script_writer': bool(ol.get('available') and ol.get('models')),
@@ -546,6 +568,8 @@ def health_status() -> dict[str, bool]:
 
 
 def nvenc_available() -> bool:
+    if platform_runtime.is_macos():
+        return False
     env = os.environ.get('CLIPPER_NVENC', '').strip().lower()
     if env in ('0', 'false', 'no', 'off'):
         return False
@@ -554,6 +578,8 @@ def nvenc_available() -> bool:
 
 
 def should_use_gpu(prefer_gpu: bool | None = None) -> bool:
+    if platform_runtime.is_macos():
+        return False
     env = os.environ.get('CLIPPER_NVENC', '').strip().lower()
     if env in ('0', 'false', 'no', 'off'):
         return False
@@ -565,7 +591,7 @@ def should_use_gpu(prefer_gpu: bool | None = None) -> bool:
 
 
 def video_encoder_args(use_gpu: bool) -> list[str]:
-    if use_gpu:
+    if use_gpu and not platform_runtime.is_macos():
         return ['-c:v', 'h264_nvenc', '-preset', 'p4', '-rc', 'vbr', '-cq', '22', '-b:v', '0', '-pix_fmt', 'yuv420p']
     return ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-threads', '2']
 

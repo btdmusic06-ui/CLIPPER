@@ -163,6 +163,9 @@ def model_id() -> str:
 
 
 def worker_python() -> Path | None:
+    from clipper import platform_runtime
+    if platform_runtime.is_macos():
+        return None
     env_py = os.environ.get('CLIPPER_VIDEOGEN_PYTHON', '').strip()
     if env_py:
         p = Path(env_py)
@@ -211,6 +214,9 @@ def is_model_cached(cache_dir: Path, mid: str | None = None) -> bool:
 
 
 def _query_nvidia_smi() -> dict[str, Any]:
+    from clipper import platform_runtime
+    if platform_runtime.is_macos():
+        return {'gpu_name': None, 'vram_total_mb': None, 'vram_free_mb': None}
     exe = shutil.which('nvidia-smi')
     if not exe:
         return {'gpu_name': None, 'vram_total_mb': None, 'vram_free_mb': None}
@@ -282,11 +288,15 @@ def probe_video_gen(refresh: bool = False) -> dict[str, Any]:
     py = worker_python()
     cache = hf_cache_dir()
     smi = _query_nvidia_smi()
-    cached = is_model_cached(cache, mid)
+    from clipper import platform_runtime
+    macos = platform_runtime.is_macos()
+    cached = False if macos else is_model_cached(cache, mid)
     worker_info: dict[str, Any] = {'ok': False}
     reason: str | None = None
 
-    if py is None:
+    if macos:
+        reason = 'This CUDA-only AI video generator is not supported by the native macOS local engine. Use Creative Studio motion tools or open CLIPEX online.'
+    elif py is None:
         reason = (
             'Isolated CUDA video-gen environment not found. '
             r'Expected G:\AI\ChaserClip-VideoGen\.venv\Scripts\python.exe (or CLIPPER_VIDEOGEN_PYTHON).'
@@ -850,6 +860,9 @@ def create_job(
     reference_filename: str = '',
     require_ready: bool = True,
 ) -> dict[str, Any]:
+    from clipper import platform_runtime
+    if platform_runtime.is_macos():
+        raise HTTPException(503, 'CUDA-only AI video generation is unavailable in the native macOS local engine. Use Creative Studio motion or open CLIPEX online.')
     ensure_db(db_path)
 
     clean_mode = (mode or '').strip()

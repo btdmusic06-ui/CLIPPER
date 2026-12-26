@@ -28,6 +28,8 @@ export interface SoftAuthCardProps {
   linkProviderLabel?: string | null;
   showProviders?: boolean;
   backendOffline?: boolean;
+  backendOfflineNote?: string | null;
+  onOpenOnline?: () => void;
   backendStarting?: boolean;
   onRetryEngine?: () => void;
   onOpenLogs?: () => void;
@@ -53,6 +55,8 @@ export function SoftAuthCard({
   linkProviderLabel = null,
   showProviders = false,
   backendOffline = false,
+  backendOfflineNote = null,
+  onOpenOnline,
   backendStarting = false,
   onRetryEngine,
   onOpenLogs,
@@ -309,13 +313,16 @@ export function SoftAuthCard({
             <p role="status" className={`${styles.notice} ${styles.noticeInfo}`}>Starting the local engine. Please wait.</p>
           ) : backendOffline ? (
             <div role="alert" className={`${styles.notice} ${styles.noticeError} ${styles.noticeStack}`}>
-              <span>The local engine could not start. Your account is not the problem.</span>
-              {onRetryEngine || onOpenLogs ? (
+              <span>{backendOfflineNote || 'The local engine could not start. Your account is not the problem.'}</span>
+              {onRetryEngine || onOpenLogs || onOpenOnline ? (
                 <div className={styles.noticeActions}>
                   {onRetryEngine ? (
                     <button type="button" className={styles.noticeAction} onClick={onRetryEngine}>
                       Restart engine
                     </button>
+                  ) : null}
+                  {onOpenOnline ? (
+                    <button type="button" className={styles.noticeAction} onClick={onOpenOnline}>Open CLIPEX online</button>
                   ) : null}
                   {onOpenLogs ? (
                     <button type="button" className={styles.noticeAction} onClick={onOpenLogs}>

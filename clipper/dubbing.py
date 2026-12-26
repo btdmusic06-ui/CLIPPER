@@ -14,13 +14,16 @@ from typing import Any
 
 import httpx
 
-from clipper import audio_ops, branding, media_env, watermark
+from clipper import audio_ops, branding, media_env, watermark, macos_speech
 
 FLITE_VOICES = ('slt', 'rms', 'awb', 'kal16', 'kal')
 
 
 def detect_tts_engine() -> dict[str, Any]:
     """Probe the best real offline speech synthesizer available on this host."""
+    native_voices = macos_speech.installed_voices()
+    if native_voices:
+        return {'available': True, 'engine': 'macos-say', 'voices': [name for name, _ in native_voices]}
     if shutil.which('piper'):
         return {'available': True, 'engine': 'piper', 'voices': ['default']}
     for bin_name in ('espeak-ng', 'espeak'):
@@ -102,7 +105,9 @@ def synthesize_speech(text: str, out_wav: Path, *, voice: str = 'slt', language:
     out_wav = Path(out_wav)
     engine = info['engine']
 
-    if engine in ('espeak-ng', 'espeak'):
+    if engine == 'macos-say':
+        voice = macos_speech.synthesize(clean_text, out_wav, language=language, voice=voice)
+    elif engine in ('espeak-ng', 'espeak'):
         out_wav.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory() as short_tmp:
             short_wav = Path(short_tmp) / 's.wav'
@@ -196,7 +201,7 @@ def dub_clip(
 
     spoken_text, trans_engine = translate_text(source_text, target_language, supplied_text=translated_text)
     dub_id = uuid.uuid4().hex
-    dubs_dir = project_dir / 'dubs'
+    dubs_dir = project_dir.resolve() / 'dubs'
     dubs_dir.mkdir(parents=True, exist_ok=True)
     out_mp4 = dubs_dir / f'{dub_id}.mp4'
 
@@ -211,7 +216,7 @@ def dub_clip(
         # Build FFmpeg mux command (duck original or replace, optionally burn translated ASS captions)
         cmd: list[str] = [
             ff, '-v', 'error', '-y',
-            '-ss', str(start), '-t', str(dur), '-i', str(source_video),
+            '-ss', str(start), '-t', str(dur), '-i', str(source_video.resolve()),
             '-i', str(tts_wav),
         ]
 
@@ -230,8 +235,7 @@ def dub_clip(
             )
             ass_file = tmp / 'dub.ass'
             ass_file.write_text(ass_text, encoding='utf-8')
-            esc_ass = str(ass_file).replace('\\', '/').replace(':', '\\:')
-            fc_parts.append(f"[0:v]ass='{esc_ass}'[vout]")
+            fc_parts.append('[0:v]ass=dub.ass[vout]')
             v_map = '[vout]'
 
         if has_orig_audio and float(duck_original_db) > -60.0:
@@ -252,7 +256,7 @@ def dub_clip(
             cmd.extend(['-c:v', 'copy'])
         cmd.extend(['-c:a', 'aac', '-b:a', '192k', '-t', str(dur), str(out_mp4)])
 
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+        res = subprocess.run(cmd, cwd=tmp, capture_output=True, text=True, timeout=180)
         if res.returncode != 0 or not out_mp4.is_file():
             raise RuntimeError(f'FFmpeg dub mux failed: {(res.stderr or "").strip()[:240]}')
         watermark.stamp(out_mp4)

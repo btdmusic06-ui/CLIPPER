@@ -13,7 +13,7 @@ export function EnginesView({ caps, onRefresh }: { caps: Capabilities | null; on
     : undefined;
   const engines = [
     ['FFmpeg', caps?.ffmpeg, 'Hardware render, libass captions, audio cleanup'],
-    ['Faster-Whisper', caps?.faster_whisper, 'GPU word-level speech transcription'],
+    ['Faster-Whisper', caps?.faster_whisper, 'Word-level speech transcription (CPU or supported GPU)'],
     ['InsightFace', caps?.insightface, 'Active speaker face detection'],
     ['ONNX Runtime', caps?.onnxruntime, 'Accelerated vision inference runtime'],
     ['PyAV', caps?.av, 'Direct media decode & frame access'],

@@ -1,11 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { app } from 'electron';
 import type { EngineStatus } from '@shared/ipc';
 import { dataRoot, enginePort, repoRoot, setPackagedEnginePort } from './paths';
-import { enginePaths } from './setup';
+import { enginePaths, macEngineUnavailableReason } from './setup';
 import { logger } from './log';
 
 const baseUrl = () => `http://127.0.0.1:${enginePort()}`;
@@ -20,6 +20,10 @@ function killProcessTree(child: ChildProcess): void {
     } catch {
       // Fall through to child.kill().
     }
+  }
+  if (process.platform === 'darwin' && child.pid) {
+    // Our packaged Mac worker is spawned in its own process group. Stop only that group.
+    try { if (app.isPackaged) { process.kill(-child.pid, 'SIGTERM'); return; } } catch { /* already gone */ }
   }
   try { child.kill(); } catch { /* already gone */ }
 }
@@ -85,6 +89,12 @@ export class EngineSupervisor {
     for (const listener of this.listeners) listener(this.status);
   }
 
+  unavailable(message: string): EngineStatus {
+    if (app.isPackaged) setPackagedEnginePort(0);
+    this.setStatus({ state: 'error', baseUrl: baseUrl(), pid: null, health: null, error: message });
+    return this.status;
+  }
+
   start(): Promise<void> {
     if (this.startTask) return this.startTask;
     const task = this.startAttempt();
@@ -95,6 +105,8 @@ export class EngineSupervisor {
 
   private async startAttempt(): Promise<void> {
     const attempt = ++this.attempt;
+    const blocked = app.isPackaged ? macEngineUnavailableReason() : null;
+    if (blocked) { this.unavailable(blocked); return; }
     if (app.isPackaged) setPackagedEnginePort(0);
     this.setStatus({ state: 'starting', baseUrl: baseUrl(), pid: null, health: null, error: null });
     const existing = app.isPackaged ? null : await probeHealth();
@@ -118,14 +130,15 @@ export class EngineSupervisor {
       delete env.PYTHONPATH;
       delete env.PYTHONHOME;
       const pathKey = Object.keys(env).find((key) => key.toLowerCase() === 'path') ?? 'Path';
-      env[pathKey] = [...engine.pathEntries, env[pathKey] ?? ''].join(';');
+      env[pathKey] = [...engine.pathEntries, env[pathKey] ?? ''].join(delimiter);
       Object.assign(env, {
         CLIPPER_DATA: dataRoot(),
         CLIPPER_HOME: engine.home,
         CLIPPER_BIN: engine.ffmpegBin,
         CLIPPER_MODELS: engine.models,
         HF_HOME: join(engine.models, 'huggingface'),
-        CLIPPER_OLLAMA: '1', // used when Ollama is installed, ignored otherwise
+        CLIPPER_OLLAMA: process.platform === 'darwin' ? '0' : '1', // Mac CPU-first; Windows existing local routing
+        ...(process.platform === 'darwin' ? { CLIPPER_NVENC: '0' } : {}),
         // Social accounts are connected through hosted CLIPEX, which holds the developer
         // credentials. This is only its public address: no secret ships with the app.
         CLIPPER_SOCIAL_HUB_URL: process.env.CLIPPER_SOCIAL_HUB_URL || 'https://clipper.chaseros.eu',
@@ -144,6 +157,7 @@ export class EngineSupervisor {
         {
           cwd: app.isPackaged ? enginePaths().source : repoRoot(),
           env,
+          ...(process.platform === 'darwin' && app.isPackaged ? { detached: true } : {}),
           stdio: ['ignore', 'pipe', 'pipe'],
           windowsHide: true,
         },

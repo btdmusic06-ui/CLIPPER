@@ -603,7 +603,7 @@ def transcribe_video(
     language: str | None = None,
     device: str | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Transcribe a local video with Faster-Whisper using RTX 5070 CUDA float16 + clean CPU int8 fallback."""
+    """Transcribe locally with CPU int8 or a verified CUDA float16 runtime."""
     try:
         import faster_whisper  # noqa: F401
     except ImportError as exc:
@@ -619,7 +619,8 @@ def transcribe_video(
     forced_device = (device or os.environ.get('CLIPPER_WHISPER_DEVICE') or 'auto').strip().lower()
 
     caps = media_env.capabilities()
-    can_cuda = bool(caps.get('cuda', {}).get('available'))
+    from clipper import platform_runtime
+    can_cuda = not platform_runtime.is_macos() and bool(caps.get('cuda', {}).get('available'))
 
     if forced_device == 'cpu' or not can_cuda:
         return _run_whisper(str(video_path), size, 'cpu', 'int8', language)

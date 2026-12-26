@@ -1,0 +1,24 @@
+# macOS Apple Silicon local engine, CPython 3.12, macOS 14+.
+# Retain the published Windows core API versions but exclude CUDA and heavyweight
+# optional analysis/generation packages (torch, pyannote, InsightFace, yt-dlp).
+# Intel macOS requires the explicit online fallback; current cryptography wheels
+# no longer support x86_64 macOS. Never downgrade security-critical packages.
+fastapi==0.168.3
+uvicorn==0.58.0
+pydantic==2.14.4
+python-multipart==0.0.37
+httpx==0.29.0
+opencv-python-headless==4.11.0.86
+Pillow==13.0.0
+numpy==1.26.4
+stripe==17.2.0
+cryptography==51.0.1
+psutil==7.2.2
+faster-whisper==1.2.1
+ctranslate2==4.9.4
+av==18.1.1
+onnxruntime==1.32.0
+huggingface-hub==0.36.2
+tokenizers==0.23.3
+python-dotenv==1.2.4
+edge-tts==7.4.2

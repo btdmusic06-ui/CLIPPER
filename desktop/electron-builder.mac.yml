@@ -1,0 +1,44 @@
+# Native macOS TEST packaging only. No trusted distribution identity, updater,
+# notarization or public publish configuration. Windows config stays separate.
+appId: app.clipper.desktop
+productName: CLIPEX
+copyright: Copyright c 2026 CLIPPER
+
+directories:
+  output: release-macos
+  buildResources: build
+
+files:
+  - out/**/*
+  - package.json
+  - '!**/*.map'
+  - '!**/*.ts'
+  - '!**/*.tsx'
+
+extraResources:
+  - from: ../clipper
+    to: engine/clipper
+    filter: ['**/*', '!**/__pycache__/**', '!**/*.pyc', '!**/.env*']
+  - from: engine/requirements-macos.txt
+    to: engine/requirements-macos.txt
+  - from: build/bin/uv
+    to: bin/uv
+
+asar: true
+publish: null
+
+mac:
+  category: public.app-category.video
+  minimumSystemVersion: '12.0'
+  icon: build/icon.png
+  # Local native CI smoke only. This is not a Developer ID identity or notarization.
+  identity: '-'
+  hardenedRuntime: false
+  notarize: false
+  artifactName: CLIPEX-${version}-mac-${arch}-test.${ext}
+  target:
+    - dmg
+    - zip
+
+dmg:
+  sign: false
