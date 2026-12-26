@@ -1375,7 +1375,7 @@ def edit_clip(id: str, index: int, edit: Edit, account: dict = Depends(current_a
     except Exception:
         out.unlink(missing_ok=True)
         raise HTTPException(500, 'Render failed')
-    stored = dict(spec, index=index)
+    stored = dict(spec, index=index, editor_draft=edit.model_dump())
     stored.pop('tracking', None)
     stored.pop('logo_path', None)
     (p / f'edit-{rev}.json').write_text(json.dumps(stored))
@@ -1537,7 +1537,7 @@ def timeline_edit(id: str, index: int, timeline: Timeline, account: dict = Depen
     except Exception:
         out.unlink(missing_ok=True)
         raise HTTPException(500, 'Render failed')
-    stored = dict(spec, index=index)
+    stored = dict(spec, index=index, editor_draft=timeline.model_dump())
     stored.pop('logo_path', None)
     encoders = [part.get('encoder') for part in stored.get('parts', []) if part.get('encoder')]
     if encoders:

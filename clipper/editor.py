@@ -105,14 +105,21 @@ def prepare(original, e):
         window_end = audio['source_end'] if audio['source_end'] is not None else original['end']
         if not original['start'] - 1e-6 <= window_start < window_end <= original['end'] + 1e-6:
             raise HTTPException(422, 'Original audio window must lie within the source clip')
-        source_edit = audio['source_start'] is not None or audio['source_gain_db'] != 0 or audio['source_fade_in_s'] or audio['source_fade_out_s']
+        regions = audio['source_regions']
+        if regions is not None and any(
+            region['start'] < original['start'] or region['end'] > original['end']
+            for region in regions
+        ):
+            raise HTTPException(422, 'Original audio regions must lie within the source clip')
+        source_edit = regions is not None or audio['source_start'] is not None or audio['source_gain_db'] != 0 or audio['source_fade_in_s'] or audio['source_fade_out_s']
         if source_edit and (audio['remove_silence'] or audio['remove_fillers']):
-            raise HTTPException(422, 'Render silence/filler removal separately from original audio window, gain and fades')
-        if audio['source_fade_in_s'] + audio['source_fade_out_s'] > window_end - window_start + 1e-6:
-            raise HTTPException(422, 'Original audio fades exceed the selected window')
-        if audio['source_fade_in_s'] or audio['source_fade_out_s']:
-            # Use original bounds, not individual split-part bounds.
-            audio['source_start'], audio['source_end'] = window_start, window_end
+            raise HTTPException(422, 'Render silence/filler removal separately from original audio regions, window, gain and fades')
+        if regions is None:
+            if audio['source_fade_in_s'] + audio['source_fade_out_s'] > window_end - window_start + 1e-6:
+                raise HTTPException(422, 'Original audio fades exceed the selected window')
+            if audio['source_fade_in_s'] or audio['source_fade_out_s']:
+                # Use original bounds, not individual split-part bounds.
+                audio['source_start'], audio['source_end'] = window_start, window_end
         spec['audio'] = audio
     if original.get('tracking'):
         spec['tracking'] = original['tracking']

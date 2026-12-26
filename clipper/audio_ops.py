@@ -1,4 +1,4 @@
-"""Engine 5 — Dead-air/filler removal with cumulative timestamp remapping, denoise, and loudnorm."""
+"""Engine 5 â€” Dead-air/filler removal with cumulative timestamp remapping, denoise, and loudnorm."""
 from __future__ import annotations
 
 import re
@@ -6,11 +6,25 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from clipper import media_env, watermark
 
 FILLER_TOKENS = {'um', 'uh', 'erm', 'hmm', 'uhh', 'umm', 'ah', 'er'}
+
+
+class SourceAudioRegion(BaseModel):
+    """Audible absolute source interval; splitting never moves the picture."""
+
+    model_config = ConfigDict(extra='forbid')
+    start: float = Field(ge=0.0, allow_inf_nan=False, strict=True)
+    end: float = Field(gt=0.0, allow_inf_nan=False, strict=True)
+
+    @model_validator(mode='after')
+    def validate_length(self):
+        if self.end - self.start < 0.1 - 1e-6:
+            raise ValueError('Original audio regions must be at least 0.1 seconds long')
+        return self
 
 
 class AudioOptions(BaseModel):
@@ -25,6 +39,8 @@ class AudioOptions(BaseModel):
     music_volume: float = Field(default=0.22, ge=0.0, le=1.0)
     music_duck: bool = True
     # Absolute timestamps in the chosen source clip; this window never moves picture or captions.
+    # None preserves the legacy single window; [] explicitly silences all source audio.
+    source_regions: list[SourceAudioRegion] | None = Field(default=None, max_length=20)
     source_start: float | None = Field(default=None, ge=0.0, allow_inf_nan=False)
     source_end: float | None = Field(default=None, gt=0.0, allow_inf_nan=False)
     source_gain_db: float = Field(default=0.0, ge=-24.0, le=12.0, allow_inf_nan=False)
@@ -37,6 +53,20 @@ class AudioOptions(BaseModel):
             raise ValueError('Specify both original audio window boundaries')
         if self.source_start is not None and self.source_end is not None and self.source_end <= self.source_start:
             raise ValueError('Original audio window must have positive duration')
+        if self.source_regions is not None:
+            if self.source_start is not None:
+                raise ValueError('Use original audio regions or a single audio window, not both')
+            previous_end = -1.0
+            for region in self.source_regions:
+                if region.start < previous_end:
+                    raise ValueError('Original audio regions must be ordered and non-overlapping')
+                previous_end = region.end
+            if self.source_fade_in_s or self.source_fade_out_s:
+                if not self.source_regions or any(
+                    self.source_fade_in_s + self.source_fade_out_s > r.end - r.start + 1e-6
+                    for r in self.source_regions
+                ):
+                    raise ValueError('Original audio fades must fit within every audible region')
         return self
 
 
@@ -275,11 +305,17 @@ def apply_source_audio(rendered: Path, ao: AudioOptions, *, clip_start: float, d
     import tempfile
     import wave
 
-    if ao.source_start is None and ao.source_gain_db == 0.0 and not ao.source_fade_in_s and not ao.source_fade_out_s:
+    if ao.source_regions is None and ao.source_start is None and ao.source_gain_db == 0.0 and not ao.source_fade_in_s and not ao.source_fade_out_s:
         return
     gain = 10 ** (ao.source_gain_db / 20)
-    start = ao.source_start if ao.source_start is not None else clip_start
-    end = ao.source_end if ao.source_end is not None else clip_start + duration
+    regions = (
+        [(r.start, r.end) for r in ao.source_regions] if ao.source_regions is not None else
+        [(ao.source_start if ao.source_start is not None else clip_start,
+          ao.source_end if ao.source_end is not None else clip_start + duration)]
+    )
+    # Each part has its own decoder; its source clock advances monotonically,
+    # even when the sequence contains reordered or repeated source sections.
+    region_index = 0
     ff = media_env.ffmpeg_bin()
     with tempfile.TemporaryDirectory(dir=rendered.parent) as tmp:
         folder = Path(tmp)
@@ -302,7 +338,13 @@ def apply_source_audio(rendered: Path, ao: AudioOptions, *, clip_start: float, d
                     samples.extend([0] * (size * channels - len(samples)))
                 for frame in range(size):
                     t = clip_start + (base + frame) / rate
-                    factor = gain if start <= t < end else 0.0
+                    while region_index < len(regions) and regions[region_index][1] <= t:
+                        region_index += 1
+                    if region_index < len(regions):
+                        start, end = regions[region_index]
+                        factor = gain if start <= t < end else 0.0
+                    else:
+                        factor = 0.0
                     if factor and ao.source_fade_in_s:
                         factor *= min(1.0, max(0.0, (t - start) / ao.source_fade_in_s))
                     if factor and ao.source_fade_out_s:
