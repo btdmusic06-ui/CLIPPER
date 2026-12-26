@@ -19,7 +19,7 @@ export function EnginesView({ caps, onRefresh }: { caps: Capabilities | null; on
     ['PyAV', caps?.av, 'Direct media decode & frame access'],
     ['OpenCV', caps?.opencv, 'Haar fallback face tracking'],
     ['LTX-Video 2B (AI Gen)', videoGenFlag, 'Local image/video/live-transition generation'],
-    ['yt-dlp', caps?.yt_dlp, 'Public URL video ingestion'],
+    ['yt-dlp', caps?.yt_dlp, 'Legacy media extractor (not used for direct file imports)'],
     ['pyannote.audio', caps?.pyannote, 'Multi-speaker diarization'],
   ] as const;
 

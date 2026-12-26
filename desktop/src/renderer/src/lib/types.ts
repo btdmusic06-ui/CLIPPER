@@ -118,6 +118,9 @@ export interface Capabilities {
     trend_research?: boolean;
     script_writer?: boolean;
     url_import: boolean;
+    youtube_media_import_disabled?: boolean;
+    direct_media_url_only?: boolean;
+    scraped_video_search_disabled?: boolean;
     auto_transcription: boolean;
     semantic_scoring: boolean;
     ollama_scoring: boolean;
@@ -184,6 +187,7 @@ export interface Revision {
 }
 
 export interface PublishingPlan {
+  made_for_kids?: boolean | null;
   id: string;
   project: string;
   clip: number;

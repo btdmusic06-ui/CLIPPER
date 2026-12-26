@@ -657,14 +657,15 @@ export function AiProducerView() {
 
             {builderMode === 'url' ? (
               <label className="block space-y-1.5 text-xs">
-                <span className="text-zinc-300">Public video URL (optional)</span>
+                <span className="text-zinc-300">Direct video-file URL (optional)</span>
                 <input
                   type="url"
                   value={builderUrl}
                   onChange={(e) => setBuilderUrl(e.target.value)}
-                  placeholder="https://youtube.com/watch?v=..."
+                  placeholder="https://example.com/my-video.mp4"
                   className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-cyan-400/60"
                 />
+                <span className="block text-zinc-500">YouTube and other video watch-page imports are unavailable. Use a direct file URL or upload your own video in Studio.</span>
               </label>
             ) : null}
 

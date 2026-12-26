@@ -70,6 +70,7 @@ export function SocialAccountsView({
   const [accounts, setAccounts] = useState<SocialAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string>('');
+  const [youtubePolicyAcknowledged, setYoutubePolicyAcknowledged] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [problem, setProblem] = useState<Problem | null>(null);
   const [pendingFlow, setPendingFlow] = useState<PendingFlow | null>(null);
@@ -193,6 +194,10 @@ export function SocialAccountsView({
   }, [plans]);
 
   async function handleConnect(platform: SocialPlatformStatus, reconnectId?: string) {
+    if (platform.id === 'youtube' && !youtubePolicyAcknowledged) {
+      setProblem({ message: 'Please review and acknowledge the YouTube data policy before connecting.', platform: platform.id, reconnectId });
+      return;
+    }
     setProblem(null);
     setBusyId(reconnectId ? `reconnect:${reconnectId}` : `connect:${platform.id}`);
     try {
@@ -392,7 +397,7 @@ export function SocialAccountsView({
 
                   <button
                     type="button"
-                    disabled={!platform.configured || Boolean(busyId) || pendingFlow?.platform === platform.id}
+                    disabled={!platform.configured || Boolean(busyId) || pendingFlow?.platform === platform.id || (platform.id === 'youtube' && !youtubePolicyAcknowledged)}
                     onClick={() => void handleConnect(platform)}
                     className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-xs font-semibold text-black hover:bg-zinc-200 disabled:opacity-40"
                     title={platform.configured ? `Connect ${platform.label} account` : 'Connection unavailable'}
@@ -402,6 +407,10 @@ export function SocialAccountsView({
                   </button>
                 </div>
 
+                {platform.id === 'youtube' && <label className="flex items-start gap-2 rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs leading-relaxed text-zinc-300">
+                  <input type="checkbox" checked={youtubePolicyAcknowledged} onChange={(event) => setYoutubePolicyAcknowledged(event.target.checked)} className="mt-0.5 shrink-0" />
+                  <span>I agree to the <a href="https://clipper.chaseros.eu/privacy#youtube" target="_blank" rel="noopener noreferrer" className="underline text-sky-300">CLIPEX YouTube data and privacy policy</a> and the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer" className="underline text-sky-300">YouTube Terms of Service</a> for this account connection. You can disconnect and remove stored YouTube data at any time.</span>
+                </label>}
                 {/* Connected Accounts List */}
                 {list.length > 0 ? (
                   <div className="space-y-2">
@@ -448,7 +457,7 @@ export function SocialAccountsView({
                           {needsReconnect(acct) ? (
                             <button
                               type="button"
-                              disabled={!platform.configured || Boolean(busyId)}
+                              disabled={!platform.configured || Boolean(busyId) || (platform.id === 'youtube' && !youtubePolicyAcknowledged)}
                               onClick={() => void handleConnect(platform, acct.id)}
                               className="rounded-lg border border-white/10 px-2 py-1 text-[11px] text-zinc-200 hover:bg-white/[0.06] disabled:opacity-40"
                             >

@@ -359,7 +359,7 @@ export function BusinessSecurityView() {
           { title: '100% Local Execution', tag: 'Live', body: 'FastAPI, Faster-Whisper, OpenCV, and FFmpeg run locally on 127.0.0.1:8000 — raw masters stay on your disk or LAN storage.' },
           { title: 'Zero Cloud Media Uploads', tag: 'Live', body: 'Unreleased interviews, embargoes, and client raw cuts are never uploaded to third-party SaaS buckets or external inference APIs.' },
           { title: 'Zero Third-Party Model Training', tag: 'Live', body: 'Because your videos and transcripts stay on your machine, nothing is ever used to train external AI models.' },
-          { title: 'SSRF-Guarded URL Import', tag: 'Live', body: 'ingestion.py restricts yt-dlp imports to public HTTP/HTTPS hosts and blocks loopback and private network IP ranges.' },
+          { title: 'SSRF-Guarded URL Import', tag: 'Live', body: 'Direct video-file imports validate public HTTP(S) hosts and redirects, excluding private network addresses and video watch pages.' },
           { title: 'Hashed Local Sessions', tag: 'Live', body: 'Local session tokens are SHA-256 hashed in SQLite with same-origin checks protecting state-changing routes.' },
           { title: 'RBAC & Team Audit Logs', tag: 'Live', body: 'Owner/admin/editor/viewer role management (/api/teams/{id}/members) and local SQLite audit logs (/api/teams/{id}/audit-logs) are live.' },
           { title: 'External IdP SSO / SAML', tag: 'Planned', body: 'Enterprise SAML/OIDC single sign-on against external identity providers remains on the roadmap.' },

@@ -2,7 +2,7 @@ const STEPS = [
   {
     num: '01',
     title: 'Import locally',
-    body: 'Upload MP4, MOV, MKV, or WebM up to 4 GiB, or pull a public video link through yt-dlp.',
+    body: 'Upload MP4, MOV, MKV, or WebM up to 4 GiB, or import an authorized direct video-file URL.',
   },
   {
     num: '02',

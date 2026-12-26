@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import * as api from '../lib/api';
 import { socialStatusLabel } from '../lib/socialStatus';
+import { hasYouTubeAudience, youtubeAudienceOptions } from '../lib/youtubeCompliance';
+import { YouTubePublishNotice } from './YouTubePublishNotice';
 import type { SocialAccount, SocialPlatformStatus } from '../lib/types';
 
 interface TargetDraft {
@@ -20,6 +22,7 @@ interface TargetDraft {
   privacy: string;
   tiktokMode: 'inbox_draft' | 'direct_post';
   facebookFormat: 'reel' | 'video';
+  madeForKids: boolean | null;
 }
 
 function browserTimeZone(): string {
@@ -95,6 +98,8 @@ export interface SocialPublishModalProps {
   clipIndex: number;
   editRevision?: string | null;
   initialMode?: 'immediate' | 'scheduled';
+  initialPlatform?: 'youtube' | 'tiktok';
+  initialScheduledAt?: string;
   initialCaption?: string;
   onClose: () => void;
   onDone?: () => Promise<void> | void;
@@ -108,6 +113,8 @@ export function SocialPublishModal({
   clipIndex,
   editRevision = null,
   initialMode = 'immediate',
+  initialPlatform,
+  initialScheduledAt,
   initialCaption = '',
   onClose,
   onDone,
@@ -128,6 +135,7 @@ export function SocialPublishModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [copyLoaded, setCopyLoaded] = useState(false);
+  const [youtubePolicyAcknowledged, setYoutubePolicyAcknowledged] = useState(false);
   const submittingRef = useRef(false);
   const attemptRef = useRef<{ fingerprint: string; key: string }>({ fingerprint: '', key: '' });
 
@@ -148,8 +156,9 @@ export function SocialPublishModal({
     setError('');
     setLoading(true);
     setCopyLoaded(false);
+    setYoutubePolicyAcknowledged(false);
     setMode(initialMode);
-    setScheduledAt(defaultFutureLocal());
+    setScheduledAt(initialScheduledAt || defaultFutureLocal());
     setThumbnailPath(null);
     setThumbnailName('');
     submittingRef.current = false;
@@ -165,7 +174,7 @@ export function SocialPublishModal({
         setAccounts(accts);
         setPlatforms(meta.platforms || []);
         const usable = accts.filter((a) => a.status !== 'disconnected');
-        const suggestedCap = (copy?.caption || initialCaption || '').trim();
+        const suggestedCap = (initialCaption || copy?.caption || '').trim();
         const suggestedTags = (copy?.hashtags || []).join(' ');
         if (copy?.caption || copy?.hashtags?.length) setCopyLoaded(true);
 
@@ -182,10 +191,12 @@ export function SocialPublishModal({
             privacy: ttPrivs[0] || spec?.default_privacy || 'private',
             tiktokMode: 'inbox_draft',
             facebookFormat: 'reel',
+            madeForKids: null,
           };
         }
         setDrafts(nextDrafts);
-        setSelectedIds(usable[0] ? [usable[0].id] : []);
+        const first = initialPlatform ? usable.find((account) => account.platform === initialPlatform) : usable[0];
+        setSelectedIds(first ? [first.id] : []);
       })
       .catch((err) => {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load connected accounts.');
@@ -197,7 +208,10 @@ export function SocialPublishModal({
     return () => {
       cancelled = true;
     };
-  }, [open, projectId, clipIndex, initialCaption, initialMode]);
+  }, [open, projectId, clipIndex, initialCaption, initialMode, initialPlatform, initialScheduledAt]);
+
+  const hasYouTubeTargets = selectedIds.some((id) => activeAccounts.some((account) => account.id === id && account.platform === 'youtube'));
+  const audienceMissing = selectedIds.some((id) => !hasYouTubeAudience(activeAccounts.find((account) => account.id === id)?.platform || '', drafts[id]?.madeForKids));
 
   if (!open) return null;
 
@@ -243,6 +257,8 @@ export function SocialPublishModal({
       setError('Your selected accounts have changed. Select YouTube Shorts or TikTok again.');
       return;
     }
+    if (audienceMissing) { setError('Choose an audience for every selected YouTube channel.'); return; }
+    if (hasYouTubeTargets && !youtubePolicyAcknowledged) { setError('Please acknowledge the YouTube data and upload terms.'); return; }
     let schedIso: string | null = null;
     if (mode === 'scheduled') {
       if (!scheduledAt) {
@@ -264,6 +280,7 @@ export function SocialPublishModal({
         .map((t) => t.trim())
         .filter(Boolean);
       const platform_options: Record<string, unknown> = {};
+      if (acct.platform === 'youtube') Object.assign(platform_options, youtubeAudienceOptions(d?.madeForKids));
       if (acct.platform === 'tiktok') platform_options.tiktok_mode = d?.tiktokMode || 'inbox_draft';
       if (acct.platform === 'facebook') platform_options.facebook_format = d?.facebookFormat || 'reel';
       return {
@@ -582,6 +599,20 @@ export function SocialPublishModal({
                         </select>
                       </div>
 
+                      {acct.platform === 'youtube' && (
+                        <label className="block space-y-1.5">
+                          <span className="font-medium text-zinc-200">Audience for {acct.display_name || acct.username} (required)</span>
+                          <select required aria-label={`YouTube audience for ${acct.display_name || acct.username}`}
+                            value={draft.madeForKids === null ? '' : draft.madeForKids ? 'yes' : 'no'}
+                            onChange={(e) => patchDraft(id, { madeForKids: e.target.value === 'yes' ? true : e.target.value === 'no' ? false : null })}
+                            className="block w-full min-w-0 rounded-lg border border-white/10 bg-black/60 px-3 py-2 text-white">
+                            <option value="">Choose audience</option>
+                            <option value="yes">Yes, made for kids</option>
+                            <option value="no">No, not made for kids</option>
+                          </select>
+                          <span className="block text-[11px] text-zinc-400">Choose based on your video's intended audience. <a href="https://support.google.com/youtube/answer/9528076" target="_blank" rel="noopener noreferrer" className="underline text-sky-300">Audience guidance</a>.</span>
+                        </label>
+                      )}
                       {acct.platform === 'tiktok' ? (
                         <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
                           <span>TikTok mode:</span>
@@ -628,6 +659,14 @@ export function SocialPublishModal({
             </>
           )}
 
+          {hasYouTubeTargets && <>
+            <YouTubePublishNotice />
+            <label className="flex items-start gap-2 text-xs leading-relaxed text-zinc-200">
+              <input type="checkbox" checked={youtubePolicyAcknowledged} onChange={(event) => setYoutubePolicyAcknowledged(event.target.checked)} className="mt-0.5 shrink-0" />
+              I have reviewed and agree to the linked YouTube data policy and upload terms.
+            </label>
+          </>}
+          {audienceMissing && <p role="status" className="text-xs text-amber-200">Select an audience for every YouTube channel before continuing.</p>}
           {error ? (
             <p className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
               {error}
@@ -645,7 +684,7 @@ export function SocialPublishModal({
           </button>
           <button
             type="submit"
-            disabled={busy || loading || activeAccounts.length === 0 || selectedIds.length === 0}
+            disabled={busy || loading || activeAccounts.length === 0 || selectedIds.length === 0 || audienceMissing || (hasYouTubeTargets && !youtubePolicyAcknowledged)}
             className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-zinc-200 disabled:opacity-50"
           >
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
