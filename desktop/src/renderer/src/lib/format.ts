@@ -3,7 +3,7 @@ export function formatClock(seconds: number): string {
   const whole = Math.floor(seconds);
   const m = Math.floor(whole / 60);
   const s = whole % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
+  return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
 }
 
 export function formatDuration(start: number, end: number): string {
@@ -16,7 +16,7 @@ export function formatTimecode(seconds: number, fps = 30): string {
   const frames = Math.min(fps - 1, Math.floor((seconds - whole) * fps));
   const m = Math.floor(whole / 60);
   const s = whole % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}:${String(frames).padStart(2, '0')}`;
+  return `${m >= 60 ? String(Math.floor(m / 60)).padStart(2, '0') + ':' : ''}${String(m % 60).padStart(2, '0')}:${String(s).padStart(2, '0')}:${String(frames).padStart(2, '0')}`;
 }
 
 export function shortId(id: string): string {

@@ -2,7 +2,7 @@ import type { StudioView } from '../components/StudioSidebar';
 import { routeHomeIntent, type HomeIntent } from './homeIntent';
 
 /** What the Home box is for: describing a new video, clipping one, or finding ideas. */
-export type HomeMode = 'describe' | 'clip' | 'ideas';
+export type HomeMode = 'describe' | 'clip' | 'link' | 'ideas';
 /** What a described video is made as. */
 export type MakeAs = 'faceless' | 'videogen';
 
@@ -28,7 +28,7 @@ function storage(): Storage | null {
 
 export function readHomeMode(): HomeMode {
   const saved = storage()?.getItem(MODE_KEY);
-  return saved === 'clip' || saved === 'ideas' || saved === 'describe' ? saved : 'describe';
+  return saved === 'clip' || saved === 'link' || saved === 'ideas' || saved === 'describe' ? saved : 'describe';
 }
 
 export function saveHomeMode(mode: HomeMode): void {
@@ -67,6 +67,7 @@ export function routeHomePrompt({ mode, makeAs, text, hasFile }: { mode: HomeMod
   if (hasFile || /^https?:\/\//i.test(value)) return { kind: 'clip' };
   const intent = routeHomeIntent(value);
   const words = value ? value.split(/\s+/).length : 0;
+  if (mode === 'link') return { kind: 'error', message: 'Paste a direct downloadable video-file URL, or upload your original recording.' };
   if (mode === 'clip') {
     if (intent) return { kind: 'intent', intent };
     return {

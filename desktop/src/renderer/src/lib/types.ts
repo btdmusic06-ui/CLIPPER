@@ -132,6 +132,9 @@ export interface Capabilities {
     trend_research?: boolean;
     script_writer?: boolean;
     url_import: boolean;
+    source_import_max_seconds?: number;
+    source_import_max_bytes?: number;
+    extended_recordings_enabled?: boolean;
     youtube_media_import_disabled?: boolean;
     direct_media_url_only?: boolean;
     scraped_video_search_disabled?: boolean;
