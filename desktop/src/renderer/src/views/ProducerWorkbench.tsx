@@ -1,3 +1,4 @@
+import { isFreeMode } from '../lib/freeMode';
 import { useEffect, useState } from 'react';
 import {
   AudioLines,
@@ -348,9 +349,9 @@ export function ProducerWorkbench({
                   className="w-full rounded-xl border border-white/10 bg-black/60 px-2.5 py-2 text-white"
                 >
                   <option value="720p">720p</option>
-                  <option value="1080p">{isResolutionLocked('1080p', account).locked ? '1080p · Starter' : '1080p'}</option>
-                  <option value="1440p">{isResolutionLocked('1440p', account).locked ? '1440p · Pro' : '1440p (2K)'}</option>
-                  <option value="4k">{isResolutionLocked('4k', account).locked ? '4K · Pro' : '4K UHD'}</option>
+                  <option value="1080p">{isResolutionLocked('1080p', account).locked ? (isFreeMode(account) ? '1080p · unavailable' : '1080p · Starter') : '1080p'}</option>
+                  <option value="1440p">{isResolutionLocked('1440p', account).locked ? (isFreeMode(account) ? '1440p · unavailable' : '1440p · Pro') : '1440p (2K)'}</option>
+                  <option value="4k">{isResolutionLocked('4k', account).locked ? (isFreeMode(account) ? '4K · unavailable' : '4K · Pro') : '4K UHD'}</option>
                 </select>
               </label>
               <label className="space-y-1">
@@ -378,6 +379,7 @@ export function ProducerWorkbench({
                 if (!projectId) return;
                 const gate = isResolutionLocked(resolution, account);
                 if (renderNow && gate.locked && gate.requiredPlan) {
+                  if (isFreeMode(account)) { setStatus('This export resolution is unavailable on the current engine.'); return; }
                   setUpgradePrompt({ resolution, requiredPlan: gate.requiredPlan });
                   return;
                 }
@@ -393,7 +395,7 @@ export function ProducerWorkbench({
                   setProduceData(res);
                   setStatus('Producer plan complete');
                 } catch (e) {
-                  if (e instanceof api.ApiError && e.code === 'upgrade_required') {
+                  if (e instanceof api.ApiError && e.code === 'upgrade_required' && !isFreeMode(account)) {
                     setUpgradePrompt({
                       resolution,
                       requiredPlan: e.requiredPlan === 'starter' ? 'starter' : 'pro',
@@ -909,7 +911,7 @@ export function ProducerWorkbench({
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="rounded-2xl border border-white/[0.08] bg-layer-1 p-6 space-y-3">
             <h3 className="text-sm font-semibold text-white">In-Project Visual Re-Search</h3>
-            <p className="text-xs text-zinc-400">Query spoken lines or visual scenes without re-billing credits.</p>
+            <p className="text-xs text-zinc-400">Query spoken lines or visual scenes.</p>
             <div className="flex gap-2 text-xs">
               <input
                 value={projQuery}
@@ -994,7 +996,8 @@ export function ProducerWorkbench({
       ) : null}
 
       <UpgradeResolutionModal
-        open={upgradePrompt !== null}
+        open={upgradePrompt !== null && !isFreeMode(account)}
+        freeMode={isFreeMode(account)}
         resolution={upgradePrompt?.resolution ?? '4k'}
         currentPlan={account?.plan}
         requiredPlan={upgradePrompt?.requiredPlan ?? 'pro'}

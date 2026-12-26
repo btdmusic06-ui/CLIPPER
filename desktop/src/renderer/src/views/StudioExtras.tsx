@@ -1,3 +1,4 @@
+import { isFreeMode } from '../lib/freeMode';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
@@ -250,7 +251,7 @@ export function AnalyticsView({
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className={`grid grid-cols-2 ${isFreeMode(account) ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-4`}>
         <div className="rounded-2xl border border-white/[0.08] bg-layer-1 p-6">
           <p className="text-xs text-zinc-500">Total projects</p>
           <p className="mt-2 text-2xl font-bold text-white">{projects.length}</p>
@@ -270,13 +271,13 @@ export function AnalyticsView({
             {plans.filter((p) => p.status === 'planned').length} queued
           </p>
         </div>
-        <div className="rounded-2xl border border-white/[0.08] bg-layer-1 p-6">
+        {!isFreeMode(account) ? <div className="rounded-2xl border border-white/[0.08] bg-layer-1 p-6">
           <p className="text-xs text-zinc-500">Credits remaining</p>
           <p className="mt-2 text-2xl font-bold text-orange-400">{account ? account.remaining.toLocaleString() : '—'}</p>
           <p className="mt-1 text-[11px] text-zinc-500 capitalize">
             {account ? `${account.plan} plan` : 'Sign in to track'}
           </p>
-        </div>
+        </div> : null}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12">

@@ -142,7 +142,7 @@ class DesktopServeTests(unittest.TestCase):
                     "YOUTUBE_CLIENT_SECRET=yt-desktop-secret",
                     # Disallowed security overrides must be ignored.
                     "CLIPPER_ENFORCE_ENTITLEMENTS=0",
-                    "CLIPPER_FREE_MODE=1",
+                    "CLIPPER_FREE_MODE=0",
                     "PYTHONPATH=C:\\bad-path",
                 ]) + "\n",
                 encoding="utf-8",
@@ -185,14 +185,20 @@ class DesktopServeTests(unittest.TestCase):
                     self.assertEqual(payload["redirect_base_source"], "env")
                     self.assertFalse(payload["redirect_uri_ephemeral"])
                     self.assertEqual(payload["desktop_env_loaded"], [str((data_dir / ".env").resolve())])
-                    # Disallowed overrides must not unlock paid features.
-                    oauth_req = urllib.request.Request(
-                        base + "/api/social/oauth/youtube/start",
-                        data=b"{}",
-                        headers={"Content-Type": "application/json", "Origin": "app://clipper"},
+                    # Free native startup is deliberate; security enforcement and roles stay intact.
+                    with client.open(base + "/auth/me", timeout=15) as r:
+                        me = json.load(r)
+                    self.assertTrue(me["free_mode"])
+                    self.assertTrue(me["entitlements"]["enforced"])
+                    self.assertEqual(me["entitlements"]["max_resolution"], "4k")
+                    self.assertEqual(me["role"], "user")
+                    checkout_req = urllib.request.Request(
+                        base + "/api/billing/checkout",
+                        data=json.dumps({"plan":"pro","interval":"month"}).encode(),
+                        headers={"Content-Type":"application/json", "Origin":"app://clipper"},
                     )
                     with self.assertRaises(urllib.error.HTTPError) as ctx:
-                        client.open(oauth_req, timeout=15)
+                        client.open(checkout_req, timeout=15)
                     self.assertEqual(ctx.exception.code, 403)
                 finally:
                     _stop(proc)

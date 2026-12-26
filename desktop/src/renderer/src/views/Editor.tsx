@@ -1,3 +1,4 @@
+import { isFreeMode } from '../lib/freeMode';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -977,6 +978,7 @@ export function Editor({
     const targetRes = overrideRes ?? resolution;
     const gate = isResolutionLocked(targetRes, account ?? null);
     if (gate.locked && gate.requiredPlan) {
+      if (isFreeMode(account)) { setStatus('This export resolution is unavailable on the current engine.'); return null; }
       setUpgradePrompt({ resolution: targetRes, requiredPlan: gate.requiredPlan });
       return null;
     }
@@ -1011,7 +1013,7 @@ export function Editor({
       onNotify?.(`Revision ${shortId(result.revision)} rendered in ${targetRes === '4k' ? '4K UHD' : targetRes}.`, 'success');
       return { download: result.download, revision: result.revision, resolution: targetRes };
     } catch (error) {
-      if (error instanceof api.ApiError && error.code === 'upgrade_required') {
+      if (error instanceof api.ApiError && error.code === 'upgrade_required' && !isFreeMode(account)) {
         const reqPlan = error.requiredPlan === 'starter' ? 'starter' : 'pro';
         setUpgradePrompt({ resolution: targetRes, requiredPlan: reqPlan, upgradeUrl: error.upgradeUrl });
         setStatus(`Upgrade to ${reqPlan === 'pro' ? 'Pro' : 'Starter'} for ${targetRes === '4k' ? '4K' : targetRes} export`);
@@ -1031,6 +1033,7 @@ export function Editor({
     setExportOpen(false);
     const gate = isResolutionLocked(targetRes, account ?? null);
     if (gate.locked && gate.requiredPlan) {
+      if (isFreeMode(account)) { setStatus('This export resolution is unavailable on the current engine.'); return; }
       setUpgradePrompt({ resolution: targetRes, requiredPlan: gate.requiredPlan });
       return;
     }
@@ -1058,7 +1061,7 @@ export function Editor({
         );
       }
     } catch (err) {
-      if (err instanceof api.ApiError && err.code === 'upgrade_required') {
+      if (err instanceof api.ApiError && err.code === 'upgrade_required' && !isFreeMode(account)) {
         setUpgradePrompt({
           resolution: targetRes,
           requiredPlan: err.requiredPlan === 'starter' ? 'starter' : 'pro',
@@ -1321,9 +1324,9 @@ export function Editor({
             aria-label="Export resolution"
           >
             <option value="720p">720p</option>
-            <option value="1080p">{isResolutionLocked('1080p', account ?? null).locked ? '1080p · Starter' : '1080p'}</option>
-            <option value="1440p">{isResolutionLocked('1440p', account ?? null).locked ? '1440p · Pro' : '1440p (2K)'}</option>
-            <option value="4k">{isResolutionLocked('4k', account ?? null).locked ? '4K · Pro' : '4K UHD'}</option>
+            <option value="1080p">{isResolutionLocked('1080p', account ?? null).locked ? (isFreeMode(account) ? '1080p · unavailable' : '1080p · Starter') : '1080p'}</option>
+            <option value="1440p">{isResolutionLocked('1440p', account ?? null).locked ? (isFreeMode(account) ? '1440p · unavailable' : '1440p · Pro') : '1440p (2K)'}</option>
+            <option value="4k">{isResolutionLocked('4k', account ?? null).locked ? (isFreeMode(account) ? '4K · unavailable' : '4K · Pro') : '4K UHD'}</option>
           </select>
 
           <button
@@ -1385,7 +1388,7 @@ export function Editor({
                   <span>Download 1440p (2K)</span>
                   {isResolutionLocked('1440p', account ?? null).locked ? (
                     <span className="inline-flex items-center gap-0.5 rounded-full border border-orange-400/35 bg-orange-400/10 px-1.5 py-0.5 font-mono text-[9px] text-orange-300">
-                      <Lock className="h-2.5 w-2.5" /> Pro
+                      <Lock className="h-2.5 w-2.5" /> {isFreeMode(account) ? 'Unavailable' : 'Pro'}
                     </span>
                   ) : (
                     <span className="font-mono text-[10px] text-orange-300">QHD</span>
@@ -1399,7 +1402,7 @@ export function Editor({
                   <span>Download 4K Ultra HD</span>
                   {isResolutionLocked('4k', account ?? null).locked ? (
                     <span className="inline-flex items-center gap-0.5 rounded-full border border-orange-400/35 bg-orange-400/10 px-1.5 py-0.5 font-mono text-[9px] text-orange-300">
-                      <Lock className="h-2.5 w-2.5" /> Pro
+                      <Lock className="h-2.5 w-2.5" /> {isFreeMode(account) ? 'Unavailable' : 'Pro'}
                     </span>
                   ) : (
                     <span className="font-mono text-[10px] text-orange-300">UHD</span>
@@ -3180,7 +3183,8 @@ export function Editor({
       />
 
       <UpgradeResolutionModal
-        open={upgradePrompt !== null}
+        open={upgradePrompt !== null && !isFreeMode(account)}
+        freeMode={isFreeMode(account)}
         resolution={upgradePrompt?.resolution ?? '4k'}
         currentPlan={account?.plan}
         requiredPlan={upgradePrompt?.requiredPlan ?? 'pro'}

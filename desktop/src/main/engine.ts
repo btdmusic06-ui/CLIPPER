@@ -120,6 +120,7 @@ export class EngineSupervisor {
       const pathKey = Object.keys(env).find((key) => key.toLowerCase() === 'path') ?? 'Path';
       env[pathKey] = [...engine.pathEntries, env[pathKey] ?? ''].join(';');
       Object.assign(env, {
+        CLIPPER_FREE_MODE: '1', // Native Studio never requires purchased processing credits.
         CLIPPER_DATA: dataRoot(),
         CLIPPER_HOME: engine.home,
         CLIPPER_BIN: engine.ffmpegBin,

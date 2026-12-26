@@ -620,6 +620,15 @@ def billing_status(path: Path | str | None = None) -> dict[str, Any]:
         mode = 'test'
         configured = True
 
+    if accounts.free_mode():
+        # Never market or enable purchases during free operation. Existing Stripe
+        # linkage/portal and authenticated admin history remain intact.
+        return {'configured': configured, 'mode': mode, 'webhook_configured': bool(wh),
+                'free_mode': True, 'plans': [{'id': 'free', 'name': 'Free',
+                'minutes': 0, 'monthly_price_usd': 0, 'annual_price_usd': 0,
+                'checkout_enabled': False, 'entitlements': auth.entitlements_for_plan('free')}],
+                'credit_packs': []}
+
     db_plans = {p['plan_id']: p for p in get_plan_configs(path)} if path is not None else {}
     packs = get_credit_packs(path) if path is not None else []
     plans_out: list[dict[str, Any]] = []
@@ -714,6 +723,7 @@ def billing_me(path: Path | str, account: dict[str, Any]) -> dict[str, Any]:
             'allowance_period': account.get('allowance_period', accounts.allowance_period(account.get('plan'))),
             'unlimited': bool(account.get('unlimited') or accounts.is_admin_account(account)),
             'retention_days': account.get('retention_days', 90),
+            'free_mode': accounts.free_mode(),
         },
         'entitlements': auth.entitlements_for_plan(account.get('plan'), is_admin=accounts.is_admin_account(account)),
         'subscription': sub,
@@ -728,6 +738,8 @@ def billing_me(path: Path | str, account: dict[str, Any]) -> dict[str, Any]:
 
 
 def create_checkout_session(path: Path | str, account: dict[str, Any], plan: str, interval: str = 'month') -> dict[str, Any]:
+    if accounts.free_mode():
+        raise HTTPException(403, detail={'code': 'free_mode', 'message': 'CLIPEX is free. Purchases are disabled.'})
     clean_plan = (plan or '').strip().lower()
     clean_interval = (interval or 'month').strip().lower()
     if clean_plan not in ('starter', 'pro', 'business') or clean_interval not in ('month', 'year'):
@@ -913,6 +925,8 @@ def _extract_plan_interval(sub_obj: Any, path: Path | str | None = None) -> tupl
 
 
 def create_credit_pack_checkout(path: Path | str, account: dict[str, Any], pack_id: str, currency: str = 'eur') -> dict[str, Any]:
+    if accounts.free_mode():
+        raise HTTPException(403, detail={'code': 'free_mode', 'message': 'CLIPEX is free. Purchases are disabled.'})
     if not is_feature_flag_enabled(path, 'credit_packs', default=True):
         raise HTTPException(403, 'Credit pack purchases are currently disabled.')
     pack = next((p for p in get_credit_packs(path, active_only=True) if p['pack_id'] == pack_id), None)

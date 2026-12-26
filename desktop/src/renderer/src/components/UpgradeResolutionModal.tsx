@@ -5,6 +5,7 @@ import type { ExportResolution } from '../lib/types';
 
 export function UpgradeResolutionModal({
   open,
+  freeMode = true,
   resolution = null,
   currentPlan,
   requiredPlan: _requiredPlan,
@@ -12,6 +13,7 @@ export function UpgradeResolutionModal({
   onClose,
 }: {
   open: boolean;
+  freeMode?: boolean;
   resolution?: ExportResolution | null;
   currentPlan?: string;
   requiredPlan?: 'starter' | 'pro';
@@ -22,7 +24,7 @@ export function UpgradeResolutionModal({
   const [busyPlan, setBusyPlan] = useState<'starter' | 'pro' | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
-  if (!open) return null;
+  if (!open || freeMode) return null;
 
   const plan = (currentPlan || 'free').toLowerCase();
   const resHeadline =
@@ -35,6 +37,7 @@ export function UpgradeResolutionModal({
           : 'HD';
 
   async function startCheckout(targetPlan: 'starter' | 'pro', targetInterval: 'month' | 'year') {
+    if (freeMode) return;
     setCheckoutError(null);
     setBusyPlan(targetPlan);
     try {

@@ -46,12 +46,14 @@ import type {
 
 const accountSchema = z.object({
   creative_owner_id: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  free_mode: z.boolean().optional(),
   email: z.string(),
   plan: z.string(),
   used: z.number(),
   allowance: z.number(),
   remaining: z.number(),
   entitlements: z.object({
+    free_mode: z.boolean().optional(),
     plan: z.string().optional(),
     minutes: z.number().optional(),
     max_resolution: z.enum(['720p', '1080p', '1440p', '4k']).optional(),

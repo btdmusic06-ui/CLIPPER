@@ -169,6 +169,8 @@ def _watch_pid() -> int | None:
 
 
 def main() -> None:
+    # The distributed native Studio is free; no inherited paid-mode override.
+    os.environ["CLIPPER_FREE_MODE"] = "1"
     load_desktop_env()
     preferred = preferred_desktop_port()
     # Binding in the actual serving process avoids a check-then-bind race and

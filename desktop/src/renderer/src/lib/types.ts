@@ -4,6 +4,7 @@ import type { CaptionStyleId } from './format';
 export type ExportResolution = '720p' | '1080p' | '1440p' | '4k';
 
 export interface AccountEntitlements {
+  free_mode?: boolean;
   plan?: string;
   minutes?: number;
   max_resolution?: ExportResolution;
@@ -14,6 +15,7 @@ export interface AccountEntitlements {
 }
 
 export interface Account {
+  free_mode?: boolean;
   creative_owner_id?: string;
   email: string;
   role?: string;

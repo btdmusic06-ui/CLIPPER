@@ -174,7 +174,7 @@ def _local_path(root: Path, key: str) -> Path:
 
 
 def _quota_gb_for_plan(db_path: Path | str, plan: str | None) -> int:
-    canonical = accounts.normalize_plan(plan)
+    canonical = accounts.entitlement_plan(plan)
     try:
         with closing(connect(db_path)) as c:
             has_cfg = c.execute(
@@ -217,6 +217,8 @@ def check_quota(db_path: Path | str, owner_id: str, plan: str | None, additional
         return
     usage = user_storage_usage(db_path, owner_id, plan)
     if usage['used_bytes'] + additional_bytes > usage['quota_bytes']:
+        if accounts.free_mode():
+            raise HTTPException(507, f"Storage capacity ({usage['quota_gb']} GB) reached. Delete older files and retry.")
         raise HTTPException(
             402,
             detail={

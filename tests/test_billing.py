@@ -459,21 +459,23 @@ def test_free_mode_gives_every_account_business_limits(billing_env, monkeypatch:
     assert ent['features'] == sorted(auth.BUSINESS_FEATURES)
     assert auth.api_rate_limit_for_plan('free') == 300
 
-    # 1500 minutes a month, and usage resets on the calendar month (no Stripe renewal in free mode)
-    assert accounts.charge(path, uid, 1500) is True
-    assert accounts.charge(path, uid, 1) is False
-    assert accounts.account(path, uid)['remaining'] == 0
+    # Free processing never consumes or resets the user's historical credit data.
     with accounts.closing(accounts.connect(path)) as c, c:
-        c.execute("UPDATE accounts SET usage_date='2000-01-15' WHERE id=?", (uid,))
-    assert accounts.account(path, uid)['remaining'] == 1500
-    assert accounts.charge(path, uid, 30) is True
-    assert accounts.account(path, uid)['used'] == 30
+        c.execute("UPDATE accounts SET used=97, extra_credits=23, usage_date='2000-01-15' WHERE id=?", (uid,))
+    assert accounts.charge(path, uid, 1500) is True
+    assert accounts.charge(path, uid, 1) is True
+    assert accounts.refund(path, uid, 30) is True
+    assert not accounts.charge(path, 'unknown', 1)
+    with accounts.closing(accounts.connect(path)) as c:
+        row = c.execute('SELECT used, extra_credits, usage_date, plan FROM accounts WHERE id=?', (uid,)).fetchone()
+        assert tuple(row) == (97, 23, '2000-01-15', 'free')
 
     # Turning the switch off restores the stored plan's limits
     monkeypatch.delenv('CLIPPER_FREE_MODE')
     acct = accounts.account(path, uid)
-    assert acct['allowance'] == 120
+    assert acct['allowance'] == 143
     assert acct['allowance_period'] == 'day'
+    assert acct['extra_credits'] == 23
     assert not auth.has_feature(acct, 'ai_producer')
 
 
@@ -534,3 +536,47 @@ def test_admin_unlimited_allowance_and_entitlement_bypass(billing_env, monkeypat
     assert env_acct['unlimited'] is True
     auth.enforce_resolution(env_acct, '4k')
     auth.enforce_feature(env_acct, 'teams')
+
+
+def test_free_launch_no_credit_requirement_or_purchase_and_bounded_queue(billing_env, monkeypatch):
+    client = TestClient(api.app)
+    _register_and_login(client, 'free-launch@example.com')
+    path = api.db_path()
+    uid = accounts.overview(path)[0]['id']
+    with accounts.closing(accounts.connect(path)) as c, c:
+        c.execute("UPDATE accounts SET used=5000, extra_credits=17, usage_date='2026-12-01' WHERE id=?", (uid,))
+    billing.record_usage(path, uid, 11, 'history')
+    billing.record_credit_tx(path, uid, -11, 'history', 'Historical use')
+    before = (billing.list_usage_ledger(path, uid), billing.list_credit_transactions(path, uid))
+    monkeypatch.setenv('CLIPPER_FREE_MODE', '1')
+    monkeypatch.setenv('STRIPE_SECRET_KEY', 'sk_test_mock_only_no_network')
+    monkeypatch.setenv('STRIPE_PRICE_PRO_MONTHLY', 'price_mock')
+    with patch('stripe.Customer.create', side_effect=AssertionError('Must never contact Stripe')), patch('stripe.checkout.Session.create', side_effect=AssertionError('Must never create Checkout')):
+        for route, payload in [('/api/billing/checkout', {'plan':'pro','interval':'month'}), ('/api/billing/credits/checkout', {'pack_id':'test'})]:
+            denied=client.post(route,json=payload)
+            assert denied.status_code == 403, denied.text
+            assert denied.json()['detail']['code'] == 'free_mode'
+        catalog=client.get('/api/billing/status').json()
+        assert catalog['free_mode'] and catalog['credit_packs']==[]
+        assert [p['id'] for p in catalog['plans']]==['free']
+        assert all(not p['checkout_enabled'] for p in catalog['plans'])
+    assert client.get('/auth/me').json()['entitlements']['max_resolution']=='4k'
+    # Real checked local file; pause only worker submission to deterministically exercise queue admission.
+    vid=billing_env['tmp']/'free.mp4'
+    _make_tiny_video(vid, duration=2)
+    with patch.object(api.pool, 'submit') as submit:
+        for _ in range(2):
+            with vid.open('rb') as f:
+                r=client.post('/projects',files={'video':('free.mp4',f,'video/mp4')},data={'transcript':json.dumps([{'start':.1,'end':1.5,'text':'hello'}])})
+            assert r.status_code==202, r.text
+            assert r.json()['billed_minutes']==0
+        with vid.open('rb') as f:
+            r=client.post('/projects',files={'video':('free.mp4',f,'video/mp4')})
+        assert r.status_code==429,r.text
+        assert submit.call_count==2
+    with accounts.closing(accounts.connect(path)) as c:
+        row=c.execute('SELECT used,extra_credits,usage_date,plan FROM accounts WHERE id=?',(uid,)).fetchone()
+        assert tuple(row)==(5000,17,'2026-12-01','free')
+    assert before==(billing.list_usage_ledger(path,uid),billing.list_credit_transactions(path,uid))
+    # Owner records are still protected; paid checkout guard applies only after auth.
+    assert TestClient(api.app).get('/auth/me').status_code==401
