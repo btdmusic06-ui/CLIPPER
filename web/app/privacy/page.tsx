@@ -20,7 +20,7 @@ export default function PrivacyPage() {
         <header>
           <Kicker>Legal &amp; GDPR</Kicker>
           <h1 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-white">Privacy Policy</h1>
-          <p className="mt-2 text-sm text-zinc-400">Last updated: December 25, 2026</p>
+          <p className="mt-2 text-sm text-zinc-400">Last updated: December 26, 2026</p>
         </header>
 
         <section className="space-y-3 text-sm leading-relaxed">
