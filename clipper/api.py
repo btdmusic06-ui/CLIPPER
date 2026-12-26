@@ -13,7 +13,7 @@ from clipper import media_env
 from clipper import ingestion
 from clipper import vision
 from clipper import faceless
-from clipper import caption_translate, cutout, script_writer, trends, video_tools, voice_studio
+from clipper import caption_translate, creative_video, cutout, script_writer, trends, video_tools, voice_studio
 from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, social, social_api, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
 from clipper.engine import candidates
 from clipper.caption_policy import CaptionMode, cached_source, inspect_source, policy_fields
@@ -165,9 +165,10 @@ def _authenticate_upload_token(request: Request) -> dict | None:
     upload_token = (request.headers.get('x-clipper-upload-token') or '').strip()
     if not upload_token:
         return None
-    if request.method != 'POST' or not any(
-        request.url.path == prefix or request.url.path.startswith(prefix)
-        for prefix in _DIRECT_UPLOAD_PATH_PREFIXES
+    if request.method != 'POST' or not (
+        request.url.path == '/api/creative/video/projects'
+        or any(request.url.path == prefix or request.url.path.startswith(prefix)
+               for prefix in _DIRECT_UPLOAD_PATH_PREFIXES)
     ):
         raise HTTPException(403, 'Upload token is only valid for direct upload POST endpoints')
     try:
@@ -287,6 +288,8 @@ def require_admin(account: dict = Depends(current_account)):
 
 def public_account(info):
     out = {k: info[k] for k in ('email', 'plan', 'used', 'allowance', 'remaining')}
+    if info.get('id'):
+        out['creative_owner_id'] = creative_video.workspace_owner_id(info['id'])
     out['display_name'] = info.get('display_name', '')
     out['role'] = info.get('role', 'user')
     out['extra_credits'] = info.get('extra_credits', 0)
@@ -1447,6 +1450,10 @@ def recover_interrupted():
         cleanup_expired_projects(qdb, ROOT)
     except Exception:
         pass
+    try:
+        creative_video.cleanup_expired(qdb, ROOT, default_days=max(1, int(os.environ.get('CLIPPER_RETENTION_DAYS') or 90)))
+    except Exception:
+        pass
     recovered_set: set[str] = set()
     try:
         def _resubmit(item: dict):
@@ -2556,6 +2563,73 @@ async def api_cutout(image: UploadFile = File(...), account: dict = Depends(curr
     return Response(content=png, media_type='image/png', headers={'Content-Disposition': 'attachment; filename="clipex-cutout.png"'})
 
 
+# --- Creative Studio deterministic photo-to-video exports ---
+# Added after same_origin so this exact upload route is bounded before body buffering.
+app.add_middleware(creative_video.UploadBodyLimit)
+
+@app.get('/api/creative/video/status')
+def api_creative_video_status(account: dict = Depends(current_account)):
+    return creative_video.options()
+
+
+@app.get('/api/creative/video/projects')
+def api_creative_video_list(account: dict = Depends(current_account)):
+    return {'projects': creative_video.list_projects(db_path(), account['id'])}
+
+
+@app.post('/api/creative/video/projects', status_code=202)
+def api_creative_video_create(
+    files: list[UploadFile] = File(...),
+    aspect_ratio: str = Form('9:16'),
+    motion: str = Form('zoom_in'),
+    transition: str = Form('crossfade'),
+    fit: str = Form('cover'),
+    seconds_per_photo: float = Form(3.0),
+    account: dict = Depends(current_account),
+):
+    return creative_video.create_project(
+        db_path(), ROOT, account['id'], [file.file for file in files],
+        aspect_ratio=aspect_ratio, motion=motion, transition=transition,
+        fit=fit, seconds_per_photo=seconds_per_photo,
+    )
+
+
+@app.get('/api/creative/video/projects/{job_id}')
+def api_creative_video_project(job_id: str, account: dict = Depends(current_account)):
+    return creative_video.get_project(db_path(), job_id, account['id'])
+
+
+@app.get('/api/creative/video/projects/{job_id}/media')
+def api_creative_video_media(
+    job_id: str,
+    variant: Literal['output', 'poster'] = 'output',
+    download: int = 0,
+    account: dict = Depends(current_account),
+):
+    target = creative_video.resolve_media(db_path(), ROOT, job_id, account['id'], variant)
+    mime = 'video/mp4' if variant == 'output' else 'image/jpeg'
+    name = f'clipex-photo-video-{job_id[:8]}{target.suffix}'
+    return FileResponse(
+        target, media_type=mime,
+        headers={
+            'Content-Disposition': f'{"attachment" if download else "inline"}; filename="{name}"',
+            'Cache-Control': 'private, no-store',
+            'CDN-Cache-Control': 'no-store',
+            'Vercel-CDN-Cache-Control': 'no-store',
+        },
+    )
+
+
+@app.post('/api/creative/video/projects/{job_id}/open-in-editor')
+def api_creative_video_open_in_editor(job_id: str, account: dict = Depends(current_account)):
+    return creative_video.promote_to_editor(db_path(), ROOT, job_id, account['id'])
+
+
+@app.delete('/api/creative/video/projects/{job_id}')
+def api_creative_video_delete(job_id: str, account: dict = Depends(current_account)):
+    return creative_video.delete_project(db_path(), ROOT, job_id, account['id'])
+
+
 # --- Video quick tools (stabilize, slow motion, resize, remove background) ---
 
 @app.get('/api/video-tools/status')
@@ -3148,6 +3222,7 @@ def api_account_export(account: dict = Depends(current_account)):
         'exported_at': accounts._utc_now(),
         'account': public_account(account),
         'projects': projects,
+        'creative_photo_videos': creative_video.list_projects(qdb, aid),
         'exports': billing.list_exports(qdb, aid, limit=100),
         'jobs': queue_worker.list_jobs(qdb, owner=aid, limit=100),
         'usage_ledger': billing.list_usage_ledger(qdb, aid, limit=100),
@@ -3169,28 +3244,29 @@ def api_delete_account(body: DeleteAccountRequest, response: Response, account: 
     if not accounts.verify_by_id(db_path(), aid, body.password):
         raise HTTPException(401, 'Password confirmation failed')
     qdb = db_path()
-    social.forget_owner(qdb, aid)
-    with closing(db()) as c:
-        pids = [r[0] for r in c.execute('SELECT id FROM jobs WHERE owner=?', (aid,))]
-    for pid in pids:
-        shutil.rmtree(ROOT / pid, ignore_errors=True)
-        queue_worker.delete_project_jobs(qdb, pid)
-    storage.delete_user_objects(qdb, ROOT, aid)
-    with closing(db()) as c, c:
-        c.execute('DELETE FROM jobs WHERE owner=?', (aid,))
-        for tbl in ('subscriptions', 'usage_ledger', 'credit_transactions', 'invoices', 'notifications', 'exports', 'editing_templates', 'support_tickets'):
-            try:
-                c.execute(f'DELETE FROM {tbl} WHERE account_id=?', (aid,))
-            except Exception:
-                pass
-        # Webhook records hold links to published videos.
-        for tbl in ('api_keys', 'webhook_deliveries', 'webhooks'):
-            try:
-                c.execute(f'DELETE FROM {tbl} WHERE owner=?', (aid,))
-            except sqlite3.OperationalError:  # never used here, so the table does not exist
-                pass
-    admin.log_admin_action(qdb, aid, 'gdpr.account_deleted', target_user_id=aid, resource_type='account', resource_id=aid)
-    accounts.delete_account(qdb, aid)
+    with creative_video.account_deletion(qdb, ROOT, aid):
+        social.forget_owner(qdb, aid)
+        with closing(db()) as c:
+            pids = [r[0] for r in c.execute('SELECT id FROM jobs WHERE owner=?', (aid,))]
+        for pid in pids:
+            shutil.rmtree(ROOT / pid, ignore_errors=True)
+            queue_worker.delete_project_jobs(qdb, pid)
+        storage.delete_user_objects(qdb, ROOT, aid)
+        with closing(db()) as c, c:
+            c.execute('DELETE FROM jobs WHERE owner=?', (aid,))
+            for tbl in ('subscriptions', 'usage_ledger', 'credit_transactions', 'invoices', 'notifications', 'exports', 'editing_templates', 'support_tickets'):
+                try:
+                    c.execute(f'DELETE FROM {tbl} WHERE account_id=?', (aid,))
+                except Exception:
+                    pass
+            # Webhook records hold links to published videos.
+            for tbl in ('api_keys', 'webhook_deliveries', 'webhooks'):
+                try:
+                    c.execute(f'DELETE FROM {tbl} WHERE owner=?', (aid,))
+                except sqlite3.OperationalError:  # never used here, so the table does not exist
+                    pass
+        admin.log_admin_action(qdb, aid, 'gdpr.account_deleted', target_user_id=aid, resource_type='account', resource_id=aid)
+        accounts.delete_account(qdb, aid)
     _clear_session_cookie(response)
     return {'deleted': True}
 
