@@ -51,6 +51,47 @@ export interface FileBytes {
   bytes: Uint8Array;
 }
 
+export type EffectFormat = 'mov' | 'wav' | 'cube';
+
+export interface EffectFileRequest {
+  name: string;
+  kind: string;
+  /** Identifies the exact settings, so the same settings reuse the same file. */
+  hash: string;
+  format: EffectFormat;
+}
+
+export interface EffectClipRequest extends EffectFileRequest {
+  width: number;
+  height: number;
+  fps: number;
+  frames: number;
+}
+
+export interface EffectApplyRequest {
+  /** A finished effect file. */
+  effect: string;
+  kind: string;
+  width: number;
+  height: number;
+  /** When the effect begins, in seconds. Looks and overlays always cover the whole clip. */
+  start: number;
+}
+
+/** Makes effect files in Videos/CLIPEX Effects and drags them into other programs. */
+export interface EffectsBridge {
+  write: (request: EffectFileRequest, bytes: Uint8Array) => Promise<string>;
+  begin: (request: EffectClipRequest) => Promise<{ path: string } | { job: string }>;
+  frame: (job: string, bytes: Uint8Array) => Promise<void>;
+  finish: (job: string) => Promise<string>;
+  cancel: (job: string) => Promise<void>;
+  /** Makes a new video from the clip with the effect on it. The clip itself is not changed. */
+  apply: (request: EffectApplyRequest, clip: File) => Promise<string>;
+  cancelApply: () => Promise<void>;
+  reveal: (path: string) => Promise<void>;
+  drag: (path: string, picture: string) => void;
+}
+
 export interface ClipperBridge {
   info: () => Promise<AppInfo>;
   updateStatus: () => Promise<UpdateStatus>;
@@ -66,6 +107,8 @@ export interface ClipperBridge {
   pickFile: (kind: 'video' | 'logo' | 'audio' | 'media') => Promise<PickedFile | null>;
   readPickedFile: (path: string) => Promise<FileBytes>;
   openExternal: (url: string) => Promise<void>;
+  /** Missing in Windows apps from before Effects. */
+  effects?: EffectsBridge;
   on: <K extends IpcEventName>(event: K, listener: (payload: IpcEvents[K]) => void) => () => void;
 }
 

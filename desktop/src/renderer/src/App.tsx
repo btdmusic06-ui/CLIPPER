@@ -49,6 +49,7 @@ const SocialAccountsView = lazy(() => import('./views/SocialAccountsView').then(
 const TeamsView = lazy(() => import('./views/TeamsView').then((m) => ({ default: m.TeamsView })));
 const VideoGenView = lazy(() => import('./views/VideoGenView').then((m) => ({ default: m.VideoGenView })));
 const FacelessView = lazy(() => import('./views/FacelessView').then((m) => ({ default: m.FacelessView })));
+const EffectsView = lazy(() => import('./views/EffectsView').then((m) => ({ default: m.EffectsView })));
 const OpenMotionView = lazy(() => import('./views/OpenMotionView').then((m) => ({ default: m.OpenMotionView })));
 
 const viewFallback = (
@@ -116,6 +117,7 @@ const VIEW_TITLE: Record<StudioView, string> = {
   editor: 'AI Editor',
   brand: 'Brand kit',
   assets: 'Asset library',
+  effects: 'Effects',
   calendar: 'Calendar',
   analytics: 'Analytics',
   socials: 'Social accounts',
@@ -887,6 +889,8 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
 
           {view === 'brand' ? <BrandKitView initialSection="templates" onNotify={notify} /> : null}
           {view === 'assets' ? <BrandKitView initialSection="assets" onNotify={notify} /> : null}
+
+          {view === 'effects' ? <EffectsView projects={projects} onNotify={notify} /> : null}
 
           {view === 'calendar' ? (
             <CalendarView
