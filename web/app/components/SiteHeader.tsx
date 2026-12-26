@@ -314,7 +314,7 @@ export function SiteHeader() {
                     {account.display_name || account.email}
                   </span>
                   <span className="rounded-full bg-violet-500/15 border border-violet-400/35 px-2 py-0.5 text-[10px] font-mono uppercase text-violet-200">
-                    {planLabel(account.plan)}
+                    {CLIPEX_FREE || account.free_mode ? 'Free' : planLabel(account.plan)}
                   </span>
                   <ChevronDown
                     className={'w-3.5 h-3.5 text-zinc-400 transition-transform ' + (accountMenuOpen ? 'rotate-180' : '')}
@@ -349,9 +349,9 @@ export function SiteHeader() {
                         className="flex items-center gap-2 rounded-[14px] px-3 py-2 text-[13px] text-zinc-200 hover:bg-white/[0.06] hover:text-white"
                       >
                         <CreditCard className="w-4 h-4 text-zinc-400" />
-                        Billing &amp; Plan
+                        {CLIPEX_FREE || account.free_mode ? 'Account & security' : 'Billing & Plan'}
                       </Link>
-                      {!CLIPEX_FREE && normalizePlan(account.plan) !== 'business' ? (
+                      {!CLIPEX_FREE && !account.free_mode && normalizePlan(account.plan) !== 'business' ? (
                         <Link
                           href="/pricing"
                           role="menuitem"

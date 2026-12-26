@@ -144,9 +144,9 @@ export function PricingTiers() {
   if (CLIPEX_FREE) {
     return (
       <div className="max-w-xl mx-auto rounded-[22px] border border-violet-400/30 bg-[#0B0B0F] p-7 sm:p-9 text-center">
-        <h2 className="text-2xl sm:text-3xl font-bold text-white">Free while we grow</h2>
+        <h2 className="text-2xl sm:text-3xl font-bold text-white">Free Studio</h2>
         <p className="mt-2 text-[14px] text-zinc-400">
-          Everyone gets everything in CLIPEX at no cost. Paid plans will return later, and we&apos;ll tell you before anything changes.
+          Use available CLIPEX editing features at no cost. Processing depends on engine capacity and supported media.
         </p>
         <ul className="mt-6 space-y-2.5 text-left">
           {FREE_OFFER.map((item) => (

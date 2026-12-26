@@ -202,7 +202,7 @@ def _format_account(r, c: sqlite3.Connection | None = None) -> dict:
     period = allowance_period(limits_plan)
     used = int(r['used'] or 0)
     usage_date = r['usage_date'] if 'usage_date' in keys else None
-    if not is_admin and _usage_rolled(period, usage_date):
+    if not is_admin and not free_mode() and _usage_rolled(period, usage_date):
         used = 0
     return {
         'id': r['id'],
@@ -290,6 +290,9 @@ def charge(path, id, minutes):
         r = c.execute('SELECT email,role,plan,used,extra_credits,usage_date FROM accounts WHERE id=?', (id,)).fetchone()
         if not r:
             return False
+        # Free operation must not consume or reset historical paid usage or credits.
+        if free_mode():
+            return True
         if is_admin_account(r):
             c.execute('UPDATE accounts SET used=used+?, last_active_at=? WHERE id=?', (minutes, _utc_now(), id))
             return True
@@ -320,6 +323,8 @@ def refund(path, id, minutes):
         raise ValueError('Positive integer minutes required')
     with closing(connect(path)) as c, c:
         c.execute('BEGIN IMMEDIATE')
+        if free_mode():
+            return c.execute('SELECT 1 FROM accounts WHERE id=?', (id,)).fetchone() is not None
         c.execute('UPDATE accounts SET used=MAX(0,used-?) WHERE id=?', (minutes, id))
         return c.total_changes > 0
 

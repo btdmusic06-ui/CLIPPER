@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { AlertTriangle, Lock, Sparkles, X } from 'lucide-react';
 import { useAuth, type UpgradePrompt } from './AuthProvider';
 import { planLabel } from '../lib/authClient';
+import { CLIPEX_FREE } from '../lib/freeMode';
 
 export function UpgradeGate({
   feature,
@@ -25,6 +26,10 @@ export function UpgradeGate({
 
   if (hasFeature) {
     return <>{children}</>;
+  }
+
+  if (CLIPEX_FREE || account?.free_mode) {
+    return fallback !== undefined ? <>{fallback}</> : <p className="text-sm text-zinc-400">This feature is unavailable on the current engine.</p>;
   }
 
   if (fallback !== undefined) {

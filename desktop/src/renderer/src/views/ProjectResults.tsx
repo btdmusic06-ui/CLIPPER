@@ -1,3 +1,4 @@
+import { isFreeMode } from '../lib/freeMode';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -224,6 +225,7 @@ export function ProjectResults({
     setDownloadMenuClip(null);
     const gate = isResolutionLocked(res, account);
     if (gate.locked && gate.requiredPlan) {
+      if (isFreeMode(account)) { onNotify?.('This export resolution is unavailable on the current engine.', 'error'); return; }
       setUpgradePrompt({ resolution: res, requiredPlan: gate.requiredPlan });
       return;
     }
@@ -248,7 +250,7 @@ export function ProjectResults({
         );
       }
     } catch (err) {
-      if (err instanceof api.ApiError && err.code === 'upgrade_required') {
+      if (err instanceof api.ApiError && err.code === 'upgrade_required' && !isFreeMode(account)) {
         const reqPlan = err.requiredPlan === 'starter' ? 'starter' : 'pro';
         setUpgradePrompt({ resolution: res, requiredPlan: reqPlan, upgradeUrl: err.upgradeUrl });
       } else {
@@ -1024,7 +1026,7 @@ export function ProjectResults({
                                   </div>
                                   {gate.locked ? (
                                     <span className="inline-flex items-center gap-1 rounded-full border border-orange-400/35 bg-orange-400/10 px-2 py-0.5 font-mono text-[10px] text-orange-300">
-                                      <Lock className="h-2.5 w-2.5" /> {opt.badge}
+                                      <Lock className="h-2.5 w-2.5" /> {isFreeMode(account) ? 'Unavailable' : opt.badge}
                                     </span>
                                   ) : (
                                     <span className="rounded-full bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] text-zinc-400">
@@ -1211,7 +1213,7 @@ export function ProjectResults({
                               </div>
                               {gate.locked ? (
                                 <span className="inline-flex items-center gap-1 rounded-full border border-orange-400/35 bg-orange-400/10 px-1.5 py-0.5 font-mono text-[10px] text-orange-300">
-                                  <Lock className="h-2.5 w-2.5" /> {opt.badge}
+                                  <Lock className="h-2.5 w-2.5" /> {isFreeMode(account) ? 'Unavailable' : opt.badge}
                                 </span>
                               ) : (
                                 <span className="font-mono text-[10px] text-zinc-400">MP4</span>
@@ -1258,7 +1260,8 @@ export function ProjectResults({
       />
 
       <UpgradeResolutionModal
-        open={upgradePrompt !== null}
+        open={upgradePrompt !== null && !isFreeMode(account)}
+        freeMode={isFreeMode(account)}
         resolution={upgradePrompt?.resolution ?? '4k'}
         currentPlan={account?.plan}
         requiredPlan={upgradePrompt?.requiredPlan ?? 'pro'}

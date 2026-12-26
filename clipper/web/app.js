@@ -383,7 +383,7 @@ function applyCapabilitiesToUi() {
       capItem(!!feat.url_import, feat.url_import ? 'Imports direct downloadable public video files (POST /projects/import-url)' : 'Direct video file import unavailable'),
       capItem(!!feat.auto_transcription, feat.auto_transcription ? `Auto-transcribes speech locally via Faster-Whisper (${fw.default_device || 'cpu'}) — no transcript JSON required` : 'Faster-Whisper unavailable; provide optional timed transcript JSON'),
       capItem(true, 'Target clip length (auto/short/medium/long), language, and focus topic sent to backend'),
-      capItem(true, 'Usage is billed in whole minutes at acceptance (quota checked before job creation)')
+      capItem(true, 'Processing is subject to available engine capacity')
     );
   }
 
@@ -468,15 +468,16 @@ function usagePercent(user) {
 function renderAccountUi() {
   const user = app.user;
   const chip = $('accountChip');
-  if (chip) chip.textContent = user ? `${user.email} · ${user.plan} plan` : '';
+  if (chip) chip.textContent = user ? `${user.email} · ${user.free_mode !== false ? 'Free Studio' : user.plan + ' plan'}` : '';
   const side = $('sideAccount');
   if (side) {
     clear(side);
     if (user) {
       side.append(
         h('strong', { text: user.email }),
-        h('span', { class: 'muted', text: `${user.plan} plan · ${user.used}/${user.allowance} min used` }),
-        h('span', { class: 'muted mono small', text: `${user.remaining} min remaining` })
+        ...(user.free_mode !== false ? [h('span', { class: 'muted', text: 'Free Studio' })] : [
+          h('span', { class: 'muted', text: `${user.plan} plan · ${user.used}/${user.allowance} min used` }),
+          h('span', { class: 'muted mono small', text: `${user.remaining} min remaining` })])
       );
     }
   }
@@ -486,8 +487,9 @@ function renderAccountUi() {
     if (user) {
       drawer.append(
         h('strong', { text: user.email }),
-        h('span', { class: 'muted', text: `${user.plan} plan · ${user.used}/${user.allowance} min used` }),
-        h('span', { class: 'muted mono small', text: `${user.remaining} min remaining` })
+        ...(user.free_mode !== false ? [h('span', { class: 'muted', text: 'Free Studio' })] : [
+          h('span', { class: 'muted', text: `${user.plan} plan · ${user.used}/${user.allowance} min used` }),
+          h('span', { class: 'muted mono small', text: `${user.remaining} min remaining` })])
       );
     }
   }
@@ -1324,17 +1326,17 @@ function renderHome() {
   const user = app.user;
   const counts = projectCounts();
   $('homeWelcome').textContent = user
-    ? `Signed in as ${user.email} on the ${user.plan} plan. ${counts.total} project${counts.total === 1 ? '' : 's'} stored locally${app.lastRefreshError ? ' · last refresh failed' : ''}.`
+    ? `Signed in as ${user.email} ${user.free_mode !== false ? 'in Free Studio' : 'on the ' + user.plan + ' plan'}. ${counts.total} project${counts.total === 1 ? '' : 's'} stored locally${app.lastRefreshError ? ' · last refresh failed' : ''}.`
     : 'Loading workspace…';
   const stats = $('homeStats');
   clear(stats);
-  if (user) {
+  if (user && user.free_mode === false) {
     const pct = usagePercent(user);
     stats.append(statCard('Monthly usage', `${user.used} / ${user.allowance} min`, `${user.remaining} min remaining · ${user.plan} plan`,
       h('div', { class: `progress${user.remaining <= user.allowance * 0.1 ? ' warn' : ''}`, role: 'progressbar', 'aria-label': 'Monthly usage', 'aria-valuemin': '0', 'aria-valuemax': String(user.allowance), 'aria-valuenow': String(user.used) }, h('span', { style: { width: `${pct}%` } }))
     ));
   } else {
-    stats.append(statCard('Monthly usage', '—', 'Loading account…'));
+    stats.append(statCard('Studio access', 'Free', 'Subject to engine capacity'));
   }
   stats.append(statCard('Projects', String(counts.total), `${counts.complete} complete · ${counts.active} active · ${counts.failed} failed`));
   const planCount = app.plans.filter(p => p.status === 'planned' || p.status === 'ready_manual').length;
@@ -1693,15 +1695,15 @@ function renderProfile() {
     h('div', { class: 'panel-head' }, h('h3', { text: 'Account' }), h('span', { class: 'badge', text: 'GET /auth/me' })),
     h('dl', { class: 'detail-list' },
       h('div', {}, h('dt', { text: 'Email' }), h('dd', { text: user.email })),
-      h('div', {}, h('dt', { text: 'Plan' }), h('dd', { text: user.plan })),
+      ...(user.free_mode !== false ? [h('div', {}, h('dt', { text: 'Access' }), h('dd', { text: 'Free Studio' }))] : [h('div', {}, h('dt', { text: 'Plan' }), h('dd', { text: user.plan })),
       h('div', {}, h('dt', { text: 'Used minutes' }), h('dd', { class: 'mono', text: String(user.used) })),
       h('div', {}, h('dt', { text: 'Plan allowance' }), h('dd', { class: 'mono', text: `${user.allowance} min` })),
-      h('div', {}, h('dt', { text: 'Remaining' }), h('dd', { class: 'mono', text: `${user.remaining} min` }))
+      h('div', {}, h('dt', { text: 'Remaining' }), h('dd', { class: 'mono', text: `${user.remaining} min` }))])
     ),
-    h('div', { style: { marginTop: '14px', display: 'grid', gap: '6px' } },
+    user.free_mode === false ? h('div', { style: { marginTop: '14px', display: 'grid', gap: '6px' } },
       h('div', { class: `progress${user.remaining <= user.allowance * 0.1 ? ' warn' : ''}`, role: 'progressbar', 'aria-label': 'Monthly usage', 'aria-valuemin': '0', 'aria-valuemax': String(user.allowance), 'aria-valuenow': String(user.used) }, h('span', { style: { width: `${pct}%` } })),
       h('span', { class: 'small muted', text: `${pct}% of monthly allowance used` })
-    )
+    ) : null
   );
 
   const workspace = h('section', { class: 'panel' },

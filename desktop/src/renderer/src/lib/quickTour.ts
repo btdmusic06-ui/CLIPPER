@@ -45,7 +45,7 @@ export const QUICK_TOUR_STEPS: readonly QuickTourStep[] = [
   {
     id: 'export',
     title: 'Save the finished video',
-    description: 'Check the rendered preview and choose Export in the editor. Select a resolution available on your plan and export MP4. Use Export All (.ZIP) in project results to save several clips together.',
+    description: 'Check the rendered preview and choose Export in the editor. Select a resolution available on your engine and export MP4. Use Export All (.ZIP) in project results to save several clips together.',
     previewLabel: 'Export',
     previewControls: ['Export resolution', 'MP4', 'Export All (.ZIP)'],
     tip: 'You can download and share your video even if no social account is connected.',

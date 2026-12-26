@@ -1,3 +1,4 @@
+import { isFreeMode } from './lib/freeMode';
 import './components/studio-ui.css';
 import './views/creative-studio.css';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -198,6 +199,7 @@ function sameAccount(a: Account | null, b: Account): boolean {
       a.creative_owner_id === b.creative_owner_id &&
       a.role === b.role &&
       a.plan === b.plan &&
+      a.free_mode === b.free_mode &&
       a.used === b.used &&
       a.allowance === b.allowance &&
       a.remaining === b.remaining &&
@@ -605,7 +607,8 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
   const labsSubnav = isAdmin ? LABS_SUBNAV : LABS_SUBNAV.filter((item) => item.id !== 'engines');
   const showLabsStrip =
     view === 'videogen' || view === 'openmotion' || view === 'producer' || view === 'gallery' || (isAdmin && view === 'engines');
-  const showUpgradePill = !account || account.plan === 'free' || account.plan === 'starter';
+  const free = isFreeMode(account);
+  const showUpgradePill = !free && (account?.plan === 'free' || account?.plan === 'starter');
   const activeEngine = caps?.faster_whisper.available
     ? caps.nvenc.available
       ? 'Whisper · NVENC'
@@ -630,7 +633,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
         onNavigate={navigate}
         onOpenQuickTour={() => setQuickTourOpen(true)}
         onLogout={onLogout}
-        onOpenUpgrade={() => setUpgradeOpen(true)}
+        onOpenUpgrade={free ? undefined : () => setUpgradeOpen(true)}
         desktopBridge={desktopBridge}
       />
 
@@ -727,6 +730,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
                 ) : null}
               </button>
 
+              {!free ? <>
               <button
                 type="button"
                 onClick={() => setUpgradeOpen(true)}
@@ -745,6 +749,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
                 <span className="hidden sm:inline">Add credits</span>
                 <span className="sm:hidden">Credits</span>
               </button>
+              </> : null}
 
               {/* Notifications & Engine Status Popover */}
               {notificationsOpen ? (
@@ -906,7 +911,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
                 setToolDraft({ view: nextView, text, kind });
                 navigate(nextView);
               }}
-              onOpenUpgrade={() => setUpgradeOpen(true)}
+              onOpenUpgrade={free ? undefined : () => setUpgradeOpen(true)}
               onCreated={async (id) => {
                 notify(`Project ${shortId(id)} queued for clipping.`, 'success');
                 await refreshWorkspace();
@@ -923,7 +928,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
               onOpenResults={openProjectResults}
               onEdit={(id) => openProjectEditor(id, 1)}
               onNewImport={() => navigate('home')}
-              onOpenUpgrade={() => setUpgradeOpen(true)}
+              onOpenUpgrade={free ? undefined : () => setUpgradeOpen(true)}
               onNotify={notify}
             />
           ) : null}
@@ -1194,7 +1199,8 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
       ) : null}
 
       <UpgradeResolutionModal
-        open={upgradeOpen}
+        open={upgradeOpen && !free}
+        freeMode={free}
         resolution={null}
         currentPlan={account?.plan}
         upgradeUrl="/pricing"

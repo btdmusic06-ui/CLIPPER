@@ -1,3 +1,4 @@
+import { isFreeMode } from '../lib/freeMode';
 import { useEffect, useState } from 'react';
 import {
   ArrowLeftToLine,
@@ -177,7 +178,8 @@ export function StudioSidebar({
         : 'Local Studio'
       : teams.find((t) => t.id === workspaceId)?.name || 'Workspace';
 
-  const planText = account
+  const free = isFreeMode(account);
+  const planText = free ? (offline ? 'Offline' : 'Free') : account
     ? account.plan.charAt(0).toUpperCase() + account.plan.slice(1).toLowerCase()
     : offline
       ? 'Offline'
@@ -327,7 +329,7 @@ export function StudioSidebar({
                   <div className="px-2.5 py-1.5 border-b border-white/[0.06]">
                     <p className="truncate text-xs font-medium text-white">{account.email}</p>
                     <p className="text-[11px] text-zinc-400">
-                      {account.remaining.toLocaleString()} min left Â· {planText}
+                      {free ? 'Free Studio' : `${account.remaining.toLocaleString()} min left · ${planText}`}
                     </p>
                   </div>
                 ) : null}
@@ -364,7 +366,7 @@ export function StudioSidebar({
                 ))}
 
                 <div className="border-t border-white/[0.06] pt-1 space-y-0.5">
-                  {onOpenUpgrade ? (
+                  {!free && onOpenUpgrade ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -376,12 +378,12 @@ export function StudioSidebar({
                       <Crown className="h-3.5 w-3.5" /> Upgrade plan
                     </button>
                   ) : null}
-                  <a
+                  {(!free || !desktopBridge) ? <a
                     href="/account/billing"
                     className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.05]"
                   >
-                    <CreditCard className="h-3.5 w-3.5 text-zinc-400" /> Manage billing
-                  </a>
+                    <CreditCard className="h-3.5 w-3.5 text-zinc-400" /> {free ? 'Account & security' : 'Manage billing'}
+                  </a> : null}
                   {desktopBridge ? (
                     <>
                       <button
@@ -447,7 +449,7 @@ export function StudioSidebar({
             >
               <UserPlus className="h-4 w-4 shrink-0 text-zinc-300" />
               <span className="truncate">Invite members</span>
-              <Crown className="ml-auto h-3.5 w-3.5 shrink-0 text-amber-400" />
+              {!free ? <Crown className="ml-auto h-3.5 w-3.5 shrink-0 text-amber-400" /> : null}
             </button>
           </div>
         ) : (
@@ -471,12 +473,12 @@ export function StudioSidebar({
             {wsMenuOpen && account ? (
               <div className="studio-menu absolute left-16 top-20 z-40 w-56 origin-top-left rounded-2xl border border-white/12 bg-layer-2 p-2 shadow-2xl space-y-1">
                 <p className="truncate px-2 py-1 text-xs font-medium text-white">{account.email}</p>
-                <a
+                {(!free || !desktopBridge) ? <a
                   href="/account/billing"
                   className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.05]"
                 >
-                  <CreditCard className="h-3.5 w-3.5 text-zinc-400" /> Billing
-                </a>
+                  <CreditCard className="h-3.5 w-3.5 text-zinc-400" /> {free ? 'Account & security' : 'Billing'}
+                </a> : null}
                 <button
                   type="button"
                   onClick={() => {
@@ -582,7 +584,7 @@ export function StudioSidebar({
                     {showFull ? (
                       <>
                         <span className="truncate text-[13px]">{item.label}</span>
-                        {item.crown ? (
+                        {!free && item.crown ? (
                           <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                         ) : null}
                         {item.badge ? (

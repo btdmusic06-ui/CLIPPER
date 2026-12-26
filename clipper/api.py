@@ -504,7 +504,14 @@ def _enqueue_project(media_file: Path | None, *, account: dict, words, query: st
     if duration is None and words:
         duration = max(w['end'] for w in words)
     minutes = billable_minutes(duration)
+    free = accounts.free_mode()
+    billed = 0 if free else minutes
     path = db_path()
+    if free:
+        # A finite local disk reserve applies independently of any saved credits.
+        source_bytes = media_file.stat().st_size if media_file else 0
+        if shutil.disk_usage(ROOT).free < 512 * 1024 * 1024 + source_bytes * 2:
+            raise HTTPException(507, 'Not enough processing disk space. Free some space and try again.')
     if not accounts.charge(path, account['id'], minutes):
         info = accounts.account(path, account['id']) or account
         raise HTTPException(
@@ -539,34 +546,46 @@ def _enqueue_project(media_file: Path | None, *, account: dict, words, query: st
         }
         (p / 'request.json').write_text(json.dumps(req_payload))
         with closing(db()) as c, c:
+            if free:
+                # Atomically reserve a bounded slot before submitting work. Never use
+                # a credit balance as a technical admission control.
+                c.execute('BEGIN IMMEDIATE')
+                queue_worker.require_free_clip_slot(c, account['id'])
             c.execute('INSERT INTO jobs(id,status,error,owner,team_id) VALUES(?,?,NULL,?,?)', (id, 'queued', account['id'], team_id))
-    except Exception:
+    except Exception as exc:
         shutil.rmtree(p, ignore_errors=True)
+        if billed:
+            try:
+                accounts.refund(path, account['id'], billed)
+                billing.record_usage(path, account['id'], -billed, 'project.refund', project_id=id)
+            except Exception:
+                pass
+        if isinstance(exc, queue_worker.QueueCapacityError):
+            raise HTTPException(429, str(exc)) from exc
+        if isinstance(exc, HTTPException):
+            raise
+        raise HTTPException(500, 'Could not create project')
+    if billed:
         try:
-            accounts.refund(path, account['id'], minutes)
-            billing.record_usage(path, account['id'], -minutes, 'project.refund', project_id=id)
+            billing.record_usage(path, account['id'], billed, 'project.charge', project_id=id)
         except Exception:
             pass
-        raise HTTPException(500, 'Could not create project')
     try:
-        billing.record_usage(path, account['id'], minutes, 'project.charge', project_id=id)
+        teams.log_audit(db_path(), account['id'], 'project.created', 'project', id, {'query': query, 'billed_minutes': billed}, team_id=team_id)
     except Exception:
         pass
-    try:
-        teams.log_audit(db_path(), account['id'], 'project.created', 'project', id, {'query': query, 'billed_minutes': minutes}, team_id=team_id)
-    except Exception:
-        pass
-    try:
-        billing.record_credit_tx(path, account['id'], -minutes, 'project_charge', f'Video processing ({minutes} min)', project_id=id)
-    except Exception:
-        pass
+    if billed:
+        try:
+            billing.record_credit_tx(path, account['id'], -billed, 'project_charge', f'Video processing ({billed} min)', project_id=id)
+        except Exception:
+            pass
     try:
         queue_worker.enqueue_job(
             path,
             owner=account['id'],
             project_id=id,
             job_type='clip_project',
-            plan=account.get('plan'),
+            plan=accounts.entitlement_plan(account.get('plan')),
             gpu_required=True,
             payload={'query': query, 'language': language, 'target_length': target_length, 'auto_edit': bool(auto_edit)},
             job_id=id,
@@ -574,7 +593,7 @@ def _enqueue_project(media_file: Path | None, *, account: dict, words, query: st
     except Exception:
         pass
     pool.submit(process, id, words, query, language, target_length, auto_edit, id)
-    out = {'id': id, 'job_id': id, 'status': 'queued', 'billed_minutes': minutes}
+    out = {'id': id, 'job_id': id, 'status': 'queued', 'billed_minutes': billed}
     if team_id:
         out['team_id'] = team_id
     return out
@@ -2637,6 +2656,8 @@ def api_team_members_add(team_id: str, body: TeamMemberAddRequest, account: dict
         max_seats = auth.entitlements_for_plan(account.get('plan'))['max_team_seats']
         current_m = teams.list_members(db_path(), team_id)
         if len(current_m['members']) + len(current_m['invites']) >= max_seats:
+            if accounts.free_mode():
+                raise HTTPException(403, f'Team capacity ({max_seats} seats) reached.')
             raise HTTPException(
                 403,
                 detail={
@@ -3633,6 +3654,8 @@ def api_retry_job(job_id: str, account: dict = Depends(current_account)):
     )
     try:
         item = queue_worker.retry_job(db_path(), job_id, owner=account['id'], is_admin=accounts.is_admin_account(account))
+    except queue_worker.QueueCapacityError as exc:
+        raise HTTPException(429, str(exc)) from exc
     except PermissionError:
         raise HTTPException(403, 'Access denied')
     if not item:
@@ -3996,7 +4019,10 @@ def api_admin_queue(status: str | None = None, limit: int = 100, account: dict =
 
 @app.post('/api/admin/jobs/{job_id}/retry')
 def api_admin_retry_job(job_id: str, request: Request, account: dict = Depends(require_admin)):
-    item = queue_worker.retry_job(db_path(), job_id, is_admin=True)
+    try:
+        item = queue_worker.retry_job(db_path(), job_id, is_admin=True)
+    except queue_worker.QueueCapacityError as exc:
+        raise HTTPException(429, str(exc)) from exc
     if not item:
         raise HTTPException(404, 'Job not found')
     if not item.pop('_retry_queued', False):

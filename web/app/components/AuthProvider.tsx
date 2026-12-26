@@ -14,6 +14,7 @@ import {
   type SessionResponse,
 } from '../lib/authClient';
 import { UpgradeModal } from './UpgradeGate';
+import { CLIPEX_FREE } from '../lib/freeMode';
 
 const SESSION_CACHE_KEY = 'clipper_session_cache_v1';
 const SESSION_CACHE_TTL_MS = 30_000;
@@ -130,6 +131,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const openUpgradePrompt = useCallback(
     (input: UpgradePrompt | UpgradeRequiredError | QuotaExceededError) => {
+      if (CLIPEX_FREE || account?.free_mode) return;
       if (input instanceof UpgradeRequiredError) {
         setUpgradePrompt({
           kind: 'feature',
@@ -154,7 +156,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setUpgradePrompt(input);
     },
-    [],
+    [account?.free_mode],
   );
 
   const closeUpgradePrompt = useCallback(() => {
@@ -177,7 +179,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
-      {upgradePrompt ? <UpgradeModal prompt={upgradePrompt} onClose={closeUpgradePrompt} /> : null}
+      {!CLIPEX_FREE && !account?.free_mode && upgradePrompt ? <UpgradeModal prompt={upgradePrompt} onClose={closeUpgradePrompt} /> : null}
     </AuthContext.Provider>
   );
 }

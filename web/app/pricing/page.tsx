@@ -43,7 +43,7 @@ export default function PricingPage() {
               </h1>
               <p className="mt-3.5 text-sm sm:text-base text-zinc-300/85 max-w-xl mx-auto leading-relaxed">
                 {CLIPEX_FREE
-                  ? 'Every feature, 4K exports and 1,500 minutes a month. No card, no trial clock.'
+                  ? 'Available editing features and up to 4K exports. No payment, processing credits or trial clock. Engine limits apply.'
                   : 'Start with the free plan. Compare export quality, editing features, and team tools as your workload grows.'}
               </p>
             </div>
