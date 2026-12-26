@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from clipper import media_env
-from clipper import ingestion
+from clipper import ingestion, manual_import
 from clipper import vision
 from clipper import faceless
 from clipper import caption_translate, creative_video, cutout, script_writer, trends, video_tools, voice_studio
@@ -486,6 +486,8 @@ def _enqueue_project(media_file: Path | None, *, account: dict, words, query: st
     if not isinstance(probe, dict):
         probe = media_env.probe_media(media_file) if media_file else {'duration': (source_meta or {}).get('duration')}
     w, h = probe.get('width') or 0, probe.get('height') or 0
+    if media_file is not None and probe.get('valid') is False:
+        raise HTTPException(422, 'Unable to read a valid video stream. Upload a playable video file.')
     if w > ingestion.MAX_VIDEO_DIMENSION or h > ingestion.MAX_VIDEO_DIMENSION:
         raise HTTPException(422, f'Video dimensions ({w}x{h}) exceed {ingestion.MAX_VIDEO_DIMENSION}px limit')
     duration = probe.get('duration')
@@ -677,6 +679,64 @@ def _enrich_clip_metadata(clip: dict, index: int) -> dict:
     return clip
 
 
+def _complete_project(id, qid, clips, *, manual=False):
+    qdb = db_path()
+    state(id, 'complete')
+    message = 'Video ready for manual editing (no automatic captions or score)' if manual else f'Generated {len(clips)} clip(s)'
+    queue_worker.mark_complete(qdb, qid, message)
+    owner_id = _owner_of(id)
+    if owner_id:
+        try:
+            catalog.index_project(qdb, ROOT, id, owner_id)
+        except Exception:
+            pass
+        try:
+            billing.create_notification(
+                qdb, owner_id, 'project_complete',
+                'Video ready to edit' if manual else 'Clips ready',
+                'Your original video is available for manual editing without speech-based highlights.'
+                if manual else f'Your project finished processing with {len(clips)} clip(s).',
+                project_id=id,
+            )
+        except Exception:
+            pass
+        try:
+            api_keys.dispatch_event(qdb, owner_id, 'project.completed', {'project_id': id, 'clip_count': len(clips)})
+        except Exception:
+            pass
+
+
+def _complete_manual_import(id, qid, source_probe, transcription_meta, req_data, timings, started):
+    p = ROOT / id
+    qdb = db_path()
+    if queue_worker.is_canceled(qdb, qid):
+        state(id, 'canceled', 'Canceled by user')
+        return
+    reason = 'no_audio' if source_probe.get('has_audio') is False else 'no_speech'
+    queue_worker.update_progress(qdb, qid, progress_pct=55, step='manual_editing',
+                                 message='Preparing original footage for manual editing without automatic captions')
+    t0 = time.perf_counter()
+    clip, manual_info = manual_import.prepare(p, source_probe, reason, req_data.get('caption_mode', 'auto'))
+    if queue_worker.is_canceled(qdb, qid):
+        state(id, 'canceled', 'Canceled by user')
+        return
+    timings['manual_preview_s'] = round(time.perf_counter() - t0, 3)
+    timings['total_s'] = round(time.perf_counter() - started, 3)
+    transcription_meta = {**transcription_meta, 'word_count': 0, 'speech_detected': False,
+                          'reason': reason}
+    if req_data.get('auto_edit'):
+        manual_info['auto_edit_skipped'] = True
+    if req_data.get('manual_no_speech_recovery'):
+        manual_info['recovered_existing_source'] = True
+    (p / 'transcript.json').write_text(json.dumps({'words': [], 'meta': transcription_meta}))
+    (p / 'meta.json').write_text(json.dumps({
+        'transcription': transcription_meta, 'source': source_probe, 'clip_count': 1,
+        'origin': manual_import.SCORING_MODE, 'manual_import': manual_info, 'timings': timings,
+    }))
+    (p / 'manifest.json').write_text(json.dumps([clip]))
+    _complete_project(id, qid, [clip], manual=True)
+
+
 def process(id, words, query, language=None, target_length='auto', auto_edit=False, job_id=None):
     p = ROOT / id
     qid = job_id or id
@@ -702,15 +762,26 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
                     downloaded, _ = ingestion.download_remote_media(url, Path(tmp), meta=source_meta)
                     shutil.move(str(downloaded), str(p / 'source.mp4'))
                 timings['download_s'] = round(time.perf_counter() - t_dl, 3)
+        source_probe = manual_import.valid_source(p / 'source.mp4')
         transcription_meta = {'engine': 'provided'}
         if words is None:
-            queue_worker.update_progress(qdb, qid, progress_pct=15, step='transcribing', message='Transcribing speech with Faster-Whisper')
-            t_tr = time.perf_counter()
-            words, transcription_meta = ingestion.transcribe_video(p / 'source.mp4', language=language)
-            timings['transcribe_s'] = round(time.perf_counter() - t_tr, 3)
-            if not words:
-                raise ValueError('No speech detected in video')
-            (p / 'transcript.json').write_text(json.dumps({'words': words, 'meta': transcription_meta}))
+            if req_data.get('manual_no_speech_recovery'):
+                # Existing failed project was explicitly retried from its saved, valid source.
+                words, transcription_meta = [], {'engine': 'manual_recovery'}
+            elif source_probe.get('has_audio') is False:
+                # A valid silent video needs no speech model or audio decode at all.
+                words, transcription_meta = [], {'engine': 'none'}
+            else:
+                queue_worker.update_progress(qdb, qid, progress_pct=15, step='transcribing', message='Transcribing speech with Faster-Whisper')
+                t_tr = time.perf_counter()
+                words, transcription_meta = ingestion.transcribe_video(p / 'source.mp4', language=language)
+                timings['transcribe_s'] = round(time.perf_counter() - t_tr, 3)
+        if not words:
+            # Empty actual transcription is a successful media import, not an
+            # invalid video; no fabricated speech, scoring or arbitrary highlights.
+            _complete_manual_import(id, qid, source_probe, transcription_meta, req_data, timings, t_pipeline_start)
+            return
+        (p / 'transcript.json').write_text(json.dumps({'words': words, 'meta': transcription_meta}))
         if queue_worker.is_canceled(qdb, qid):
             state(id, 'canceled', 'Canceled by user')
             return
@@ -835,27 +906,7 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         if auto_edit and clips:
             queue_worker.update_progress(qdb, qid, progress_pct=92, step='auto_editing', message='Applying auto-edit pass')
             _auto_edit_first_clip(id, clips[0])
-        state(id, 'complete')
-        queue_worker.mark_complete(qdb, qid, f'Generated {len(clips)} clip(s)')
-        owner_id = _owner_of(id)
-        if owner_id:
-            try:
-                catalog.index_project(qdb, ROOT, id, owner_id)
-            except Exception:
-                pass
-            try:
-                billing.create_notification(
-                    qdb, owner_id, 'project_complete',
-                    'Clips ready',
-                    f'Your project finished processing with {len(clips)} clip(s).',
-                    project_id=id,
-                )
-            except Exception:
-                pass
-            try:
-                api_keys.dispatch_event(qdb, owner_id, 'project.completed', {'project_id': id, 'clip_count': len(clips)})
-            except Exception:
-                pass
+        _complete_project(id, qid, clips)
     except ingestion.MediaPolicyError as exc:
         state(id, 'needs_source', str(exc))
         queue_worker.mark_needs_source(qdb, qid, str(exc))
@@ -1138,6 +1189,11 @@ def status(id: str, account: dict = Depends(current_account)):
         logs = pj.get('logs') or []
         if logs and isinstance(logs[-1], dict) and logs[-1].get('message'):
             info['status_message'] = str(logs[-1]['message'])
+    if (info.get('status') == 'failed' and pj and pj.get('status') == 'failed'
+            and pj.get('job_type') == 'clip_project'
+            and (pj.get('owner') == account['id'] or accounts.is_admin_account(account))
+            and manual_import.recovery_eligible(ROOT / id, info.get('error'))):
+        info['manual_recovery_available'] = True
     if info.get('error'):
         info['error'] = _sanitize_error_text(info['error'], is_admin=accounts.is_admin_account(account))
     return info
@@ -1216,9 +1272,9 @@ def download(
     ed = Edit(
         start=float(clip_src['start']),
         end=float(clip_src['end']),
-        ratio='9:16',
+        ratio=clip_src.get('recommended_ratio', '9:16') if clip_src.get('scoring_mode') == manual_import.SCORING_MODE else '9:16',
         resolution=resolution,
-        reframe=vision.ReframeOptions(mode='auto'),
+        reframe=vision.ReframeOptions(mode='fit' if clip_src.get('scoring_mode') == manual_import.SCORING_MODE else 'auto'),
     )
     spec = prepare(clip_src, ed)
     tmp_out = pdir / f'clip-{index}-{resolution}.{uuid.uuid4().hex}.tmp.mp4'
@@ -3501,6 +3557,11 @@ def api_retry_job(job_id: str, account: dict = Depends(current_account)):
                 state(pid, 'needs_source', str(exc))
             queue_worker.mark_needs_source(db_path(), job_id, str(exc))
             raise HTTPException(422, str(exc))
+    manual_recovery = bool(
+        existing.get('job_type') == 'clip_project' and existing.get('status') == 'failed'
+        and existing.get('project_id')
+        and manual_import.recovery_eligible(ROOT / existing['project_id'], existing.get('error'))
+    )
     try:
         item = queue_worker.retry_job(db_path(), job_id, owner=account['id'], is_admin=accounts.is_admin_account(account))
     except PermissionError:
@@ -3517,7 +3578,22 @@ def api_retry_job(job_id: str, account: dict = Depends(current_account)):
             queue_worker.mark_failed(db_path(), job_id, f'Retry failed: {str(exc)[:180]}')
             raise HTTPException(422, 'OpenMotion recovery information unavailable.')
     elif pid and (ROOT / pid / 'request.json').is_file():
-        req = json.loads((ROOT / pid / 'request.json').read_text())
+        req_path = ROOT / pid / 'request.json'
+        req = json.loads(req_path.read_text())
+        if manual_recovery:
+            # Retain this explicit recovery choice across a restart. No other request
+            # fields or source media are changed and no new upload/charge occurs.
+            req['manual_no_speech_recovery'] = True
+            tmp_req = req_path.with_name(f'.manual-recovery-{uuid.uuid4().hex}.json')
+            try:
+                tmp_req.write_text(json.dumps(req), encoding='utf-8')
+                tmp_req.replace(req_path)
+            except OSError as exc:
+                tmp_req.unlink(missing_ok=True)
+                message = 'Unable to queue the saved video for manual editing. Try again.'
+                state(pid, 'failed', message)
+                queue_worker.mark_failed(db_path(), job_id, message)
+                raise HTTPException(503, message) from exc
         state(pid, 'queued', None)
         pool.submit(
             process, pid, req.get('words'), req.get('query', ''),

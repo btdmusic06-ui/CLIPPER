@@ -440,6 +440,12 @@ export function Editor({
 
   useEffect(() => {
     if (!clip) return;
+    if (clip.scoring_mode === 'manual_import') {
+      // Preserve source orientation and fit instead of forcing a speech-oriented portrait crop.
+      setRatio(clip.recommended_ratio || '16:9');
+      setLayout('Fit');
+      setTrackOn(false);
+    }
     setSegments([{ start: clip.start, end: clip.end }]);
     setSelectedSegment(0);setSelectedAudioRegion(0);setSelectedTrack('video');playSegmentRef.current=null;desiredSourceSeek.current=null;rawSourceAttempted.current=false;
     setLastRendered(null);
@@ -469,8 +475,9 @@ export function Editor({
 
   useEffect(() => {
     if (!clip) return;
-    let cancelled = false;
     setTracking(null);
+    if (clip.scoring_mode === 'manual_import') return;
+    let cancelled = false;
     void api.getTracking(projectId, clipIndex, ratio).then((value) => {
       if (!cancelled) setTracking(value);
     }).catch(() => { if (!cancelled) setTracking(null); });

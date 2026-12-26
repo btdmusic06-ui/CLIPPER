@@ -100,7 +100,13 @@ function ClipVideoStage({
   return (
     <div
       className={`group relative overflow-hidden rounded-2xl border border-white/10 bg-black ${compact ? 'mx-auto' : 'shrink-0'}`}
-      style={{ width: '100%', maxWidth: compact ? 150 : 160, aspectRatio: '9 / 16', flexShrink: 0 }}
+      style={{
+        width: '100%',
+        maxWidth: clip.scoring_mode === 'manual_import' ? (compact ? 240 : 320) : (compact ? 150 : 160),
+        aspectRatio: clip.scoring_mode === 'manual_import' && clip.recommended_ratio
+          ? clip.recommended_ratio.replace(':', ' / ') : '9 / 16',
+        flexShrink: 0,
+      }}
     >
       <video
         ref={(el) => {
@@ -184,6 +190,9 @@ export function ProjectResults({
   const [clips, setClips] = useState<Clip[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryError, setRecoveryError] = useState('');
+  const recoverToEditor = useRef<string | null>(null);
   const [layout, setLayout] = useState<'list' | 'grid'>('grid');
   const [sortBy, setSortBy] = useState<'score' | 'time' | 'duration'>('score');
   const [filterMode, setFilterMode] = useState<'all' | 'liked'>('all');
@@ -280,8 +289,32 @@ export function ProjectResults({
   }, [projectId]);
 
   useEffect(() => {
+    recoverToEditor.current = null;
+    setRecoveryError('');
     void load(false);
   }, [load]);
+
+  useEffect(() => {
+    if (recoverToEditor.current !== projectId || project?.status !== 'complete' || !clips.length) return;
+    recoverToEditor.current = null;
+    openClipEditor(1);
+  }, [projectId, project?.status, clips.length]);
+
+  async function recoverSavedVideo() {
+    if (!project?.manual_recovery_available || !project.job_id || recoveryBusy) return;
+    setRecoveryBusy(true);
+    setRecoveryError('');
+    recoverToEditor.current = projectId;
+    try {
+      await api.retryJob(project.job_id);
+      await load(true);
+    } catch (err) {
+      recoverToEditor.current = null;
+      setRecoveryError(err instanceof Error ? err.message : 'Could not open the saved video.');
+    } finally {
+      setRecoveryBusy(false);
+    }
+  }
 
   // Poll while processing with faster refresh and clean stop on terminal states
   useEffect(() => {
@@ -453,11 +486,16 @@ export function ProjectResults({
     const isFailed = project.status === 'failed';
     const isCanceled = project.status === 'canceled';
     const needsSource = project.status === 'needs_source';
-    const stages = ['Ingest footage', 'Transcribe speech', 'Score & rank hooks', 'Render vertical clips'];
     const step = (project.current_step || '').toLowerCase();
+    const isManualStep = step === 'manual_editing';
+    const stages = isManualStep
+      ? ['Ingest footage', 'Check for speech', 'Prepare manual editor']
+      : ['Ingest footage', 'Transcribe speech', 'Score & rank hooks', 'Render vertical clips'];
     const pct = Math.max(0, Math.min(100, Number(project.progress_pct ?? 0)));
     let activeStage = 0;
-    if (step === 'rendering_clips' || step === 'auto_editing' || step === 'saving' || pct >= 55) {
+    if (isManualStep) {
+      activeStage = 2;
+    } else if (step === 'rendering_clips' || step === 'auto_editing' || step === 'saving' || pct >= 55) {
       activeStage = 3;
     } else if (step === 'analyzing_highlights' || step === 'picking_moments' || pct >= 35) {
       activeStage = 2;
@@ -495,6 +533,17 @@ export function ProjectResults({
           ) : isFailed || isCanceled ? (
             <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-left text-xs text-rose-200">
               {project.error || (isCanceled ? 'This project was canceled before completion.' : 'An error occurred while processing this video.')}
+              {isFailed && project.manual_recovery_available && project.job_id ? (
+                <div className="mt-4 space-y-3">
+                  <p>Your original video is still saved. Open it for manual editing without automatic speech captions or an AI score. No additional processing minutes are needed.</p>
+                  <button type="button" disabled={recoveryBusy} onClick={() => void recoverSavedVideo()}
+                    className="inline-flex items-center gap-2 rounded-xl bg-violet-500 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-400 disabled:opacity-50">
+                    {recoveryBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Scissors className="h-3.5 w-3.5" />}
+                    {recoveryBusy ? 'Preparing saved video...' : 'Open saved video in Editor'}
+                  </button>
+                  {recoveryError ? <p role="alert" className="text-rose-100">{recoveryError}</p> : null}
+                </div>
+              ) : null}
             </div>
           ) : (
             <div className="space-y-4">
@@ -592,6 +641,13 @@ export function ProjectResults({
         </div>
       </section>
 
+      {project.meta?.manual_import ? (
+        <div className="rounded-xl border border-sky-400/25 bg-sky-400/10 px-4 py-3 text-xs leading-relaxed text-sky-100">
+          <p className="font-semibold">{project.meta.manual_import.message}</p>
+          <p className="mt-1 text-sky-200/85">No automatic captions or AI engagement score were generated. Add your own text, trim, or edit the original footage in Editor.</p>
+          {project.meta.manual_import.auto_edit_skipped ? <p className="mt-1">Auto-edit was skipped so the original audio and visuals stay intact.</p> : null}
+        </div>
+      ) : null}
       {/* Filter / Re-Search Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -663,11 +719,11 @@ export function ProjectResults({
 
         <div className="flex items-center gap-2">
           <select
-            value={sortBy}
+            value={project.meta?.manual_import && sortBy === 'score' ? 'time' : sortBy}
             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
             className="rounded-xl border border-white/10 bg-layer-1 px-3 py-1.5 text-xs text-white outline-none"
           >
-            <option value="score">Sort: AI Engagement Estimate</option>
+            {!project.meta?.manual_import && <option value="score">Sort: AI Engagement Estimate</option>}
             <option value="time">Sort: Chronological</option>
             <option value="duration">Sort: Duration</option>
           </select>
