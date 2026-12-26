@@ -240,8 +240,26 @@ def test_existing_failure_recovery_no_new_charge_or_inference(env,monkeypatch,tm
     assert info['manual_recovery_available'] is True and info['job_id']==id
     assert bob.get('/projects/'+id).status_code==404
     assert bob.post('/api/jobs/'+id+'/retry').status_code==403
-    r=alice.post('/api/jobs/'+id+'/retry')
-    assert r.status_code==200,r.text
+    # Two owner clicks racing on the same saved failure must dispatch only once.
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier, Lock
+    barrier, lock = Barrier(2), Lock()
+    dispatches = []
+    pool_submit = api.pool.submit
+    def recorded_submit(fn, *args, **kwargs):
+        if fn is api.process and args and args[0] == id:
+            with lock:
+                dispatches.append(id)
+        return pool_submit(fn, *args, **kwargs)
+    monkeypatch.setattr(api.pool, 'submit', recorded_submit)
+    def retry():
+        barrier.wait(timeout=10)
+        return alice.post('/api/jobs/'+id+'/retry')
+    with ThreadPoolExecutor(max_workers=2) as retries:
+        responses = [retries.submit(retry),retries.submit(retry)]
+        responses = [f.result(timeout=30) for f in responses]
+    assert all(r.status_code == 200 for r in responses), [r.status_code for r in responses]
+    assert dispatches == [id]
     info,clip,preview=assert_manual(alice,env,id,3,has_audio=True,reason='no_speech')
     assert info['meta']['manual_import']['recovered_existing_source']
     assert alice.get('/auth/me').json()['used']==before
