@@ -1,0 +1,97 @@
+name: Native macOS CLIPEX test build
+
+# This exact review branch can be tested without touching production main.
+# Manual artifact retention is opt-in only after the owner verifies storage
+# allowance. Public-repo standard runner compute is free; storage is separate.
+on:
+  push:
+    branches:
+      - review/macos-desktop-20261226
+  workflow_dispatch:
+    inputs:
+      upload_artifacts:
+        description: Retain test DMG/ZIP for one day (only after storage approval)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-test-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  native-test:
+    # Never use paid larger runners or cross-build another CPU architecture.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+            machine: arm64
+          - runner: macos-15-intel
+            arch: x64
+            machine: x86_64
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_ANALYTICS: '1'
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+
+    steps:
+      - name: Check out reviewed source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+
+      - name: Set up native Node.js 22 without caching
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - name: Confirm host CPU and disposable runner prerequisites
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.machine }}"
+          test "$(node -p 'process.arch')" = "${{ matrix.arch }}"
+          # Only install into the disposable GitHub runner, not any user Mac.
+          command -v uv >/dev/null || brew install uv
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            brew install ffmpeg
+          fi
+          uv --version
+          ffmpeg -version | sed -n '1p'
+          ffprobe -version | sed -n '1p'
+
+      - name: Install locked desktop dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify TypeScript and existing renderer regressions
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build native ad-hoc-signed local test DMG and ZIP
+        run: npm run package:mac-test
+
+      - name: Verify native artifacts and actual app behavior
+        run: node scripts/smoke-macos.mjs
+
+      - name: Retain non-distribution test artifacts only when explicitly selected
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_artifacts }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: CLIPEX-mac-${{ matrix.arch }}-native-test
+          path: |
+            desktop/release-macos/*-test.dmg
+            desktop/release-macos/*-test.zip
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
