@@ -205,7 +205,9 @@ class DesktopServeTests(unittest.TestCase):
 
             # Second restart with the preferred port occupied must fall back cleanly to another port.
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as blocker:
-                blocker.bind(("127.0.0.1", preferred))
+                # A closed prior listener may remain in TIME_WAIT on Unix. Use a fresh occupied port.
+                blocker.bind(("127.0.0.1", 0))
+                preferred = blocker.getsockname()[1]
                 blocker.listen(1)
                 (data_dir / ".env").write_text(f"CLIPPER_DESKTOP_PORT={preferred}\n", encoding="utf-8")
                 log2 = root / "fallback.log"

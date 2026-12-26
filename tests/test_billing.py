@@ -574,6 +574,24 @@ def test_free_launch_no_credit_requirement_or_purchase_and_bounded_queue(billing
             r=client.post('/projects',files={'video':('free.mp4',f,'video/mp4')})
         assert r.status_code==429,r.text
         assert submit.call_count==2
+        # Failed existing projects cannot bypass the same admission bound via Retry.
+        pid='8'*32
+        req=api.ROOT/pid
+        req.mkdir()
+        (req/'request.json').write_text('{}')
+        with api.closing(api.db()) as c,c:
+            c.execute("INSERT INTO jobs(id,status,error,owner) VALUES(?,'failed','test',?)",(pid,uid))
+        api.queue_worker.enqueue_job(path,owner=uid,project_id=pid,job_id=pid,job_type='clip_project')
+        api.queue_worker.mark_failed(path,pid,'test')
+        blocked=client.post('/api/jobs/'+pid+'/retry')
+        assert blocked.status_code==429,blocked.text
+        assert api.queue_worker.get_job(path,pid)['status']=='failed'
+        with api.closing(api.db()) as c,c:
+            c.execute("UPDATE jobs SET status='complete' WHERE id=(SELECT id FROM jobs WHERE status='queued' AND owner=? LIMIT 1)",(uid,))
+        resumed=client.post('/api/jobs/'+pid+'/retry')
+        assert resumed.status_code==200,resumed.text
+        assert api.queue_worker.get_job(path,pid)['status']=='queued'
+        assert submit.call_count==3
     with accounts.closing(accounts.connect(path)) as c:
         row=c.execute('SELECT used,extra_credits,usage_date,plan FROM accounts WHERE id=?',(uid,)).fetchone()
         assert tuple(row)==(5000,17,'2026-12-01','free')

@@ -329,3 +329,23 @@ def test_owned_direct_recording_link_runs_real_clipping(env,monkeypatch,tmp_path
     assert abs(result['duration']-(clips[0]['end']-clips[0]['start']))<.35
     assert alice.get(f'/projects/{id}/clips/1/download').status_code==200
     assert alice.get('/auth/me').json()['used']==r.json()['billed_minutes']==1
+
+
+def test_free_without_credits_real_manual_export(env,monkeypatch,tmp_path):
+    monkeypatch.setenv('CLIPPER_FREE_MODE','1')
+    monkeypatch.setattr(ingestion,'transcribe_video',never)
+    source=tmp_path/'free-export.mp4';make_video(source)
+    original=source.read_bytes()
+    client,aid=register('free-export@example.invalid')
+    with sqlite3.connect(api.db_path()) as c,c:
+        c.execute("UPDATE accounts SET used=2000,extra_credits=13,usage_date='2026-01-01' WHERE id=?",(aid,))
+    r=submit(client,source,auto_edit='true')
+    assert r.status_code==202,r.text
+    assert r.json()['billed_minutes']==0
+    pid=r.json()['id']
+    assert_manual(client,env,pid,3,has_audio=False,reason='no_audio')
+    assert source.read_bytes()==original and (env/pid/'source.mp4').read_bytes()==original
+    with sqlite3.connect(api.db_path()) as c:
+        assert c.execute('SELECT used,extra_credits,usage_date FROM accounts WHERE id=?',(aid,)).fetchone()==(2000,13,'2026-01-01')
+    assert api.billing.list_credit_transactions(api.db_path(),aid)==[]
+    assert api.billing.list_usage_ledger(api.db_path(),aid)==[]
