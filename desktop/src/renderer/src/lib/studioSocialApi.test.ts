@@ -27,6 +27,26 @@ function fakeFetch() {
 }
 afterEach(()=>vi.unstubAllGlobals());
 describe('Studio API client focus',()=>{
+  it('repairs a paused YouTube item with a metadata PATCH only, never dispatching',async()=>{
+    const mock=vi.fn(async (url:string,opt?:RequestInit)=>{
+      const old={id:'paused',platform:'youtube',status:'needs_audience',platform_options:{category_id:'22'}};
+      const response=opt?.method==='PATCH'
+        ? {...old,status:'draft',mode:'draft',scheduled_at:null,platform_options:JSON.parse(String(opt.body)).platform_options}
+        : old;
+      return Response.json(response);
+    });
+    vi.stubGlobal('fetch',mock);
+    await expect(api.saveYouTubePostAudience('paused',undefined)).rejects.toThrow();
+    expect(mock).not.toHaveBeenCalled();
+    const draft=await api.saveYouTubePostAudience('paused',false);
+    expect(draft.status).toBe('draft');
+    expect(draft.scheduled_at).toBeNull();
+    expect(draft.platform_options).toEqual({category_id:'22',made_for_kids:false});
+    expect(mock.mock.calls.map(([url,opt])=>[url,opt?.method||'GET'])).toEqual([
+      ['/api/social/posts/paused','GET'],['/api/social/posts/paused','PATCH']
+    ]);
+  });
+
   it('requires an explicitly chosen audience for each YouTube target and leaves TikTok unchanged', async()=>{
     const mock=fakeFetch();
     for(const mode of ['draft','immediate','scheduled'] as const) {

@@ -979,6 +979,15 @@ export async function createSocialPosts(body: {
   return jsonRequest('/api/social/posts', 'POST', body);
 }
 
+export async function saveYouTubePostAudience(postId: string, value: unknown): Promise<SocialPost> {
+  const options = youtubeAudienceOptions(value);
+  const post = await getSocialPost(postId);
+  if (post.platform !== 'youtube' || post.status !== 'needs_audience') throw new Error('This YouTube post no longer needs an audience selection.');
+  return jsonRequest(`/api/social/posts/${encodeURIComponent(postId)}`, 'PATCH', {
+    platform_options: { ...post.platform_options, ...options },
+  });
+}
+
 export async function publishSocialPostNow(postId: string): Promise<SocialPost> {
   const post = await getSocialPost(postId);
   assertStudioSocialPlatform(post.platform);
