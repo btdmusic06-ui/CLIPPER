@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { ClipperBridge, IpcEventName, IpcEvents } from '@shared/ipc';
 
 const EVENTS: ReadonlyArray<IpcEventName> = ['engine:status', 'app:notice'];
@@ -15,6 +15,22 @@ const bridge: ClipperBridge = {
   pickFile: (kind) => ipcRenderer.invoke('dialog:pick-file', kind),
   readPickedFile: (path) => ipcRenderer.invoke('fs:read-picked', path),
   openExternal: (url) => ipcRenderer.invoke('shell:open-external', url),
+  effects: {
+    write: (request, bytes) => ipcRenderer.invoke('effects:write', request, bytes),
+    begin: (request) => ipcRenderer.invoke('effects:begin', request),
+    frame: (job, bytes) => ipcRenderer.invoke('effects:frame', job, bytes),
+    finish: (job) => ipcRenderer.invoke('effects:finish', job),
+    cancel: (job) => ipcRenderer.invoke('effects:cancel', job),
+    apply: async (request, clip) => {
+      // A file from disk has a path; a clip downloaded inside the app does not, so its bytes are sent.
+      const path = webUtils.getPathForFile(clip);
+      const source = path ? { path } : { bytes: new Uint8Array(await clip.arrayBuffer()) };
+      return ipcRenderer.invoke('effects:apply', request, clip.name, source);
+    },
+    cancelApply: () => ipcRenderer.invoke('effects:cancel-apply'),
+    reveal: (path) => ipcRenderer.invoke('effects:reveal', path),
+    drag: (path, picture) => ipcRenderer.send('effects:drag', path, picture),
+  },
   on(event, listener) {
     if (!EVENTS.includes(event)) {
       throw new Error(`Unknown event channel: ${String(event)}`);

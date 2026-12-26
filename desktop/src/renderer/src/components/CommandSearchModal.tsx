@@ -44,6 +44,7 @@ const QUICK_COMMANDS: Array<{
   { id: 'projects', label: 'My projects', hint: 'Collections, favorites & clips', view: 'projects', icon: FolderOpen },
   { id: 'brand', label: 'Brand kit', hint: 'Caption presets & colors', view: 'brand', icon: Palette },
   { id: 'assets', label: 'Asset library', hint: 'Logos, intros, B-roll & music', view: 'assets', icon: Library },
+  { id: 'effects', label: 'Effects', hint: 'Transitions, overlays, looks, sounds & titles', view: 'effects', icon: Wand2 },
   { id: 'calendar', label: 'Calendar', hint: 'Schedule social queue', view: 'calendar', icon: CalendarDays },
   { id: 'analytics', label: 'Analytics', hint: 'Project & clip output metrics', view: 'analytics', icon: BarChart2 },
   { id: 'socials', label: 'Social accounts', hint: 'Channel bundles & webhooks', view: 'socials', icon: Link2 },

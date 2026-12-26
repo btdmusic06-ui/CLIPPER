@@ -50,6 +50,7 @@ const SocialAccountsView = lazy(() => import('./views/SocialAccountsView').then(
 const TeamsView = lazy(() => import('./views/TeamsView').then((m) => ({ default: m.TeamsView })));
 const VideoGenView = lazy(() => import('./views/VideoGenView').then((m) => ({ default: m.VideoGenView })));
 const FacelessView = lazy(() => import('./views/FacelessView').then((m) => ({ default: m.FacelessView })));
+const EffectsView = lazy(() => import('./views/EffectsView').then((m) => ({ default: m.EffectsView })));
 const OpenMotionView = lazy(() => import('./views/OpenMotionView').then((m) => ({ default: m.OpenMotionView })));
 const AllToolsView = lazy(() => import('./views/AllToolsView').then((m) => ({ default: m.AllToolsView })));
 const VoiceStudioView = lazy(() => import('./views/VoiceStudioView').then((m) => ({ default: m.VoiceStudioView })));
@@ -148,6 +149,7 @@ const VIEW_TITLE: Record<StudioView, string> = {
   editor: 'AI Editor',
   brand: 'Brand kit',
   assets: 'Asset library',
+  effects: 'Effects',
   calendar: 'Calendar',
   analytics: 'Analytics',
   socials: 'Social accounts',
@@ -951,6 +953,8 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn }: {
 
           {view === 'brand' ? <BrandKitView initialSection="templates" onNotify={notify} /> : null}
           {view === 'assets' ? <BrandKitView initialSection="assets" onNotify={notify} /> : null}
+
+          {view === 'effects' ? <EffectsView projects={projects} onNotify={notify} /> : null}
 
           {view === 'calendar' ? (
             <CalendarView

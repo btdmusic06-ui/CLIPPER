@@ -31,6 +31,7 @@ import {
   Compass,
   UserPlus,
   Users,
+  WandSparkles,
   X,
 } from 'lucide-react';
 import * as api from '../lib/api';
@@ -43,6 +44,7 @@ export type StudioView =
   | 'editor'
   | 'brand'
   | 'assets'
+  | 'effects'
   | 'calendar'
   | 'analytics'
   | 'socials'
@@ -192,6 +194,7 @@ export function StudioSidebar({
         { id: 'faceless', label: 'Faceless video', icon: Clapperboard, targetView: 'faceless' },
         { id: 'brand', label: 'Brand kit', icon: Layers, targetView: 'brand', crown: true, dot: true },
         { id: 'assets', label: 'Asset library', icon: Library, targetView: 'assets' },
+        { id: 'effects', label: 'Effects', icon: WandSparkles, targetView: 'effects' },
       ],
     },
     {

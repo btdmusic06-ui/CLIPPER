@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import electronUpdater from 'electron-updater';
 const { autoUpdater } = electronUpdater;
+import { installEffects } from './effects';
 import type { AppInfo, DesktopPrefs } from '@shared/ipc';
 import { registerAppScheme, installAppProtocol } from './protocol';
 import { EngineSupervisor } from './engine';
@@ -123,6 +124,8 @@ async function main(): Promise<void> {
     if (!/^https?:\/\//i.test(url)) throw new Error('Only http(s) URLs can be opened');
     await shell.openExternal(url);
   });
+
+  installEffects();
 
   engine.onStatus((status) => {
     mainWindow?.webContents.send('engine:status', status);

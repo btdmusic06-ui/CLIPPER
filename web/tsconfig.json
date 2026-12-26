@@ -32,6 +32,9 @@
       "@studio/*": [
         "../desktop/src/renderer/src/*"
       ],
+      "@shared/*": [
+        "../desktop/src/shared/*"
+      ],
       "react": [
         "./node_modules/@types/react"
       ],
