@@ -68,7 +68,16 @@ export function ExportStrip({ effect, params, output, busy, onNotify }: { effect
   }, [effect, params]);
 
   if (!bridge) {
-    return <p className="rounded-xl bg-layer-2 px-4 py-3 text-sm text-zinc-400">To save this effect or drag it into an editor, open CLIPEX for Windows.</p>;
+    // Only the website gets here, so the link goes to its own download address.
+    return (
+      <p className="rounded-xl bg-layer-2 px-4 py-3 text-sm text-zinc-400">
+        To save this effect or drag it into an editor, use{' '}
+        <a href="/download/windows" className="rounded font-medium text-white underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-orange-400">
+          CLIPEX for Windows
+        </a>
+        .
+      </p>
+    );
   }
 
   const make = async (): Promise<string> => {
