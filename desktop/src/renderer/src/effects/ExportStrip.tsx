@@ -90,6 +90,13 @@ export function ExportStrip({ effect, params, output, busy, onNotify }: { effect
     });
   };
 
+  // The file may have been deleted since it was made, so stop offering it.
+  const failed = (error: unknown): void => {
+    made.delete(key);
+    setPath('');
+    onNotify(plainError(error), 'error');
+  };
+
   const drag = async (event: React.DragEvent): Promise<void> => {
     // The browser's own drag carries a picture; the real file goes through Windows instead.
     event.preventDefault();
@@ -101,9 +108,10 @@ export function ExportStrip({ effect, params, output, busy, onNotify }: { effect
     c.fillRect(0, 0, 96, 54);
     if (strip.current) c.drawImage(strip.current, 2 * CELL, 0, 100, HEIGHT, 0, 0, 96, 54);
     try {
-      bridge.drag(path || (await (preparing.current ?? make())), icon.toDataURL('image/png'));
+      const file = rendered ? path : await (preparing.current ?? make());
+      await bridge.drag(file, icon.toDataURL('image/png'));
     } catch (error) {
-      onNotify(plainError(error), 'error');
+      failed(error);
     }
   };
 
@@ -115,7 +123,7 @@ export function ExportStrip({ effect, params, output, busy, onNotify }: { effect
         draggable={ready}
         onPointerDown={() => {
           // Looks and sounds are ready in a moment, so they are only written once they are picked up.
-          if (!path && !rendered) {
+          if (!rendered) {
             preparing.current = make();
             preparing.current.catch(() => undefined);
           }
@@ -154,7 +162,7 @@ export function ExportStrip({ effect, params, output, busy, onNotify }: { effect
           <button
             type="button"
             onClick={() => {
-              (path ? Promise.resolve(path) : make()).then((file) => bridge.reveal(file)).catch((error: unknown) => onNotify(plainError(error), 'error'));
+              (rendered ? Promise.resolve(path) : make()).then((file) => bridge.reveal(file)).catch(failed);
             }}
             className="flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-zinc-300 outline-none hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-orange-400"
           >

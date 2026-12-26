@@ -3,7 +3,6 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { EffectApplyRequest, EffectClipRequest, EffectFileRequest } from '@shared/ipc';
 import { EffectFiles, type ClipSource } from './effectFiles';
-import { logger } from './log';
 import { enginePaths } from './setup';
 
 function ffmpegPath(): string {
@@ -28,16 +27,11 @@ export function installEffects(): void {
   ipcMain.handle('effects:apply', (_event, request: EffectApplyRequest, name: string, source: ClipSource) => files.apply(request, name, source));
   ipcMain.handle('effects:cancel-apply', () => files.cancelApply());
   ipcMain.handle('effects:reveal', (_event, path: string) => shell.showItemInFolder(files.owned(path)));
-  ipcMain.on('effects:drag', (event, path: string, picture: string) => {
-    try {
-      const icon = typeof picture === 'string' && picture.startsWith('data:image/png;base64,') && picture.length < 200_000
-        ? nativeImage.createFromDataURL(picture)
-        : fallbackIcon;
-      event.sender.startDrag({ file: files.owned(path), icon: icon.isEmpty() ? fallbackIcon : icon });
-    } catch (error) {
-      logger.error('effect drag failed', error);
-      event.sender.send('app:notice', { kind: 'error', message: error instanceof Error ? error.message : 'Could not drag that effect' });
-    }
+  ipcMain.handle('effects:drag', (event, path: string, picture: string) => {
+    const icon = typeof picture === 'string' && picture.startsWith('data:image/png;base64,') && picture.length < 200_000
+      ? nativeImage.createFromDataURL(picture)
+      : fallbackIcon;
+    event.sender.startDrag({ file: files.owned(path), icon: icon.isEmpty() ? fallbackIcon : icon });
   });
   app.on('before-quit', () => void files.cancelAll());
 }

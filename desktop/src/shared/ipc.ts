@@ -89,7 +89,7 @@ export interface EffectsBridge {
   apply: (request: EffectApplyRequest, clip: File) => Promise<string>;
   cancelApply: () => Promise<void>;
   reveal: (path: string) => Promise<void>;
-  drag: (path: string, picture: string) => void;
+  drag: (path: string, picture: string) => Promise<void>;
 }
 
 export interface ClipperBridge {
