@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Youtube } from 'lucide-react';
 import { ClipperLogo } from './ClipperLogo';
 
 export function SiteFooter() {
@@ -15,6 +16,7 @@ export function SiteFooter() {
           <Link href="/business" className="transition-colors hover:text-white">For business</Link>
           <Link href="/ai-producer" className="transition-colors hover:text-white">AI Producer</Link>
           <Link href="/privacy" className="transition-colors hover:text-white">Privacy</Link>
+          <Link href="/privacy#youtube" className="inline-flex items-center gap-1.5 transition-colors hover:text-white"><Youtube aria-hidden="true" className="h-4 w-4" />YouTube data &amp; privacy</Link>
           <Link href="/terms" className="transition-colors hover:text-white">Terms</Link>
           <Link href="/studio" className="rounded-full bg-white px-4 py-2 font-semibold text-black transition-colors hover:bg-sky-50">
             Open Studio
