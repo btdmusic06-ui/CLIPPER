@@ -24,13 +24,29 @@ from typing import BinaryIO
 
 from fastapi import HTTPException
 from starlette.responses import JSONResponse
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageDraw, ImageFilter, ImageOps, UnidentifiedImageError
 
 from clipper import catalog, media_env, watermark
 
 log = logging.getLogger(__name__)
 ASPECTS = {'9:16': (1080, 1920), '1:1': (1080, 1080), '16:9': (1920, 1080)}
-MOTIONS = ('none', 'zoom_in', 'zoom_out', 'pan_left', 'pan_right')
+BASIC_MOTIONS = ('none', 'zoom_in', 'zoom_out', 'pan_left', 'pan_right')
+LAYERED_MOTIONS = ('slide_reveal', 'floating_card', 'perspective_reveal')
+MOTIONS = (*BASIC_MOTIONS, *LAYERED_MOTIONS)
+MOTION_PRESETS = (
+    {'id': 'none', 'label': 'Still', 'kind': '2D', 'description': 'Hold the original composition.'},
+    {'id': 'zoom_in', 'label': 'Push in', 'kind': '2D', 'description': 'Slow cinematic zoom toward the page.'},
+    {'id': 'zoom_out', 'label': 'Pull out', 'kind': '2D', 'description': 'Slow cinematic zoom away from the page.'},
+    {'id': 'pan_left', 'label': 'Pan left', 'kind': '2D', 'description': 'Move the framing from right to left.'},
+    {'id': 'pan_right', 'label': 'Pan right', 'kind': '2D', 'description': 'Move the framing from left to right.'},
+    {'id': 'slide_reveal', 'label': 'Slide reveal', 'kind': '2D',
+     'description': 'Ease the full page into view over a softly blurred backdrop.'},
+    {'id': 'floating_card', 'label': 'Floating card', 'kind': '2.5D look',
+     'description': 'A rounded, shadowed page drifts above a separately moving backdrop.'},
+    {'id': 'perspective_reveal', 'label': 'Perspective reveal', 'kind': '2.5D look',
+     'description': 'A tilted page smoothly settles flat over a moving backdrop.'},
+)
+
 TRANSITIONS = ('cut', 'crossfade')
 FITS = ('cover', 'contain')
 MAX_FILES = 10
@@ -149,16 +165,49 @@ def engine_available() -> bool:
                 and (not watermark.enabled() or watermark.ASSET.is_file()))
 
 
+@lru_cache(maxsize=4)
+def _motion_filter_names(ffmpeg: str) -> frozenset[str]:
+    try:
+        result = subprocess.run([ffmpeg, '-hide_banner', '-filters'],
+                                capture_output=True, timeout=10, check=True).stdout
+        return frozenset(
+            line.split()[1] for line in result.decode('utf-8', errors='replace').splitlines()
+            if len(line.split()) >= 3 and line.split()[0].strip('.TSC') == ''
+        )
+    except (OSError, subprocess.SubprocessError):
+        return frozenset()
+
+
+def available_motions() -> tuple[str, ...]:
+    ffmpeg = media_env.find_binary('ffmpeg')
+    if not ffmpeg or not engine_available():
+        return ()
+    filters = _motion_filter_names(ffmpeg)
+    present = list(BASIC_MOTIONS)
+    if 'overlay' in filters:
+        present.append('slide_reveal')
+        if 'rotate' in filters:
+            present.append('floating_card')
+        if 'perspective' in filters:
+            present.append('perspective_reveal')
+    return tuple(present)
+
+
 def workspace_owner_id(owner: str) -> str:
     """Stable non-secret namespace for the signed-in user's browser-local designs."""
     return hashlib.sha256(('clipex-creative-workspace:v1:' + str(owner)).encode('utf-8')).hexdigest()
 
 
 def options() -> dict:
+    supported = available_motions()
     return {
-        'available': engine_available(),
+        'available': bool(supported),
         'aspect_ratios': [{'id': key, 'width': w, 'height': h} for key, (w, h) in ASPECTS.items()],
-        'motions': list(MOTIONS), 'transitions': list(TRANSITIONS), 'fits': list(FITS),
+        'motions': list(supported),
+        'motion_presets': [{**preset, 'available': preset['id'] in supported}
+                           for preset in MOTION_PRESETS],
+        'motion_preview': 'rendered_video',
+        'transitions': list(TRANSITIONS), 'fits': list(FITS),
         'max_files': MAX_FILES, 'max_file_bytes': MAX_FILE_BYTES,
         'max_total_bytes': MAX_TOTAL_BYTES, 'min_seconds_per_photo': 1,
         'max_seconds_per_photo': 6, 'max_duration_s': MAX_SECONDS, 'fps': FPS,
@@ -319,7 +368,7 @@ def _normalize_image(stream: BinaryIO, dest: Path, config: dict, byte_budget: in
         else:
             # Motion in contain mode leaves a safe perimeter so no original visual/text
             # is clipped by a small zoom or pan.
-            factor = 1.0 if config['motion'] == 'none' else 0.9 if config['motion'].startswith('zoom') else 0.81
+            factor = 1.0 if config['motion'] == 'none' or config['motion'] in LAYERED_MOTIONS else 0.9 if config['motion'].startswith('zoom') else 0.81
             fitted = ImageOps.contain(image_rgb, (round(width * factor), round(height * factor)), Image.Resampling.LANCZOS)
             frame = Image.new('RGB', (width, height), _BACKGROUND)
             frame.paste(fitted, ((width - fitted.width) // 2, (height - fitted.height) // 2))
@@ -338,8 +387,11 @@ def create_project(db_path: Path, root: Path, owner: str, streams: list[BinaryIO
                    seconds_per_photo: float = 3.0) -> dict:
     config = _normalize_options(aspect_ratio=aspect_ratio, motion=motion, transition=transition,
                                 fit=fit, seconds_per_photo=seconds_per_photo, count=len(streams))
-    if not options()['available']:
+    supported = available_motions()
+    if not supported:
         raise HTTPException(503, 'Local video engine unavailable')
+    if motion not in supported:
+        raise HTTPException(503, 'This motion preset is not supported by the installed video engine. Choose another preset.')
     _ensure_db(db_path)
     with _LOCK, closing(_db(db_path)) as c:
         c.execute('BEGIN IMMEDIATE')
@@ -400,6 +452,120 @@ def _motion_filter(width: int, height: int, frames: int, motion: str) -> str:
             'format=yuv420p,setsar=1')
 
 
+def _layer_assets(folder: Path, index: int, width: int, height: int,
+                  motion: str) -> tuple[str, str]:
+    """Build original image-derived backdrop and optional page-card. No AI or stock media.
+
+    The normalized composed page is preserved as the front layer. The blurred scenic
+    background is made from the same authorized image; card geometry is deterministic.
+    """
+    filename = f'photo-{index:02}.png'
+    with Image.open(folder / filename) as im:
+        photo = im.convert('RGB')
+    # Blur a much smaller copy once rather than decoding or blurring a full image
+    # every frame. This retains the source palette with a clean, quiet background.
+    small = photo.resize((max(64, width // 8), max(64, height // 8)), Image.Resampling.LANCZOS)
+    blurred = small.filter(ImageFilter.GaussianBlur(radius=7)).resize(
+        (width, height), Image.Resampling.BICUBIC)
+    backdrop = Image.blend(blurred, Image.new('RGB', blurred.size, (16, 20, 32)), 0.42)
+    background = f'motion-bg-{index:02}.png'
+    backdrop.save(folder / background, format='PNG')
+    if motion == 'slide_reveal':
+        return background, filename
+
+    # Page card keeps its original aspect. A small and softly rounded edge, a light
+    # hairline and an alpha shadow establish a legible 2.5D-style layer. No clipped
+    # original text except the minimal aesthetic rounding at extreme corners.
+    scale = .80 if motion == 'floating_card' else .83
+    cw, ch = (max(2, round(width * scale / 2) * 2),
+              max(2, round(height * scale / 2) * 2))
+    short = min(width, height)
+    pad = max(12, round(short * .035))
+    radius = max(8, round(min(cw, ch) * .018))
+    box = (cw + 2 * pad, ch + 2 * pad)
+    shadow_mask = Image.new('L', box, 0)
+    ImageDraw.Draw(shadow_mask).rounded_rectangle(
+        (pad, pad + max(3, pad // 5), pad + cw - 1, pad + ch - 1 + max(3, pad // 5)),
+        radius=radius, fill=190)
+    shadow_mask = shadow_mask.filter(ImageFilter.GaussianBlur(max(5, pad * .36)))
+    shadow = Image.new('RGBA', box, (5, 8, 15, 0))
+    shadow.putalpha(shadow_mask)
+    alpha = Image.new('L', (cw, ch), 0)
+    ImageDraw.Draw(alpha).rounded_rectangle((0, 0, cw - 1, ch - 1), radius=radius, fill=255)
+    front = photo.resize((cw, ch), Image.Resampling.LANCZOS).convert('RGBA')
+    front.putalpha(alpha)
+    shadow.alpha_composite(front, (pad, pad))
+    outline = Image.new('RGBA', box, (0, 0, 0, 0))
+    ImageDraw.Draw(outline).rounded_rectangle(
+        (pad, pad, pad + cw - 1, pad + ch - 1), radius=radius,
+        outline=(242, 245, 255, 120), width=max(1, round(short * .002)))
+    shadow.alpha_composite(outline)
+    card = f'motion-card-{index:02}.png'
+    shadow.save(folder / card, format='PNG')
+    return background, card
+
+
+def _layered_motion_graph(width: int, height: int, frames: int, motion: str) -> str:
+    """Actual 2D or perspective-simulated moving image layers at the output frame rate."""
+    duration = frames / FPS
+    reveal = min(.86, max(.38, duration * .36))
+    # Counter-moving soft background has a slow pan; all foreground effects use
+    # their own timebase. Two actual image layers are encoded, not a CSS-only effect.
+    bg_motion = _motion_filter(width, height, frames, 'pan_left')
+    graph = f'[0:v]{bg_motion},setpts=PTS-STARTPTS[bg];'
+    if motion == 'slide_reveal':
+        graph += '[1:v]format=rgba,setpts=PTS-STARTPTS[front];'
+        # Eased slide across entire canvas and then a steady reading hold.
+        x = f"W*pow(max(0,1-t/{reveal:.6f}),3)"
+        y = '0'
+    elif motion == 'floating_card':
+        # Independent horizontal drift, a little vertical movement, slight planar
+        # rotation, and shadow form a depth-style composition, not a 3D mesh.
+        angle = f'.025*sin(2*PI*t/{duration:.6f}-PI/2)'
+        graph += (f"[1:v]format=rgba,rotate=a='{angle}':"
+                  "ow='ceil(iw*1.09/2)*2':oh='ceil(ih*1.09/2)*2':c=none,"
+                  'setpts=PTS-STARTPTS[front];')
+        x = f'(W-w)/2+0.026*W*sin(2*PI*t/{duration:.6f}-PI/2)'
+        y = f'(H-h)/2+0.016*H*sin(2*PI*t/{duration:.6f})'
+    elif motion == 'perspective_reveal':
+        # Projective transform really maps the four card corners. It settles into
+        # a flat page after the reveal so text remains legible. This is simulated
+        # perspective on a 2D image, not novel-view/true 3D generation.
+        settle_frames = max(1, round(reveal * FPS))
+        q = f'pow(max(0,1-on/{settle_frames}),2)'
+        corners = [
+            f"x0='W*0.12*({q})'", f"y0='H*0.035*({q})'",
+            f"x1='W*(1-0.06*({q}))'", f"y1='H*0.17*({q})'",
+            f"x2='W*0.18*({q})'", f"y2='H*(1-0.025*({q}))'",
+            f"x3='W*(1-0.015*({q}))'", f"y3='H*(1-0.15*({q}))'",
+        ]
+        graph += ('[1:v]format=yuva444p,perspective=sense=destination:eval=frame:'
+                  'interpolation=cubic:' + ':'.join(corners) + ',setpts=PTS-STARTPTS[front];')
+        x = f'(W-w)/2+0.045*W*pow(max(0,1-t/{reveal:.6f}),2)'
+        y = '(H-h)/2'
+    else:
+        raise ValueError('Unknown layered motion preset')
+    graph += (f"[bg][front]overlay=x='{x}':y='{y}':eval=frame:shortest=1:"
+              'format=yuv420,format=yuv420p,setsar=1[out]')
+    return graph
+
+
+def _shot_args(folder: Path, index: int, width: int, height: int,
+               frames: int, motion: str) -> list[str]:
+    if motion not in LAYERED_MOTIONS:
+        return [
+            '-threads', '1', '-i', f'photo-{index:02}.png',
+            '-vf', _motion_filter(width, height, frames, motion),
+        ]
+    background, foreground = _layer_assets(folder, index, width, height, motion)
+    return [
+        '-threads', '1', '-i', background,
+        '-threads', '1', '-loop', '1', '-framerate', str(FPS), '-i', foreground,
+        '-filter_complex', _layered_motion_graph(width, height, frames, motion),
+        '-map', '[out]',
+    ]
+
+
 def _ffmpeg(folder: Path, args: list[str], *, timeout: int = 150) -> None:
     kwargs = {'creationflags': subprocess.BELOW_NORMAL_PRIORITY_CLASS} if os.name == 'nt' else {}
     p = subprocess.run(
@@ -435,8 +601,7 @@ def _render_project(db_path: Path, root: Path, job_id: str, owner: str) -> None:
             if shutil.disk_usage(folder).free < MIN_FREE_BYTES:
                 raise RuntimeError('Insufficient render storage')
             _ffmpeg(folder, [
-                '-threads', '1', '-i', f'photo-{index:02}.png',
-                '-vf', _motion_filter(width, height, frames_per_photo, config['motion']),
+                *_shot_args(folder, index, width, height, frames_per_photo, config['motion']),
                 '-frames:v', str(frames_per_photo), *_encoding(), f'shot-{index:02}.mp4',
             ])
             _update(db_path, job_id, status='running', progress=5 + round(57 * (index+1) / count),
@@ -480,6 +645,8 @@ def _render_project(db_path: Path, root: Path, job_id: str, owner: str) -> None:
         # Unneeded encode intermediates, not source pages or final exports.
         for index in range(count):
             (folder / f'shot-{index:02}.mp4').unlink(missing_ok=True)
+            (folder / f'motion-bg-{index:02}.png').unlink(missing_ok=True)
+            (folder / f'motion-card-{index:02}.png').unlink(missing_ok=True)
         (folder / 'join.txt').unlink(missing_ok=True)
         _update(db_path, job_id, status='complete', progress=100, message='Video ready',
                 duration=round(float(probe['duration']), 3))
