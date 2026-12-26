@@ -367,7 +367,7 @@ export function AnalyticsView({
           <div>
             <h3 className="text-sm font-semibold text-white">Published Social Performance</h3>
             <p className="text-[11px] text-zinc-500">
-              YouTube metrics are fetched from the official API. TikTok publishing is supported; analytics depend on provider access.
+              YouTube counts are shown per video as reported by YouTube. CLIPEX does not combine them with other platforms or predict performance.
             </p>
           </div>
           <button
@@ -380,20 +380,19 @@ export function AnalyticsView({
             {syncing ? 'Syncing…' : 'Sync metrics'}
           </button>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
-          {[
-            ['Published', socialStats?.totals.published ?? 0],
-            ['Views', socialStats?.totals.views ?? 0],
-            ['Likes', socialStats?.totals.likes ?? 0],
-            ['Comments', socialStats?.totals.comments ?? 0],
-            ['Shares', socialStats?.totals.shares ?? 0],
-          ].map(([label, val]) => (
-            <div key={String(label)} className="rounded-xl border border-white/[0.07] bg-black/35 p-3">
-              <p className="text-zinc-500">{label}</p>
-              <p className="mt-1 font-mono text-lg font-semibold text-white">{Number(val).toLocaleString()}</p>
-            </div>
-          ))}
+        <div className="rounded-xl border border-white/[0.07] bg-black/35 p-3 text-xs">
+          <span className="text-zinc-400">CLIPEX publishing history: </span><strong className="text-white">{socialStats?.totals.published ?? 0} completed posts</strong>
         </div>
+        {socialStats?.by_platform.tiktok ? <div className="rounded-xl border border-white/[0.07] bg-black/35 p-3 text-xs space-y-2"><p className="font-semibold text-white">TikTok performance</p><p className="text-zinc-400">Analytics depend on provider access.</p><div className="flex flex-wrap gap-4">{(['views','likes','comments','shares'] as const).map(key=><span key={key} className="capitalize">{key}: <strong className="text-white">{socialStats.by_platform.tiktok[key].toLocaleString()}</strong></span>)}</div></div> : null}
+        {socialStats?.recent_published.filter(post=>post.platform==='youtube').map(post=>(
+          <div key={post.id} className="rounded-xl border border-white/[0.07] bg-black/35 p-3 space-y-2 text-xs">
+            <p className="text-white font-semibold">YouTube · {post.title || 'Published clip'}</p>
+            {post.analytics?.supported && post.remote_post_id ? (
+              <><p className="text-zinc-400">Source: YouTube · Last retrieved {post.analytics_fetched_at ? new Date(post.analytics_fetched_at).toLocaleString() : 'unknown'}</p>
+              <div className="flex flex-wrap gap-4">{(['views','likes','comments'] as const).map(key=><span key={key} className="capitalize">{key}: <strong className="text-white">{post.analytics?.[key]?.toLocaleString() ?? 'Not available'}</strong></span>)}</div></>
+            ):<p className="text-zinc-400">YouTube counts unavailable. {post.remote_post_id ? 'Sync metrics to retrieve current counts.' : 'The stored YouTube link has been removed; your original project is unaffected.'}</p>}
+          </div>
+        ))}
       </section>
     </div>
   );

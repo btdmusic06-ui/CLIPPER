@@ -542,11 +542,10 @@ export function CalendarView({
 
             {selectedPost.analytics?.supported ? (
               <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 rounded-xl border border-white/[0.08] bg-black/40 p-3 text-center font-mono text-[10px]">
-                <div><p className="text-zinc-500">Views</p><p className="text-sm text-white">{selectedPost.analytics.views ?? 0}</p></div>
-                <div><p className="text-zinc-500">Likes</p><p className="text-sm text-white">{selectedPost.analytics.likes ?? 0}</p></div>
-                <div><p className="text-zinc-500">Comments</p><p className="text-sm text-white">{selectedPost.analytics.comments ?? 0}</p></div>
-                <div><p className="text-zinc-500">Shares</p><p className="text-sm text-white">{selectedPost.analytics.shares ?? 0}</p></div>
-                <div><p className="text-zinc-500">Saves</p><p className="text-sm text-white">{selectedPost.analytics.saves ?? 0}</p></div>
+                <div><p className="text-zinc-500">Views</p><p className="text-sm text-white">{selectedPost.analytics.views ?? (selectedPost.platform==='youtube' ? 'N/A' : 0)}</p></div>
+                <div><p className="text-zinc-500">Likes</p><p className="text-sm text-white">{selectedPost.analytics.likes ?? (selectedPost.platform==='youtube' ? 'N/A' : 0)}</p></div>
+                <div><p className="text-zinc-500">Comments</p><p className="text-sm text-white">{selectedPost.analytics.comments ?? (selectedPost.platform==='youtube' ? 'N/A' : 0)}</p></div>
+                {selectedPost.platform==='youtube' ? <p className="col-span-3 text-zinc-400">Source: YouTube · {selectedPost.analytics_fetched_at ? new Date(selectedPost.analytics_fetched_at).toLocaleString() : 'Last retrieval unknown'}</p> : <><div><p className="text-zinc-500">Shares</p><p className="text-sm text-white">{selectedPost.analytics.shares ?? 0}</p></div><div><p className="text-zinc-500">Saves</p><p className="text-sm text-white">{selectedPost.analytics.saves ?? 0}</p></div></>}
               </div>
             ) : null}
 
@@ -618,7 +617,7 @@ export function CalendarView({
               >
                 Open Project
               </button>
-              {selectedPost.status === 'published' ? (
+              {selectedPost.status === 'published' && (selectedPost.platform!=='youtube' || selectedPost.remote_post_id) ? (
                 <button
                   type="button"
                   disabled={postBusy === 'sync'}

@@ -80,7 +80,7 @@ describe('Studio API client focus',()=>{
     const analytics=await api.getSocialAnalytics();
     expect(Object.keys(analytics.by_platform)).toEqual(allowed);
     expect(analytics.recent_published.map(x=>x.platform)).toEqual(allowed);
-    expect(analytics.totals.views).toBe(4);
+    expect(analytics.totals.views).toBe(2); // YouTube raw counts are never aggregated
     expect(analytics.totals.published).toBe(2);
   });
   it('rejects inactive new connection, scheduling, and stale account targets before sending',async()=>{

@@ -233,7 +233,7 @@ def test_two_users_on_one_computer_stay_apart(servers, ana, ben):
     ben.decide(ben.clipex_page(flow['authorize_url']), 'deny')
     assert ben.poll(flow)['status'] == 'cancelled'
 
-    same = ben.connect('youtube', 'acme')  # the very same channel as ana
+    same = ben.connect('youtube', 'acme-manager-ben')  # same channel, independently authorized manager token
     assert ben.accounts() == {'Acme Channel': 'connected'}
     ana_ids = [a['id'] for a in ana.window.get('/api/social/accounts').json()['accounts']]
     assert same['id'] not in ana_ids
@@ -245,7 +245,8 @@ def test_two_users_on_one_computer_stay_apart(servers, ana, ben):
     # Ben leaving must not cut off ana, who uses the same channel.
     revoked = [c for c in hub.calls() if 'revoke' in c['url']]
     assert ben.window.delete(f'/api/social/accounts/{same["id"]}').status_code == 200
-    assert [c for c in hub.calls() if 'revoke' in c['url']] == revoked
+    latest=[c for c in hub.calls() if 'revoke' in c['url']]
+    assert len(latest)==len(revoked)+1 and latest[-1]['form']['token'].endswith('-acme-manager-ben')
     assert ben.accounts() == {}
     assert ana.accounts()['Acme Channel'] == 'connected'
 
@@ -277,6 +278,7 @@ def test_link_key_opens_nothing_else(servers, ana):
 
 def _publish(person: Person, account: str, **extra) -> dict:
     ids = {a['display_name']: a['id'] for a in person.window.get('/api/social/accounts').json()['accounts']}
+    if 'Channel' in account and 'platform_options' not in extra: extra['platform_options']={'made_for_kids':False}
     r = person.window.post('/api/social/posts', json={
         'project_id': PROJECT, 'clip_index': 1, 'social_account_id': ids[account], 'title': 'My clip', 'mode': 'immediate', **extra})
     assert r.status_code == 201, r.text
@@ -339,20 +341,23 @@ def test_withdrawn_permission_asks_to_reconnect_the_same_account(servers, ana):
     before = {a['display_name']: a['id'] for a in ana.window.get('/api/social/accounts').json()['accounts']}
     r = ana.window.post(f'/api/social/accounts/{before["Studio Channel"]}/refresh')
     assert r.status_code == 400
-    shown = next(a for a in ana.window.get('/api/social/accounts').json()['accounts'] if a['id'] == before['Studio Channel'])
-    assert shown['last_error'] == 'YouTube Shorts access has expired or was withdrawn. Reconnect this account.'
-    assert ana.accounts()['Studio Channel'] == 'reauth_required'
+    assert 'Studio Channel' not in ana.accounts()
     assert ana.accounts()['Acme Channel'] == 'connected'
+    with closing(sqlite3.connect(hub.db)) as c:
+        assert not c.execute("SELECT 1 FROM social_accounts WHERE platform='youtube' AND username='@studio'").fetchone()
+    with closing(sqlite3.connect(app.db)) as c:
+        assert not c.execute("SELECT 1 FROM social_accounts WHERE platform='youtube' AND username='@studio'").fetchone()
 
-    flow = ana.start('youtube', reconnect=before['Studio Channel'])
+    # A revoked grant is gone, not a retained reconnect target. Re-consent must be explicit.
+    (hub.data / 'withdrawn.txt').write_text('')
+    again = ana.connect('youtube', 'studio')
+    assert again['id'] != before['Studio Channel'] and again['status'] == 'connected'
+    # A still-active connection retains same-channel reconnect protection.
+    flow = ana.start('youtube', reconnect=again['id'])
     ana.consent(flow['authorize_url'], code='other')
     done = ana.poll(flow)
     assert done['status'] == 'error' and 'Studio Channel' in done['error']
     assert 'Other Channel' not in ana.accounts()
-
-    (hub.data / 'withdrawn.txt').write_text('')
-    again = ana.connect('youtube', 'studio', reconnect=before['Studio Channel'])
-    assert again['id'] == before['Studio Channel'] and again['status'] == 'connected'
 
 
 def test_nothing_secret_reaches_the_app(servers, ana, ben):
@@ -379,7 +384,7 @@ def test_deleting_the_clipex_account_erases_its_social_data(servers, ana):
     hub, app = servers
     dora = Person(hub, app, 'dora')
     dora.connect('youtube', 'dorachan')
-    dora.connect('youtube', 'acme')  # ana's channel too
+    dora.connect('youtube', 'acme-manager-dora')  # same channel, independent authorization
     assert 'dorachan' in _everything(hub) and 'dorachan' in _everything(app)
     login = {'email': dora.email, 'password': PASSWORD}
     site = httpx.Client(base_url=hub.url, timeout=60)
@@ -389,15 +394,12 @@ def test_deleting_the_clipex_account_erases_its_social_data(servers, ana):
     assert site.request('DELETE', '/api/account', json={'password': PASSWORD}).status_code == 200
     assert 'dorachan' not in _everything(hub).lower()
     revoked = [c['form'].get('token', '') for c in hub.calls() if 'revoke' in c['url']]
-    assert any(t.endswith('-dorachan') for t in revoked) and not any(t.endswith('-acme') for t in revoked)
+    assert any(t.endswith('-dorachan') for t in revoked) and any(t.endswith('-acme-manager-dora') for t in revoked) and not any(t.endswith('-acme') for t in revoked)
     assert ana.window.post(f"/api/social/accounts/{next(a['id'] for a in ana.window.get('/api/social/accounts').json()['accounts'] if a['username'] == '@acme')}/refresh").status_code == 200
 
-    # The app is signed out by that. Disconnecting there clears its own copy.
-    left = dora.window.get('/api/social/accounts').json()['accounts']
-    assert {a['status'] for a in left} == {'reauth_required'}
-    for a in left:
-        gone = dora.window.delete(f'/api/social/accounts/{a["id"]}')
-        assert gone.status_code == 200 and 'website' in gone.json()['note']
+    # An invalid hosted link immediately purges the local YouTube cache too.
+    left=dora.window.get('/api/social/accounts').json()['accounts']
+    assert left == []
     assert 'dorachan' not in _everything(app).lower()
 
 
@@ -412,6 +414,7 @@ def test_disconnecting_signs_out_and_an_outage_is_not_a_disconnect(servers, ana,
 
     # Posts keep the customer's own words, and nothing that came from YouTube.
     studio = ids['Studio Channel']
+    assert _publish(ana, 'Studio Channel', privacy='private')['status']=='published'
     assert any(p['remote_post_url'] for p in ana.window.get('/api/social/posts').json()['posts'] if p['social_account_id'] == studio)
     assert ana.window.delete(f'/api/social/accounts/{studio}').status_code == 200
     posts = [p for p in ana.window.get('/api/social/posts').json()['posts'] if p['social_account_id'] == studio]
@@ -423,8 +426,8 @@ def test_disconnecting_signs_out_and_an_outage_is_not_a_disconnect(servers, ana,
     # Removing the app's key online signs this app out. It asks to sign in and then works again.
     with closing(sqlite3.connect(hub.db)) as c, c:
         c.execute("UPDATE api_keys SET revoked_at='now' WHERE scopes='[\"social\"]'")
-    assert ana.accounts()['Studio Channel'] == 'reauth_required'
-    assert ana.connect('youtube', 'studio', reconnect=ids['Studio Channel'])['id'] == ids['Studio Channel']
+    assert 'Studio Channel' not in ana.accounts()
+    ids['Studio Channel']=ana.connect('youtube','studio')['id']
     assert ana.accounts()['Acme TikTok'] == 'connected'
 
     ben.connect('youtube', 'ben')
