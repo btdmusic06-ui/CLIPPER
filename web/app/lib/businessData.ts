@@ -168,7 +168,7 @@ export const AT_A_GLANCE_METRICS = [
 ];
 
 export const API_ENDPOINTS = [
-  { method: 'POST', path: '/projects', status: 'Ready', desc: 'Upload local video (up to 4 GiB default) or import public URL via yt-dlp with optional topic query and auto_edit.' },
+  { method: 'POST', path: '/projects', status: 'Ready', desc: 'Upload local video (up to 4 GiB default) or import an authorized direct video-file URL with optional topic query and auto_edit.' },
   { method: 'GET', path: '/projects/{id}/clips', status: 'Ready', desc: 'Fetch ranked clip candidates, word-level Faster-Whisper timestamps, and lexical/Ollama scores.' },
   { method: 'POST', path: '/projects/{id}/clips/{index}/edits', status: 'Ready', desc: 'Render a single clip with ReframeOptions, Brand Kit captions, AudioOptions (-14 LUFS), and resolution up to 4K.' },
   { method: 'GET', path: '/projects/{id}/clips/{index}/export-xml', status: 'Ready', desc: 'Download FCPXML 1.9 timeline linked to your local source file for Final Cut Pro or DaVinci Resolve.' },

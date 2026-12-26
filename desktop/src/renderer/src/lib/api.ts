@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hasYouTubeAudience, youtubeAudienceOptions, directMediaImportError } from './youtubeCompliance';
 import type { CaptionMode } from './captionLayer';
 import { assertStudioSocialPlatform, isStudioSocialPlatform, onlyStudioPlatforms } from './studioSocialPlatforms';
 import type {
@@ -294,6 +295,8 @@ export async function importUrl(payload: {
   target_length?: string;
   auto_edit?: boolean;
 }): Promise<{ id: string; status: string; billed_minutes: number }> {
+  const importError = directMediaImportError(payload.url);
+  if (importError) throw new Error(importError);
   return jsonRequest('/projects/import-url', 'POST', payload);
 }
 
@@ -307,7 +310,8 @@ export type VideoSearchResult = {
 };
 
 export async function searchVideos(q: string, source: 'youtube' | 'twitch' | 'twitch_clips'): Promise<{ results: VideoSearchResult[] }> {
-  return request(`/api/video-search?source=${source}&q=${encodeURIComponent(q)}`);
+  void q; void source;
+  throw new Error('Video-page search is unavailable. Upload your own video or import a direct video-file URL.');
 }
 
 export async function saveEdit(projectId: string, index: number, body: unknown, timeline: boolean): Promise<{ revision: string; download: string; source_has_captions?: boolean }> {
@@ -346,6 +350,9 @@ export async function listPublishing(): Promise<PublishingPlan[]> {
 
 export async function createPlan(projectId: string, index: number, body: unknown): Promise<{ id: string; status: string }> {
   assertStudioSocialPlatform(body && typeof body === 'object' && 'platform' in body ? body.platform : undefined);
+  if (body && typeof body === 'object' && 'platform' in body && body.platform === 'youtube') {
+    throw new Error('Choose a connected YouTube channel and audience using the Publish dialog to schedule a video.');
+  }
   return jsonRequest(`/projects/${projectId}/clips/${index}/publishing`, 'POST', body);
 }
 
@@ -962,20 +969,27 @@ export async function createSocialPosts(body: {
     platform_options?: Record<string, unknown>;
   }>;
 }): Promise<{ posts: SocialPost[]; post: SocialPost }> {
-  const available = new Set((await listSocialAccounts()).filter((a) => a.status !== 'disconnected').map((a) => a.id));
+  const available = new Map((await listSocialAccounts()).filter((a) => a.status !== 'disconnected').map((a) => [a.id, a]));
   if (!body.targets.length || body.targets.some((target) => !available.has(target.social_account_id))) {
     throw new Error('Choose a currently connected YouTube Shorts or TikTok account.');
+  }
+  for (const target of body.targets) {
+    if (available.get(target.social_account_id)?.platform === 'youtube') youtubeAudienceOptions(target.platform_options?.made_for_kids);
   }
   return jsonRequest('/api/social/posts', 'POST', body);
 }
 
 export async function publishSocialPostNow(postId: string): Promise<SocialPost> {
-  assertStudioSocialPlatform((await getSocialPost(postId)).platform);
+  const post = await getSocialPost(postId);
+  assertStudioSocialPlatform(post.platform);
+  if (!hasYouTubeAudience(post.platform, post.platform_options?.made_for_kids)) throw new Error('Choose an audience in a new YouTube post before publishing.');
   return request(`/api/social/posts/${encodeURIComponent(postId)}/publish-now`, { method: 'POST' });
 }
 
 export async function retrySocialPost(postId: string): Promise<SocialPost> {
-  assertStudioSocialPlatform((await getSocialPost(postId)).platform);
+  const post = await getSocialPost(postId);
+  assertStudioSocialPlatform(post.platform);
+  if (!hasYouTubeAudience(post.platform, post.platform_options?.made_for_kids)) throw new Error('Choose an audience in a new YouTube post before publishing.');
   return request(`/api/social/posts/${encodeURIComponent(postId)}/retry`, { method: 'POST' });
 }
 

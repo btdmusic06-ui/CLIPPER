@@ -8,7 +8,7 @@ const allowed = ['youtube','tiktok'];
 const metrics = {published:1,views:2,likes:3,comments:4,shares:5};
 const body = {
   project_id:'project',clip_index:1,mode:'draft' as const,
-  targets:[{social_account_id:'youtube-account',caption:'test'}]
+  targets:[{social_account_id:'youtube-account',caption:'test',platform_options:{made_for_kids:false}}]
 };
 
 function fakeFetch() {
@@ -27,6 +27,30 @@ function fakeFetch() {
 }
 afterEach(()=>vi.unstubAllGlobals());
 describe('Studio API client focus',()=>{
+  it('requires an explicitly chosen audience for each YouTube target and leaves TikTok unchanged', async()=>{
+    const mock=fakeFetch();
+    for(const mode of ['draft','immediate','scheduled'] as const) {
+      await expect(api.createSocialPosts({...body, mode, targets:[{social_account_id:'youtube-account'}]})).rejects.toThrow('Made for Kids');
+      await expect(api.createSocialPosts({...body, mode, targets:[{social_account_id:'youtube-account',platform_options:{made_for_kids:'false'}}]})).rejects.toThrow('Made for Kids');
+    }
+    expect(mock.mock.calls.filter(([url,opt])=>url==='/api/social/posts' && opt?.method==='POST')).toHaveLength(0);
+    for(const choice of [true,false]){
+      await api.createSocialPosts({...body,targets:[{social_account_id:'youtube-account',platform_options:{made_for_kids:choice}},{social_account_id:'tiktok-account'}]});
+      const sent=JSON.parse(String(mock.mock.calls.at(-1)?.[1]?.body));
+      expect(sent.targets[0].platform_options.made_for_kids).toBe(choice);
+      expect(sent.targets[1].platform_options).toBeUndefined();
+    }
+  });
+  it('blocks YouTube URL imports and legacy YouTube planning before any request', async()=>{
+    const mock=fakeFetch();
+    await expect(api.importUrl({url:'https://youtu.be/abc'})).rejects.toThrow('YouTube video downloads');
+    await expect(api.createPlan('p',1,{platform:'youtube'})).rejects.toThrow('connected YouTube channel');
+    await expect(api.searchVideos('test','youtube')).rejects.toThrow('search is unavailable');
+    expect(mock).not.toHaveBeenCalled();
+    await api.importUrl({url:'https://example.test/owned.mp4'});
+    expect(mock.mock.calls.at(-1)?.[0]).toBe('/projects/import-url');
+  });
+
   it('filters mixed provider server responses, keeps both active',async()=>{
     fakeFetch();
     expect((await api.getSocialPlatforms()).platforms.map(x=>x.id)).toEqual(allowed);

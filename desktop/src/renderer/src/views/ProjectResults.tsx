@@ -289,6 +289,7 @@ export function ProjectResults({
       !project ||
       project.status === 'complete' ||
       project.status === 'failed' ||
+      project.status === 'needs_source' ||
       project.status === 'canceled'
     ) {
       return;
@@ -451,6 +452,7 @@ export function ProjectResults({
   if (project.status !== 'complete') {
     const isFailed = project.status === 'failed';
     const isCanceled = project.status === 'canceled';
+    const needsSource = project.status === 'needs_source';
     const stages = ['Ingest footage', 'Transcribe speech', 'Score & rank hooks', 'Render vertical clips'];
     const step = (project.current_step || '').toLowerCase();
     const pct = Math.max(0, Math.min(100, Number(project.progress_pct ?? 0)));
@@ -464,7 +466,7 @@ export function ProjectResults({
     } else {
       activeStage = 0;
     }
-    const statusLabel = isFailed
+    const statusLabel = needsSource ? 'A video file is required' : isFailed
       ? 'Processing failed'
       : isCanceled
         ? 'Processing canceled'
@@ -480,7 +482,7 @@ export function ProjectResults({
         </button>
         <div className="studio-hero-glow rounded-3xl border border-white/10 p-8 space-y-6 text-center">
           <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-violet-500/35 bg-violet-500/15">
-            <Sparkles className={`h-6 w-6 ${isFailed || isCanceled ? 'text-rose-400' : 'text-sky-300 animate-pulse'}`} />
+            <Sparkles className={`h-6 w-6 ${isFailed || isCanceled || needsSource ? 'text-amber-400' : 'text-sky-300 animate-pulse'}`} />
           </div>
           <div>
             <h2 className="text-2xl font-bold text-white">
@@ -488,7 +490,9 @@ export function ProjectResults({
             </h2>
             <p className="mt-1 text-sm text-zinc-300">{statusLabel}</p>
           </div>
-          {isFailed || isCanceled ? (
+          {needsSource ? (
+            <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-left text-xs leading-relaxed text-amber-200">This older URL-import project is paused. Your project history is kept. Start a new project with the original video file you own or have permission to edit, or an authorized direct video-file URL.</p>
+          ) : isFailed || isCanceled ? (
             <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-left text-xs text-rose-200">
               {project.error || (isCanceled ? 'This project was canceled before completion.' : 'An error occurred while processing this video.')}
             </div>

@@ -2,11 +2,10 @@ import type { ProducerTabId, StudioView } from '../components/StudioSidebar';
 import type { CaptionStyleId } from './format';
 
 export const ROTATING_LINK_PLACEHOLDERS = [
-  'Drop a YouTube link',
-  'Drop a Twitch link',
-  'Drop a Rumble link',
-  'Drop a Zoom link',
-  'Drop a Vimeo link',
+  'Paste a direct MP4 file URL',
+  'Paste a direct MOV file URL',
+  'Paste a direct WebM file URL',
+  'Or upload a video file',
   'Or say what to make, like “remove background”',
   'Or try “voiceover: welcome to my channel”',
 ] as const;

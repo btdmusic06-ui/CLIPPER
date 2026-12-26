@@ -96,7 +96,7 @@ const SKILLS = [
 
 const STEPS = [
   ['Connect', 'Add CLIPEX to your AI app once and sign in with your CLIPEX account.'],
-  ['Give it a video', 'Paste a YouTube or Twitch link in the chat, or upload a file in Studio and name the project.'],
+  ['Give it a video', 'Provide an authorized direct video-file URL, or upload a video file in Studio and name the project.'],
   ['Ask for changes', 'Review the clips, ask for another cut in plain words, then download the finished MP4.'],
 ];
 

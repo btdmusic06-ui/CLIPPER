@@ -349,7 +349,7 @@ export function ProjectsView({
                         />
                       ) : (
                         <div className="grid h-full w-full place-items-center bg-layer-2 text-xs capitalize text-zinc-400">
-                          {project.status}
+                          {project.status === 'needs_source' ? 'Needs video file' : project.status}
                         </div>
                       )}
                     </button>
@@ -414,7 +414,7 @@ export function ProjectsView({
                       {project.title || `Project ${shortId(project.id)}`}
                     </p>
                     <p className="mt-0.5 text-[11px] text-zinc-500">
-                      {project.meta?.clip_count ?? 0} clip{(project.meta?.clip_count ?? 0) === 1 ? '' : 's'} · {project.status}
+                      {project.meta?.clip_count ?? 0} clip{(project.meta?.clip_count ?? 0) === 1 ? '' : 's'} · {project.status === 'needs_source' ? 'Needs video file' : project.status}
                     </p>
                   </button>
                 </article>

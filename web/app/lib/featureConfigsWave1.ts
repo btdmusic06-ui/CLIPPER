@@ -193,7 +193,7 @@ export const WAVE1_CONFIGS: Record<string, FeatureConfig> = {
       },
       {
         q: 'What video formats can I search?',
-        a: 'MP4, MOV, MKV, and WebM uploads up to 4 GiB by default, plus public URLs via yt-dlp.',
+        a: 'MP4, MOV, MKV, and WebM uploads up to 4 GiB by default, plus authorized direct video-file URLs (not video watch pages).',
       },
     ],
     closingHeadline: 'Find the strongest takes without scrubbing',

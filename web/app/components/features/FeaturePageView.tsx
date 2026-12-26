@@ -210,7 +210,7 @@ export function FeaturePageView({ config }: { config: FeatureConfig }) {
             <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">01 · What goes in</p>
             <h3 className="mt-2 text-[15px] font-semibold text-white">Local files or clean URLs</h3>
             <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
-              MP4, MOV, MKV, or WebM up to 4 GiB default, or public URLs via <code className="text-zinc-200">yt-dlp</code> with SSRF guard.
+              MP4, MOV, MKV, or WebM up to 4 GiB default, or authorized direct video-file URLs, not watch pages.
             </p>
           </div>
           <div className="rounded-[20px] border border-white/[0.13] bg-[#0B0B0F] p-5">
