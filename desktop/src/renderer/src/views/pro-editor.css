@@ -133,3 +133,22 @@
   .pro-mobile-dock button{min-height:48px}
 }
 @media(prefers-reduced-motion:reduce){.pro-editor *, .pro-editor *::before,.pro-editor *::after{scroll-behavior:auto!important}}
+
+/* A portrait monitor must remain useful on a phone. Keep its controls in two
+   compact rows instead of inheriting the global oversized controls. Audio
+   filter switches remain in the fully accessible Tools > Audio panel. */
+@media(max-width:640px){
+ .pro-monitor{height:clamp(430px,54dvh,500px)}
+ .studio-ui .pro-editor .pro-monitor :is(button,select){min-height:36px}
+ .studio-ui .pro-editor .pro-monitor button[class*='place-items-center']{min-width:36px}
+ .pro-editor .pro-monitor>div:first-child{padding:5px 7px;gap:4px}
+ .pro-editor .pro-monitor>div:first-child>div{gap:3px}
+ .pro-editor .pro-monitor>div:first-child button{white-space:nowrap;padding-inline:5px}
+ .pro-editor .pro-monitor>div:last-child{padding:5px 6px;gap:4px;flex-wrap:nowrap}
+ .pro-editor .pro-monitor>div:last-child>div{gap:3px}
+ .pro-editor .pro-monitor>div:last-child select{width:53px;padding:4px;font-size:10px}
+ .pro-editor .pro-monitor>div:last-child .font-mono{white-space:nowrap}
+ .pro-timeline-title{width:auto;margin:0 3px 0 0}
+ .pro-timeline-auto-cut{display:none!important}
+ .pro-timeline-bar .ml-auto{flex-basis:100%}
+}

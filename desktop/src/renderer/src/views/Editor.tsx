@@ -227,8 +227,8 @@ export function Editor({
   const [duration, setDuration] = useState(0);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [zoom, setZoom] = useState(1);
-  const [peaks, setPeaks] = useState<number[]>([]);
-  const [frames, setFrames] = useState<string[]>([]);
+  const [peakData,setPeaks]=useState<{key:string;items:number[]}>({key:'',items:[]});
+  const [frameData,setFrames]=useState<{key:string;items:string[]}>({key:'',items:[]});
 
   const [transcriptFilter, setTranscriptFilter] = useState('');
   const [editWord, setEditWord] = useState<{ index: number; text: string } | null>(null);
@@ -289,7 +289,7 @@ export function Editor({
 
   const clip = clips[clipIndex - 1];
   const sourceUrl = `/projects/${projectId}/clips/${clipIndex}/download`;
-  const cleanCaptionPreview = !!cleanCaptionUrl && preview === cleanCaptionUrl;
+  const cleanCaptionPreview = cleanCaptionUrl === `/projects/${projectId}/clips/${clipIndex}/caption-preview` && preview === cleanCaptionUrl;
   const sourcePreview = preview === sourceUrl || cleanCaptionPreview;
   const manualCaptionsSupported = caps?.features?.manual_caption_cues === true;
   const captionPolicySupported = caps?.features?.source_caption_policy === true;
@@ -308,6 +308,10 @@ export function Editor({
   const sourceClockReady = sourcePreview && !!clip && Number.isFinite(duration) && Math.abs(duration - (clip.end - clip.start)) <= 0.3;
   const showCaptionLayer = canPreviewCaptionLayer(cleanCaptionPreview && sourceClockReady, liveCaptionPreview, captionMode, captionSourceEvidence);
   const editKey = `${projectId}:${clipIndex}`;
+  // Retain genuine source media while viewing a rendered revision, but never
+  // surface another clip/project's samples during asynchronous navigation.
+  const frames=frameData.key===editKey?frameData.items:[];
+  const peaks=peakData.key===editKey?peakData.items:[];
   activeEdit.current = editKey;
 
   // Audio edits are source-window settings, never offsets into a previous revision.
@@ -521,8 +525,8 @@ export function Editor({
 
   // Decode waveform peaks
   useEffect(() => {
-    setPeaks([]);
     if (!preview || !sourceClockReady) return;
+    setPeaks({key:editKey,items:[]});
     let cancelled = false;
     const controller = new AbortController();
     let ctx: AudioContext | undefined;
@@ -545,9 +549,9 @@ export function Editor({
           for (let j = 0; j < size; j += 1) for(const channel of channels)peak=Math.max(peak,Math.abs(channel[i*size+j]||0));
           next.push(peak);
         }
-        if (!cancelled) setPeaks(next);
+        if (!cancelled) setPeaks({key:editKey,items:next});
       } catch {
-        if (!cancelled) setPeaks([]);
+        if (!cancelled) setPeaks({key:editKey,items:[]});
       } finally {
         if (ctx) await ctx.close().catch(() => undefined);
       }
@@ -556,13 +560,13 @@ export function Editor({
       cancelled = true;
       controller.abort();
     };
-  }, [preview,sourceClockReady]);
+  }, [preview,sourceClockReady,editKey]);
 
   // Decode real source thumbnails without moving the audible player. A first
   // seek at t=0 may never fire seeked, so sample at bucket centers and bound waits.
   useEffect(()=>{
-    setFrames([]);
     if(!preview||!sourceClockReady)return;
+    setFrames({key:editKey,items:[]});
     const controller=new AbortController();
     const probe=document.createElement('video');
     probe.muted=true;
@@ -594,12 +598,12 @@ export function Editor({
         if(!(await waitForSeek(time))||controller.signal.aborted)return;
         try{ctx.drawImage(probe,0,0,canvas.width,canvas.height);shots.push(canvas.toDataURL('image/jpeg',.72));}catch{return;}
       }
-      if(!controller.signal.aborted)setFrames(shots);
+      if(!controller.signal.aborted)setFrames({key:editKey,items:shots});
     };
     probe.addEventListener('loadeddata',capture,{once:true});
     probe.src=preview;
     return()=>{controller.abort();probe.removeEventListener('loadeddata',capture);probe.removeAttribute('src');probe.load();};
-  },[preview,sourceClockReady]);
+  },[preview,sourceClockReady,editKey]);
 
   const syncPreviewAudio=useCallback((video:HTMLVideoElement)=>{
     const gain=sourceClockReady&&clip?sourceAudioPreviewGain(audioRegions,clip.start+video.currentTime,audio):sourcePreview&&audio.mute?0:1;
@@ -2966,14 +2970,14 @@ export function Editor({
           <button
             type="button"
             disabled={manualAudioEdits&&!audio.remove_silence} onClick={() => { pushHistory(); setAudio((a) => ({ ...a, remove_silence: !a.remove_silence })); }}
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px]  ${audio.remove_silence ? 'bg-orange-400/15 text-orange-200' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}
+            className={`pro-timeline-auto-cut inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px]  ${audio.remove_silence ? 'bg-orange-400/15 text-orange-200' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}
           >
             Cut pauses
           </button>
           <button
             type="button"
             disabled={manualAudioEdits&&!audio.remove_fillers} onClick={() => { pushHistory(); setAudio((a) => ({ ...a, remove_fillers: !a.remove_fillers })); }}
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px]  ${audio.remove_fillers ? 'bg-orange-400/15 text-orange-200' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}
+            className={`pro-timeline-auto-cut inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px]  ${audio.remove_fillers ? 'bg-orange-400/15 text-orange-200' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}
           >
             Cut fillers
           </button>
@@ -3002,7 +3006,7 @@ export function Editor({
         </div>
 
         {timelineOpen&&clip?<div className="pro-sequence">
-          <OutputSequenceStrip parts={segments} lower={clip.start} upper={clip.end} frames={sourceClockReady?frames:[]} selected={selectedTrack==='video'?selectedSegment:-1} disabled={rendering} onSelect={selectSegment} onMove={moveSelected}/>
+          <OutputSequenceStrip parts={segments} lower={clip.start} upper={clip.end} frames={frames} selected={selectedTrack==='video'?selectedSegment:-1} disabled={rendering} onSelect={selectSegment} onMove={moveSelected}/>
           <div className="pro-source-heading">
             <div><strong>Source trim</strong><span className={'pro-track-status '+(selectedTrack==='audio'?'voice':'video')}>{selectedTrack==='video'?'Video selected':'Voice selected'}</span><small>{sourcePreview?(sourceClockReady?'Original source clock':'Source timing unavailable'):renderedCurrent?'Rendered preview':'Older preview'}</small></div>
             <div>{!sourceClockReady&&<button type="button" disabled={rendering||captionPreviewBusy} onClick={()=>returnToSource(segments[selectedSegment]?.start??clip.start)}>Return to source</button>}{manualAudioEdits&&<button type="button" disabled={rendering} onClick={resetSourceAudio}>Reset voice</button>}{savedRevision&&<button type="button" disabled={rendering} onClick={restoreSavedEdit}>Restore saved edit</button>}</div>
