@@ -1,10 +1,10 @@
 /** Original, device-local design documents. No external assets or model calls. */
 export type DesignFormat = 'story' | 'portrait' | 'square' | 'landscape';
 export const DESIGN_FORMATS: Record<DesignFormat, {label:string;width:number;height:number}> = {
-  story: {label:'Story / Reel Â· 9:16',width:1080,height:1920},
-  portrait: {label:'Feed / Carousel Â· 4:5',width:1080,height:1350},
-  square: {label:'Square Â· 1:1',width:1080,height:1080},
-  landscape: {label:'Cover / Video Â· 16:9',width:1920,height:1080},
+  story: {label:'Story / Reel  |  9:16',width:1080,height:1920},
+  portrait: {label:'Feed / Carousel  |  4:5',width:1080,height:1350},
+  square: {label:'Square  |  1:1',width:1080,height:1080},
+  landscape: {label:'Cover / Video  |  16:9',width:1920,height:1080},
 };
 export const FONTS=['Arial','Georgia','Verdana','Trebuchet MS','Courier New'] as const;
 export type DesignLayer = {
@@ -44,14 +44,14 @@ export function templateDesign(templateId:string):DesignDocument {
  const template=CREATIVE_TEMPLATES.find(t=>t.id===templateId);
  if(!template)throw new Error('Unknown template.');
  const doc=blankDesign(template.format,template.name);
- if(templateId==='product')doc.pages=[page('Launch','#0b1713',[
-   shape('Accent',70,70,940,280,'#c7ff43'),text('Label','NEW COLLECTION',105,105,850,82,52,'#172315'),
-   image('Product photo',70,200,940,720),text('Product heading','Made for the moment.',75,970,940,185,90),text('Action','Discover the details  â†’',75,1195,940,85,42,'#c7ff43',false)
+ if(templateId==='product')doc.pages=[page('Launch','#243b30',[
+   shape('Accent',70,70,940,280,'#e7c796'),text('Label','NEW COLLECTION',105,105,850,82,52,'#172315'),
+   image('Product photo',70,200,940,720),text('Product heading','Made for the moment.',75,970,940,185,90),text('Action','Discover the details   >',75,1195,940,85,42,'#c7ff43',false)
  ])];
  else if(templateId==='event')doc.pages=[page('Event','#151121',[
-   shape('Glow',630,190,360,360,'#a890ff','ellipse'),shape('Accent',90,110,110,12,'#c7ff43'),
+   shape('Glow',630,190,360,360,'#d7adf0','ellipse'),shape('Accent',90,110,110,12,'#c7ff43'),
    text('Kicker','SAVE THE DATE',85,145,850,90,54,'#c7ff43'),text('Headline','AFTER\nHOURS',76,420,950,500,174,'#ffffff',true,'Arial'),
-   text('Details','Friday  /  9 PM\nMusic â€¢ Friends â€¢ Good energy',90,1250,900,225,60,'#dcd5fa',false),
+   text('Details','Friday  /  9 PM\nMusic  /  Friends  /  Good energy',90,1250,900,225,60,'#dcd5fa',false),
    shape('Rule',90,1645,900,5,'#c7ff43'),text('Location','YOUR VENUE  /  YOUR CITY',90,1690,900,120,52)
  ])];
  else if(templateId==='carousel')doc.pages=[1,2,3].map((n)=>page('Step '+n,n%2?'#f7f2e7':'#162b26',[
@@ -59,10 +59,10 @@ export function templateDesign(templateId:string):DesignDocument {
    text('Number',String(n),106,100,98,94,77,n%2?'#ffffff':'#182b20',true,'Arial','center'),
    text('Heading',['Start small','Make it clear','Keep going'][n-1]!,80,290,920,240,115,n%2?'#18382f':'#ffffff'),
    text('Description',['Begin with one useful idea.','Show one clear example.','Finish with a simple next step.'][n-1]!,88,655,880,360,75,n%2?'#415851':'#d0e3db',false,'Georgia'),
-   text('Footer','Swipe for more  â€¢  '+n+'/3',88,1190,880,85,44,n%2?'#184c3c':'#c7ff43')
+   text('Footer','Swipe for more   /   '+n+'/3',88,1190,880,85,44,n%2?'#184c3c':'#c7ff43')
  ]));
  else if(templateId==='before')doc.pages=[page('Compare','#f0ece4',[text('Heading','THE DIFFERENCE',65,55,950,115,74,'#171c20'),image('Before photo',65,220,460,660),image('After photo',555,220,460,660),text('Before','BEFORE',75,908,440,92,55,'#252830'),text('After','AFTER',565,908,440,92,55,'#252830')])];
- else if(templateId==='quote')doc.pages=[page('Quote','#e7ddc9',[shape('Sun',785,-120,410,410,'#bd794f','ellipse'),text('Mark','â€œ',80,90,400,210,210,'#bd794f',true,'Georgia'),text('Quote','Do one thing\nwith care.',100,395,880,375,112,'#34302b',false,'Georgia'),text('Author','â€” YOUR NAME',105,890,880,92,48,'#715c50',true,'Arial')])];
+ else if(templateId==='quote')doc.pages=[page('Quote','#e7ddc9',[shape('Sun',785,-120,410,410,'#bd794f','ellipse'),text('Mark','"',80,90,400,210,210,'#bd794f',true,'Georgia'),text('Quote','Do one thing\nwith care.',100,395,880,375,112,'#34302b',false,'Georgia'),text('Author','- YOUR NAME',105,890,880,92,48,'#715c50',true,'Arial')])];
  else if(templateId==='mosaic')doc.pages=[page('Photo diary','#eee8de',[text('Heading','Weekend\nmoments',75,65,950,240,110,'#232a29',false,'Georgia'),image('Large photo',72,350,936,730),image('Photo 2',72,1105,455,545),image('Photo 3',553,1105,455,545),text('Footer','A FEW THINGS WORTH KEEPING',75,1750,930,90,45,'#232a29')])];
  else if(templateId==='cover')doc.pages=[page('Video cover','#171c29',[image('Cover photo',790,0,1130,1080),shape('Left panel',0,0,890,1080,'#171c29'),shape('Marker',80,115,170,16,'#c7ff43'),text('Topic','THINGS YOU\nNEED TO KNOW',75,235,780,560,130,'#ffffff'),text('Series','THE WEEKLY EDIT',85,915,720,85,54,'#c7ff43')])];
  else doc.pages=[page('Opening','#112f36',[image('Story illustration',0,0,1920,1080),shape('Story strip',0,800,1920,280,'#112f36'),text('Title','A little woodland tale',100,860,1720,150,112,'#fff2be',true,'Georgia','center')]),page('Adventure','#173b39',[image('Story illustration',0,0,1920,1080),shape('Story strip',0,830,1920,250,'#173b39'),text('Narration','A small friend finds a big surprise.',100,880,1720,140,80,'#ffffff',false,'Georgia','center')]),page('Ending','#21395b',[image('Story illustration',0,0,1920,1080),shape('Story strip',0,830,1920,250,'#21395b'),text('Ending','Kindness makes the world shine.',100,880,1720,140,80,'#fff2be',false,'Georgia','center')])];

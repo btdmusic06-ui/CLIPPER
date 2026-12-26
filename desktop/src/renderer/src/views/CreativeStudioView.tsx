@@ -1,26 +1,27 @@
 import {useState,useRef,useEffect,useMemo,type PointerEvent as ReactPointerEvent,type ReactNode} from 'react';
-import {ArrowLeft,ImagePlus,ImageIcon,Type,Square,Plus,Copy,Trash2,Undo2,Redo2,Download,ChevronUp,ChevronDown,Film,LayoutGrid} from 'lucide-react';
-import {blankDesign,blankPage,changeFormat,clearDecodedImages,clonePage,CREATIVE_TEMPLATES,decodeOwnedImage,DESIGN_FORMATS,drawDesignPage,exportDesignPage,FONTS,makeLayer,MAX_LAYERS,MAX_PAGES,missingImages,preloadPage,pruneUnusedAssetData,rotatedHit,templateDesign,canAddAsset,type DesignDocument,type DesignFormat,type DesignLayer,type DesignPage} from '../lib/creativeDesign';
+import {ArrowLeft,ImagePlus,ImageIcon,Type,Square,Plus,Copy,Trash2,Undo2,Redo2,Download,ChevronUp,ChevronDown,Film,LayoutGrid,Layers,SlidersHorizontal,FileImage,PanelsTopLeft,Smartphone,Clapperboard,Home,FolderOpen,Grid2X2,X,Check,MoreHorizontal} from 'lucide-react';
+import {blankDesign,blankPage,changeFormat,clearDecodedImages,clonePage,CREATIVE_TEMPLATES,decodeOwnedImage,DESIGN_FORMATS,drawDesignPage,exportDesignPage,FONTS,makeLayer,MAX_LAYERS,MAX_PAGES,missingImages,preloadPage,pruneUnusedAssetData,rotatedHit,canAddAsset,type DesignDocument,type DesignFormat,type DesignLayer,type DesignPage} from '../lib/creativeDesign';
 import {listLocalDesigns,saveLocalDesign,deleteLocalDesign} from '../lib/creativeStorage';
 import {zipImages} from '../lib/creativeZip';
 import {creativeVideoMedia,listCreativeVideos,makeCreativeVideo,openCreativeVideo,readCreativeVideo,type CreativeVideoJob,type CreativeVideoSettings} from '../lib/creativeVideo';
 import * as api from '../lib/api';
-const field='w-full min-w-0 rounded-lg border border-white/10 bg-layer-2 px-2.5 py-2 text-sm text-white outline-none focus:border-[#c7ff43]/70';
-const btn='inline-flex min-w-0 min-h-9 items-center justify-center gap-1.5 rounded-lg border border-white/12 bg-layer-2 px-3 py-2 text-xs font-medium text-zinc-100 hover:border-white/30 disabled:cursor-not-allowed disabled:opacity-40';
-const primary='inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#c7ff43] px-4 py-2.5 text-sm font-bold text-black hover:opacity-90 disabled:opacity-40';
+import {illustratedTemplate} from '../lib/templateArtwork';
+const field='cs-field';
+const btn='cs-action';
+const primary='cs-primary';
 const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
-function Label({title,children}:{title:string;children:ReactNode}){return <label className="block min-w-0 space-y-1 text-[11px] text-zinc-300"><span className="font-medium">{title}</span>{children}</label>;}
+function Label({title,children}:{title:string;children:ReactNode}){return <label className="cs-label"><span className="font-medium">{title}</span>{children}</label>;}
 function Numeric({label,value,min,max,onChange,step=1}:{label:string;value:number;min:number;max:number;step?:number;onChange:(n:number)=>void}){
  return <Label title={label}><input aria-label={label} type="number" className={field} min={min} max={max} step={step} value={Math.round(value*100)/100}
    onChange={e=>{if(e.target.value!==''&&Number.isFinite(Number(e.target.value)))onChange(clamp(Number(e.target.value),min,max));}}/></Label>;
 }
 function Range({label,value,min,max,onChange}:{label:string;value:number;min:number;max:number;onChange:(n:number)=>void}){
- return <Label title={label+' Â· '+Math.round(value)}><input aria-label={label} type="range" min={min} max={max} value={value}
- onChange={e=>onChange(Number(e.target.value))} className="w-full accent-[#c7ff43]"/></Label>;
+ return <Label title={label+'  |  '+Math.round(value)}><input aria-label={label} type="range" min={min} max={max} value={value}
+ onChange={e=>onChange(Number(e.target.value))} className="cs-range"/></Label>;
 }
 function Swatch({label,value,onChange}:{label:string;value:string;onChange:(v:string)=>void}){
- return <Label title={label}><div className="flex items-center gap-2"><input aria-label={label} type="color" value={value} onChange={e=>onChange(e.target.value)} className="h-9 w-12 shrink-0 rounded-md bg-black"/>
- <span className="font-mono text-xs text-zinc-400">{value}</span></div></Label>;
+ return <Label title={label}><div className="flex items-center gap-2"><input aria-label={label} type="color" value={value} onChange={e=>onChange(e.target.value)} className="cs-swatch"/>
+ <span className="cs-mono">{value}</span></div></Label>;
 }
 function MiniCanvas({doc,page,className=''}:{doc:DesignDocument;page:DesignPage;className?:string}){
  const ref=useRef<HTMLCanvasElement>(null);
@@ -28,11 +29,10 @@ function MiniCanvas({doc,page,className=''}:{doc:DesignDocument;page:DesignPage;
  return <canvas aria-label={page.name+' preview'} ref={ref} className={className}/>;
 }
 function TemplateCard({template,onOpen}:{template:typeof CREATIVE_TEMPLATES[number];onOpen:()=>void}){
- const sample=useMemo(()=>templateDesign(template.id),[template.id]);
- return <button type="button" onClick={onOpen} className="overflow-hidden rounded-2xl border border-white/10 bg-layer-1 text-left transition hover:border-[#c7ff43]/60 focus-visible:outline focus-visible:outline-[#c7ff43]">
-   <div className="grid aspect-[4/3] place-items-center overflow-hidden bg-[#121719] p-3"><MiniCanvas doc={sample} page={sample.pages[0]!} className="block max-h-full max-w-full object-contain shadow-xl" /></div>
-   <div className="space-y-1 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-bold text-white">{template.name}</span><span className="rounded-full bg-white/8 px-2 py-0.5 text-[10px] text-[#c7ff43]">{sample.pages.length} {sample.pages.length===1?'page':'pages'}</span></div>
-   <p className="text-[11px] text-zinc-400">{template.note}</p></div>
+ const sample=useMemo(()=>illustratedTemplate(template.id),[template.id]);
+ return <button type="button" onClick={onOpen} className="cs-template">
+   <div className={'cs-thumbnail cs-thumb-'+template.id}><MiniCanvas doc={sample} page={sample.pages[0]!} className="cs-template-art"/>{sample.pages.length>1&&<span className="cs-pages-badge"><Layers size={12}/>{sample.pages.length}</span>}</div>
+   <div className="cs-template-caption"><span>{template.name}</span><small>{template.category} <span aria-hidden="true">/</span> {sample.pages.length>1?sample.pages.length+' pages':DESIGN_FORMATS[sample.format].label.split('|')[0]?.trim()}</small></div>
  </button>;
 }
 type Drag={base:DesignDocument;pageId:string;layer:DesignLayer;startX:number;startY:number;resize:boolean;latest:DesignDocument};
@@ -50,6 +50,11 @@ export function CreativeStudioView({owner,onOpenClip,onNotify}:{owner?:string;on
  const [videoSettings,setVideoSettings]=useState<CreativeVideoSettings>({aspect_ratio:'9:16',motion:'zoom_in',transition:'crossfade',fit:'contain',seconds_per_photo:3});
  const [videoJob,setVideoJob]=useState<CreativeVideoJob|null>(null),[videoAvailable,setVideoAvailable]=useState(false);
  const [videoPanel,setVideoPanel]=useState(false);
+ const [mobilePanel,setMobilePanel]=useState<'none'|'add'|'layers'|'style'|'pages'|'video'|'export'>('none');
+ const [inspectorOpen,setInspectorOpen]=useState(true),[exportOpen,setExportOpen]=useState(false);
+ const [homeNav,setHomeNav]=useState<'create'|'templates'|'projects'>('create');
+ const galleryRef=useRef<HTMLDivElement>(null),projectRef=useRef<HTMLElement>(null),templateRef=useRef<HTMLElement>(null);
+ const showPanel=(p:typeof mobilePanel)=>{if(p!=='export')setExportOpen(false);setMobilePanel(v=>v===p?'none':p);};
  const [videoJobs,setVideoJobs]=useState<CreativeVideoJob[]>([]);
  const mounted=useRef(true),queue=useRef<Promise<void>>(Promise.resolve());
  const canvasRef=useRef<HTMLCanvasElement>(null),fileRef=useRef<HTMLInputElement>(null),logoRef=useRef<HTMLInputElement>(null);
@@ -70,11 +75,11 @@ export function CreativeStudioView({owner,onOpenClip,onNotify}:{owner?:string;on
    queue.current=queue.current.catch(()=>undefined).then(()=>saveLocalDesign(owner,next)).then(()=>{if(mounted.current)setSaveStatus('Saved on this device');},()=>{if(mounted.current)setSaveStatus('Not saved - local storage full or unavailable. Export before leaving.');});
  }
  const replaceDocument=(next:DesignDocument)=>{const updated={...next,updatedAt:Date.now()};docRef.current=updated;setDoc(updated);persist(updated);};
- function open(next:DesignDocument){setPageId(next.pages[0]!.id);setSelected('');setPast([]);setFuture([]);setDragDoc(null);drag.current=null;setVideoJob(null);setVideoPanel(false);setStatus('');replaceDocument(next);}
+ function open(next:DesignDocument){setPageId(next.pages[0]!.id);setSelected('');setPast([]);setFuture([]);setDragDoc(null);drag.current=null;setVideoJob(null);setVideoPanel(false);setMobilePanel('none');setInspectorOpen(true);setExportOpen(false);setStatus('');replaceDocument(next);}
  function commit(next:DesignDocument){const current=docRef.current;if(!current||current.id!==next.id)return;setPast(p=>[...p.slice(-23),current]);setFuture([]);replaceDocument(next);}
  function undo(){const current=docRef.current,last=past.at(-1);if(!current||!last||busy)return;setPast(p=>p.slice(0,-1));setFuture(f=>[current,...f].slice(0,24));replaceDocument(last);}
  function redo(){const current=docRef.current,next=future[0];if(!current||!next||busy)return;setFuture(f=>f.slice(1));setPast(p=>[...p,current].slice(-24));replaceDocument(next);}
- function back(){drag.current=null;setDragDoc(null);docRef.current=null;setDoc(null);setSelected('');setVideoJob(null);setVideoPanel(false);setStatus('');}
+ function back(){drag.current=null;setDragDoc(null);docRef.current=null;setDoc(null);setSelected('');setVideoJob(null);setVideoPanel(false);setMobilePanel('none');setExportOpen(false);setStatus('');}
  useEffect(()=>{
    if(!display||!currentPage||!canvasRef.current)return;let active=true;
    void preloadPage(currentPage,display.assets).then(images=>{if(active&&canvasRef.current){drawDesignPage(canvasRef.current,display,currentPage,images,selected);setStageError('');}}).catch(()=>{if(active)setStageError('A photo could not be decoded. Replace that image.');});
@@ -93,7 +98,7 @@ export function CreativeStudioView({owner,onOpenClip,onNotify}:{owner?:string;on
    if(!doc||!currentPage||currentPage.layers.length>=MAX_LAYERS)return;
    const dim=DESIGN_FORMATS[doc.format],w=dim.width*.58,h=kind==='text'?dim.height*.15:dim.height*.32;
    const l=makeLayer(kind,{x:(dim.width-w)/2,y:(dim.height-h)/2,width:w,height:h});
-   patchPage(p=>({...p,layers:[...p.layers,l]}));setSelected(l.id);
+   patchPage(p=>({...p,layers:[...p.layers,l]}));setSelected(l.id);setInspectorOpen(true);setMobilePanel('style');
  }
  function selectPage(id:string){setPageId(id);setSelected('');}
  function addPage(){if(!doc||doc.pages.length>=MAX_PAGES)return;const p=blankPage('Page '+(doc.pages.length+1),currentPage?.background);commit({...doc,pages:[...doc.pages,p]});selectPage(p.id);}
@@ -114,8 +119,8 @@ export function CreativeStudioView({owner,onOpenClip,onNotify}:{owner?:string;on
     const layer={...(existing||makeLayer('image',{name:logo?'Brand logo':asset.name,x:logo?dim.width-w-60:(dim.width-w)/2,y:logo?60:(dim.height-h)/2,width:w,height:Math.max(40,h),fit:'contain'})),assetId:asset.id};
     const pages=d.pages.map(p=>p.id===id?{...p,layers:existing?p.layers.map(l=>l.id===existing.id?layer:l):[...p.layers,layer]}:p);
     const next=pruneUnusedAssetData({...d,pages,assets:[...d.assets,asset]});
-    if(!canAddAsset({...next,assets:next.assets.filter(a=>a.id!==asset.id)},asset))throw new Error('This designâ€™s image storage limit is reached. Remove an image first.');
-    commit(next);setSelected(layer.id);
+    if(!canAddAsset({...next,assets:next.assets.filter(a=>a.id!==asset.id)},asset))throw new Error('This design image storage limit is reached. Remove an image first.');
+    commit(next);setSelected(layer.id);setInspectorOpen(true);setMobilePanel('style');
    }catch(e){if(mounted.current)setStatus(e instanceof Error?e.message:'Could not import photo.');}
    finally{if(mounted.current)setBusy(false);}
  }
@@ -128,7 +133,7 @@ export function CreativeStudioView({owner,onOpenClip,onNotify}:{owner?:string;on
     const rect=e.currentTarget.getBoundingClientRect();const hitRadius=Math.max(tolerance,dim.width/rect.width*20);
     if(Math.hypot(p.x-hx,p.y-hy)<=hitRadius){hit=l;resize=true;}}
   if(!hit)hit=[...currentPage.layers].reverse().find(l=>rotatedHit(l,p.x,p.y));
-  setSelected(hit?.id||'');if(!hit)return;
+  setSelected(hit?.id||'');if(!hit)return;setInspectorOpen(true);
   drag.current={base:doc,pageId:currentPage.id,layer:{...hit},startX:p.x,startY:p.y,resize,latest:doc};
   e.currentTarget.setPointerCapture(e.pointerId);
  }
@@ -162,78 +167,42 @@ export function CreativeStudioView({owner,onOpenClip,onNotify}:{owner?:string;on
   setBusy(true);try{await queue.current.catch(()=>undefined);if(persistent&&owner)await deleteLocalDesign(owner,d.id);setProjects(ps=>ps.filter(p=>p.id!==d.id));setConfirmDelete('');}
   catch(e){setStatus('Could not delete the local design. Try again.');}finally{setBusy(false);}
  }
- if(!doc||!currentPage){const categories=['All',...new Set(CREATIVE_TEMPLATES.map(t=>t.category))];return (
- <div className="mx-auto max-w-[1300px] space-y-7 pb-16">
-  <header className="rounded-3xl border border-white/10 bg-layer-1 px-5 py-7 sm:px-8 sm:py-9">
-   <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#c7ff43]/30 bg-[#c7ff43]/10 px-3 py-1 text-[11px] font-semibold text-[#c7ff43]"><LayoutGrid className="h-3.5 w-3.5"/> CLIPEX Creative Studio</div>
-   <h1 className="text-3xl font-bold tracking-tight text-white sm:text-5xl">Make something worth sharing.</h1>
-   <p className="mt-3 max-w-xl text-sm leading-relaxed text-zinc-400">Design posts, stories, covers and carousels using your photos and original layouts. Edit every layer, download real images and keep your designs on this device.</p>
-   <div className="mt-5 flex flex-wrap items-center gap-2"><select aria-label="New design size" className={field+' max-w-[250px]'} value={newFormat} onChange={e=>setNewFormat(e.target.value as DesignFormat)}>{Object.entries(DESIGN_FORMATS).map(([v,f])=><option value={v} key={v}>{f.label}</option>)}</select><button type="button" className={primary} onClick={()=>open(blankDesign(newFormat))}><Plus className="h-4 w-4"/> New blank design</button></div>
-   <p className="mt-3 text-xs text-zinc-500">{persistent?'Local autosave is scoped to your signed-in account on this browser/device. Not synced to the server.':'Session-only workspace: export before leaving this screen. Sign in with an updated engine for local autosave.'}</p>
-  </header>
-  {status&&<p role="status" className="rounded-lg border border-amber-400/25 p-3 text-xs text-amber-200">{status}</p>}
-  {saveStatus&&<p className="text-xs text-zinc-400">{saveStatus}</p>}
-  <section className="space-y-3"><div className="flex items-baseline justify-between"><h2 className="text-xl font-bold text-white">Your designs</h2><span className="text-xs text-zinc-500">{projects.length} on this device</span></div>
-   {loading?<p className="text-sm text-zinc-400">Loading local designs...</p>:projects.length?<div className="grid grid-cols-2 gap-3 md:grid-cols-4">{projects.map(d=><div key={d.id} className="overflow-hidden rounded-2xl border border-white/10 bg-layer-1"><button type="button" onClick={()=>open(d)} className="block w-full text-left"><div className="grid aspect-[4/3] place-items-center bg-black/50 p-2"><MiniCanvas doc={d} page={d.pages[0]!} className="block max-h-full max-w-full object-contain"/></div><span className="block truncate px-3 pt-2 text-sm font-semibold text-white">{d.title}</span><span className="block px-3 pb-2 text-[10px] text-zinc-500">{d.pages.length} pages Â· {DESIGN_FORMATS[d.format].label}</span></button><button type="button" onClick={()=>void erase(d)} disabled={busy} className="mx-3 mb-2 text-[11px] text-rose-300 underline">{confirmDelete===d.id?'Confirm delete':'Delete local design'}</button>{confirmDelete===d.id&&<button type="button" className="mb-2 text-[11px] text-zinc-400" onClick={()=>setConfirmDelete('')}>Cancel</button>}</div>)}</div>:<p className="rounded-xl border border-dashed border-white/12 p-4 text-sm text-zinc-400">Your designs will appear here. Start blank or pick a layout below.</p>}
+ if(!doc||!currentPage){const categories=['All',...new Set(CREATIVE_TEMPLATES.map(t=>t.category))];
+ const tools=[{label:'Post design',icon:FileImage,desc:'4:5 feed',open:()=>open(blankDesign('portrait'))},{label:'Stories',icon:Smartphone,desc:'9:16 vertical',open:()=>open(blankDesign('story'))},{label:'Photo editor',icon:ImageIcon,desc:'Edit and crop',open:()=>{open(blankDesign('square'));setMobilePanel('add');}},{label:'Carousel',icon:Layers,desc:'Multi-page',open:()=>open(illustratedTemplate('carousel'))},{label:'Thumbnail',icon:PanelsTopLeft,desc:'16:9 cover',open:()=>open(illustratedTemplate('cover'))},...(videoAvailable?[{label:'Photo video',icon:Film,desc:'Animate pages',open:()=>{open(illustratedTemplate('mosaic'));setVideoPanel(true);setMobilePanel('video');}}]:[])];
+ return <div ref={galleryRef} className="creative-studio cs-home">
+  <header className="cs-home-header"><div className="cs-brand"><span className="cs-brand-icon"><Clapperboard size={20}/></span><span>CLIPEX <em>Creative</em></span></div><button className="cs-quiet" type="button" onClick={()=>projectRef.current?.scrollIntoView({behavior:'smooth'})}><FolderOpen size={18}/><span>My designs</span></button></header>
+  <section className="cs-welcome"><div><div className="cs-eyebrow">YOUR CREATIVE SPACE</div><h1>Create your next<br className="cs-desktop-br"/> great thing.</h1><p>Posts, stories, photos and videos. Start from scratch or make an original layout yours.</p></div><div className="cs-create-card"><div><span className="cs-create-plus"><Plus size={27}/></span><div><h2>New project</h2><p>A fresh canvas for your idea.</p></div></div><div className="cs-create-actions"><select aria-label="New design size" className={field} value={newFormat} onChange={e=>setNewFormat(e.target.value as DesignFormat)}>{Object.entries(DESIGN_FORMATS).map(([v,f])=><option value={v} key={v}>{f.label}</option>)}</select><button type="button" className={primary} onClick={()=>open(blankDesign(newFormat))}><Plus size={17}/> New blank design</button></div></div></section>
+  <section className="cs-tool-section"><div className="cs-section-title"><h2>Quick tools</h2><span>Make it your way</span></div><div className="cs-tools">{tools.map(t=><button type="button" key={t.label} className="cs-tool" onClick={t.open}><span className="cs-tool-icon"><t.icon size={23} strokeWidth={1.7}/></span><span>{t.label}</span><small>{t.desc}</small></button>)}</div></section>
+  {status&&<p role="status" className="cs-status">{status}</p>}
+  <section ref={templateRef} className="cs-templates-section"><div className="cs-section-title"><div><h2>Made to make your own</h2><p>Original, editable templates. Replace the sample illustrations with your photos.</p></div><span>8 originals</span></div><div className="cs-tabs">{categories.map(c=><button key={c} type="button" onClick={()=>setFilter(c)} aria-pressed={filter===c}>{c}</button>)}</div><div className="cs-template-grid">{CREATIVE_TEMPLATES.filter(t=>filter==='All'||t.category===filter).map(t=><TemplateCard key={t.id} template={t} onOpen={()=>open(illustratedTemplate(t.id))}/>)}</div></section>
+  <section ref={projectRef} className="cs-recent-section"><div className="cs-section-title"><h2>Your designs</h2><span>{projects.length} on this device</span></div>
+   {loading?<p className="cs-muted">Loading local designs...</p>:projects.length?<div className="cs-template-grid">{projects.map(d=><div key={d.id} className="cs-local-card"><button type="button" className="cs-template" onClick={()=>open(d)}><div className="cs-thumbnail"><MiniCanvas doc={d} page={d.pages[0]!} className="cs-template-art"/></div><div className="cs-template-caption"><span>{d.title}</span><small>{d.pages.length} pages / {DESIGN_FORMATS[d.format].label}</small></div></button><button type="button" onClick={()=>void erase(d)} disabled={busy} className="cs-delete">{confirmDelete===d.id?'Confirm delete':'Delete local design'}</button>{confirmDelete===d.id&&<button type="button" className="cs-quiet" onClick={()=>setConfirmDelete('')}>Cancel</button>}</div>)}</div>:<p className="cs-empty"><FolderOpen size={19}/> Your new projects will appear here as you create them.</p>}
+   <p className="cs-muted cs-storage-note">{persistent?'Saved to this device, separately for your signed-in account. Designs are not synced to the server.':'Session-only workspace. Export before leaving; sign in with an updated engine for local autosave.'} {saveStatus}</p>
   </section>
-  {videoAvailable&&videoJobs.length>0&&<section className="space-y-3"><h2 className="text-xl font-bold text-white">Your rendered videos</h2>
-   <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{videoJobs.map(job=><div key={job.id} className="space-y-2 rounded-xl border border-white/10 bg-layer-1 p-3"><span className="text-xs text-zinc-300">Photo video · {job.status} · {job.progress_pct||0}%</span>{job.status==='complete'?<><video controls playsInline src={creativeVideoMedia(job.id)} className="max-h-44 max-w-full rounded-lg"/><div className="flex flex-wrap gap-2"><a className={btn} href={creativeVideoMedia(job.id,true)} download>Download MP4</a><button type="button" className={btn} onClick={()=>void openCreativeVideo(job.id).then(result=>onOpenClip(result.project_id,result.clip_index)).catch(e=>setStatus(e.message))}>Open in editor</button></div></>:<p className="text-xs text-zinc-400">{job.error||job.message||'Rendering'}</p>}</div>)}</div>
-  </section>}
-  <section className="space-y-3"><h2 className="text-xl font-bold text-white">Start from an original template</h2><div className="flex flex-wrap gap-2">{categories.map(c=><button key={c} type="button" onClick={()=>setFilter(c)} aria-pressed={filter===c} className={btn+(filter===c?' !border-[#c7ff43]/60 !text-[#c7ff43]':'')}>{c}</button>)}</div>
-   <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{CREATIVE_TEMPLATES.filter(t=>filter==='All'||t.category===filter).map(t=><TemplateCard key={t.id} template={t} onOpen={()=>open(templateDesign(t.id))}/>)}</div>
-  </section>
- </div>);}
- const dim=DESIGN_FORMATS[doc.format];const activeIndex=doc.pages.findIndex(p=>p.id===currentPage.id);
- return (
- <div className="mx-auto max-w-[1500px] space-y-3 pb-12">
-   <header className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-layer-1 p-2.5">
-    <button type="button" className={btn} onClick={back} disabled={busy}><ArrowLeft className="h-4 w-4"/> Designs</button>
-    <input aria-label="Design name" value={doc.title} maxLength={70} onChange={e=>commit({...doc,title:e.target.value})} className={field+' max-w-[220px] flex-1'}/>
-    <span className="min-w-0 flex-1 text-[10px] text-zinc-400">{saveStatus}</span>
-    <button type="button" className={btn} disabled={!past.length||busy} title="Undo" onClick={undo}><Undo2 className="h-4 w-4"/> Undo</button>
-    <button type="button" className={btn} disabled={!future.length||busy} title="Redo" onClick={redo}><Redo2 className="h-4 w-4"/> Redo</button>
-    <button type="button" disabled={busy} className={btn} onClick={()=>void download('png')}><Download className="h-3.5 w-3.5"/> PNG</button>
-    <button type="button" disabled={busy} className={btn} onClick={()=>void download('jpg')}>JPG</button>
-    <button type="button" disabled={busy} className={primary} onClick={()=>void download('zip')}>All pages ZIP</button>
-   </header>
-   <section className="grid min-w-0 gap-3 xl:grid-cols-[210px_minmax(0,1fr)_290px]">
-    <aside className="order-2 space-y-3 rounded-2xl border border-white/10 bg-layer-1 p-3 xl:order-none">
-      <h2 className="text-sm font-bold text-white">Add to page</h2>
-      <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="Choose image file" onChange={e=>{const f=e.target.files?.[0]||null;e.target.value='';void upload(f);}}/>
-      <input ref={logoRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="Choose logo file" onChange={e=>{const f=e.target.files?.[0]||null;e.target.value='';void upload(f,true);}}/>
-      <div className="grid grid-cols-2 gap-2 xl:grid-cols-1">
-       <button type="button" className={btn} disabled={busy} onClick={()=>fileRef.current?.click()}><ImagePlus className="h-4 w-4"/>{currentLayer?.kind==='image'?'Replace photo':'Add photo'}</button>
-       <button type="button" className={btn} disabled={busy||currentPage.layers.length>=MAX_LAYERS} onClick={()=>addLayer('text')}><Type className="h-4 w-4"/> Add text</button>
-       <button type="button" className={btn} disabled={busy||currentPage.layers.length>=MAX_LAYERS} onClick={()=>addLayer('shape')}><Square className="h-4 w-4"/> Add shape</button>
-       <button type="button" className={btn} disabled={busy} onClick={()=>logoRef.current?.click()}><ImageIcon className="h-4 w-4"/> Upload logo</button>
-      </div>
-      <Label title="Canvas size"><select className={field} aria-label="Canvas size" value={doc.format} onChange={e=>commit(changeFormat(doc,e.target.value as DesignFormat))}>{Object.entries(DESIGN_FORMATS).map(([key,f])=><option key={key} value={key}>{f.label}</option>)}</select></Label>
-      <Swatch label="Page background" value={currentPage.background} onChange={background=>patchPage(p=>({...p,background}))}/>
-      <div className="space-y-2 border-t border-white/10 pt-3"><h3 className="text-xs font-semibold text-white">Layers</h3>
-       {currentPage.layers.length===0&&<p className="text-xs text-zinc-500">Empty canvas. Add a photo, text or shape.</p>}
-       <div className="max-h-60 space-y-1 overflow-y-auto">{[...currentPage.layers].reverse().map(l=><button key={l.id} type="button" onClick={()=>setSelected(l.id)} className={btn+' w-full justify-start truncate '+(l.id===selected?'!border-[#c7ff43]/60':'')} aria-pressed={l.id===selected}><span className="truncate">{l.name}</span></button>)}</div>
-       {currentLayer&&<div className="flex flex-wrap gap-1"><button type="button" className={btn} title="Move forward" onClick={()=>reorderLayer(1)}><ChevronUp className="h-3.5 w-3.5"/>Up</button><button type="button" className={btn} title="Move backward" onClick={()=>reorderLayer(-1)}><ChevronDown className="h-3.5 w-3.5"/>Down</button><button type="button" className={btn+' !text-rose-300'} onClick={removeLayer}><Trash2 className="h-3.5 w-3.5"/>Remove</button></div>}
-      </div>
-    </aside>
-    <main className="order-1 min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#0b0e12] p-3 xl:order-none">
-     <div className="flex items-center justify-between gap-2 pb-2 text-[11px] text-zinc-400"><span>Page {activeIndex+1} / {doc.pages.length}</span><span>{dim.width} Ã— {dim.height}</span></div>
-     <div className="grid min-h-[300px] place-items-center overflow-hidden rounded-xl border border-white/5 bg-[#11171c] p-2 sm:min-h-[480px]">
-      <canvas ref={canvasRef} aria-label="Editable design canvas" className="block max-h-[60dvh] max-w-full touch-none cursor-move bg-black shadow-2xl" style={{aspectRatio:dim.width+'/'+dim.height,width:'auto',height:'auto'}} onPointerDown={down} onPointerMove={move} onPointerUp={()=>finish()} onPointerCancel={()=>finish(true)}/>
-     </div>
-     <p className="mt-2 text-center text-[11px] text-zinc-400">Tap a layer to select. Drag to move; drag its lime corner to resize. Use the inspector for rotation and precise settings.</p>
-     {stageError&&<p role="alert" className="mt-2 text-xs text-rose-300">{stageError}</p>}
-     <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3"><button className={btn} type="button" disabled={busy||doc.pages.length>=MAX_PAGES} onClick={addPage}><Plus className="h-3.5 w-3.5"/> Add page</button><button type="button" className={btn} disabled={busy||doc.pages.length>=MAX_PAGES} onClick={duplicatePage}><Copy className="h-3.5 w-3.5"/> Duplicate</button><button type="button" className={btn} disabled={busy||doc.pages.length<=1} onClick={removePage}><Trash2 className="h-3.5 w-3.5"/> Remove page</button></div>
-     <div className="mt-2 flex gap-2 overflow-x-auto pb-2">{doc.pages.map((page,i)=><button type="button" key={page.id} onClick={()=>selectPage(page.id)} aria-pressed={currentPage.id===page.id} className={'shrink-0 rounded-lg border p-1.5 text-left '+(currentPage.id===page.id?'border-[#c7ff43]':'border-white/10')}><MiniCanvas doc={doc} page={page} className="block h-20 w-20 object-contain"/><span className="text-[10px] text-zinc-400">Page {i+1}</span></button>)}</div>
+  {videoAvailable&&videoJobs.length>0&&<section className="cs-recent-section"><div className="cs-section-title"><h2>Your rendered videos</h2></div><div className="cs-video-jobs">{videoJobs.map(job=><div key={job.id} className="cs-video-job"><span className="cs-muted">Photo video / {job.status} / {job.progress_pct||0}%</span>{job.status==='complete'?<><video controls playsInline src={creativeVideoMedia(job.id)}/><div className="cs-inline"><a className={btn} href={creativeVideoMedia(job.id,true)} download>Download MP4</a><button type="button" className={btn} onClick={()=>void openCreativeVideo(job.id).then(result=>onOpenClip(result.project_id,result.clip_index)).catch(e=>setStatus(e.message))}>Open in editor</button></div></>:<p className="cs-muted">{job.error||job.message||'Rendering'}</p>}</div>)}</div></section>}
+  <nav className="cs-home-nav" aria-label="Creative navigation"><button type="button" className={homeNav==='create'?'cs-nav-current':''} onClick={()=>{setHomeNav('create');galleryRef.current?.scrollIntoView({behavior:'smooth'})}}><Home size={21}/><span>Create</span></button><button type="button" className={homeNav==='templates'?'cs-nav-current':''} onClick={()=>{setHomeNav('templates');templateRef.current?.scrollIntoView({behavior:'smooth'})}}><Grid2X2 size={21}/><span>Templates</span></button><button type="button" className={homeNav==='projects'?'cs-nav-current':''} onClick={()=>{setHomeNav('projects');projectRef.current?.scrollIntoView({behavior:'smooth'})}}><FolderOpen size={21}/><span>Projects</span></button></nav>
+ </div>;}
+ const dim=DESIGN_FORMATS[doc.format],activeIndex=doc.pages.findIndex(p=>p.id===currentPage.id);
+ const sheetClose=<button type="button" className="cs-sheet-close" onClick={()=>{setMobilePanel('none');setExportOpen(false)}} aria-label="Close properties"><X size={20}/></button>;
+ const addButtons=<div className="cs-add-grid"><button type="button" className={btn} disabled={busy} onClick={()=>fileRef.current?.click()}><ImagePlus size={18}/><span>{currentLayer?.kind==='image'?'Replace photo':'Add photo'}</span></button><button type="button" className={btn} disabled={busy||currentPage.layers.length>=MAX_LAYERS} onClick={()=>addLayer('text')}><Type size={18}/><span>Add text</span></button><button type="button" className={btn} disabled={busy||currentPage.layers.length>=MAX_LAYERS} onClick={()=>addLayer('shape')}><Square size={18}/><span>Add shape</span></button><button type="button" className={btn} disabled={busy} onClick={()=>logoRef.current?.click()}><ImageIcon size={18}/><span>Upload logo</span></button></div>;
+ const pageTools=<div className="cs-inline"><button className={btn} type="button" disabled={busy||doc.pages.length>=MAX_PAGES} onClick={addPage}><Plus size={15}/> Add page</button><button type="button" className={btn} disabled={busy||doc.pages.length>=MAX_PAGES} onClick={duplicatePage}><Copy size={15}/> Duplicate</button><button type="button" className={btn} disabled={busy||doc.pages.length<=1} onClick={removePage}><Trash2 size={15}/> Remove page</button></div>;
+ const layerControls=<><div className="cs-layer-list">{currentPage.layers.length===0&&<p className="cs-muted">Empty canvas. Add a photo, text or shape.</p>}{[...currentPage.layers].reverse().map(l=><button key={l.id} type="button" onClick={()=>{setSelected(l.id);setInspectorOpen(true);setMobilePanel('style');}} className="cs-layer" aria-pressed={l.id===selected}>{l.kind==='image'?<ImageIcon size={17}/>:l.kind==='text'?<Type size={17}/>:<Square size={17}/>}<span>{l.name}</span>{l.id===selected&&<Check size={14}/>}</button>)}</div>{currentLayer&&<div className="cs-inline"><button type="button" className={btn} title="Move forward" onClick={()=>reorderLayer(1)}><ChevronUp size={15}/>Up</button><button type="button" className={btn} title="Move backward" onClick={()=>reorderLayer(-1)}><ChevronDown size={15}/>Down</button><button type="button" className={btn+' cs-danger'} onClick={removeLayer}><Trash2 size={15}/>Remove</button></div>}</>;
+ const formatControls=<div className="cs-format-controls"><Label title="Canvas size"><select className={field} aria-label="Canvas size" value={doc.format} onChange={e=>commit(changeFormat(doc,e.target.value as DesignFormat))}>{Object.entries(DESIGN_FORMATS).map(([key,f])=><option key={key} value={key}>{f.label}</option>)}</select></Label><Swatch label="Page background" value={currentPage.background} onChange={background=>patchPage(p=>({...p,background}))}/></div>;
+ return <div className="creative-studio cs-editor" data-sheet={mobilePanel!=='none'||exportOpen} data-inspector={inspectorOpen?'open':'closed'}>
+   <header className="cs-editor-header"><button type="button" className="cs-back" onClick={back} disabled={busy} title="Back to designs" aria-label="Designs"><ArrowLeft size={21}/><span>Designs</span></button><div className="cs-editor-title"><input aria-label="Design name" value={doc.title} maxLength={70} onChange={e=>commit({...doc,title:e.target.value})}/><span>{saveStatus}</span></div><div className="cs-editor-actions"><button type="button" className="cs-icon-action" disabled={!past.length||busy} title="Undo" aria-label="Undo" onClick={undo}><Undo2 size={19}/><span>Undo</span></button><button type="button" className="cs-icon-action" disabled={!future.length||busy} title="Redo" aria-label="Redo" onClick={redo}><Redo2 size={19}/><span>Redo</span></button><button type="button" className="cs-icon-action cs-desktop-only" title="Toggle inspector" aria-label="Toggle inspector" onClick={()=>setInspectorOpen(p=>!p)}><SlidersHorizontal size={19}/></button><button type="button" className={primary} onClick={()=>{setExportOpen(p=>!p);showPanel('export')}} aria-expanded={exportOpen||mobilePanel==='export'}><Download size={17}/> Export</button><div className="cs-export-menu" data-open={exportOpen||mobilePanel==='export'}><div className="cs-sheet-heading"><h3>Export design</h3>{sheetClose}</div><p className="cs-muted">Download the selected page or the complete design.</p><button type="button" disabled={busy} className={btn} onClick={()=>void download('png')}>PNG</button><button type="button" disabled={busy} className={btn} onClick={()=>void download('jpg')}>JPG</button><button type="button" disabled={busy} className={btn} onClick={()=>void download('zip')}>All pages ZIP</button></div></div></header>
+   <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="Choose image file" onChange={e=>{const f=e.target.files?.[0]||null;e.target.value='';void upload(f);}}/><input ref={logoRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="Choose logo file" onChange={e=>{const f=e.target.files?.[0]||null;e.target.value='';void upload(f,true);}}/>
+   <div className="cs-editor-grid">
+    <aside className="cs-left-rail"><section className="cs-add-panel cs-mobile-sheet" data-active={mobilePanel==='add'}><div className="cs-sheet-heading"><h2>Add to page</h2>{sheetClose}</div>{addButtons}</section><section className="cs-format-panel cs-desktop-only"><h3>Canvas</h3>{formatControls}</section><section className="cs-layers-panel cs-mobile-sheet" data-active={mobilePanel==='layers'}><div className="cs-sheet-heading"><h2>Layers <small>{currentPage.layers.length}</small></h2>{sheetClose}</div>{layerControls}</section></aside>
+    <main className="cs-stage"><div className="cs-stage-meta"><span>Page {activeIndex+1} / {doc.pages.length}</span><span>{dim.width} x {dim.height}</span></div><div className="cs-stage-area"><canvas ref={canvasRef} aria-label="Editable design canvas" className="cs-main-canvas" style={{aspectRatio:dim.width+'/'+dim.height,width:'auto',height:'auto'}} onPointerDown={down} onPointerMove={move} onPointerUp={()=>finish()} onPointerCancel={()=>finish(true)}/></div><p className="cs-stage-hint">Select a layer to edit. Drag to move or resize.</p>{stageError&&<p role="alert" className="cs-error">{stageError}</p>}
+    <div className="cs-pages"><div className="cs-pages-head"><h3>Pages <span>{activeIndex+1}/{doc.pages.length}</span></h3><div className="cs-desktop-only">{pageTools}</div><button className="cs-icon-action cs-phone-only" onClick={()=>showPanel('pages')} title="Page options" aria-label="Page options"><MoreHorizontal size={19}/></button></div><div className="cs-page-strip">{doc.pages.map((page,i)=><button type="button" key={page.id} onClick={()=>selectPage(page.id)} aria-pressed={currentPage.id===page.id} className="cs-page-card"><MiniCanvas doc={doc} page={page} className="cs-page-art"/><span>Page {i+1}</span></button>)}<button type="button" onClick={addPage} disabled={busy||doc.pages.length>=MAX_PAGES} className="cs-page-add" aria-label="Add page"><Plus size={22}/></button></div></div>
     </main>
-    <aside className="order-3 min-w-0 space-y-3 rounded-2xl border border-white/10 bg-layer-1 p-3 xl:order-none">
-     <h2 className="text-sm font-bold text-white">{currentLayer?currentLayer.name:'Layer inspector'}</h2>
-     {!currentLayer?<p className="text-xs text-zinc-400">Select an item on the canvas or in the layer list.</p>:<>
-       <div className="grid grid-cols-2 gap-2"><Numeric label="Left" min={-dim.width*2} max={dim.width*2} value={currentLayer.x} onChange={x=>patchLayer({x})}/><Numeric label="Top" min={-dim.height*2} max={dim.height*2} value={currentLayer.y} onChange={y=>patchLayer({y})}/><Numeric label="Width" min={40} max={dim.width*2} value={currentLayer.width} onChange={width=>patchLayer({width})}/><Numeric label="Height" min={40} max={dim.height*2} value={currentLayer.height} onChange={height=>patchLayer({height})}/><Numeric label="Rotation (deg)" min={-180} max={180} value={currentLayer.rotation} onChange={rotation=>patchLayer({rotation})}/><Numeric label="Opacity %" min={5} max={100} value={currentLayer.opacity*100} onChange={v=>patchLayer({opacity:v/100})}/></div>
+    <aside className="cs-right-rail cs-mobile-sheet" data-active={mobilePanel==='style'}><div className="cs-sheet-heading"><h2>{currentLayer?currentLayer.name:'Properties'}</h2>{sheetClose}</div><div className="cs-inspector-body">
+     {!currentLayer?<p className="cs-muted">Select an item on the canvas or in the layer list.</p>:<>
        {currentLayer.kind==='text'&&<>
          <Label title="Text"><textarea aria-label="Layer text" className={field+' resize-y'} rows={4} maxLength={2000} value={currentLayer.text||''} onChange={e=>patchLayer({text:e.target.value})}/></Label>
          <Label title="Font"><select aria-label="Font" value={currentLayer.font||'Arial'} className={field} onChange={e=>patchLayer({font:e.target.value})}>{FONTS.map(f=><option key={f}>{f}</option>)}</select></Label>
          <Numeric label="Font size" min={12} max={250} value={currentLayer.fontSize||64} onChange={fontSize=>patchLayer({fontSize})}/>
-         <label className="flex items-center gap-2 text-xs text-zinc-300"><input type="checkbox" checked={!!currentLayer.bold} onChange={e=>patchLayer({bold:e.target.checked})}/> Bold</label>
+         <label className="flex items-center gap-2 cs-muted"><input type="checkbox" checked={!!currentLayer.bold} onChange={e=>patchLayer({bold:e.target.checked})}/> Bold</label>
          <Label title="Alignment"><select aria-label="Text alignment" className={field} value={currentLayer.align||'left'} onChange={e=>patchLayer({align:e.target.value as 'left'|'center'|'right'})}><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></Label>
          <Swatch label="Text color" value={currentLayer.color} onChange={color=>patchLayer({color})}/>
        </>}
@@ -248,13 +217,16 @@ export function CreativeStudioView({owner,onOpenClip,onNotify}:{owner?:string;on
          <Range label="Contrast" min={50} max={150} value={currentLayer.contrast??100} onChange={contrast=>patchLayer({contrast})}/>
          <Range label="Saturation" min={0} max={200} value={currentLayer.saturation??100} onChange={saturation=>patchLayer({saturation})}/>
        </>}
+       <h3 className="cs-transform-title">Transform</h3>
+       <div className="grid grid-cols-2 gap-2"><Numeric label="Left" min={-dim.width*2} max={dim.width*2} value={currentLayer.x} onChange={x=>patchLayer({x})}/><Numeric label="Top" min={-dim.height*2} max={dim.height*2} value={currentLayer.y} onChange={y=>patchLayer({y})}/><Numeric label="Width" min={40} max={dim.width*2} value={currentLayer.width} onChange={width=>patchLayer({width})}/><Numeric label="Height" min={40} max={dim.height*2} value={currentLayer.height} onChange={height=>patchLayer({height})}/><Numeric label="Rotation (deg)" min={-180} max={180} value={currentLayer.rotation} onChange={rotation=>patchLayer({rotation})}/><Numeric label="Opacity %" min={5} max={100} value={currentLayer.opacity*100} onChange={v=>patchLayer({opacity:v/100})}/></div>
      </>}
-    </aside>
-   </section>
-   {status&&<p role="status" className="rounded-xl border border-white/10 bg-layer-1 p-3 text-sm text-zinc-200">{status}</p>}
-   {videoAvailable&&<section className="space-y-3 rounded-2xl border border-white/10 bg-layer-1 p-4">
-     <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-base font-bold text-white">Animate your pages</h2><p className="text-xs text-zinc-400">Render your designed pages into a real silent MP4 with pan, zoom and transitions.</p></div><button type="button" className={btn} onClick={()=>setVideoPanel(p=>!p)}><Film className="h-4 w-4"/>{videoPanel?'Hide settings':'Video settings'}</button></div>
-     {videoPanel&&<div className="space-y-3"><div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+
+    </div></aside>
+   </div>
+   <section className="cs-phone-page-sheet cs-mobile-sheet" data-active={mobilePanel==='pages'}><div className="cs-sheet-heading"><h2>Page options</h2>{sheetClose}</div>{pageTools}{formatControls}</section>
+   {status&&<p role="status" className="cs-status">{status}</p>}
+   {videoAvailable&&<section className="cs-animation cs-mobile-sheet" data-active={mobilePanel==='video'}><div className="cs-sheet-heading"><div><h2>Animate your pages</h2><p className="cs-muted">Create a silent MP4 with motion and transitions.</p></div>{sheetClose}<button type="button" className={btn+' cs-desktop-only'} onClick={()=>setVideoPanel(p=>!p)}><Film size={17}/>{videoPanel?'Hide settings':'Video settings'}</button></div>
+     {videoPanel&&<div className="space-y-3"><div className="cs-video-grid">
        <Label title="Video aspect"><select className={field} value={videoSettings.aspect_ratio} onChange={e=>setVideoSettings(s=>({...s,aspect_ratio:e.target.value as CreativeVideoSettings['aspect_ratio']}))}>{['9:16','1:1','16:9'].map(x=><option key={x}>{x}</option>)}</select></Label>
        <Label title="Motion"><select className={field} value={videoSettings.motion} onChange={e=>setVideoSettings(s=>({...s,motion:e.target.value as CreativeVideoSettings['motion']}))}>{[['none','Static'],['zoom_in','Zoom in'],['zoom_out','Zoom out'],['pan_left','Pan left'],['pan_right','Pan right']].map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></Label>
        <Label title="Transition"><select className={field} value={videoSettings.transition} onChange={e=>setVideoSettings(s=>({...s,transition:e.target.value as CreativeVideoSettings['transition']}))}><option value="cut">Cut</option><option value="crossfade">Crossfade</option></select></Label>
@@ -262,8 +234,10 @@ export function CreativeStudioView({owner,onOpenClip,onNotify}:{owner?:string;on
        <Numeric label="Seconds / page" min={1} max={6} step={.1} value={videoSettings.seconds_per_photo} onChange={seconds_per_photo=>setVideoSettings(s=>({...s,seconds_per_photo}))}/>
      </div>
      <button type="button" className={primary} disabled={busy||videoJob?.status==='queued'||videoJob?.status==='running'} onClick={()=>void startVideo()}>Render MP4</button>
-     {videoJob&&<div className="space-y-2"><p role="status" className="text-sm text-zinc-300">{videoJob.status} Â· {videoJob.progress_pct||0}% {videoJob.error||videoJob.message||''}</p>{videoJob.status==='complete'&&<><video controls playsInline src={creativeVideoMedia(videoJob.id)} className="max-h-64 max-w-full rounded-xl"/><div className="flex gap-2"><a href={creativeVideoMedia(videoJob.id,true)} download className={btn}>Download MP4</a><button type="button" className={btn} onClick={()=>void openCreativeVideo(videoJob.id).then(result=>onOpenClip(result.project_id,result.clip_index)).catch(e=>setStatus(e.message))}>Open in video editor</button></div></>}</div>}
+     {videoJob&&<div className="space-y-2"><p role="status" className="cs-muted">{videoJob.status}  |  {videoJob.progress_pct||0}% {videoJob.error||videoJob.message||''}</p>{videoJob.status==='complete'&&<><video controls playsInline src={creativeVideoMedia(videoJob.id)} className="max-h-64 max-w-full rounded-xl"/><div className="flex gap-2"><a href={creativeVideoMedia(videoJob.id,true)} download className={btn}>Download MP4</a><button type="button" className={btn} onClick={()=>void openCreativeVideo(videoJob.id).then(result=>onOpenClip(result.project_id,result.clip_index)).catch(e=>setStatus(e.message))}>Open in video editor</button></div></>}</div>}
      </div>}
+
    </section>}
- </div>);
+   <nav className="cs-editor-nav" aria-label="Creative editor tools"><button type="button" aria-pressed={mobilePanel==='add'} onClick={()=>showPanel('add')}><Plus size={22}/><span>Add</span></button><button type="button" aria-pressed={mobilePanel==='layers'} onClick={()=>showPanel('layers')}><Layers size={21}/><span>Layers</span></button><button type="button" aria-pressed={mobilePanel==='style'} onClick={()=>showPanel('style')}><SlidersHorizontal size={21}/><span>Edit</span></button><button type="button" aria-pressed={mobilePanel==='pages'} onClick={()=>showPanel('pages')}><LayoutGrid size={21}/><span>Pages</span></button>{videoAvailable&&<button type="button" aria-pressed={mobilePanel==='video'} onClick={()=>{setVideoPanel(true);showPanel('video');}}><Film size={21}/><span>Animate</span></button>}</nav>
+ </div>;
 }
