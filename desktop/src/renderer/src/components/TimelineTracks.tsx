@@ -5,7 +5,7 @@ import type {Segment,CaptionSegmentItem} from '../lib/types';
 import './timeline-tracks.css';
 
 type Drag={pointer:number;track:TrackKind;index:number;edge:TrimEdge;original:Segment[];latest:Segment[];startX:number;changed:boolean};
-type Props={lower:number;upper:number;current:number;sourceReady:boolean;videoParts:Segment[];audioParts:Segment[];frames:string[];peaks:number[];selectedTrack:TrackKind;selectedVideo:number;selectedAudio:number;audioEditable:boolean;audioMuted:boolean;disabled:boolean;zoom:number;captionStyle:string;captionMode:'generated'|'preserved'|'none';captionItems:CaptionSegmentItem[];onCaptionSelect:()=>void;broll?:{start:number;end:number}|null;onSelect:(track:TrackKind,index:number,time:number)=>void;onSeek:(time:number)=>void;onDragStart:(track:TrackKind,index:number,time:number)=>void;onPreviewSeek:(time:number)=>void;onTrim:(track:TrackKind,index:number,edge:TrimEdge,time:number)=>void};
+type Props={lower:number;upper:number;current:number;sourceReady:boolean;videoParts:Segment[];audioParts:Segment[];frames:string[];peaks:number[];selectedTrack:TrackKind;selectedVideo:number;selectedAudio:number;audioEditable:boolean;videoEditable?:boolean;audioMuted:boolean;disabled:boolean;zoom:number;captionStyle:string;captionMode:'generated'|'preserved'|'none';captionItems:CaptionSegmentItem[];onCaptionSelect:()=>void;broll?:{start:number;end:number}|null;onSelect:(track:TrackKind,index:number,time:number)=>void;onSeek:(time:number)=>void;onDragStart:(track:TrackKind,index:number,time:number)=>void;onPreviewSeek:(time:number)=>void;onTrim:(track:TrackKind,index:number,edge:TrimEdge,time:number)=>void};
 function format(t:number){const s=Math.max(0,t);return s<60?`${s.toFixed(s%1===0?0:1)}s`:`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;}
 export function TimelineTracks(p:Props){
  const lane=useRef<HTMLDivElement>(null),drag=useRef<Drag|null>(null),scrub=useRef<number|null>(null);
@@ -14,7 +14,7 @@ export function TimelineTracks(p:Props){
  const at=(x:number)=>{const rect=lane.current?.getBoundingClientRect();return rect?sourceTimeAtX(x,rect.left,rect.width,p.lower,p.upper):p.lower;};
  const bounds=(track:TrackKind,parts:Segment[],index:number,edge:TrimEdge,time:number)=>track==='video'?trimVideoEdge(parts,index,edge,time,p.lower,p.upper)?.segments??null:trimAudioEdge(parts,index,edge,time,p.lower,p.upper);
  function pressGrip(e:ReactPointerEvent<HTMLButtonElement>,track:TrackKind,index:number,edge:TrimEdge){
-  if(e.button!==0||p.disabled||(track==='audio'&&!p.audioEditable))return;
+  if(e.button!==0||p.disabled||(track==='audio'&&!p.audioEditable)||(track==='video'&&p.videoEditable===false))return;
   e.preventDefault();e.stopPropagation();const original=track==='video'?p.videoParts:p.audioParts,part=original[index];if(!part)return;
   drag.current={pointer:e.pointerId,track,index,edge,original,latest:original,startX:e.clientX,changed:false};
   e.currentTarget.setPointerCapture(e.pointerId);p.onDragStart(track,index,part[edge]);
@@ -40,7 +40,7 @@ export function TimelineTracks(p:Props){
  function rulerMove(e:ReactPointerEvent<HTMLDivElement>){if(scrub.current===e.pointerId){e.preventDefault();p.onSeek(at(e.clientX));}}
  function rulerUp(e:ReactPointerEvent<HTMLDivElement>){if(scrub.current===e.pointerId)scrub.current=null;}
  const renderParts=(track:TrackKind,parts:Segment[])=>parts.map((part,index)=>{
-  const selected=p.selectedTrack===track&&(track==='video'?p.selectedVideo:p.selectedAudio)===index,enabled=!p.disabled&&(track==='video'||p.audioEditable),left=pct(part.start),width=pct(part.end)-left;
+  const selected=p.selectedTrack===track&&(track==='video'?p.selectedVideo:p.selectedAudio)===index,enabled=!p.disabled&&(track==='video'?p.videoEditable!==false:p.audioEditable),left=pct(part.start),width=pct(part.end)-left;
   return <div key={`${track}-${index}`} data-testid={`${track}-part-${index}`} data-start={part.start} data-end={part.end} className={`tl-part tl-${track}-part ${selected?'is-selected':''}`} style={{left:`${left}%`,width:`${width}%`}}>
    <button type="button" className="tl-part-body" aria-label={`${track==='video'?'Video segment':'Audio region'} ${index+1}`} aria-pressed={selected} disabled={p.disabled} onClick={e=>{const time=e.detail===0?part.start:Math.max(part.start,Math.min(part.end-.001,at(e.clientX)));p.onSelect(track,index,time);}}><span>{track==='video'?'V':'A'}{index+1}</span><small>{(part.end-part.start).toFixed(2)}s</small></button>
    {enabled&&(['start','end'] as const).map(edge=><button type="button" role="slider" aria-label={`${track==='video'?'Video':'Audio'} ${index+1} trim ${edge}`} aria-valuenow={Number((part[edge]-p.lower).toFixed(3))} aria-valuemin={0} aria-valuemax={span} key={edge} className={`tl-grip tl-grip-${edge}`} title={`Drag to trim ${edge==='start'?'in':'out'} point`} onPointerDown={e=>pressGrip(e,track,index,edge)} onPointerMove={moveGrip} onPointerUp={e=>endGrip(e)} onPointerCancel={e=>endGrip(e,true)} onLostPointerCapture={e=>endGrip(e,true)} onKeyDown={e=>keyGrip(e,track,index,edge,part)}><span/><span/></button>)}
