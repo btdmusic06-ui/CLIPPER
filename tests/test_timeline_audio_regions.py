@@ -210,4 +210,20 @@ def test_actual_owner_api_video_and_voice_edits_persist_and_preserve_original(tm
     assert client.get(r.json()['download'], headers={'Range': 'bytes=0-31'}).status_code == 206
     assert json.loads(manifest.read_text()) == [SOURCE]
     assert hashlib.sha256(source.read_bytes()).hexdigest() == original_hash
+    # A real crossfade on edited picture retains source-aligned audio silence
+    # and advances revision caption times by the actual transition overlap.
+    fade_body = {**body, 'transition': 'fade'}
+    r = client.post(base+'/timeline', json=fade_body)
+    assert r.status_code == 200, r.text
+    fade = folder / f"edit-{r.json()['revision']}.mp4"
+    assert media_env.probe_media(fade)['duration'] == pytest.approx(3.75, abs=.2)
+    audio = decoded_audio(fade)
+    assert rms(audio, .55, .8) > base_level*.7
+    assert rms(audio, 2.03, 2.12) < base_level*.045
+    assert rms(audio, 2.45, 2.62) > base_level*.6
+    fade_saved = client.get(revision_list).json()[0]['spec']
+    assert fade_saved['editor_draft']['transition'] == 'fade'
+    assert fade_saved['caption_output'][2]['start'] == pytest.approx(2.25, abs=.14)
+    assert json.loads(manifest.read_text()) == [SOURCE]
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == original_hash
     assert client.get('/auth/me').json()['used'] == balance
