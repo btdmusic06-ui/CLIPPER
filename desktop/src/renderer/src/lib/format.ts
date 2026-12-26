@@ -221,12 +221,15 @@ function clampScore(value: number): number {
 }
 
 export function computeScoreBreakdown(clip: {
+  scoring_mode?: string;
   score?: number;
   rank?: number;
   reasons?: string[];
   hook_window?: [number, number] | number[];
   words?: Array<{ text: string }>;
-}): ScoreBreakdown {
+}): ScoreBreakdown | null {
+  // Deterministic Creative exports were not analysed for engagement.
+  if (clip.scoring_mode === 'creative_photo_video') return null;
   const base = Number.isFinite(clip.score)
     ? (clip.score as number)
     : Number.isFinite(clip.rank)

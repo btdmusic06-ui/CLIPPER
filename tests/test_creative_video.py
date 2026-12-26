@@ -178,7 +178,11 @@ def test_real_export_and_isolation(env, ratio, fit, motion, transition, dimensio
     assert reusable['reused'] and reusable['project_id'] == handoff.json()['project_id']
     pid = reusable['project_id']
     assert alice.get(f'/projects/{pid}').json()['status'] == 'complete'
-    assert len(alice.get(f'/projects/{pid}/clips').json()) == 1
+    clips = alice.get(f'/projects/{pid}/clips').json()
+    assert len(clips) == 1
+    assert clips[0]['scoring_mode'] == 'creative_photo_video'
+    assert clips[0]['score_label'] == 'Not scored' and clips[0]['score_is_estimate'] is False
+    assert all(field not in clips[0] for field in ('score', 'rank', 'subscores', 'hook_window'))
     assert bob.get(f'/projects/{pid}').status_code == 404
     assert (env/pid/'source.mp4').is_file()
     assert (env/pid/'clip-1.mp4').is_file()

@@ -536,11 +536,10 @@ def promote_to_editor(db_path: Path, root: Path, job_id: str, owner: str) -> dic
                 duration = float(probe.get('duration') or row['actual_duration'] or 0)
                 if duration <= 0 or not probe.get('valid'):
                     raise RuntimeError('Photo video source is invalid')
-                clip = {'start': 0.0, 'end': round(duration, 3), 'score': 95, 'rank': 1,
-                        'subscores': {'hook': 95, 'flow': 95, 'value': 95, 'trend': 95},
+                clip = {'start': 0.0, 'end': round(duration, 3), 'title': 'Photo video',
                         'reasons': ['Photo-to-video export from Creative Studio'],
-                        'hook_window': [0.0, min(3.0, duration)], 'scoring_mode': 'creative_photo_video',
-                        'words': []}
+                        'scoring_mode': 'creative_photo_video', 'score_label': 'Not scored',
+                        'score_is_estimate': False, 'words': []}
                 meta = {'source': probe, 'title': 'Photo video', 'clip_count': 1,
                         'origin': 'creative_photo_video', 'creative_job_id': job_id,
                         'transcription': {'engine': 'none'}}
