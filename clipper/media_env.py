@@ -132,7 +132,7 @@ def configure_model_cache_env() -> Path:
     return mdir
 
 
-def probe_media(path: str | Path) -> dict[str, Any]:
+def probe_media(path: str | Path, *, local_only: bool = False) -> dict[str, Any]:
     """Run ffprobe to extract duration, video/audio stream presence, dimensions, and fps."""
     exe = find_binary('ffprobe')
     if not exe:
@@ -141,7 +141,8 @@ def probe_media(path: str | Path) -> dict[str, Any]:
         proc = subprocess.run(
             [
                 exe, '-v', 'error', '-print_format', 'json',
-                '-show_format', '-show_streams', str(path),
+                '-show_format', '-show_streams',
+                *(['-protocol_whitelist', 'file,pipe'] if local_only else []), str(path),
             ],
             capture_output=True, text=True, timeout=20, check=True,
         )
@@ -458,7 +459,10 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 },
             },
             'features': {
-                'url_import': bool(yt.get('available')),
+                'url_import': bool(fp.get('available')),
+                'youtube_media_import_disabled': True,
+                'direct_media_url_only': True,
+                'scraped_video_search_disabled': True,
                 'auto_transcription': bool(fw.get('available') and ff.get('available')),
                 'semantic_scoring': True,
                 'ollama_scoring': bool(ol.get('available') and ol.get('models')),
@@ -493,7 +497,7 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'background_removal': True,
                 'caption_translation': True,
                 'video_tools': bool(ff.get('available') and fp.get('available')),
-                'trend_research': bool(yt.get('available')),
+                'trend_research': False,
                 'script_writer': bool(ol.get('available') and ol.get('models')),
             },
             'wave_a': {

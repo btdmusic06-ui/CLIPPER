@@ -13,15 +13,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
-from clipper import api_keys, branding
+from clipper import api_keys, branding, social_providers
 
 
 class Plan(BaseModel):
     platform: Literal['tiktok', 'instagram', 'youtube', 'facebook', 'linkedin', 'x']
     caption: str = Field(max_length=2200)
     scheduled_at: datetime
+    made_for_kids: StrictBool | None = None
 
 
 def copy_suggestion(words):
@@ -45,20 +46,44 @@ def connect(path):
         c.execute('ALTER TABLE publishing ADD COLUMN dispatched_at TEXT')
     if 'last_error' not in cols:
         c.execute('ALTER TABLE publishing ADD COLUMN last_error TEXT')
+    if 'made_for_kids' not in cols:
+        c.execute('ALTER TABLE publishing ADD COLUMN made_for_kids INTEGER')
     c.commit()
     return c
 
 
 def create(path, project, index, plan, owner=None):
+    if plan.platform == 'youtube' and type(plan.made_for_kids) is not bool:
+        raise ValueError(social_providers.YOUTUBE_AUDIENCE_REQUIRED)
     if plan.scheduled_at.tzinfo is None or plan.scheduled_at <= datetime.now(timezone.utc):
         raise ValueError('Future timezone-aware date required')
     id = uuid.uuid4().hex
     with closing(connect(path)) as c, c:
         c.execute(
-            'INSERT INTO publishing(id,project,clip,platform,caption,scheduled_at,status,owner,dispatched_at,last_error) VALUES(?,?,?,?,?,?,?,?,NULL,NULL)',
-            (id, project, index, plan.platform, plan.caption, plan.scheduled_at.astimezone(timezone.utc).isoformat(), 'planned', owner),
+            'INSERT INTO publishing(id,project,clip,platform,caption,scheduled_at,status,owner,dispatched_at,last_error,made_for_kids) VALUES(?,?,?,?,?,?,?,?,NULL,NULL,?)',
+            (id, project, index, plan.platform, plan.caption, plan.scheduled_at.astimezone(timezone.utc).isoformat(), 'planned', owner, int(plan.made_for_kids) if plan.made_for_kids is not None else None),
         )
     return id
+
+
+def _has_audience(plan) -> bool:
+    # SQLite stores our explicit boolean as 0/1. All pre-upgrade rows are NULL.
+    row = dict(plan)
+    value = row.get('made_for_kids')
+    return row.get('platform') != 'youtube' or (type(value) in (int, bool) and value in (0, 1))
+
+
+def _safe_plan(plan) -> dict[str, Any]:
+    item = dict(plan)
+    if item.get('platform') == 'youtube':
+        if _has_audience(item):
+            item['made_for_kids'] = bool(item['made_for_kids'])
+        else:
+            item['made_for_kids'] = None
+            if item['status'] in ('planned', 'ready_manual', 'needs_audience'):
+                item['status'] = 'needs_audience'
+                item['last_error'] = social_providers.YOUTUBE_AUDIENCE_REQUIRED
+    return item
 
 
 def get_plan(path, plan_id: str, owner: str | None = None) -> dict[str, Any] | None:
@@ -69,7 +94,7 @@ def get_plan(path, plan_id: str, owner: str | None = None) -> dict[str, Any] | N
             r = c.execute('SELECT * FROM publishing WHERE id=? AND owner=?', (plan_id, owner)).fetchone()
     if not r:
         return None
-    item = dict(r)
+    item = _safe_plan(r)
     if item['status'] == 'planned' and datetime.fromisoformat(item['scheduled_at']) <= datetime.now(timezone.utc):
         item['status'] = 'ready_manual'
     return item
@@ -78,9 +103,9 @@ def get_plan(path, plan_id: str, owner: str | None = None) -> dict[str, Any] | N
 def list_plans(path, owner=None):
     with closing(connect(path)) as c:
         if owner is None:
-            rows = [dict(r) for r in c.execute('SELECT * FROM publishing ORDER BY scheduled_at')]
+            rows = [_safe_plan(r) for r in c.execute('SELECT * FROM publishing ORDER BY scheduled_at')]
         else:
-            rows = [dict(r) for r in c.execute('SELECT * FROM publishing WHERE owner=? ORDER BY scheduled_at', (owner,))]
+            rows = [_safe_plan(r) for r in c.execute('SELECT * FROM publishing WHERE owner=? ORDER BY scheduled_at', (owner,))]
     for r in rows:
         if r['status'] == 'planned' and datetime.fromisoformat(r['scheduled_at']) <= datetime.now(timezone.utc):
             r['status'] = 'ready_manual'
@@ -90,11 +115,13 @@ def list_plans(path, owner=None):
 def cancel(path, id, owner=None):
     with closing(connect(path)) as c, c:
         if owner is None:
-            return c.execute("UPDATE publishing SET status='cancelled' WHERE id=? AND status='planned'", (id,)).rowcount == 1
-        return c.execute("UPDATE publishing SET status='cancelled' WHERE id=? AND owner=? AND status='planned'", (id, owner)).rowcount == 1
+            return c.execute("UPDATE publishing SET status='cancelled' WHERE id=? AND status IN ('planned','needs_audience','ready_manual')", (id,)).rowcount == 1
+        return c.execute("UPDATE publishing SET status='cancelled' WHERE id=? AND owner=? AND status IN ('planned','needs_audience','ready_manual')", (id, owner)).rowcount == 1
 
 
 def _dispatch_webhooks_for_plan(path, plan: dict[str, Any], event_names: tuple[str, ...]) -> list[dict[str, Any]]:
+    if not _has_audience(plan):
+        return []
     owner = plan.get('owner')
     if not owner:
         return []
@@ -107,6 +134,8 @@ def _dispatch_webhooks_for_plan(path, plan: dict[str, Any], event_names: tuple[s
         'scheduled_at': plan['scheduled_at'],
         'status': plan['status'],
     }
+    if plan['platform'] == 'youtube':
+        payload['made_for_kids'] = bool(plan['made_for_kids'])
     deliveries: list[dict[str, Any]] = []
     with closing(api_keys.connect(path)) as c:
         rows = c.execute(
@@ -138,11 +167,13 @@ def dispatch_now(path, plan_id: str, owner: str) -> dict[str, Any] | None:
             return None
         if r['status'] == 'cancelled':
             raise ValueError('Cannot dispatch a cancelled post')
+        if not _has_audience(r):
+            raise ValueError(social_providers.YOUTUBE_AUDIENCE_REQUIRED)
         c.execute(
             "UPDATE publishing SET status='dispatched', dispatched_at=?, last_error=NULL WHERE id=? AND owner=?",
             (now, plan_id, owner),
         )
-        updated = dict(c.execute('SELECT * FROM publishing WHERE id=?', (plan_id,)).fetchone())
+        updated = _safe_plan(c.execute('SELECT * FROM publishing WHERE id=?', (plan_id,)).fetchone())
     deliveries = _dispatch_webhooks_for_plan(path, updated, ('publishing.dispatched', 'publishing.ready'))
     return {
         'plan': updated,
@@ -156,14 +187,21 @@ def sweep_due_plans(path) -> list[dict[str, Any]]:
     now = datetime.now(timezone.utc)
     due: list[dict[str, Any]] = []
     with closing(connect(path)) as c, c:
+        c.execute(
+            "UPDATE publishing SET status='needs_audience',last_error=? WHERE platform='youtube' "
+            "AND status IN ('planned','ready_manual') AND (made_for_kids IS NULL OR made_for_kids NOT IN (0,1))",
+            (social_providers.YOUTUBE_AUDIENCE_REQUIRED,),
+        )
         rows = c.execute("SELECT * FROM publishing WHERE status='planned'").fetchall()
         for r in rows:
+            if not _has_audience(r):
+                continue
             if datetime.fromisoformat(r['scheduled_at']) <= now:
                 c.execute(
                     "UPDATE publishing SET status='ready_manual', dispatched_at=? WHERE id=? AND status='planned'",
                     (now.isoformat(), r['id']),
                 )
-                item = dict(r)
+                item = _safe_plan(r)
                 item['status'] = 'ready_manual'
                 item['dispatched_at'] = now.isoformat()
                 due.append(item)
@@ -253,6 +291,7 @@ def build_publishing_bundle(root: Path, plan: dict[str, Any], clip: dict[str, An
         'project_id': plan['project'],
         'clip_index': clip_idx,
         'platform': plan['platform'],
+        'made_for_kids': plan.get('made_for_kids'),
         'status': plan['status'],
         'scheduled_at': plan['scheduled_at'],
         'files': ['manifest.json', 'social_copy.json', 'captions.srt', f'clip-{clip_idx}.mp4'],

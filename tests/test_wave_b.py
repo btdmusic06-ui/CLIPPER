@@ -322,7 +322,7 @@ def test_mcp_server_stdio_jsonrpc_end_to_end(env):
     assert tool_names == {
         'list_projects', 'get_clips', 'search_catalog', 'produce_clips',
         'render_edit', 'export_xml', 'generate_thumbnail', 'dub_clip',
-        'search_videos', 'import_video', 'get_project', 'edit_clip',
+        'import_video', 'get_project', 'edit_clip',
     } | {t['name'] for t in mcp_server.TWISTCLIP_TOOLS}
     for rid in range(3, 10):
         assert by_id[rid]['result']['isError'] is False, by_id[rid]
@@ -430,7 +430,7 @@ def test_inspiration_gallery_and_social_scheduler_worker_bundle(env):
         with closing(publishing.connect(api.db_path())) as c, c:
             owner_row = c.execute('SELECT owner FROM publishing WHERE id=?', (plan_id,)).fetchone()
             c.execute(
-                'INSERT INTO publishing(id,project,clip,platform,caption,scheduled_at,status,owner,dispatched_at,last_error) VALUES(?,?,?,?,?,?,?,?,NULL,NULL)',
+                'INSERT INTO publishing(id,project,clip,platform,caption,scheduled_at,status,owner,dispatched_at,last_error,made_for_kids) VALUES(?,?,?,?,?,?,?,?,NULL,NULL,0)',
                 ('dueplan0000000000000000000000001', pid, 1, 'youtube', 'Due post', past, 'planned', owner_row['owner']),
             )
         publishing.start_scheduler_worker(api.db_path, poll_interval=0.1)

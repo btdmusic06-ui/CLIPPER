@@ -1,15 +1,4 @@
-"""Trend research (CLIPEX 1.0.20): what is working on YouTube for a topic, and what to post next.
-
-Everything runs on the CLIPEX PC. yt-dlp reads two public YouTube searches for the topic (the most
-relevant videos of all time, and this month's uploads). The titles, views and lengths are counted
-here: the words and phrases that come up most, which title formats get the most views, and how
-short videos do against long ones. The local AI model (Ollama) then writes a summary, video ideas,
-hashtags and a 7-day plan from those numbers. Without the model the numbers still come back, with
-ideas made from the top phrases.
-
-Research runs as a background job: a cold AI model can take minutes to load. Results for the same
-topic are kept for six hours and shared between accounts, since they only hold public data.
-"""
+"""Legacy trend analysis helpers. External webpage/scraped YouTube research is disabled."""
 from __future__ import annotations
 
 import hashlib
@@ -74,30 +63,13 @@ _runs: dict[str, list[float]] = {}
 
 
 def status() -> dict[str, Any]:
-    models = intelligence.ollama_available_models(timeout=1.5)
-    model = pick_model(models)
     return {
-        'available': bool(_yt_dlp_ready()),
-        'ai_model': model or None,
+        'available': False,
+        'reason': ingestion.YOUTUBE_MEDIA_DISABLED,
+        'ai_model': None,
         'focuses': list(FOCUSES),
         'max_runs_per_hour': MAX_RUNS_PER_HOUR,
     }
-
-
-def _yt_dlp_ready() -> bool:
-    try:
-        return bool(media_env.yt_dlp_bin()) or _python_has_yt_dlp()
-    except Exception:
-        return False
-
-
-def _python_has_yt_dlp() -> bool:
-    try:
-        import yt_dlp  # noqa: F401
-
-        return True
-    except Exception:
-        return False
 
 
 def pick_model(models: list[str]) -> str:
@@ -125,22 +97,7 @@ def normalize_focus(raw: str | None) -> str:
 # --- YouTube data -----------------------------------------------------------------------------
 
 def _search(target: str, limit: int) -> list[dict[str, Any]]:
-    cmd = ingestion._yt_dlp_base_cmd() + [
-        '--flat-playlist', '--dump-single-json', '--no-warnings',
-        '--playlist-end', str(limit), '--socket-timeout', '20', target,
-    ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=90,
-                          env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
-    try:
-        entries = (json.loads(proc.stdout or 'null') or {}).get('entries') or []
-    except (json.JSONDecodeError, AttributeError):
-        entries = []
-    videos = []
-    for entry in entries[:limit]:
-        video = clean_entry(entry)
-        if video:
-            videos.append(video)
-    return videos
+    raise ingestion.MediaPolicyError(ingestion.YOUTUBE_MEDIA_DISABLED)
 
 
 def clean_entry(entry: Any) -> dict[str, Any] | None:
@@ -496,6 +453,8 @@ def _prune(now: float) -> None:
 
 
 def start(owner: str, raw_topic: str, raw_focus: str | None = None, *, runner: Callable[[str], None] | None = None) -> dict[str, Any]:
+    if runner is None:
+        raise ingestion.MediaPolicyError(ingestion.YOUTUBE_MEDIA_DISABLED)
     topic = normalize_topic(raw_topic)
     focus = normalize_focus(raw_focus)
     now = time.time()

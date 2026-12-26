@@ -370,6 +370,17 @@ def install(
                 thumbnail_source=body.thumbnail_source,
             )]
 
+        # Validate all target policies before creating/claiming any post. An
+        # invalid YouTube audience in a mixed batch must not publish TikTok first.
+        for t in targets:
+            acct = social.get_connection(db_path(), account['id'], t.social_account_id)
+            if not acct:
+                raise HTTPException(422, 'Connected social account not found')
+            opts = body.platform_options if t.platform_options is None else t.platform_options
+            try:
+                social_providers.check_post_mode(acct['platform'], opts, acct['scopes'])
+            except SocialProviderError as exc:
+                raise HTTPException(422, str(exc)) from exc
         created: list[dict[str, Any]] = []
         for idx, t in enumerate(targets):
             idem = None

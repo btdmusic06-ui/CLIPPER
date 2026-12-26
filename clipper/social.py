@@ -314,16 +314,42 @@ def _safe_account(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _post_options(raw: Any) -> dict[str, Any]:
+    try:
+        opts = json.loads(raw or '{}')
+        return opts if isinstance(opts, dict) else {}
+    except (ValueError, TypeError):
+        return {}
+
+
+def _needs_youtube_audience(row) -> bool:
+    return row['platform'] == 'youtube' and not social_providers.has_youtube_audience(
+        _post_options(row['platform_options_json']))
+
+
+def _validate_post_audience(platform: str, options: Any) -> None:
+    try:
+        social_providers.require_youtube_audience(platform, options)
+    except SocialProviderError as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def _pause_audience(c, post_id: str) -> None:
+    c.execute(
+        "UPDATE social_posts SET status='needs_audience', next_retry_at=NULL, locked_by=NULL,"
+        "locked_at=NULL, last_error=?, updated_at=? WHERE id=? AND remote_post_id IS NULL"
+        " AND status IN ('draft','scheduled','failed','publishing','needs_audience')",
+        (social_providers.YOUTUBE_AUDIENCE_REQUIRED, _utc_iso(), post_id),
+    )
+
+
 def _safe_post(row: sqlite3.Row | dict[str, Any], account_row: dict[str, Any] | None = None) -> dict[str, Any]:
     d = dict(row)
     try:
         hashtags = json.loads(d.get('hashtags_json') or '[]')
     except ValueError:
         hashtags = []
-    try:
-        opts = json.loads(d.get('platform_options_json') or '{}')
-    except ValueError:
-        opts = {}
+    opts = _post_options(d.get('platform_options_json'))
     analytics = None
     if d.get('analytics_json'):
         try:
@@ -363,6 +389,11 @@ def _safe_post(row: sqlite3.Row | dict[str, Any], account_row: dict[str, Any] | 
         'created_at': d.get('created_at'),
         'updated_at': d.get('updated_at'),
     }
+    if d.get('platform') == 'youtube' and not d.get('remote_post_id') and out['status'] in (
+        'draft', 'scheduled', 'failed', 'needs_audience', 'publishing'
+    ) and not social_providers.has_youtube_audience(opts):
+        out['status'] = 'needs_audience'
+        out['last_error'] = social_providers.YOUTUBE_AUDIENCE_REQUIRED
     if account_row:
         out['account'] = {
             'id': account_row['id'],
@@ -1144,19 +1175,6 @@ def create_post(
     if clean_mode not in ('draft', 'scheduled', 'immediate'):
         raise ValueError('Mode must be draft, scheduled, or immediate')
 
-    clean_idem = (idempotency_key or '').strip()[:120] or None
-    if clean_idem:
-        with closing(connect(db_path)) as c:
-            dup = c.execute(
-                'SELECT * FROM social_posts WHERE owner=? AND idempotency_key=?',
-                (owner, clean_idem),
-            ).fetchone()
-        if dup:
-            acct = get_connection(db_path, owner, dup['social_account_id'])
-            out = _safe_post(dup, acct)
-            out['duplicate'] = True
-            return out
-
     acct = get_connection(db_path, owner, social_account_id)
     if not acct:
         raise ValueError('Connected social account not found')
@@ -1166,6 +1184,21 @@ def create_post(
         social_providers.check_post_mode(acct['platform'], platform_options, acct['scopes'])
     except SocialProviderError as exc:
         raise ValueError(str(exc)) from exc
+
+    clean_idem = (idempotency_key or '').strip()[:120] or None
+    if clean_idem:
+        with closing(connect(db_path)) as c:
+            dup = c.execute(
+                'SELECT * FROM social_posts WHERE owner=? AND idempotency_key=?',
+                (owner, clean_idem),
+            ).fetchone()
+        if dup:
+            if dup['social_account_id'] != social_account_id:
+                raise ValueError('Idempotency key belongs to a different social account')
+            _validate_post_audience(dup['platform'], _post_options(dup['platform_options_json']))
+            out = _safe_post(dup, acct)
+            out['duplicate'] = True
+            return out
 
     spec = social_providers.get_spec(acct['platform'])
     clean_tz = _normalize_tz(tz_name)
@@ -1304,6 +1337,16 @@ def update_post(
     fields: list[str] = []
     params: list[Any] = []
     spec = social_providers.get_spec(row['platform'])
+    needs_audience = _needs_youtube_audience(row) or row['status'] == 'needs_audience'
+    old_opts = _post_options(row['platform_options_json'])
+    if row['platform'] == 'youtube':
+        if updates.get('status') != 'cancelled':
+            _validate_post_audience('youtube', updates.get('platform_options', old_opts))
+        elif 'platform_options' in updates:
+            _validate_post_audience('youtube', updates['platform_options'])
+        if needs_audience and updates.get('status') != 'cancelled':
+            fields.extend(["status='draft'", "mode='draft'", "scheduled_at=NULL", "next_retry_at=NULL", "last_error=NULL"])
+
     if 'title' in updates and updates['title'] is not None:
         fields.append('title=?')
         params.append(str(updates['title']).strip()[: max(spec.max_title_length, 200)])
@@ -1338,12 +1381,12 @@ def update_post(
                 raise ValueError('scheduled_at must be a future timezone-aware timestamp')
             fields.append('scheduled_at=?')
             params.append(_utc_iso(dt))
-            if row['status'] == 'draft':
+            if row['status'] == 'draft' or needs_audience:
                 fields.append("status='scheduled'")
                 fields.append("mode='scheduled'")
     if 'status' in updates and updates['status'] in ('draft', 'scheduled', 'cancelled'):
         target_st = updates['status']
-        if target_st == 'scheduled' and not (row['scheduled_at'] or updates.get('scheduled_at')):
+        if target_st == 'scheduled' and not (updates.get('scheduled_at') if needs_audience else (row['scheduled_at'] or updates.get('scheduled_at'))):
             raise ValueError('A scheduled_at timestamp is required to schedule a draft')
         fields.append('status=?')
         params.append(target_st)
@@ -1354,14 +1397,19 @@ def update_post(
     params.append(_utc_iso())
     params.extend([post_id, owner])
     with closing(connect(db_path)) as c, c:
-        c.execute(f"UPDATE social_posts SET {', '.join(fields)} WHERE id=? AND owner=?", params)
+        cur = c.execute(
+            f"UPDATE social_posts SET {', '.join(fields)} WHERE id=? AND owner=? AND status NOT IN ('publishing','published')",
+            params,
+        )
+        if cur.rowcount != 1:
+            raise ValueError('Post changed while editing; refresh and try again.')
     return get_post(db_path, owner, post_id)
 
 
 def cancel_post(db_path: Path | str, owner: str, post_id: str) -> bool:
     with closing(connect(db_path)) as c, c:
         cur = c.execute(
-            "UPDATE social_posts SET status='cancelled', next_retry_at=NULL, updated_at=? WHERE id=? AND owner=? AND status IN ('draft','scheduled','failed')",
+            "UPDATE social_posts SET status='cancelled', next_retry_at=NULL, updated_at=? WHERE id=? AND owner=? AND status IN ('draft','scheduled','failed','needs_audience')",
             (_utc_iso(), post_id, owner),
         )
         ok = cur.rowcount == 1
@@ -1373,11 +1421,12 @@ def cancel_post(db_path: Path | str, owner: str, post_id: str) -> bool:
 def retry_post(db_path: Path | str, owner: str, post_id: str) -> dict[str, Any] | None:
     now_iso = _utc_iso()
     with closing(connect(db_path)) as c, c:
-        row = c.execute('SELECT status, remote_post_id FROM social_posts WHERE id=? AND owner=?', (post_id, owner)).fetchone()
+        row = c.execute('SELECT status, remote_post_id, platform, platform_options_json FROM social_posts WHERE id=? AND owner=?', (post_id, owner)).fetchone()
         if not row:
             return None
         if row['remote_post_id'] or row['status'] == 'published':
             raise ValueError('Post was already published; refusing duplicate publish')
+        _validate_post_audience(row['platform'], _post_options(row['platform_options_json']))
         if row['status'] not in ('failed', 'cancelled', 'draft'):
             raise ValueError(f"Cannot retry post in status {row['status']}")
         c.execute(
@@ -1418,6 +1467,16 @@ def claim_due_posts(db_path: Path | str, *, worker_id: str | None = None, limit:
     stale_iso = _utc_iso(now - timedelta(seconds=STALE_LOCK_SECONDS))
     claimed: list[str] = []
     with closing(connect(db_path)) as c, c:
+        c.execute('BEGIN IMMEDIATE')
+        legacy = c.execute(
+            "SELECT id,platform,platform_options_json FROM social_posts WHERE platform='youtube' "
+            "AND remote_post_id IS NULL AND (status IN ('draft','scheduled','failed') OR "
+            "(status='publishing' AND locked_at IS NOT NULL AND locked_at <= ?))",
+            (stale_iso,),
+        ).fetchall()
+        for row in legacy:
+            if _needs_youtube_audience(row):
+                _pause_audience(c, row['id'])
         rows = c.execute(
             '''SELECT id, status, attempts, max_attempts FROM social_posts
                WHERE remote_post_id IS NULL AND (
@@ -1468,6 +1527,11 @@ def execute_claimed_post(
                 "UPDATE social_posts SET status='published', locked_by=NULL, locked_at=NULL, updated_at=? WHERE id=?",
                 (_utc_iso(), post_id),
             )
+        return get_post(db_path, owner, post_id) or {}
+
+    if _needs_youtube_audience(row):
+        with closing(connect(db_path)) as c, c:
+            _pause_audience(c, post_id)
         return get_post(db_path, owner, post_id) or {}
 
     try:
@@ -1591,13 +1655,14 @@ def publish_post_now(
 ) -> dict[str, Any] | None:
     now_iso = _utc_iso()
     with closing(connect(db_path)) as c, c:
-        row = c.execute('SELECT status, remote_post_id FROM social_posts WHERE id=? AND owner=?', (post_id, owner)).fetchone()
+        row = c.execute('SELECT status, remote_post_id, platform, platform_options_json FROM social_posts WHERE id=? AND owner=?', (post_id, owner)).fetchone()
         if not row:
             return None
         if row['remote_post_id'] or row['status'] == 'published':
             return get_post(db_path, owner, post_id)
         if row['status'] == 'cancelled':
             raise ValueError('Cannot publish a cancelled post')
+        _validate_post_audience(row['platform'], _post_options(row['platform_options_json']))
         cur = c.execute(
             '''UPDATE social_posts
                SET status='publishing', locked_by='direct', locked_at=?, attempts=attempts+1, next_retry_at=NULL, updated_at=?
@@ -1694,7 +1759,7 @@ def claim_post_for_immediate_publish(
     """
     now_iso = _utc_iso()
     with closing(connect(db_path)) as c, c:
-        row = c.execute('SELECT status, remote_post_id FROM social_posts WHERE id=? AND owner=?', (post_id, owner)).fetchone()
+        row = c.execute('SELECT status, remote_post_id, platform, platform_options_json FROM social_posts WHERE id=? AND owner=?', (post_id, owner)).fetchone()
         if not row:
             return False, None
         if row['remote_post_id'] or row['status'] == 'published' or row['status'] == 'publishing':
@@ -1702,6 +1767,7 @@ def claim_post_for_immediate_publish(
         elif row['status'] == 'cancelled':
             raise ValueError('Cannot publish a cancelled post')
         else:
+            _validate_post_audience(row['platform'], _post_options(row['platform_options_json']))
             cur = c.execute(
                 '''UPDATE social_posts
                    SET status='publishing', locked_by='async-direct', locked_at=?, attempts=attempts+1, next_retry_at=NULL, updated_at=?

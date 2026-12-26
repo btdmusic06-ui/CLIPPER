@@ -142,7 +142,7 @@
     if (status === 'complete') {
       return '<span class="shrink-0 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 font-mono text-[10px] font-semibold">Ready</span>';
     }
-    if (status === 'failed') {
+    if (status === 'failed' || status === 'needs_source') {
       return '<span class="shrink-0 px-2 py-0.5 rounded-full bg-amber-400/10 text-amber-300 font-mono text-[10px] font-semibold">Failed</span>';
     }
     return `<span class="shrink-0 px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300 font-mono text-[10px] font-semibold">${escapeHtml(String(status || 'queued').toUpperCase())}</span>`;
@@ -184,7 +184,7 @@
         const clipMeta =
           p.status === 'complete' && Number.isFinite(p.clip_count)
             ? `${p.clip_count} clip${p.clip_count === 1 ? '' : 's'} ready`
-            : p.status === 'failed'
+            : (p.status === 'failed' || p.status === 'needs_source')
               ? p.error || 'Processing failed'
               : `Status: ${p.status}`;
         const encMeta = state.capabilities && state.capabilities.nvenc && state.capabilities.nvenc.available ? 'NVENC' : 'CPU';
@@ -362,7 +362,7 @@
           );
           await loadSession();
           return;
-        } else if (job.status === 'failed') {
+        } else if ((job.status === 'failed' || job.status === 'needs_source')) {
           setJobProgress(job.error || 'Processing failed.', 'FAILED', 100);
           showNotice(job.error || 'Processing failed on the local backend.', 'error');
           await loadProjects();
@@ -444,13 +444,13 @@
         return;
       }
       if (state.capabilities && state.capabilities.features && !state.capabilities.features.url_import) {
-        showNotice('URL import requires yt-dlp on this machine. Click Upload to process a local video file instead.', 'error');
+        showNotice('Direct file import is unavailable. Click Upload to process a video file you own or are authorized to edit.', 'error');
         return;
       }
       const fd = new FormData();
       fd.append('url', rawUrl);
       fd.append('target_length', state.targetLength);
-      await submitFormDataProject(fd, 'Validating URL & downloading media locally via yt-dlp…');
+      await submitFormDataProject(fd, 'Checking direct downloadable video file…');
     });
 
     urlInput.addEventListener('keydown', (e) => {
