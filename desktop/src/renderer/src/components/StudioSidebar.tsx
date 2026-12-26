@@ -60,6 +60,7 @@ export type StudioView =
   | 'api'
   | 'engines'
   | 'tools'
+  | 'creative'
   | 'voice'
   | 'cutout'
   | 'videotools'
@@ -193,6 +194,7 @@ export function StudioSidebar({
         { id: 'home', label: 'Home', icon: Home, targetView: 'home' },
         { id: 'projects', label: 'My projects', icon: FolderOpen, targetView: 'projects', badge: projectsCount || undefined },
         { id: 'tools', label: 'All tools', icon: LayoutGrid, targetView: 'tools' },
+        { id: 'creative', label: 'Creative Studio', icon: Layers, targetView: 'creative', dot: true },
         { id: 'faceless', label: 'Faceless video', icon: Clapperboard, targetView: 'faceless' },
         { id: 'brand', label: 'Brand kit', icon: Layers, targetView: 'brand', crown: true, dot: true },
         { id: 'assets', label: 'Asset library', icon: Library, targetView: 'assets' },

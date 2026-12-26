@@ -1149,7 +1149,7 @@ export function Editor({
         {/* Center: clip title */}
         <div className="hidden lg:flex min-w-0 flex-1 items-center justify-center gap-2 px-3 text-[11px]">
           <span className="truncate font-medium text-zinc-200">{clip ? clipHookTitle(clip) : 'Untitled clip'}</span>
-          {clip?.score != null ? <span className="shrink-0 rounded-full bg-orange-500/15 px-2 py-0.5 font-mono text-[10px] text-orange-200">Score {clip.score}</span> : null}
+          {clip?.scoring_mode !== 'creative_photo_video' && clip?.score != null ? <span className="shrink-0 rounded-full bg-orange-500/15 px-2 py-0.5 font-mono text-[10px] text-orange-200">Score {clip.score}</span> : null}
         </div>
 
         {/* Right Export & Save */}

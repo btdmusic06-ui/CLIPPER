@@ -757,7 +757,7 @@ export function ProjectResults({
         <div className="space-y-4">
           {orderedEntries.map(({ clip, clipNumber }) => {
             const breakdown = computeScoreBreakdown(clip);
-            const tone = scoreTone(breakdown.overall);
+            const tone = breakdown ? scoreTone(breakdown.overall) : null;
             const reaction = reactions[clipNumber] ?? null;
             const currentTime = playTimes[clipNumber] ?? 0;
             const absTime = clip.start + currentTime;
@@ -797,16 +797,16 @@ export function ProjectResults({
                           {clipHookTitle(clip)}
                         </h3>
                       </div>
-                      <div className={`shrink-0 rounded-2xl border px-4 py-2 text-center ${tone.badge}`} title="AI estimate only — not a guaranteed performance prediction.">
+                      {breakdown && tone ? <div className={`shrink-0 rounded-2xl border px-4 py-2 text-center ${tone.badge}`} title="AI estimate only — not a guaranteed performance prediction.">
                         <p className="font-mono text-2xl font-extrabold leading-none">{breakdown.overall}</p>
                         <p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.14em] opacity-80">
                           AI Estimate
                         </p>
-                      </div>
+                      </div> : <span className="text-[11px] text-zinc-400">Not scored</span>}
                     </div>
 
                     {/* 4-Pillar Virality Breakdown */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {breakdown && tone ? <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {([
                         ['Hook', breakdown.hook],
                         ['Flow', breakdown.flow],
@@ -823,7 +823,7 @@ export function ProjectResults({
                           </div>
                         </div>
                       ))}
-                    </div>
+                    </div> : null}
 
                     {/* AI Rationale pills & Search signal pills */}
                     {(clip.reasons && clip.reasons.length > 0) || (searchSignals[clipNumber]?.length ?? 0) > 0 ? (
@@ -1068,7 +1068,7 @@ export function ProjectResults({
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
           {orderedEntries.map(({ clip, clipNumber }) => {
             const breakdown = computeScoreBreakdown(clip);
-            const tone = scoreTone(breakdown.overall);
+            const tone = breakdown ? scoreTone(breakdown.overall) : null;
             const reaction = reactions[clipNumber] ?? null;
             const currentTime = playTimes[clipNumber] ?? 0;
             const absTime = clip.start + currentTime;
@@ -1096,11 +1096,11 @@ export function ProjectResults({
                       videoRefs.current[clipNumber] = el;
                     }}
                   />
-                  <span
+                  {breakdown && tone ? <span
                     className={`absolute right-2 bottom-9 rounded-full border px-2 py-0.5 font-mono text-[11px] font-bold backdrop-blur-md ${tone.badge}`}
                   >
                     {breakdown.overall}
-                  </span>
+                  </span> : <span className="absolute right-2 bottom-9 rounded-full bg-black/70 px-2 py-0.5 text-[11px] text-zinc-300">Not scored</span>}
                 </div>
                 <p className="line-clamp-2 text-xs font-semibold text-white">{clipHookTitle(clip)}</p>
                 <div className="mt-auto flex items-center gap-2">

@@ -84,13 +84,21 @@ describe('format helpers', () => {
       reasons: ['Strong opening hook', 'Clear story payoff'],
       words: Array.from({ length: 60 }, (_, i) => ({ text: `word${i}` })),
     });
+    expect(breakdown).not.toBeNull();
+    if (!breakdown) throw new Error('Analysed clip must retain its score');
     expect(breakdown.overall).toBe(91);
     for (const key of ['hook', 'flow', 'engagement', 'trend'] as const) {
       expect(breakdown[key]).toBeGreaterThanOrEqual(0);
       expect(breakdown[key]).toBeLessThanOrEqual(99);
     }
     const capped = computeScoreBreakdown({ score: 150 });
-    expect(capped.overall).toBe(99);
+    expect(capped?.overall).toBe(99);
+  });
+
+  it('does not fabricate engagement scores for deterministic Creative exports', () => {
+    expect(computeScoreBreakdown({ scoring_mode: 'creative_photo_video', words: [] })).toBeNull();
+    expect(computeScoreBreakdown({ scoring_mode: 'creative_photo_video', score: 95 })).toBeNull();
+    expect(computeScoreBreakdown({ scoring_mode: 'heuristic', score: 78 })?.overall).toBe(78);
   });
 
   it('gates 1080p, 1440p, and 4K resolutions according to account entitlements', () => {

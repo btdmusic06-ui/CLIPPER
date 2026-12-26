@@ -14,6 +14,7 @@ export interface AccountEntitlements {
 }
 
 export interface Account {
+  creative_owner_id?: string;
   email: string;
   role?: string;
   plan: string;
