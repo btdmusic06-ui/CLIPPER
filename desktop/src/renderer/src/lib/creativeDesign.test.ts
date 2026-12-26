@@ -3,11 +3,11 @@ import {blankDesign,templateDesign,CREATIVE_TEMPLATES,DESIGN_FORMATS,changeForma
 import {crc32,zipImages} from './creativeZip';
 
 describe('Creative Studio document and exports',()=>{
- it('ships eight original editable templates with bounded formats and distinct identities',()=>{
-  expect(CREATIVE_TEMPLATES).toHaveLength(8);
+ it('ships nine original editable templates with bounded formats and distinct identities',()=>{
+  expect(CREATIVE_TEMPLATES).toHaveLength(9);
   const design=CREATIVE_TEMPLATES.map(t=>templateDesign(t.id));
-  expect(new Set(design.map(d=>d.id)).size).toBe(8);
-  expect(design.map(d=>d.pages.length)).toEqual([1,1,3,1,1,1,1,3]);
+  expect(new Set(design.map(d=>d.id)).size).toBe(9);
+  expect(design.map(d=>d.pages.length)).toEqual([1,1,3,1,1,1,1,3,3]);
   for(const d of design){
    expect(d.version).toBe(1);expect(DESIGN_FORMATS[d.format]).toBeDefined();
    expect(d.pages.every(p=>p.layers.length>0&&p.layers.some(l=>l.kind==='text'))).toBe(true);

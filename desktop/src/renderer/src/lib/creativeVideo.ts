@@ -1,6 +1,25 @@
 import * as api from './api';
 import { exportDesignPage, missingImages, type DesignDocument } from './creativeDesign';
-export type CreativeVideoSettings={aspect_ratio:'9:16'|'1:1'|'16:9';motion:'none'|'zoom_in'|'zoom_out'|'pan_left'|'pan_right';transition:'cut'|'crossfade';fit:'cover'|'contain';seconds_per_photo:number};
+export type CreativeVideoSettings={aspect_ratio:'9:16'|'1:1'|'16:9';motion:CreativeMotion;transition:'cut'|'crossfade';fit:'cover'|'contain';seconds_per_photo:number};
+export type CreativeMotion='none'|'zoom_in'|'zoom_out'|'pan_left'|'pan_right'|'slide_reveal'|'floating_card'|'perspective_reveal';
+export type MotionPreset={id:CreativeMotion;label:string;kind:'2D'|'2.5D look';description:string};
+export const MOTION_PRESETS:readonly MotionPreset[]=[
+ {id:'none',label:'Still',kind:'2D',description:'Hold the original composition.'},
+ {id:'zoom_in',label:'Push in',kind:'2D',description:'Slow cinematic zoom toward the page.'},
+ {id:'zoom_out',label:'Pull out',kind:'2D',description:'Slow cinematic zoom away from the page.'},
+ {id:'pan_left',label:'Pan left',kind:'2D',description:'Move the framing from right to left.'},
+ {id:'pan_right',label:'Pan right',kind:'2D',description:'Move the framing from left to right.'},
+ {id:'slide_reveal',label:'Slide reveal',kind:'2D',description:'Ease the full page into view over a softly blurred backdrop.'},
+ {id:'floating_card',label:'Floating card',kind:'2.5D look',description:'A rounded, shadowed page drifts above a separately moving backdrop.'},
+ {id:'perspective_reveal',label:'Perspective reveal',kind:'2.5D look',description:'A tilted page smoothly settles flat over a moving backdrop.'},
+];
+export type CreativeVideoStatus={available:boolean;motions?:unknown;motion_presets?:unknown;motion_preview?:unknown};
+export function supportedMotionPresets(status:CreativeVideoStatus):MotionPreset[]{
+ if(status.available!==true)return [];
+ const ids=Array.isArray(status.motions)?status.motions:MOTION_PRESETS.slice(0,5).map(p=>p.id);
+ const capability=Array.isArray(status.motion_presets)?status.motion_presets:null;
+ return MOTION_PRESETS.filter(p=>ids.includes(p.id)&&(!capability||capability.some(x=>x&&typeof x==='object'&&x.id===p.id&&x.available===true)));
+}
 export type CreativeVideoJob={id:string;status:'queued'|'running'|'complete'|'failed';progress_pct:number;message?:string;error?:string;output_url?:string;poster_url?:string};
 const MiB=1024*1024;
 export async function makeCreativeVideo(doc:DesignDocument,settings:CreativeVideoSettings):Promise<CreativeVideoJob>{
