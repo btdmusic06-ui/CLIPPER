@@ -31,7 +31,10 @@ export function EffectsView({ projects, onNotify }: { projects: ProjectSummary[]
   const [busy, setBusy] = useState(false);
   const [dropping, setDropping] = useState(false);
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => list.current?.scrollTo(0, 0), [shelf, query]);
+  // In braces: newer browsers return a promise from scrollTo, which React would call as a cleanup.
+  useEffect(() => {
+    list.current?.scrollTo(0, 0);
+  }, [shelf, query]);
 
   const mine = useMemo(() => savedEffects(library), [library]);
   const shown = useMemo(() => {
