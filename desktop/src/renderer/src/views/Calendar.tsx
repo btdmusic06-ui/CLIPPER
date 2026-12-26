@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { SocialPublishModal } from '../components/SocialPublishModal';
 import { hasYouTubeAudience } from '../lib/youtubeCompliance';
+import { YouTubePublishNotice } from '../components/YouTubePublishNotice';
 import * as api from '../lib/api';
 import { isStudioSocialPlatform } from '../lib/studioSocialPlatforms';
 import { shortId } from '../lib/format';
@@ -32,6 +33,7 @@ const PLATFORM_META: Record<string, { label: string; pill: string }> = {
 
 const POST_STATUS_BADGE: Record<string, string> = {
   draft: 'bg-zinc-500/20 text-zinc-200 border-zinc-500/35',
+  needs_audience: 'bg-amber-500/20 text-amber-200 border-amber-500/35',
   scheduled: 'bg-sky-500/20 text-sky-200 border-sky-500/35',
   publishing: 'bg-amber-500/20 text-amber-200 border-amber-500/35',
   published: 'bg-emerald-500/20 text-emerald-200 border-emerald-500/35',
@@ -120,6 +122,12 @@ export function CalendarView({
   const [socialPosts, setSocialPosts] = useState<SocialPost[]>([]);
   const [selected, setSelected] = useState<PublishingPlan | null>(null);
   const [selectedPost, setSelectedPost] = useState<SocialPost | null>(null);
+  const [repairAudience, setRepairAudience] = useState<boolean | null>(null);
+  const [reviewedYouTubePost, setReviewedYouTubePost] = useState(false);
+  useEffect(() => {
+    setRepairAudience(null);
+    setReviewedYouTubePost(false);
+  }, [selectedPost?.id, selectedPost?.status]);
   const [projectId, setProjectId] = useState(projects.find((p) => p.status === 'complete')?.id || '');
   const [clip, setClip] = useState(1);
   const [platform, setPlatform] = useState('youtube');
@@ -553,6 +561,42 @@ export function CalendarView({
               </div>
             ) : null}
 
+            {selectedPost.platform === 'youtube' && selectedPost.status === 'needs_audience' && (
+              <div className="space-y-2 rounded-xl border border-amber-400/25 p-3 text-xs">
+                <p className="text-amber-200">Audience is required for this paused post. Saving an audience returns it to a draft; it won't publish or resume its old schedule automatically.</p>
+                <label className="block space-y-1">
+                  <span className="font-medium text-zinc-200">Audience for {selectedPost.account?.display_name || 'this YouTube channel'}</span>
+                  <select aria-label="Audience for paused YouTube post" value={repairAudience === null ? '' : repairAudience ? 'yes' : 'no'}
+                    onChange={(e) => setRepairAudience(e.target.value === 'yes' ? true : e.target.value === 'no' ? false : null)}
+                    className="block w-full min-w-0 rounded-lg border border-white/10 bg-black/60 px-3 py-2 text-white">
+                    <option value="">Choose audience</option>
+                    <option value="yes">Yes, made for kids</option>
+                    <option value="no">No, not made for kids</option>
+                  </select>
+                </label>
+                <button type="button" disabled={repairAudience === null || !!postBusy} onClick={async () => {
+                  if (repairAudience === null) return;
+                  setPostBusy('audience');
+                  try {
+                    const updated = await api.saveYouTubePostAudience(selectedPost.id, repairAudience);
+                    setSelectedPost(updated);
+                    await loadSocialPosts();
+                    onNotify?.('Audience saved to draft. Nothing was published.', 'success');
+                  } catch (e) {
+                    onNotify?.(e instanceof Error ? e.message : 'Could not save audience.', 'error');
+                  } finally { setPostBusy(''); }
+                }} className="rounded-lg border border-white/15 px-3 py-2 text-zinc-200 disabled:opacity-40">Save audience to draft</button>
+              </div>
+            )}
+            {selectedPost.platform === 'youtube' && ['draft','scheduled','failed','cancelled'].includes(selectedPost.status) && (
+              <div className="space-y-2">
+                <YouTubePublishNotice />
+                <label className="flex items-start gap-2 text-xs text-zinc-200">
+                  <input type="checkbox" checked={reviewedYouTubePost} onChange={(e) => setReviewedYouTubePost(e.target.checked)} className="mt-0.5 shrink-0" />
+                  I have reviewed and agree to the linked YouTube data policy and upload terms.
+                </label>
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               {selectedPost.remote_post_url ? (
                 <a
@@ -599,9 +643,9 @@ export function CalendarView({
               {(selectedPost.status === 'draft' || selectedPost.status === 'scheduled') ? (
                 <button
                   type="button"
-                  disabled={postBusy === 'publish' || !hasYouTubeAudience(selectedPost.platform, selectedPost.platform_options?.made_for_kids)}
+                  disabled={postBusy === 'publish' || !hasYouTubeAudience(selectedPost.platform, selectedPost.platform_options?.made_for_kids) || (selectedPost.platform === 'youtube' && !reviewedYouTubePost)}
                   onClick={async () => {
-                    if (!hasYouTubeAudience(selectedPost.platform, selectedPost.platform_options?.made_for_kids)) return;
+                    if (!hasYouTubeAudience(selectedPost.platform, selectedPost.platform_options?.made_for_kids) || (selectedPost.platform === 'youtube' && !reviewedYouTubePost)) return;
                     setPostBusy('publish');
                     try {
                       const updated = await api.publishSocialPostNow(selectedPost.id);
@@ -630,15 +674,15 @@ export function CalendarView({
                   <Send className="h-3.5 w-3.5" /> Publish Now
                 </button>
               ) : null}
-              {!hasYouTubeAudience(selectedPost.platform, selectedPost.platform_options?.made_for_kids) && selectedPost.status !== 'published' && (
+              {!hasYouTubeAudience(selectedPost.platform, selectedPost.platform_options?.made_for_kids) && selectedPost.status !== 'published' && selectedPost.status !== 'needs_audience' && (
                 <p role="status" className="w-full rounded-lg border border-amber-400/25 p-2 text-xs text-amber-200">This older YouTube post has no audience selection. Cancel it if queued, then open its project and create a new post with a selected audience before publishing.</p>
               )}
               {(selectedPost.status === 'failed' || selectedPost.status === 'cancelled') ? (
                 <button
                   type="button"
-                  disabled={postBusy === 'retry' || !hasYouTubeAudience(selectedPost.platform, selectedPost.platform_options?.made_for_kids)}
+                  disabled={postBusy === 'retry' || !hasYouTubeAudience(selectedPost.platform, selectedPost.platform_options?.made_for_kids) || (selectedPost.platform === 'youtube' && !reviewedYouTubePost)}
                   onClick={async () => {
-                    if (!hasYouTubeAudience(selectedPost.platform, selectedPost.platform_options?.made_for_kids)) return;
+                    if (!hasYouTubeAudience(selectedPost.platform, selectedPost.platform_options?.made_for_kids) || (selectedPost.platform === 'youtube' && !reviewedYouTubePost)) return;
                     setPostBusy('retry');
                     try {
                       const updated = await api.retrySocialPost(selectedPost.id);
@@ -656,7 +700,7 @@ export function CalendarView({
                   <RotateCcw className="h-3.5 w-3.5" /> Retry
                 </button>
               ) : null}
-              {(selectedPost.status === 'draft' || selectedPost.status === 'scheduled' || selectedPost.status === 'failed') ? (
+              {(selectedPost.status === 'draft' || selectedPost.status === 'scheduled' || selectedPost.status === 'failed' || selectedPost.status === 'needs_audience') ? (
                 <button
                   type="button"
                   onClick={() =>

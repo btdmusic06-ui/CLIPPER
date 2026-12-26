@@ -926,7 +926,7 @@ export interface SocialPost {
   privacy: string | null;
   platform_options: Record<string, unknown>;
   mode: 'draft' | 'scheduled' | 'immediate';
-  status: 'draft' | 'scheduled' | 'publishing' | 'published' | 'failed' | 'cancelled';
+  status: 'draft' | 'scheduled' | 'publishing' | 'published' | 'failed' | 'cancelled' | 'needs_audience';
   scheduled_at: string | null;
   timezone: string;
   idempotency_key: string | null;
