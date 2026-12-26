@@ -91,7 +91,7 @@ function Surface({ children, pending, failure }: { children: ReactNode; pending:
     css.rel = 'stylesheet';
     css.onload = () => setTarget(mount);
     css.onerror = () => setFailed(true);
-    css.href = '/workspace.css?v=1';
+    css.href = '/workspace.css?v=2';
     root.replaceChildren(css, mount);
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';

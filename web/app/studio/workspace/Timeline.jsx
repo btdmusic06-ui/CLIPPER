@@ -14,6 +14,7 @@ import {
   find,
   local,
   phase,
+  STICKER_BY_ID,
 } from './model';
 const names = {
   text: ['Type', 'Titles'],
@@ -287,7 +288,12 @@ function ClipBlock({ c, pps, lead, dragLine, snapTime }) {
       mobile || !e.detail,
     );
   }
-  let label = video || audio || c.kind === 'overlay' ? a?.name : c.kind === 'sticker' ? c.icon : c.text;
+  let label =
+    video || audio || c.kind === 'overlay'
+      ? a?.name
+      : c.kind === 'sticker'
+        ? STICKER_BY_ID[c.icon]?.name || c.icon
+        : c.text;
   return (
     <div
       className={

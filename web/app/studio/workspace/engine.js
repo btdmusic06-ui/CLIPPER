@@ -1,5 +1,10 @@
-import { clamp, local, finish, length, sequence, frameAt, lane, adjustFilter, phase } from './model';
-import { gradePixels, needsPixels } from './grade';
+import { clamp, local, finish, length, sequence, frameAt, lane, adjustFilter, phase } from './model.js';
+import { gradePixels, needsPixels } from './grade.js';
+import { drawFilterOverlay } from './presets/filters.js';
+import { prepareEffect, applyEffectOverlay } from './presets/effectRenderer.js';
+import { renderTransition } from './presets/transitionRenderer.js';
+import { drawRichLabel } from './presets/labelRenderer.js';
+
 const caches = new Map(),
   rendered = new Map(),
   scratch = new Map();
@@ -7,11 +12,22 @@ let invalidator = () => {};
 export const onReady = (cb) => {
   invalidator = cb;
 };
+export function releaseScratch() {
+  for (const cv of scratch.values()) {
+    cv.width = 0;
+    cv.height = 0;
+  }
+  scratch.clear();
+}
 export function clearFrames() {
   for (const image of caches.values()) image.onload = null;
   caches.clear();
+  for (const cv of rendered.values()) {
+    cv.width = 0;
+    cv.height = 0;
+  }
   rendered.clear();
-  scratch.clear();
+  releaseScratch();
 }
 export async function prepareImage(url) {
   imageFor(url);
@@ -111,13 +127,14 @@ function setTransform(ctx, w, h, anim) {
 export function placement(c, t) {
   return animate(c, t);
 }
-function gradeSource(img, c) {
+function gradeSource(img, c, targetMax = 1280) {
   if (!needsPixels(c.grade) || !img) return img;
-  const key = img.videoWidth ? null : img.src + JSON.stringify(c.grade);
+  const cap = img.videoWidth ? Math.min(2560, Math.max(800, targetMax)) : Math.min(3840, Math.max(1600, targetMax));
+  const key = img.videoWidth ? null : img.src + '|' + cap + '|' + JSON.stringify(c.grade);
   if (!img.videoWidth && rendered.has(key)) return rendered.get(key);
   const W = img.videoWidth || img.width,
     H = img.videoHeight || img.height,
-    k = Math.min(1, (img.videoWidth ? 800 : 1600) / Math.max(W, H));
+    k = Math.min(1, cap / Math.max(W, H));
   const width = Math.max(1, Math.round(k * W)),
     height = Math.max(1, Math.round(k * H));
   const cv = img.videoWidth ? buffer('grade', width, height) : document.createElement('canvas');
@@ -129,7 +146,15 @@ function gradeSource(img, c) {
   g.drawImage(img, 0, 0, cv.width, cv.height);
   gradePixels(g, cv.width, cv.height, c.grade);
   if (!img.videoWidth) {
-    if (rendered.size >= 4) rendered.delete(rendered.keys().next().value);
+    if (rendered.size >= 4) {
+      const oldestKey = rendered.keys().next().value;
+      const oldCv = rendered.get(oldestKey);
+      if (oldCv) {
+        oldCv.width = 0;
+        oldCv.height = 0;
+      }
+      rendered.delete(oldestKey);
+    }
     rendered.set(key, cv);
   }
   return cv;
@@ -166,23 +191,11 @@ function drawVisual(cv, c, t, assets, players) {
   // A poster or a previous decoder frame could belong to a discarded section.
   const src = a.kind === 'video' ? (player?.ready ? player.el : null) : imageFor(a.src);
   if (!src) return false;
-  const source = gradeSource(src, c),
-    s = animate(c, t),
-    f = c.strength / 100 || 0;
+  const source = gradeSource(src, c, Math.max(w, h)),
+    s = animate(c, t);
   ctx.save();
   const filters = [adjustFilter(c)].filter((x) => x !== 'none');
-  if (c.effect === 'Shake') {
-    s.x += Math.sin(t * 90) * 1.5 * f;
-    s.y += Math.sin(t * 143) * 2 * f;
-    s.scale *= 1.1;
-  }
-  if (c.effect === 'Pulse') s.scale *= 1 + Math.abs(Math.sin(t * 6)) * 0.18 * f;
-  if (c.effect === 'Blur') s.blur += h * 0.018 * f;
-  if (c.effect === 'Dream') filters.push('saturate(' + (100 + f * 35) + '%) brightness(' + (100 + f * 17) + '%)');
-  if (c.effect === 'B&W') filters.push('grayscale(' + f + ')');
-  if (c.effect === 'Invert') filters.push('invert(' + f + ')');
-  if (c.effect === 'Flash') filters.push('brightness(' + (1 + f * 1.1 * (1 + Math.sin(7 * t))) + ')');
-  if (c.effect === 'VHS') filters.push('contrast(1.13) saturate(.72) sepia(.18)');
+  prepareEffect(c.effect, s, filters, t, h, c.strength ?? 70, c.effectSpeed ?? 1);
   if (s.blur) filters.push('blur(' + s.blur + 'px)');
   ctx.filter = filters.join(' ') || 'none';
   setTransform(ctx, w, h, s);
@@ -194,169 +207,10 @@ function drawVisual(cv, c, t, assets, players) {
     ctx.drawImage(source, (-W * k) / 2, (-H * k) / 2, W * k, H * k);
   } else drawCover(ctx, source, w, h, c.fit);
   ctx.restore();
-  if (c.effect === 'Vignette') {
-    const vignette = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2);
-    vignette.addColorStop(0.28, 'rgba(0,0,0,0)');
-    vignette.addColorStop(1, 'rgba(0,0,0,' + f + ')');
-    ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, w, h);
-  }
-  if (['Dream', 'Soft glow'].includes(c.effect)) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'screen';
-    ctx.globalAlpha = f * 0.7;
-    ctx.filter = 'blur(' + h / 40 + 'px)';
-    ctx.drawImage(cv, 0, 0);
-    ctx.restore();
-  }
-  if (['VHS', 'Chromatic'].includes(c.effect)) {
-    ctx.save();
-    ctx.globalAlpha = f * 0.45;
-    ctx.globalCompositeOperation = 'screen';
-    ctx.filter = 'hue-rotate(95deg)';
-    ctx.drawImage(cv, (c.effect === 'VHS' ? Math.sin(t * 20) : 1) * w * 0.015, 0);
-    ctx.restore();
-  }
-  if (c.effect === 'Pixelate') {
-    const small = buffer(
-      'small',
-      Math.max(1, Math.round(w / (1 + f * 38))),
-      Math.max(1, Math.round(h / (1 + f * 38))),
-    );
-    const mini = small.getContext('2d');
-    mini.clearRect(0, 0, small.width, small.height);
-    mini.drawImage(cv, 0, 0, small.width, small.height);
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(small, 0, 0, w, h);
-    ctx.restore();
-  }
+  drawFilterOverlay(ctx, w, h, c.filter, c.filterIntensity ?? 100);
+  applyEffectOverlay(cv, c.effect, t, c.strength ?? 70, c.effectSpeed ?? 1, buffer);
   maskLayer(ctx, w, h, c.grade);
   return true;
-}
-function transition(ctx, a, b, style, p) {
-  const w = a.width,
-    h = a.height,
-    q = p * p * (3 - 2 * p);
-  ctx.save();
-  const place = (image, x = 0, y = 0, scale = 1) =>
-    ctx.drawImage(image, x + (w * (1 - scale)) / 2, y + (h * (1 - scale)) / 2, w * scale, h * scale);
-  if (style === 'Push') {
-    place(a, -q * w);
-    place(b, w * (1 - q));
-  } else if (['Slide left', 'Slide up'].includes(style)) {
-    place(a);
-    place(b, style === 'Slide left' ? w * (1 - q) : 0, style === 'Slide up' ? h * (1 - q) : 0);
-  } else if (['Circle', 'Wipe'].includes(style)) {
-    place(a);
-    ctx.beginPath();
-    if (style === 'Circle') ctx.arc(w / 2, h / 2, (q * Math.hypot(w, h)) / 2, 0, Math.PI * 2);
-    else ctx.rect(0, 0, w * q, h);
-    ctx.clip();
-    place(b);
-  } else if (['Fade black', 'Fade white', 'Flash', 'Light leak'].includes(style)) {
-    place(q < 0.5 ? a : b);
-    ctx.globalAlpha = Math.sin(q * Math.PI);
-    ctx.fillStyle = style === 'Fade black' ? 'black' : style === 'Light leak' ? '#ff8b38' : 'white';
-    ctx.fillRect(0, 0, w, h);
-  } else {
-    const z = style === 'Zoom' ? 1.5 : style === 'Focus' ? 0.4 : 0;
-    if (['Blur', 'Focus'].includes(style)) ctx.filter = 'blur(' + (Math.sin(q * Math.PI) * h) / 25 + 'px)';
-    const dx = ['Glitch', 'Shake'].includes(style) ? Math.sin(42 * p) * w * 0.08 : 0;
-    if (style === 'Glitch') ctx.filter = 'hue-rotate(' + Math.sin(32 * p) * 120 + 'deg)';
-    place(a, dx, 0, 1 + z * q);
-    ctx.globalAlpha = q;
-    place(b, -dx, 0, 1 + z * (1 - q));
-  }
-  ctx.restore();
-}
-function drawLabel(ctx, c, t, icons) {
-  const { width: w, height: h } = ctx.canvas,
-    s = animate(c, t),
-    style = c.style,
-    unit = Math.min(w, h * 1.5);
-  ctx.save();
-  setTransform(ctx, w, h, s);
-  if (s.blur) ctx.filter = 'blur(' + s.blur + 'px)';
-  if (c.kind === 'sticker') {
-    const img = icons[c.icon];
-    if (img?.complete && img.naturalWidth)
-      ctx.drawImage(img, -unit * 0.09, -unit * 0.09, unit * 0.18, unit * 0.18);
-    ctx.restore();
-    return;
-  }
-  const main = style === 'Cinematic',
-    condensed = style === 'Bold',
-    small = ['Subtitle', 'Karaoke'].includes(style);
-  const fontSize = unit * (main ? 0.133 : small ? 0.052 : condensed ? 0.092 : 0.074) * (c.size / 100);
-  const gap = c.tracking || (main ? 0.12 : condensed ? -0.04 : 0);
-  const face = style === 'Editorial' ? 'Georgia,serif' : c.font + ', Inter, sans-serif';
-  const text = main || condensed ? c.text.toUpperCase() : c.text;
-  const lines = text.split('\n'),
-    trans = c.translation;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font =
-    (style === 'Editorial' ? 'italic 500 ' : String(main ? 860 : c.weight) + ' ') + fontSize + 'px ' + face;
-  ctx.letterSpacing = gap * fontSize + 'px';
-  const widths = lines.map((line) => ctx.measureText(line).width),
-    max = Math.max(...widths, 1);
-  const k = Math.min(1, (w * 0.86) / max);
-  ctx.scale(k, k);
-  ctx.fillStyle = c.color;
-  if (c.shadow) {
-    ctx.shadowColor = 'rgba(0,0,0,.52)';
-    ctx.shadowBlur = 0.12 * fontSize;
-    ctx.shadowOffsetY = fontSize * 0.05;
-  }
-  lines.forEach((line, i) => {
-    const y = (i - (lines.length - 1) / 2) * fontSize * 1.1;
-    const x = ((c.align === 'left' ? -1 : c.align === 'right' ? 1 : 0) * (max - widths[i])) / 2;
-    if (style === 'Highlight' || style === 'Subtitle') {
-      ctx.save();
-      ctx.fillStyle = style === 'Highlight' ? '#ffed68' : '#000b';
-      ctx.shadowBlur = 0;
-      ctx.shadowOffsetY = 0;
-      ctx.beginPath();
-      ctx.roundRect(
-        x - widths[i] / 2 - fontSize * 0.25,
-        y - fontSize * 0.68,
-        widths[i] + fontSize * 0.5,
-        fontSize * 1.36,
-        fontSize * 0.15,
-      );
-      ctx.fill();
-      ctx.restore();
-      if (style === 'Highlight') {
-        ctx.fillStyle = '#141419';
-        ctx.shadowColor = 'transparent';
-      }
-    }
-    if (style === 'Karaoke') {
-      const words = line.split(' '),
-        j = Math.min(words.length - 1, Math.floor(local(c, t) * words.length));
-      let cursor = -widths[i] / 2;
-      for (const [idx, word] of words.entries()) {
-        const width = ctx.measureText(word).width;
-        ctx.fillStyle = j === idx ? '#ffea54' : c.color;
-        ctx.fillText(word, cursor + width / 2, y);
-        cursor += width + ctx.measureText(' ').width;
-      }
-    } else if (style === 'Outline') {
-      ctx.strokeStyle = c.color;
-      ctx.lineWidth = fontSize * 0.034;
-      ctx.strokeText(line, x, y);
-    } else ctx.fillText(line, x, y);
-    if (c.emoji && icons[c.emoji]?.naturalWidth)
-      ctx.drawImage(icons[c.emoji], widths[i] / 2 + fontSize * 0.2, y - fontSize * 0.5, fontSize, fontSize);
-  });
-  if (c.sub || trans) {
-    ctx.fillStyle = c.color;
-    ctx.font = '650 ' + fontSize * (trans ? 0.77 : 0.22) + 'px Inter, sans-serif';
-    ctx.letterSpacing = fontSize * (trans ? 0 : 0.104) + 'px';
-    ctx.fillText(trans || c.sub, 0, fontSize * (trans ? 1.13 : 0.76), (w * 0.88) / k);
-  }
-  ctx.restore();
 }
 export function render(canvas, p, assets, t, players, icons) {
   const ctx = canvas.getContext('2d', { alpha: false }),
@@ -375,7 +229,7 @@ export function render(canvas, p, assets, t, players, icons) {
     const len = after ? Math.min(c.transLength, length(c) * 0.48, length(after) * 0.48) : 0;
     if (c.transition !== 'None' && after && len > 0 && finish(c) - t < len) {
       ready = drawVisual(b, after, after.start, assets, players) && ready;
-      transition(ctx, a, b, c.transition, clamp(1 - (finish(c) - t) / len, 0, 1));
+      renderTransition(ctx, a, b, c.transition, clamp(1 - (finish(c) - t) / len, 0, 1), buffer);
     } else ctx.drawImage(a, 0, 0);
   }
   for (const c of p.layers) {
@@ -384,7 +238,7 @@ export function render(canvas, p, assets, t, players, icons) {
       const ov = buffer('overlay', w, h);
       ready = drawVisual(ov, c, t, assets, players) && ready;
       ctx.drawImage(ov, 0, 0);
-    } else drawLabel(ctx, c, t, icons);
+    } else drawRichLabel(ctx, c, t, icons, animate, setTransform);
   }
   return ready;
 }

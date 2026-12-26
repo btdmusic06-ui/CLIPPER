@@ -1,4 +1,55 @@
 // The edit is kept separate from browser resources. All timing is in output seconds.
+import { lookups, filterCats, filterCss, FILTER_PRESETS, FILTER_BY_ID } from './presets/filters.js';
+import { effectCats, EFFECT_PRESETS, EFFECT_BY_ID } from './presets/effects.js';
+import { transitionCats, TRANSITION_PRESETS, TRANSITION_BY_ID } from './presets/transitions.js';
+import { textStyles, textStyleCats, TEXT_STYLE_PRESETS, TEXT_STYLE_BY_ID } from './presets/textStyles.js';
+import {
+  CAPTION_STYLE_PRESETS,
+  CAPTION_STYLE_BY_ID,
+  CAPTION_ANIMATIONS,
+  captionStyleCats,
+} from './presets/captionStyles.js';
+import {
+  STICKER_PRESETS,
+  STICKER_BY_ID,
+  stickerCats,
+  drawStickerVector,
+  stickerThumbUrl,
+  clearStickerThumbCache,
+} from './presets/stickers.js';
+import { templates, templateCats, TEMPLATE_PRESETS } from './presets/templates.js';
+
+export {
+  lookups,
+  filterCats,
+  filterCss,
+  FILTER_PRESETS,
+  FILTER_BY_ID,
+  effectCats,
+  EFFECT_PRESETS,
+  EFFECT_BY_ID,
+  transitionCats,
+  TRANSITION_PRESETS,
+  TRANSITION_BY_ID,
+  textStyles,
+  textStyleCats,
+  TEXT_STYLE_PRESETS,
+  TEXT_STYLE_BY_ID,
+  CAPTION_STYLE_PRESETS,
+  CAPTION_STYLE_BY_ID,
+  CAPTION_ANIMATIONS,
+  captionStyleCats,
+  STICKER_PRESETS,
+  STICKER_BY_ID,
+  stickerCats,
+  drawStickerVector,
+  stickerThumbUrl,
+  clearStickerThumbCache,
+  templates,
+  templateCats,
+  TEMPLATE_PRESETS,
+};
+
 export const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 export const uid = (prefix = 'c') => prefix + '-' + Math.random().toString(36).slice(2, 10);
 export const fmt = (n, d = 1) => Number(n || 0).toFixed(d);
@@ -32,195 +83,6 @@ export const presets = {
   'Flash In': [2.6, 2.35, 1.6, 0.8, 0.55, 0.55],
   'Flash Out': [0.55, 0.55, 0.8, 1.6, 2.35, 2.6],
 };
-export const lookups = {
-  Original: 'none',
-  'Teal night': 'contrast(1.13) saturate(1.28) hue-rotate(-10deg)',
-  'Warm film': 'sepia(.32) contrast(1.07) saturate(1.3)',
-  Dusk: 'hue-rotate(-23deg) brightness(.93) saturate(1.33)',
-  'B&W': 'grayscale(1) contrast(1.18)',
-  'Soft gray': 'grayscale(1) brightness(1.18) contrast(.82)',
-  Noir: 'grayscale(1) contrast(1.6) brightness(.85)',
-  'City pop': 'contrast(1.12) saturate(1.65) hue-rotate(-14deg)',
-  Vintage: 'sepia(.55) contrast(.92) brightness(1.08)',
-  Fade: 'contrast(.72) brightness(1.14) saturate(.8)',
-  Golden: 'sepia(.5) saturate(1.8) brightness(1.08)',
-  Clean: 'contrast(1.04) brightness(1.1) saturate(.9)',
-  Ocean: 'hue-rotate(15deg) saturate(1.36) contrast(.97)',
-  Chrome: 'grayscale(.45) contrast(1.3) saturate(1.4)',
-  Candy: 'hue-rotate(-50deg) saturate(1.85)',
-};
-export const filterCats = {
-  Featured: ['Teal night', 'Warm film', 'Noir', 'Dusk', 'City pop', 'Vintage', 'Ocean', 'Fade', 'Golden'],
-  Classic: ['Clean', 'Warm film', 'Chrome'],
-  'B&W': ['B&W', 'Soft gray', 'Noir'],
-  Film: ['Warm film', 'Fade', 'Chrome'],
-  Life: ['Clean', 'Ocean', 'Golden'],
-  Retro: ['Vintage', 'Candy', 'City pop'],
-  Movies: ['Dusk', 'Teal night', 'Noir'],
-};
-export const transitionCats = {
-  Trending: [
-    'Dissolve',
-    'Zoom',
-    'Flash',
-    'Slide left',
-    'Blur',
-    'Glitch',
-    'Circle',
-    'Fade black',
-    'Light leak',
-    'Wipe',
-    'Slide up',
-    'Push',
-  ],
-  Pro: ['Zoom', 'Glitch', 'Light leak'],
-  Overlay: ['Dissolve', 'Light leak', 'Flash'],
-  'Light Effects': ['Flash', 'Fade white', 'Light leak'],
-  Movement: ['Push', 'Zoom', 'Slide up'],
-  Blur: ['Blur', 'Focus'],
-  Basic: ['Dissolve', 'Fade white', 'Fade black'],
-  Mask: ['Circle', 'Wipe'],
-  Slide: ['Slide left', 'Slide up', 'Push'],
-  Glitch: ['Glitch', 'Shake'],
-};
-export const effectCats = {
-  Trending: [
-    'Dream',
-    'Vignette',
-    'VHS',
-    'B&W',
-    'Soft glow',
-    'Invert',
-    'Shake',
-    'Chromatic',
-    'Blur',
-    'Flash',
-    'Pulse',
-    'Pixelate',
-  ],
-  Pro: ['VHS', 'Chromatic', 'Dream'],
-  Overlay: ['Vignette', 'Soft glow', 'Dream'],
-  'Light Effects': ['Soft glow', 'Flash', 'Pulse'],
-  Movement: ['Shake', 'Pulse'],
-  Blur: ['Blur', 'Dream'],
-  Basic: ['B&W', 'Invert', 'Vignette'],
-  Glitch: ['VHS', 'Pixelate', 'Chromatic'],
-};
-export const templateCats = [
-  'For You',
-  'Memes',
-  'Intro',
-  'Outro',
-  'Transition',
-  'Fitness',
-  'Vlog',
-  'Lyrics',
-  'For TikTok',
-];
-export const templates = [
-  [
-    'City Lights',
-    'NIGHT SHIFT',
-    'tower',
-    'Intro Vlog',
-    ['tower', 'alley', 'train', 'crossing'],
-    12,
-    'Dissolve',
-    'wide',
-  ],
-  ['Postcards', 'Postcards', 'coast', 'Vlog Outro', ['coast', 'crossing', 'tower'], 9, 'Slide left', 'serif'],
-  [
-    'Beat Drop',
-    'BEAT DROP',
-    'pulse',
-    'Intro Transition For TikTok',
-    ['pulse', 'train', 'pulse', 'alley', 'crossing', 'pulse'],
-    8,
-    'Flash',
-    'bold',
-  ],
-  [
-    'Street Diary',
-    'Street Diary',
-    'crossing',
-    'Vlog Transition',
-    ['crossing', 'feat-broll', 'train', 'alley', 'tower'],
-    15,
-    'Blur',
-    'soft',
-  ],
-  [
-    'In Motion',
-    'IN MOTION',
-    'sol-advertiser',
-    'Fitness For TikTok',
-    ['sol-advertiser', 'train', 'crossing', 'coast'],
-    10,
-    'Zoom',
-    'sport',
-  ],
-  ['Last Train', 'LAST TRAIN', 'train', 'Outro Lyrics', ['train', 'alley', 'crossing'], 12, 'Fade black', 'wide'],
-  [
-    'Quick Take',
-    'POV',
-    'creator-vertical',
-    'Memes For TikTok',
-    ['creator-vertical', 'pulse', 'creator-vertical'],
-    6,
-    'Push',
-    'bold',
-  ],
-  [
-    'After Hours',
-    'after hours',
-    'feat-broll',
-    'Vlog Lyrics',
-    ['feat-broll', 'tower', 'alley', 'train'],
-    14,
-    'Dissolve',
-    'serif',
-  ],
-  [
-    'Kitchen Cut',
-    'A little taste',
-    'feat-cooking',
-    'Vlog For TikTok',
-    ['feat-cooking', 'coast', 'feat-cooking'],
-    9,
-    'Circle',
-    'soft',
-  ],
-  ['On Air', 'ON AIR', 'clipper-v2', 'Intro Memes', ['clipper-v2', 'feat-podcast-duo'], 6, 'Glitch', 'sport'],
-  [
-    'One More',
-    'ONE MORE',
-    'sol-livestream',
-    'Memes Fitness',
-    ['sol-livestream', 'sol-advertiser', 'pulse'],
-    8,
-    'Shake',
-    'bold',
-  ],
-  [
-    'Until Next Time',
-    'See you soon',
-    'alley',
-    'Outro Lyrics',
-    ['train', 'alley', 'tower'],
-    10,
-    'Fade black',
-    'soft',
-  ],
-].map(([name, label, cover, cats, items, seconds, transition, style]) => ({
-  name,
-  label,
-  cover,
-  cats,
-  items,
-  seconds,
-  transition,
-  style,
-}));
 export const stock = {};
 for (const [id, name] of Object.entries({
   tower: 'Blue hour',
@@ -272,16 +134,6 @@ stock.rain = {
   kind: 'audio',
   duration: 24,
 };
-export const textStyles = [
-  'Cinematic',
-  'Classic',
-  'Editorial',
-  'Bold',
-  'Highlight',
-  'Subtitle',
-  'Outline',
-  'Karaoke',
-];
 export const motions = ['None', 'Push in', 'Pull out', 'Pan left', 'Pan right', 'Drift up', 'Pulse', 'Sway'];
 export const entrances = ['None', 'Fade', 'Pop', 'Rise', 'Slide', 'Spin', 'Zoom', 'Blur'];
 export const defaultGrade = () => ({
@@ -323,9 +175,11 @@ export function clip(asset, span = asset.kind === 'image' ? 4.8 : asset.duration
     span,
     volume: 0,
     filter: 'Original',
+    filterIntensity: 100,
     grade: defaultGrade(),
     effect: 'None',
     strength: 70,
+    effectSpeed: 1,
     curve: 'None',
     points: presets.None,
     transition: 'None',
@@ -349,23 +203,34 @@ export const audioClip = (asset, start = 0, bus = 'music') => ({
   voice: 'Original',
   pitch: true,
 });
-export const title = (text, start, span = 3, style = 'Classic') => ({
-  ...base(),
-  kind: 'text',
-  text,
-  start,
-  span,
-  style,
-  color: '#ffffff',
-  size: 100,
-  tracking: 0,
-  align: 'center',
-  weight: 800,
-  font: 'Archivo',
-  shadow: true,
-  sub: '',
-  animation: 'None',
-});
+export const title = (text, start, span = 3, style = 'Classic') => {
+  const preset = TEXT_STYLE_BY_ID[style] || CAPTION_STYLE_BY_ID[style];
+  return {
+    ...base(),
+    kind: 'text',
+    text,
+    start,
+    span,
+    style,
+    color: preset?.color || '#ffffff',
+    colorCustom: false,
+    accentColor: preset?.accentColor || '',
+    bgColor: '',
+    strokeColor: preset?.stroke?.color || '#000000',
+    strokeWidth: 0,
+    size: 100,
+    tracking: preset?.tracking ?? 0,
+    align: 'center',
+    weight: preset?.weight || 800,
+    weightCustom: false,
+    font: 'Archivo',
+    fontCustom: false,
+    shadow: true,
+    sub: '',
+    animation: 'None',
+    captionAnim: preset?.defaultAnim || 'None',
+  };
+};
 export const overlay = (asset, start, span = 3) => ({
   ...base(),
   kind: 'overlay',
@@ -491,6 +356,84 @@ export function trim(p, c, side, delta, limit = Infinity) {
   shift = clamp(shift, 0.2 * c.speed - c.span, Math.max(0, limit - c.in - c.span));
   return update(p, c.id, { span: c.span + shift });
 }
+/**
+ * Safely apply a multi-layer template's look, aspect ratio, filter, effect, transition,
+ * caption styling, title overlay, and sticker onto the user's existing clips WITHOUT
+ * deleting or corrupting user source media. Fully undoable via project history.
+ */
+export function applyTemplateStyle(p, tpl) {
+  if (!p.clips.length) return addTemplate(p, tpl, 0);
+  const totalSec = duration(p);
+  const group = uid('tpl');
+  const clips = p.clips.map((c, idx) => ({
+    ...c,
+    filter: tpl.filter || c.filter || 'Original',
+    filterIntensity: tpl.filterIntensity ?? 85,
+    effect: tpl.effect || 'None',
+    strength: tpl.effectStrength ?? 50,
+    transition: idx < p.clips.length - 1 ? tpl.transition || c.transition : c.transition,
+  }));
+
+  const capStyle = tpl.captionStyle || 'Karaoke Gold';
+  const capAnim = tpl.captionAnim || CAPTION_STYLE_BY_ID[capStyle]?.defaultAnim || 'Word Pop';
+  const capPreset = CAPTION_STYLE_BY_ID[capStyle];
+  const preservedLayers = p.layers
+    .filter((l) => !l.templateOverlay)
+    .map((l) =>
+      l.kind === 'caption'
+        ? {
+            ...l,
+            style: capStyle,
+            captionAnim: capAnim,
+            color: capPreset?.color || l.color,
+            colorCustom: false,
+            accentColor: capPreset?.accentColor || l.accentColor,
+          }
+        : l,
+    );
+
+  const titleStyle = tpl.textStyle || 'Cinematic';
+  const introSpan = Math.max(0.8, Math.min(3.2, totalSec * 0.65));
+  const titleLayer = {
+    ...title(tpl.label, Math.min(0.15, Math.max(0, totalSec - introSpan)), introSpan, titleStyle),
+    sub: tpl.subLabel || '',
+    y: -22,
+    size: 82,
+    enter: 'Rise',
+    exit: 'Fade',
+    group,
+    templateOverlay: true,
+  };
+  const addedLayers = [titleLayer];
+
+  if (tpl.sticker && STICKER_BY_ID[tpl.sticker]) {
+    addedLayers.push({
+      ...title(STICKER_BY_ID[tpl.sticker].name, Math.min(0.25, Math.max(0, totalSec - introSpan)), introSpan),
+      kind: 'sticker',
+      icon: tpl.sticker,
+      x: 32,
+      y: -34,
+      scale: 85,
+      enter: 'Pop',
+      exit: 'Fade',
+      group,
+      templateOverlay: true,
+    });
+  }
+
+  return {
+    id: titleLayer.id,
+    start: 0,
+    project: {
+      ...p,
+      ratio: ratios.includes(tpl.ratio) ? tpl.ratio : p.ratio,
+      groups: { ...p.groups, [group]: tpl.name },
+      captions: { ...p.captions, style: capStyle, animation: capAnim },
+      clips,
+      layers: [...preservedLayers, ...addedLayers],
+    },
+  };
+}
 export function addTemplate(p, tpl, at) {
   const group = uid('group'),
     seq = sequence(p),
@@ -501,6 +444,10 @@ export function addTemplate(p, tpl, at) {
     ...clip(stock[id], tpl.seconds / tpl.items.length),
     group,
     slot: i + 1,
+    filter: tpl.filter || 'Original',
+    filterIntensity: tpl.filterIntensity ?? 85,
+    effect: tpl.effect || 'None',
+    strength: tpl.effectStrength ?? 50,
     transition: tpl.transition,
     motion: ['Push in', 'Pull out', 'Pan left', 'Drift up'][i % 4],
     frames: [
@@ -508,11 +455,13 @@ export function addTemplate(p, tpl, at) {
       { t: 1, scale: 108, x: 0, y: 0, rotate: 0 },
     ],
   }));
-  const style = { bold: 'Bold', serif: 'Editorial', wide: 'Cinematic', soft: 'Classic', sport: 'Highlight' }[
-    tpl.style
-  ];
+  const style =
+    tpl.textStyle ||
+    { bold: 'Bold', serif: 'Editorial', wide: 'Cinematic', soft: 'Classic', sport: 'Highlight' }[tpl.style] ||
+    'Classic';
   const label = {
     ...title(tpl.label, start + 0.15, Math.min(3.2, tpl.seconds - 0.2), style),
+    sub: tpl.subLabel || '',
     size: 80,
     group,
     enter: 'Rise',
@@ -530,6 +479,19 @@ export function addTemplate(p, tpl, at) {
     return [shift(c)];
   });
   layers.push(label, { ...audioClip(stock.music, start), group, volume: -3, span: tpl.seconds });
+  if (tpl.sticker && STICKER_BY_ID[tpl.sticker]) {
+    layers.push({
+      ...title(STICKER_BY_ID[tpl.sticker].name, start + 0.3, Math.min(3, tpl.seconds - 0.3)),
+      kind: 'sticker',
+      icon: tpl.sticker,
+      x: 32,
+      y: -34,
+      scale: 85,
+      group,
+      enter: 'Pop',
+      exit: 'Fade',
+    });
+  }
   return {
     id: items[0].id,
     start,
@@ -595,7 +557,7 @@ export function subtitles(p) {
 }
 export function adjustFilter(c) {
   const g = c.grade || defaultGrade(),
-    f = lookups[c.filter];
+    f = filterCss(c.filter, c.filterIntensity ?? 100);
   let filters = [
     f === 'none' ? '' : f,
     g.brightness || g.exposure ? 'brightness(' + ((100 + g.brightness) / 100) * 2 ** (g.exposure / 70) + ')' : '',
@@ -612,6 +574,7 @@ export function gainAt(c, t) {
   );
 }
 
+// Preserved legacy Lucide icon sticker names for saved draft compatibility.
 export const stickers = [
   'MapPin',
   'Camera',

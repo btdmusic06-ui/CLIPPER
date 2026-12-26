@@ -215,6 +215,7 @@ export async function openProject(props, signal, urls) {
     favorites: prior?.favorites || [],
     presets: prior?.presets || [],
     max1080: !isResolutionLocked('1080p', account).locked,
+    allowedResolutions: ['720p', '1080p', '1440p', '4k'].filter((r) => !isResolutionLocked(r, account).locked),
     account,
     revision: prior?.revision || null,
   };
@@ -282,9 +283,12 @@ export async function makeCaptions(p, session) {
         previous.span = end - previous.start;
         continue;
       }
+      const chosenStyle = s.style || (s.keywords ? 'Karaoke' : 'Subtitle');
+      const chosenAnim = s.animation || (s.keywords ? 'Word Pop' : 'None');
       layers.push({
-        ...title(r.text, start, end - start, s.keywords ? 'Karaoke' : 'Subtitle'),
+        ...title(r.text, start, end - start, chosenStyle),
         kind: 'caption',
+        captionAnim: chosenAnim,
         size: 87,
         translation: translated?.[i]?.text || '',
         y: 35,

@@ -29,6 +29,10 @@ import {
   motions,
   entrances,
   textStyles,
+  CAPTION_STYLE_PRESETS,
+  CAPTION_ANIMATIONS,
+  EFFECT_BY_ID,
+  STICKER_BY_ID,
   lookups,
   ratios,
   languages,
@@ -461,7 +465,15 @@ function Adjust({ c }) {
   const hsl = g.hsl[channel] || {};
   function apply() {
     if (project.locked.video) return toast('Unlock video first');
-    updateProject((p) => ({ ...p, clips: p.clips.map((x) => ({ ...x, grade: g, filter: c.filter })) }));
+    updateProject((p) => ({
+      ...p,
+      clips: p.clips.map((x) => ({
+        ...x,
+        grade: g,
+        filter: c.filter,
+        filterIntensity: c.filterIntensity ?? 100,
+      })),
+    }));
     toast('Applied to all video clips');
   }
   return (
@@ -474,11 +486,22 @@ function Adjust({ c }) {
         set={set}
       />
       {c.filter !== 'Original' && (
-        <div className="look-name">
-          <Icon name="Blend" />
-          {c.filter}
-          <Button icon="X" label="Remove filter" onClick={() => patch(c.id, { filter: 'Original' })} />
-        </div>
+        <>
+          <div className="look-name">
+            <Icon name="Blend" />
+            {c.filter}
+            <Button icon="X" label="Remove filter" onClick={() => patch(c.id, { filter: 'Original' })} />
+          </div>
+          <Slider
+            label="Filter strength"
+            min={0}
+            max={100}
+            value={c.filterIntensity ?? 100}
+            unit="%"
+            initial={100}
+            set={(filterIntensity) => patch(c.id, { filterIntensity }, 'filterIntensity')}
+          />
+        </>
       )}
       {mode === 'Basic' && (
         <>
@@ -841,13 +864,58 @@ function CaptionEditor({ c }) {
   );
 }
 function TextEdit({ c }) {
-  const { patch, toast, updateProject, openPanel } = useStudio();
+  const { patch, toast, updateProject } = useStudio();
+  const presetOptions =
+    c.kind === 'caption'
+      ? [...CAPTION_STYLE_PRESETS.map((s) => s.id), ...textStyles.filter((id) => !CAPTION_STYLE_PRESETS.some((s) => s.id === id))]
+      : textStyles;
   const applyAll = () => {
-    const { size, color, style, shadow, font, tracking, weight, align, y } = c;
+    const {
+      size,
+      color,
+      colorCustom,
+      accentColor,
+      bgColor,
+      strokeColor,
+      strokeWidth,
+      opacity,
+      style,
+      captionAnim,
+      shadow,
+      font,
+      fontCustom,
+      tracking,
+      weight,
+      weightCustom,
+      align,
+      y,
+    } = c;
     updateProject((p) => ({
       ...p,
       layers: p.layers.map((x) =>
-        x.kind === c.kind ? { ...x, size, color, style, shadow, font, tracking, weight, align, y } : x,
+        x.kind === c.kind
+          ? {
+              ...x,
+              size,
+              color,
+              colorCustom,
+              accentColor,
+              bgColor,
+              strokeColor,
+              strokeWidth,
+              opacity,
+              style,
+              captionAnim,
+              shadow,
+              font,
+              fontCustom,
+              tracking,
+              weight,
+              weightCustom,
+              align,
+              y,
+            }
+          : x,
       ),
     }));
     toast('Applied to all ' + (c.kind === 'text' ? 'titles' : 'captions'));
@@ -861,22 +929,33 @@ function TextEdit({ c }) {
         onChange={(e) => patch(c.id, { text: e.target.value }, 'text')}
         rows={2}
       />
-      {(c.sub || c.style === 'Cinematic') && (
+      {(c.sub || c.style === 'Cinematic' || c.kind === 'text') && (
         <input
           className="sub-field"
-          placeholder="Subtitle"
+          placeholder="Subtitle (optional)"
           aria-label="Subtitle"
-          value={c.sub}
+          value={c.sub || ''}
           onChange={(e) => patch(c.id, { sub: e.target.value }, 'sub')}
         />
       )}
       <Group name="Style">
-        <Select label="Preset" options={textStyles} value={c.style} set={(style) => patch(c.id, { style })} />
+        <Select
+          label="Preset"
+          options={presetOptions}
+          value={c.style}
+          set={(style) => patch(c.id, { style, colorCustom: false, fontCustom: false, weightCustom: false })}
+        />
+        <Select
+          label="Word motion"
+          value={c.captionAnim || 'None'}
+          options={CAPTION_ANIMATIONS.map((a) => [a.id, a.label])}
+          set={(captionAnim) => patch(c.id, { captionAnim })}
+        />
         <Select
           label="Font"
           value={c.font}
-          options={['Archivo', 'Inter', 'Georgia', 'Arial', 'Impact', 'Courier New']}
-          set={(font) => patch(c.id, { font })}
+          options={['Archivo', 'Inter', 'Georgia', 'Arial', 'Impact', 'Courier New', 'Trebuchet MS']}
+          set={(font) => patch(c.id, { font, fontCustom: true })}
         />
         <div className="pair">
           <span>Color</span>
@@ -885,15 +964,15 @@ function TextEdit({ c }) {
               <input
                 type="color"
                 aria-label="Text color"
-                value={c.color}
-                onChange={(e) => patch(c.id, { color: e.target.value }, 'textColor')}
+                value={c.color || '#ffffff'}
+                onChange={(e) => patch(c.id, { color: e.target.value, colorCustom: true }, 'textColor')}
               />
             </label>
             <Button
               icon="Bold"
               label="Bold"
               active={c.weight > 600}
-              onClick={() => patch(c.id, { weight: c.weight > 600 ? 500 : 850 })}
+              onClick={() => patch(c.id, { weight: c.weight > 600 ? 500 : 850, weightCustom: true })}
             />
             {['left', 'center', 'right'].map((a) => (
               <Button
@@ -906,6 +985,30 @@ function TextEdit({ c }) {
             ))}
           </div>
         </div>
+        <div className="pair">
+          <span>Accent / Box</span>
+          <div className="row gap4">
+            <label className="color-control" title="Highlight / active word color">
+              <input
+                type="color"
+                aria-label="Accent color"
+                value={c.accentColor || '#ffea54'}
+                onChange={(e) => patch(c.id, { accentColor: e.target.value }, 'accentColor')}
+              />
+            </label>
+            <label className="color-control" title="Background box color">
+              <input
+                type="color"
+                aria-label="Background color"
+                value={c.bgColor || '#000000'}
+                onChange={(e) => patch(c.id, { bgColor: e.target.value }, 'bgColor')}
+              />
+            </label>
+            {c.bgColor && (
+              <Button icon="X" size={12} label="Clear background" onClick={() => patch(c.id, { bgColor: '' })} />
+            )}
+          </div>
+        </div>
         <Slider
           label="Size"
           min={20}
@@ -915,13 +1018,30 @@ function TextEdit({ c }) {
           set={(size) => patch(c.id, { size }, 'typeSize')}
         />
         <Slider
+          label="Outline"
+          min={0}
+          max={16}
+          value={c.strokeWidth || 0}
+          unit="%"
+          set={(strokeWidth) => patch(c.id, { strokeWidth }, 'strokeWidth')}
+        />
+        <Slider
+          label="Opacity"
+          min={10}
+          max={100}
+          value={c.opacity ?? 100}
+          unit="%"
+          set={(opacity) => patch(c.id, { opacity }, 'opacity')}
+        />
+        <Slider
           label="Spacing"
           min={-8}
           max={38}
-          value={Math.round(c.tracking * 100)}
+          value={Math.round((c.tracking || 0) * 100)}
           set={(n) => patch(c.id, { tracking: n / 100 }, 'spacing')}
         />
-        <Slider label="Position Y" value={c.y} min={-50} max={50} set={(y) => patch(c.id, { y }, 'y')} />
+        <Slider label="Position X" value={c.x || 0} min={-50} max={50} set={(x) => patch(c.id, { x }, 'x')} />
+        <Slider label="Position Y" value={c.y || 0} min={-50} max={50} set={(y) => patch(c.id, { y }, 'y')} />
         <Toggle label="Shadow" value={c.shadow} set={(shadow) => patch(c.id, { shadow })} />
       </Group>
       <Button className="subtle full" onClick={applyAll}>
@@ -1045,7 +1165,7 @@ function CutInspector({ c, transition }) {
     if (project.locked.video) return toast('Unlock video first');
     const change = transition
       ? { transition: c.transition, transLength: c.transLength }
-      : { effect: c.effect, strength: c.strength };
+      : { effect: c.effect, strength: c.strength, effectSpeed: c.effectSpeed ?? 1 };
     updateProject((p) => ({
       ...p,
       clips: p.clips.map((x, i) => (transition && i === p.clips.length - 1 ? x : { ...x, ...change })),
@@ -1077,12 +1197,26 @@ function CutInspector({ c, transition }) {
           set={(n) => patch(c.id, { transLength: n }, 'transLength')}
         />
       ) : (
-        <Slider
-          label="Intensity"
-          value={c.strength}
-          unit="%"
-          set={(strength) => patch(c.id, { strength }, 'strength')}
-        />
+        <>
+          <Slider
+            label="Intensity"
+            value={c.strength}
+            unit="%"
+            set={(strength) => patch(c.id, { strength }, 'strength')}
+          />
+          {EFFECT_BY_ID[c.effect]?.speed && (
+            <Slider
+              label="Speed"
+              min={0.25}
+              max={3}
+              step={0.25}
+              value={c.effectSpeed ?? 1}
+              unit="×"
+              initial={1}
+              set={(effectSpeed) => patch(c.id, { effectSpeed }, 'effectSpeed')}
+            />
+          )}
+        </>
       )}
       <Button
         className="subtle full"
@@ -1185,7 +1319,7 @@ export function Inspector() {
         {view === 'Captions' && <CaptionEditor c={c} />}
         {['Effect', 'Transition'].includes(view) && <CutInspector c={c} transition={view === 'Transition'} />}
         {view === 'Sticker' && (
-          <Group name={c.icon}>
+          <Group name={STICKER_BY_ID[c.icon]?.name || c.icon}>
             <Slider
               label="Scale"
               value={c.scale}
@@ -1208,7 +1342,44 @@ export function Inspector() {
               unit="%"
               set={(opacity) => patch(c.id, { opacity }, 'opacity')}
             />
-            <p className="note">Drag the sticker on the player to move it.</p>
+            <Slider
+              label="Position X"
+              value={c.x || 0}
+              min={-50}
+              max={50}
+              set={(x) => patch(c.id, { x }, 'x')}
+            />
+            <Slider
+              label="Position Y"
+              value={c.y || 0}
+              min={-50}
+              max={50}
+              set={(y) => patch(c.id, { y }, 'y')}
+            />
+            {STICKER_BY_ID[c.icon] && (
+              <div className="pair">
+                <span>Tint color</span>
+                <div className="row gap4">
+                  <label className="color-control">
+                    <input
+                      type="color"
+                      aria-label="Sticker color"
+                      value={c.color || STICKER_BY_ID[c.icon].color || '#facc15'}
+                      onChange={(e) => patch(c.id, { color: e.target.value, customColor: true }, 'stickerColor')}
+                    />
+                  </label>
+                  {c.customColor && (
+                    <Button
+                      icon="RotateCcw"
+                      size={13}
+                      label="Reset sticker color"
+                      onClick={() => patch(c.id, { customColor: false })}
+                    />
+                  )}
+                </div>
+              </div>
+            )}
+            <p className="note">Drag the sticker on the player to move it. Vector stickers export crisp at 4K.</p>
           </Group>
         )}
       </div>

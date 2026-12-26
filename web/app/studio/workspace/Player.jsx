@@ -15,6 +15,18 @@ import {
   stickers,
 } from './model';
 import { recordType } from './media';
+import {
+  EXPORT_RESOLUTIONS,
+  EXPORT_FPS_OPTIONS,
+  EXPORT_QUALITIES,
+  resolveExportDimensions,
+  targetVideoBitrate,
+  estimateExportBytes,
+  formatBytes,
+  getExportWarning,
+  describeCodec,
+  probeEncoderCapability,
+} from './exportConfig';
 import { createPortal } from 'react-dom';
 import { SocialPublishModal } from '@studio/components/SocialPublishModal';
 import { placement } from './engine';
@@ -345,7 +357,7 @@ export function Player() {
   );
 }
 function TemplateModal({ name, close }) {
-  const { putTemplate } = useStudio();
+  const { putTemplate, project } = useStudio();
   const t = templates.find((x) => x.name === name);
   const [idx, move] = useState(0);
   useEffect(() => {
@@ -367,14 +379,39 @@ function TemplateModal({ name, close }) {
         ))}
       </div>
       <div className="pair">
-        <span>
-          {t.items.length} media slots · {t.seconds}s
-        </span>
-        <span>{t.transition} · Neon Hours</span>
+        <span>Look &amp; aspect</span>
+        <strong>
+          {t.ratio} · {t.filter || 'Original'}
+        </strong>
       </div>
-      <p className="note">The template appends to your timeline. Select a numbered slot to swap in your media.</p>
-      <Button className="primary full" icon="Plus" onClick={() => putTemplate(name)}>
-        Use template
+      <div className="pair">
+        <span>Motion &amp; titles</span>
+        <strong>
+          {t.transition} · {t.textStyle || 'Classic'}
+        </strong>
+      </div>
+      {t.captionStyle && (
+        <div className="pair">
+          <span>Captions</span>
+          <strong>
+            {t.captionStyle} · {t.captionAnim || 'Word Pop'}
+          </strong>
+        </div>
+      )}
+      <p className="note">
+        Apply updates styling, overlays, filter, effect, and transitions on your existing footage without deleting your media. Undo anytime.
+      </p>
+      {project.clips.length > 0 && (
+        <Button className="primary full" icon="Sparkles" onClick={() => putTemplate(name, undefined, 'style')}>
+          Apply style to my clips
+        </Button>
+      )}
+      <Button
+        className={(project.clips.length > 0 ? 'subtle ' : 'primary ') + 'full'}
+        icon="Plus"
+        onClick={() => putTemplate(name, undefined, 'append')}
+      >
+        Append {t.items.length}-slot sequence
       </Button>
     </Modal>
   );
@@ -465,6 +502,39 @@ function RevisionActions({ close }) {
     </>
   );
 }
+function LocalExportActions({ localExport, close }) {
+  return (
+    <>
+      <div className="export-meta-grid">
+        <div>
+          <span>Resolution</span>
+          <strong>
+            {localExport.dims.width}×{localExport.dims.height}
+          </strong>
+        </div>
+        <div>
+          <span>Frame rate</span>
+          <strong>{localExport.fps} fps</strong>
+        </div>
+        <div>
+          <span>File size</span>
+          <strong>{formatBytes(localExport.size)}</strong>
+        </div>
+        <div>
+          <span>Format</span>
+          <strong>{localExport.codecLabel}</strong>
+        </div>
+      </div>
+      <p className="note">{localExport.notice}</p>
+      <a className="button primary full" href={localExport.url} download={localExport.filename}>
+        Download {localExport.resId.toUpperCase()} Video
+      </a>
+      <Button onClick={close} className="full subtle">
+        Done
+      </Button>
+    </>
+  );
+}
 function Export({ close, srt }) {
   const [publishing, publish] = useState(null);
   const {
@@ -482,28 +552,64 @@ function Export({ close, srt }) {
     timeNow,
     session,
     completed,
+    localExport,
+    clearLocalExport,
     exportError,
     native,
   } = useStudio();
   const [preview, setPreview] = useState(null),
     [frameError, setFrameError] = useState('');
   useEffect(() => {
-    if (!frameReady || capturing || completed) return;
+    if (!frameReady || capturing || completed || localExport) return;
     try {
       setPreview(canvas.current.toDataURL('image/jpeg', 0.78));
     } catch {
       setFrameError('This browser could not read the current frame.');
     }
-  }, [frameReady, capturing, completed, timeNow]);
-  const [res, resolution] = useState('720'),
-    [type, set] = useState(srt ? 'Captions' : 'Video');
-  const container = recordType(),
+  }, [frameReady, capturing, completed, localExport, timeNow]);
+
+  const allowedRes = session.allowedResolutions?.length
+    ? session.allowedResolutions
+    : session.max1080
+      ? ['720p', '1080p', '1440p', '4k']
+      : ['720p'];
+  const defaultRes = allowedRes.includes('1080p') ? '1080p' : '720p';
+  const [resId, setResId] = useState(defaultRes),
+    [fps, setFps] = useState('30'),
+    [quality, setQuality] = useState('high'),
+    [mode, setMode] = useState('revision'),
+    [type, set] = useState(srt ? 'Captions' : 'Video'),
+    [probe, setProbe] = useState(null);
+
+  const dims = resolveExportDimensions(project.ratio, resId) || { width: 1280, height: 720, id: '720p' };
+  const numericFps = Number(fps) || 30;
+  const estBytes = estimateExportBytes(total, resId, numericFps, quality);
+  const bitrateMbps = (targetVideoBitrate(resId, numericFps, quality) / 1_000_000).toFixed(1);
+  const warnings = getExportWarning(resId, numericFps, total, estBytes);
+  const container = recordType(resId),
     video = type === 'Video',
     sub = type === 'Captions';
   const text = subtitles(project);
+
+  useEffect(() => {
+    let alive = true;
+    if (!video) return;
+    probeEncoderCapability(project.ratio, resId, numericFps, quality).then((info) => {
+      if (alive) setProbe(info);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [video, project.ratio, resId, numericFps, quality]);
+
+  const handleClose = () => {
+    clearLocalExport();
+    close();
+  };
+
   const save = () => {
     if (video) {
-      startExport(+res);
+      startExport({ resolution: resId, fps: numericFps, quality, mode });
       return;
     }
     const name = filename(project.name);
@@ -516,15 +622,21 @@ function Export({ close, srt }) {
             return;
           }
           download(blob, name + '-frame.png');
-          close();
+          handleClose();
         }, 'image/png');
       } catch {
         setFrameError('The frame could not be saved.');
       }
       return;
     }
-    close();
+    handleClose();
   };
+
+  const resOptions = EXPORT_RESOLUTIONS.filter((r) => allowedRes.includes(r.id)).map((r) => {
+    const d = resolveExportDimensions(project.ratio, r.id);
+    return [r.id, r.label + (d ? ' · ' + d.width + '×' + d.height : '')];
+  });
+
   if (publishing && completed?.revision)
     return createPortal(
       <div className="studio-ui" style={{ position: 'fixed', inset: 0, zIndex: 90 }}>
@@ -545,29 +657,37 @@ function Export({ close, srt }) {
   return (
     <Modal
       title={
-        completed
-          ? 'Revision saved'
-          : capturing?.saving
-            ? 'Saving revision'
-            : capturing
-              ? 'Exporting video'
-              : 'Export'
+        localExport
+          ? 'Export ready'
+          : completed
+            ? 'Revision saved'
+            : capturing?.saving
+              ? 'Finalizing video'
+              : capturing
+                ? 'Exporting ' + (capturing.resId?.toUpperCase() || 'video')
+                : 'Export'
       }
       block={!!capturing}
-      close={close}
+      close={handleClose}
+      className="export-modal"
     >
-      {completed ? (
-        <RevisionActions close={(mode) => (mode ? publish(mode) : close())} />
+      {localExport ? (
+        <LocalExportActions localExport={localExport} close={handleClose} />
+      ) : completed ? (
+        <RevisionActions close={(m) => (m ? publish(m) : handleClose())} />
       ) : capturing?.saving ? (
         <div role="status" className="export-progress">
           <progress />
-          <p>Finishing your MP4 with the CLIPEX engine…</p>
+          <p>Finishing your export…</p>
         </div>
       ) : !!capturing ? (
         <div className="export-progress">
           <strong>{Math.floor(progress * 100)}%</strong>
           <progress value={progress} max="1" />
-          <p>Keep this tab visible while the timeline plays. Switching windows cancels the recording.</p>
+          <p>
+            Rendering at {capturing.width}×{capturing.height} ({capturing.fps || 30} fps). Keep this tab visible
+            while the timeline plays.
+          </p>
           <Button className="subtle full" onClick={() => endExport(false)}>
             Cancel export
           </Button>
@@ -590,31 +710,65 @@ function Export({ close, srt }) {
           <Select label="Export as" value={type} set={set} options={['Video', 'Current frame', 'Captions']} />
           {video ? (
             <>
+              <Select label="Resolution" value={resId} set={setResId} options={resOptions} />
               <Select
-                label="Resolution"
-                value={res}
-                set={resolution}
-                options={
-                  session.max1080
-                    ? [
-                        ['720', '720p'],
-                        ['1080', '1080p'],
-                      ]
-                    : [['720', '720p']]
-                }
+                label="Frame rate"
+                value={fps}
+                set={setFps}
+                options={EXPORT_FPS_OPTIONS.map((f) => [String(f), f + ' fps'])}
               />
-              <div className="pair">
-                <span>Format</span>
-                <strong>MP4 · 30 fps</strong>
+              <Select
+                label="Quality"
+                value={quality}
+                set={setQuality}
+                options={EXPORT_QUALITIES.map((q) => [q.id, q.label + ' · ' + q.description])}
+              />
+              {!native && (
+                <Select
+                  label="Destination"
+                  value={mode}
+                  set={setMode}
+                  options={[
+                    ['revision', 'Save revision & download'],
+                    ['local', 'Direct download only (no cloud upload limit)'],
+                  ]}
+                />
+              )}
+              <div className="export-meta-grid">
+                <div>
+                  <span>Output size</span>
+                  <strong>
+                    {dims.width}×{dims.height}
+                  </strong>
+                </div>
+                <div>
+                  <span>Est. file</span>
+                  <strong>~{formatBytes(estBytes)}</strong>
+                </div>
+                <div>
+                  <span>Bitrate</span>
+                  <strong>{bitrateMbps} Mbps</strong>
+                </div>
+                <div>
+                  <span>Encoder</span>
+                  <strong>{native && mode === 'revision' ? 'MP4 · Engine' : probe?.codecLabel || describeCodec(container)}</strong>
+                </div>
               </div>
-              <p className="note">
-                {native
-                  ? 'CLIPEX will render these cuts from project media and save a new revision.'
-                  : 'Keep this tab visible during playback. CLIPEX uploads the finished mix as one project asset and saves a new MP4 revision.'}
-              </p>
+              {warnings.map((w, idx) => (
+                <p key={idx} className="export-warning">
+                  {w}
+                </p>
+              ))}
+              {!native && probe?.isFallbackWebm && (
+                <p className="note">
+                  Your browser will encode {resId.toUpperCase()} using WebM (VP9/VP8) for reliable high-resolution
+                  capture.
+                </p>
+              )}
               {!native && !container && (
                 <p role="alert">
-                  This browser does not support timeline recording. Use the source editor for export.
+                  This browser does not support timeline recording for {resId.toUpperCase()}. Use the source editor
+                  for export.
                 </p>
               )}
             </>
@@ -641,7 +795,13 @@ function Export({ close, srt }) {
               !total || (sub && !text) || (video && !native && !container) || (!video && !sub && !frameReady)
             }
           >
-            {video ? 'Save revision & export MP4' : sub ? 'Export captions' : 'Export frame'}
+            {video
+              ? mode === 'local' && !native
+                ? 'Export ' + resId.toUpperCase() + ' video'
+                : 'Save revision & export ' + resId.toUpperCase()
+              : sub
+                ? 'Export captions'
+                : 'Export frame'}
           </Button>
         </>
       )}

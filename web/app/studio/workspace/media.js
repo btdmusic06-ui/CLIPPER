@@ -1,19 +1,14 @@
-import { uid, clamp, sequence, lane, clock, finish, gainAt, rampAt } from './model';
-import { imageFor, prepareImage, clearFrames } from './engine';
-export const recordType = () => {
+import { uid, clamp, sequence, lane, clock, finish, gainAt, rampAt } from './model.js';
+import { imageFor, prepareImage, clearFrames } from './engine.js';
+import { selectBestExportMime } from './exportConfig.js';
+export const recordType = (resolution = '1080p') => {
   if (
     !globalThis.MediaRecorder?.isTypeSupported ||
     !globalThis.AudioContext ||
     !globalThis.HTMLCanvasElement?.prototype.captureStream
   )
     return null;
-  return [
-    'video/mp4;codecs=avc1.420028,mp4a.40.2',
-    'video/webm;codecs=vp8,opus',
-    'video/webm;codecs=vp9,opus',
-    'video/mp4',
-    'video/webm',
-  ].find((t) => MediaRecorder.isTypeSupported(t));
+  return selectBestExportMime(resolution);
 };
 const once = (el, name, ms = 12000, signal) =>
   new Promise((resolve, reject) => {

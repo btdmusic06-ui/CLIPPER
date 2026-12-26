@@ -1,34 +1,44 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
   Icon,
-  Range,
   Search,
   Select,
   Toggle,
   Wave,
   dragData,
-  readDrag,
   useSize,
   useStudio,
-  Modal,
-  Group,
 } from './ui';
 import {
   effectCats,
+  EFFECT_PRESETS,
+  EFFECT_BY_ID,
   filterCats,
+  FILTER_PRESETS,
   lookups,
   templates,
   templateCats,
   transitionCats,
+  TRANSITION_PRESETS,
+  TRANSITION_BY_ID,
   stock,
-  textStyles,
+  textStyleCats,
+  TEXT_STYLE_PRESETS,
+  TEXT_STYLE_BY_ID,
+  CAPTION_STYLE_PRESETS,
+  CAPTION_STYLE_BY_ID,
+  CAPTION_ANIMATIONS,
+  captionStyleCats,
+  STICKER_PRESETS,
+  STICKER_BY_ID,
+  stickerCats,
+  stickerThumbUrl,
   languages,
   time,
-  clamp,
-  stickers,
   finish,
 } from './model';
+
 export const tools = [
   ['Media', 'Clapperboard'],
   ['Audio', 'Music2'],
@@ -41,6 +51,62 @@ export const tools = [
   ['Templates', 'LayoutTemplate'],
   ['Adjust', 'SlidersHorizontal'],
 ];
+
+function previewCssForText(preset) {
+  if (!preset) return {};
+  const style = {
+    fontFamily: preset.font,
+    fontWeight: preset.weight || 800,
+    fontStyle: preset.italic ? 'italic' : 'normal',
+    textTransform: preset.uppercase ? 'uppercase' : 'none',
+    letterSpacing: preset.tracking ? preset.tracking + 'em' : undefined,
+    color: preset.strokeOnly ? 'transparent' : preset.color || '#fff',
+    transform: preset.skew ? 'skewX(' + Math.round(preset.skew * -55) + 'deg)' : undefined,
+  };
+  if (preset.gradient?.length >= 2) {
+    style.backgroundImage = 'linear-gradient(180deg, ' + preset.gradient.join(', ') + ')';
+    style.WebkitBackgroundClip = 'text';
+    style.backgroundClip = 'text';
+    style.color = 'transparent';
+  }
+  if (preset.strokeOnly && preset.stroke) {
+    style.WebkitTextStroke = '1.25px ' + preset.stroke.color;
+  } else if (preset.stroke && !preset.gradient) {
+    style.WebkitTextStroke = '0.7px ' + preset.stroke.color;
+  }
+  if (preset.glow) {
+    style.textShadow = '0 0 9px ' + preset.glow.color + ', 0 0 18px ' + preset.glow.color;
+  } else if (preset.hardShadow) {
+    style.textShadow = '2px 2px 0 ' + preset.hardShadow.color;
+  } else if (preset.extrude) {
+    style.textShadow = '1px 1px 0 ' + preset.extrude.color + ', 2px 2px 0 ' + preset.extrude.color + ', 3px 3px 0 ' + preset.extrude.color;
+  } else if (preset.shadow) {
+    style.textShadow = '0 2px 5px ' + preset.shadow.color;
+  }
+  return style;
+}
+
+function previewBoxCss(preset) {
+  if (!preset?.bg) return {};
+  const bg = preset.bg;
+  if (bg.style === 'underline') {
+    return { borderBottom: '3px solid ' + bg.color, padding: '2px 4px' };
+  }
+  return {
+    background: bg.color,
+    border: bg.border ? '1px solid ' + bg.border : undefined,
+    borderLeft: bg.style === 'lower-third' && bg.accent ? '3px solid ' + bg.accent : undefined,
+    borderRadius: bg.style === 'pill' ? '999px' : '4px',
+    padding: '3px 7px',
+  };
+}
+
+const StickerThumb = React.memo(function StickerThumb({ id }) {
+  const url = useMemo(() => stickerThumbUrl(id), [id]);
+  if (!url) return null;
+  return <img src={url} alt="" draggable={false} className="sticker-thumb" />;
+});
+
 function ToolStrip() {
   const { tab, chooseTab } = useStudio(),
     ref = useRef(),
@@ -245,64 +311,73 @@ function MediaList({ category, query }) {
   );
 }
 function Templates({ category, query }) {
-  const { putTemplate, showModal, favorites, setFavorites, mobile, dragging } = useStudio();
+  const { putTemplate, showModal, favorites, setFavorites, dragging } = useStudio();
   const arr = templates.filter(
     (t) =>
-      (category === 'For You' ||
+      (query ||
+        category === 'For You' ||
         (category === 'Favorites' ? favorites.includes(t.name) : t.cats.includes(category))) &&
-      (t.name + ' ' + t.cats + ' ' + t.label).toLowerCase().includes(query),
+      (t.name + ' ' + t.cats + ' ' + t.label + ' ' + (t.filter || '') + ' ' + (t.textStyle || ''))
+        .toLowerCase()
+        .includes(query),
   );
   return arr.length ? (
-    <div className="tile-grid template-grid">
-      {arr.map((t) => {
-        const liked = favorites.includes(t.name);
-        return (
-          <div
-            key={t.name}
-            className="template-tile"
-            draggable
-            onDragStart={(e) => {
-              dragData(e, 'template', t.name);
-              dragging('template');
-            }}
-            onDragEnd={() => dragging(null)}
-          >
-            <button
-              type="button"
-              className="template-image"
-              title={'Preview ' + t.name}
-              onClick={() => showModal({ type: 'template', name: t.name })}
+    <>
+      <div className="tile-grid template-grid">
+        {arr.map((t) => {
+          const liked = favorites.includes(t.name);
+          return (
+            <div
+              key={t.name}
+              className="template-tile"
+              draggable
+              onDragStart={(e) => {
+                dragData(e, 'template', t.name);
+                dragging('template');
+              }}
+              onDragEnd={() => dragging(null)}
             >
-              <img alt="" src={stock[t.cover].thumb} draggable={false} />
-              <span className={'cover-type ' + t.style}>{t.label}</span>
-              <small className="duration">{time(t.seconds, false)}</small>
-            </button>
-            <Button
-              className={'tile-star ' + (liked ? 'liked' : '')}
-              icon="Star"
-              size={13}
-              label={(liked ? 'Unfavorite ' : 'Favorite ') + t.name}
-              filled={liked}
-              onClick={() => setFavorites(liked ? favorites.filter((x) => x !== t.name) : [...favorites, t.name])}
-            />
-            <Button
-              className="tile-plus"
-              icon="Plus"
-              size={14}
-              label={'Add ' + t.name + ' template'}
-              onClick={() => putTemplate(t.name)}
-            />
-            <div className="tile-info">
-              <span>{t.name}</span>
-              <small>
-                <Icon name="Layers2" size={11} />
-                {t.items.length}
-              </small>
+              <button
+                type="button"
+                className="template-image"
+                title={'Preview ' + t.name}
+                onClick={() => showModal({ type: 'template', name: t.name })}
+              >
+                <img alt="" src={stock[t.cover].thumb} draggable={false} />
+                <span className={'cover-type ' + t.style}>{t.label}</span>
+                <small className="added">{t.ratio}</small>
+                <small className="duration">{time(t.seconds, false)}</small>
+              </button>
+              <Button
+                className={'tile-star ' + (liked ? 'liked' : '')}
+                icon="Star"
+                size={13}
+                label={(liked ? 'Unfavorite ' : 'Favorite ') + t.name}
+                filled={liked}
+                onClick={() =>
+                  setFavorites(liked ? favorites.filter((x) => x !== t.name) : [...favorites, t.name])
+                }
+              />
+              <Button
+                className="tile-plus"
+                icon="Plus"
+                size={14}
+                label={'Apply ' + t.name + ' template'}
+                onClick={() => putTemplate(t.name)}
+              />
+              <div className="tile-info">
+                <span>{t.name}</span>
+                <small>
+                  <Icon name="Layers2" size={11} />
+                  {t.items.length}
+                </small>
+              </div>
             </div>
-          </div>
-        );
-      })}
-    </div>
+          );
+        })}
+      </div>
+      <p className="note">Click + to apply a template look to your clips safely (preserves your footage & supports Undo).</p>
+    </>
   ) : (
     <Empty>{category === 'Favorites' ? 'Star a template to save it here.' : 'No templates found.'}</Empty>
   );
@@ -324,26 +399,18 @@ function Looks({ category, query }) {
   const isT = tab === 'Transitions',
     isF = tab === 'Filters';
   const cats = isT ? transitionCats : isF ? filterCats : effectCats;
-  const items = [...(isT ? [] : [isF ? 'Original' : 'None']), ...(cats[category] || [])].filter((n) =>
-    n.toLowerCase().includes(query),
-  );
+  const allNames = isT
+    ? TRANSITION_PRESETS.map((x) => x.id)
+    : isF
+      ? FILTER_PRESETS.map((x) => x.id)
+      : ['None', ...EFFECT_PRESETS.map((x) => x.id)];
+  const baseList = query
+    ? allNames
+    : [...(isT ? [] : [isF ? 'Original' : 'None']), ...(cats[category] || [])];
+  const items = [...new Set(baseList)].filter((n) => n.toLowerCase().includes(query));
   const current = chosen?.[isT ? 'transition' : isF ? 'filter' : 'effect'];
-  const filterStyle = {
-    Dream: 'brightness(1.3) saturate(1.3)',
-    Vignette: 'contrast(1.5)',
-    VHS: 'sepia(.4) saturate(.6)',
-    'B&W': 'grayscale(1)',
-    'Soft glow': 'brightness(1.5) blur(.8px)',
-    Invert: 'invert(1)',
-    Shake: 'blur(1px)',
-    Chromatic: 'hue-rotate(70deg)',
-    Blur: 'blur(3px)',
-    Flash: 'brightness(2)',
-    Pulse: 'contrast(1.4)',
-    Pixelate: 'contrast(2)',
-  };
   const image = assets[chosen?.asset]?.thumb || stock.alley.thumb;
-  if (category === 'My presets')
+  if (category === 'My presets' && !query)
     return savedPresets.length ? (
       <div className="tile-grid looks-grid">
         {savedPresets.map((g, i) => (
@@ -367,19 +434,21 @@ function Looks({ category, query }) {
     ) : (
       <Empty>Use Save as preset in Adjust to add a look here.</Empty>
     );
-  if (!items.length) return <Empty>No matches in {category}.</Empty>;
+  if (!items.length) return <Empty>No matches found.</Empty>;
   return (
     <>
       <div className="tile-grid looks-grid">
         {items.map((name) => {
           const src = isT ? stock.coast.thumb : image;
-          const effect = name.toLowerCase().replaceAll(' ', '-');
+          const effectClass = isT
+            ? TRANSITION_BY_ID[name]?.cls || name.toLowerCase().replaceAll(' ', '-')
+            : name.toLowerCase().replaceAll(' ', '-');
           return (
             <button
               key={name}
               type="button"
               title={name}
-              className={'look ' + (current === name ? 'selected ' : '') + (isT ? 'trans-look ' : '') + effect}
+              className={'look ' + (current === name ? 'selected ' : '') + (isT ? 'trans-look ' : '') + effectClass}
               draggable
               onDragStart={(e) => {
                 dragData(e, tab, name);
@@ -400,7 +469,13 @@ function Looks({ category, query }) {
                   <>
                     <img
                       src={src}
-                      style={{ filter: isF ? lookups[name] : isT ? '' : filterStyle[name] }}
+                      style={{
+                        filter: isF
+                          ? lookups[name]
+                          : isT
+                            ? ''
+                            : EFFECT_BY_ID[name]?.thumbCss || '',
+                      }}
                       alt=""
                       draggable={false}
                     />
@@ -423,7 +498,7 @@ function Looks({ category, query }) {
     </>
   );
 }
-function CaptionSettings() {
+function CaptionSettings({ category, query }) {
   const {
       project,
       updateProject,
@@ -431,15 +506,25 @@ function CaptionSettings() {
       choose,
       timeNow,
       total,
-      mobile,
       session,
       manualCaption,
       busyCaptions,
+      applyCaptionStyle,
     } = useStudio(),
     v = project.captions;
   const put = (change) =>
     updateProject((p) => ({ ...p, captions: { ...p.captions, ...change } }), 'captionPreferences');
   const rows = project.layers.filter((a) => a.kind === 'caption');
+  const activeStyle = v.style || rows[0]?.style || 'Karaoke Gold';
+  const activeAnim = v.animation || rows[0]?.captionAnim || 'Word Pop';
+
+  const presetIds = query
+    ? CAPTION_STYLE_PRESETS.map((s) => s.id)
+    : captionStyleCats[category] || captionStyleCats.Featured;
+  const presets = presetIds
+    .map((id) => CAPTION_STYLE_BY_ID[id])
+    .filter((s) => s && (s.id + ' ' + s.cat + ' ' + s.sample).toLowerCase().includes(query));
+
   return (
     <div className="library-form">
       <h3>Auto captions</h3>
@@ -462,6 +547,12 @@ function CaptionSettings() {
       <Toggle label="Auto highlight keywords" value={v.keywords} set={(keywords) => put({ keywords })} />
       <Toggle label="Context icons" value={v.emoji} set={(emoji) => put({ emoji })} />
       <Toggle label="Identify filler words" value={v.fillers} set={(fillers) => put({ fillers })} />
+      <Select
+        label="Caption animation"
+        value={activeAnim}
+        options={CAPTION_ANIMATIONS.map((a) => [a.id, a.label])}
+        set={(anim) => applyCaptionStyle(activeStyle, anim)}
+      />
       <p className="note">
         {session.cues.length
           ? 'Uses timed words from your project. Generate again after changing cuts. Existing caption lines will be replaced.'
@@ -490,55 +581,96 @@ function CaptionSettings() {
           Edit captions
         </Button>
       )}
+      <hr />
+      <h3 className="preset-subhead">Caption styles ({presets.length})</h3>
+      {presets.length ? (
+        <div className="caption-preset-grid">
+          {presets.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className={'caption-preset-card ' + (activeStyle === preset.id ? 'selected' : '')}
+              onClick={() => applyCaptionStyle(preset.id, preset.defaultAnim)}
+              title={preset.id + ' · ' + preset.defaultAnim}
+            >
+              <div className="caption-preset-stage">
+                <span className="caption-preset-sample" style={{ ...previewBoxCss(preset), ...previewCssForText(preset) }}>
+                  {preset.sample}
+                </span>
+              </div>
+              <small>{preset.id}</small>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <Empty>No caption styles match.</Empty>
+      )}
     </div>
   );
 }
-function TextList({ query }) {
+function TextList({ category, query }) {
   const { addTitle } = useStudio();
+  const ids = query
+    ? TEXT_STYLE_PRESETS.map((s) => s.id)
+    : textStyleCats[category] || textStyleCats.Featured;
+  const list = ids
+    .map((id) => TEXT_STYLE_BY_ID[id])
+    .filter((s) => s && (s.id + ' ' + s.cat + ' ' + s.sample).toLowerCase().includes(query));
   return (
     <>
       <Button className="subtle full add-text" icon="Plus" onClick={() => addTitle()}>
         Add text
       </Button>
-      <div className="tile-grid style-grid">
-        {textStyles
-          .filter((n) => n.toLowerCase().includes(query))
-          .map((style) => (
+      {list.length ? (
+        <div className="tile-grid style-grid">
+          {list.map((preset) => (
             <button
               type="button"
-              key={style}
+              key={preset.id}
+              title={preset.id}
               draggable
-              onDragStart={(e) => dragData(e, 'text', style)}
-              onClick={() => addTitle(style)}
+              onDragStart={(e) => dragData(e, 'text', preset.id)}
+              onClick={() => addTitle(preset.id)}
             >
-              <div className={'text-style ' + style.toLowerCase()}>Aa</div>
-              <span>{style}</span>
+              <div className="text-style-preview">
+                <span style={{ ...previewBoxCss(preset), ...previewCssForText(preset) }}>{preset.sample}</span>
+              </div>
+              <span>{preset.id}</span>
             </button>
           ))}
-      </div>
+        </div>
+      ) : (
+        <Empty>No text styles found.</Empty>
+      )}
     </>
   );
 }
-function StickerList({ query }) {
+function StickerList({ category, query }) {
   const { addSticker } = useStudio();
-  return (
+  const ids = query ? STICKER_PRESETS.map((s) => s.id) : stickerCats[category] || stickerCats.All;
+  const list = ids
+    .map((id) => STICKER_BY_ID[id])
+    .filter((s) => s && (s.name + ' ' + s.cat + ' ' + s.id).toLowerCase().includes(query));
+  return list.length ? (
     <div className="sticker-list">
-      {stickers
-        .filter((n) => n.toLowerCase().includes(query))
-        .map((n, i) => (
-          <button
-            key={n}
-            type="button"
-            aria-label={n}
-            style={{ color: ['#feda6a', '#86cbff', '#fa7480', '#9f9fff', '#31decf', '#fbb678'][i % 6] }}
-            draggable
-            onDragStart={(e) => dragData(e, 'sticker', n)}
-            onClick={() => addSticker(n)}
-          >
-            <Icon name={n} size={32} />
-          </button>
-        ))}
+      {list.map((st) => (
+        <button
+          key={st.id}
+          type="button"
+          className="sticker-item"
+          aria-label={st.name}
+          title={st.name}
+          draggable
+          onDragStart={(e) => dragData(e, 'sticker', st.id)}
+          onClick={() => addSticker(st.id)}
+        >
+          <StickerThumb id={st.id} />
+          <span>{st.name}</span>
+        </button>
+      ))}
     </div>
+  ) : (
+    <Empty>No stickers found.</Empty>
   );
 }
 function AudioList({ category, query }) {
@@ -631,15 +763,18 @@ function AudioList({ category, query }) {
   );
 }
 export function Library() {
-  const { tab, mobile, sheet, chooseTab, picker } = useStudio();
+  const { tab, mobile, sheet, picker } = useStudio();
   const [filter, category] = useState(''),
     [search, query] = useState(''),
     body = useRef();
   const categories = {
     Media: ['All', 'Project', 'Revisions', 'Imported', 'Videos', 'Images', 'Audio'],
     Audio: ['All', 'Music', 'Sound FX', 'Imported'],
+    Text: Object.keys(textStyleCats),
+    Stickers: Object.keys(stickerCats),
     Templates: [...templateCats, 'Favorites'],
     Transitions: Object.keys(transitionCats),
+    Captions: Object.keys(captionStyleCats),
     Filters: [...Object.keys(filterCats), 'My presets'],
     Effects: Object.keys(effectCats),
   };
@@ -674,12 +809,12 @@ export function Library() {
           />
         )}
         <div className="lib-main">
-          {tab !== 'Captions' && <Search label={'Search ' + tab.toLowerCase()} query={search} set={query} />}
+          <Search label={'Search ' + tab.toLowerCase()} query={search} set={query} />
           <div className="scroll-area lib-scroll" ref={body}>
             {tab === 'Media' && <MediaList {...props} />}
             {tab === 'Templates' && <Templates {...props} />}
             {['Transitions', 'Effects', 'Filters'].includes(tab) && <Looks {...props} />}
-            {tab === 'Captions' && <CaptionSettings />}
+            {tab === 'Captions' && <CaptionSettings {...props} />}
             {tab === 'Text' && <TextList {...props} />}
             {tab === 'Stickers' && <StickerList {...props} />}
             {tab === 'Audio' && <AudioList {...props} />}

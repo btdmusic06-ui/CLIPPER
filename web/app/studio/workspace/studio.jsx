@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDraft } from './useDraft';
 import { makeCaptions, inspectVideo, revisionAsset } from './project';
-import { nativeParts, checkRevision, renderRevision } from './revision';
+import { nativeParts, checkRevision, renderRevision, prepareLocalDownloadBlob } from './revision';
 import * as api from '@studio/lib/api';
 import {
   uid,
@@ -25,17 +25,33 @@ import {
   trim,
   duration,
   addTemplate,
+  applyTemplateStyle,
   mergeCaptions,
   filename,
   aspect,
   download,
   ratios,
   stickers,
+  STICKER_BY_ID,
+  CAPTION_STYLE_BY_ID,
+  clearStickerThumbCache,
   local,
   phase,
 } from './model';
 import { Mixer, inspectFile, recordType, audioPeaks } from './media';
-import { render, onReady } from './engine';
+import { render, onReady, releaseScratch } from './engine';
+import {
+  normalizeResolutionId,
+  normalizeFps,
+  normalizeQuality,
+  resolveExportDimensions,
+  targetVideoBitrate,
+  AUDIO_BITRATE_BPS,
+  MAX_REVISION_UPLOAD_BYTES,
+  selectExportMimeTypes,
+  describeCodec,
+  formatBytes,
+} from './exportConfig';
 
 function stopCapture(ex) {
   ex.controller.abort();
@@ -101,7 +117,16 @@ export function useStudioState(narrow, session, host) {
   const draft = useDraft({ session, project, assets, setAssets, savedPresets, favorites, toast, pause });
   const [busyCaptions, captionBusy] = useState(false),
     [exportError, setExportError] = useState(''),
-    [completed, complete] = useState(null);
+    [completed, complete] = useState(null),
+    [localExport, setLocalExport] = useState(null);
+  const localExportUrlRef = useRef('');
+  const clearLocalExport = useCallback(() => {
+    if (localExportUrlRef.current) {
+      URL.revokeObjectURL(localExportUrlRef.current);
+      localExportUrlRef.current = '';
+    }
+    setLocalExport(null);
+  }, []);
   const native = useMemo(() => nativeParts(session, project, assets), [project, assets]);
   const active = useRef(true);
   useEffect(() => {
@@ -114,6 +139,12 @@ export function useStudioState(narrow, session, host) {
         exporter.current = null;
         stopCapture(ex);
       }
+      if (localExportUrlRef.current) {
+        URL.revokeObjectURL(localExportUrlRef.current);
+        localExportUrlRef.current = '';
+      }
+      releaseScratch();
+      clearStickerThumbCache();
     };
   }, []);
   const updateProject = useCallback((fn, tag = '', config = {}) => {
@@ -220,7 +251,8 @@ export function useStudioState(narrow, session, host) {
         else draw.current();
         return;
       }
-      if (stamp - last > 25) {
+      const targetInterval = exporter.current?.fps >= 60 ? 12 : exporter.current?.fps === 24 ? 36 : 25;
+      if (stamp - last > targetInterval) {
         last = stamp;
         timeRef.current = t;
         draw.current();
@@ -429,10 +461,40 @@ export function useStudioState(narrow, session, host) {
     addLayer(t, 'Text');
   }
   function addSticker(icon, at = timeRef.current) {
+    const vec = STICKER_BY_ID[icon];
     addLayer(
-      { ...title(icon, Math.max(0, Math.min(at, total - 0.5))), kind: 'sticker', icon, color: '#ffdb65' },
+      {
+        ...title(vec ? vec.name : icon, Math.max(0, Math.min(at, total - 0.5))),
+        kind: 'sticker',
+        icon,
+        color: vec?.color || vec?.bg || '#ffdb65',
+        customColor: false,
+      },
       'Sticker',
     );
+  }
+  function applyCaptionStyle(styleId, animId) {
+    const preset = CAPTION_STYLE_BY_ID[styleId];
+    const nextAnim = animId || preset?.defaultAnim || project.captions?.animation || 'Word Pop';
+    const hasCaptions = project.layers.some((l) => l.kind === 'caption');
+    if (project.locked.caption) return toast('Unlock captions first');
+    updateProject((p) => ({
+      ...p,
+      captions: { ...p.captions, style: styleId, animation: nextAnim },
+      layers: p.layers.map((l) =>
+        l.kind === 'caption'
+          ? {
+              ...l,
+              style: styleId,
+              captionAnim: nextAnim,
+              color: preset?.color || l.color,
+              colorCustom: false,
+              accentColor: preset?.accentColor || l.accentColor,
+            }
+          : l,
+      ),
+    }));
+    toast(hasCaptions ? 'Caption style: ' + styleId : 'Default caption style set to ' + styleId);
   }
   function addMedia(a, at, mode) {
     if (!a) return;
@@ -467,9 +529,20 @@ export function useStudioState(narrow, session, host) {
     choose(item.id, 'Video', false);
     seek(find(proj.current, item.id).start + 0.02);
   }
-  function putTemplate(name, at = duration(proj.current)) {
+  function putTemplate(name, at = duration(proj.current), mode = 'style') {
     const tpl = templates.find((t) => t.name === name);
     if (!tpl) return;
+    if (mode === 'style' && proj.current.clips.length > 0) {
+      if (project.locked.video || project.locked.text) return toast('Unlock video and titles first');
+      const result = applyTemplateStyle(proj.current, tpl);
+      pause();
+      updateProject(result.project);
+      seek(0.2);
+      choose(result.id, 'Text', false, false);
+      dialog(null);
+      toast(tpl.name + ' applied to your clips · Undo anytime');
+      return;
+    }
     if (project.locked.video || project.locked.music || project.locked.text)
       return toast('Unlock video, titles and music first');
     const result = addTemplate(proj.current, tpl, at);
@@ -548,8 +621,16 @@ export function useStudioState(narrow, session, host) {
   }
   function manualCaption() {
     const at = Math.min(timeRef.current, Math.max(0, total - 0.25));
+    const capStyle = project.captions?.style || 'Subtitle Classic';
+    const capAnim = project.captions?.animation || CAPTION_STYLE_BY_ID[capStyle]?.defaultAnim || 'None';
     addLayer(
-      { ...title('Caption', at, Math.min(2.5, total - at), 'Subtitle'), kind: 'caption', size: 87, y: 35 },
+      {
+        ...title('Caption', at, Math.min(2.5, total - at), capStyle),
+        kind: 'caption',
+        captionAnim: capAnim,
+        size: 87,
+        y: 35,
+      },
       'Captions',
     );
   }
@@ -624,11 +705,77 @@ export function useStudioState(narrow, session, host) {
     sheet(null);
     toast('Source restored. Undo to return to the last edit.');
   }
-  async function finishRevision(p, height, parts, blob) {
+  async function deliverLocalDownload(p, blob, meta, notice) {
+    const prepared = await prepareLocalDownloadBlob(blob, duration(p));
+    if (!active.current) return;
+    const outName = filename(p.name) + '-' + meta.resId + '-' + meta.fps + 'fps.' + prepared.ext;
+    clearLocalExport();
+    const url = URL.createObjectURL(prepared.blob);
+    localExportUrlRef.current = url;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = outName;
+    a.click();
+    setLocalExport({
+      url,
+      filename: outName,
+      size: prepared.blob.size,
+      dims: meta.dims,
+      fps: meta.fps,
+      resId: meta.resId,
+      codecLabel: meta.codecLabel,
+      notice,
+    });
+  }
+  async function finishRevision(p, resId, fps, parts, blob, meta) {
     recording({ saving: true });
     tick(1);
     try {
-      const { result, segmentAsset } = await renderRevision(session, p, height, parts, blob);
+      // If user chose local-only download, or recording exceeds the 200 MB backend upload limit,
+      // or duration > 120s, or media bin is full, deliver the full-res file locally without failing.
+      const assetCount = Object.values(assets).filter((a) => a.assetId).length;
+      if (meta?.mode === 'local' && blob) {
+        await deliverLocalDownload(
+          p,
+          blob,
+          meta,
+          'Downloaded full-resolution ' +
+            meta.dims.width +
+            '×' +
+            meta.dims.height +
+            ' (' +
+            fps +
+            ' fps) directly to your device.',
+        );
+        return;
+      }
+      if (!parts && blob && blob.size > MAX_REVISION_UPLOAD_BYTES) {
+        await deliverLocalDownload(
+          p,
+          blob,
+          meta,
+          'Your ' +
+            meta.resId.toUpperCase() +
+            ' export (' +
+            formatBytes(blob.size) +
+            ') exceeds the 200 MB cloud revision limit, so it was downloaded directly to your device at full resolution.',
+        );
+        return;
+      }
+      if (!parts && blob && (duration(p) > 120 || assetCount >= 20 || !session.features.timeline_media)) {
+        await deliverLocalDownload(
+          p,
+          blob,
+          meta,
+          'Downloaded at full ' +
+            meta.dims.width +
+            '×' +
+            meta.dims.height +
+            ' resolution locally (project revision limit reached or unavailable).',
+        );
+        return;
+      }
+      const { result, segmentAsset } = await renderRevision(session, p, resId, parts, blob, fps);
       if (!active.current) return;
       const a = revisionAsset(session.pid, { ...result, duration: duration(p) });
       setAssets((old) => ({ ...old, ...(segmentAsset ? { [segmentAsset.id]: segmentAsset } : {}), [a.id]: a }));
@@ -647,36 +794,82 @@ export function useStudioState(narrow, session, host) {
         toast('Saved. Use Download MP4 to try downloading again.');
       }
     } catch (e) {
-      if (active.current) setExportError(e.message || 'Could not save your revision. The draft is unchanged.');
+      if (!active.current) return;
+      // Graceful non-destructive fallback: never lose a finished local 2K/4K capture if revision upload fails.
+      if (!parts && blob && blob.size > 0 && meta) {
+        try {
+          await deliverLocalDownload(
+            p,
+            blob,
+            meta,
+            'Downloaded full-resolution ' +
+              meta.dims.width +
+              '×' +
+              meta.dims.height +
+              ' locally. Cloud revision upload was skipped: ' +
+              (e.message || 'upload limit reached.'),
+          );
+          return;
+        } catch {
+          // fall through to standard error display
+        }
+      }
+      setExportError(e.message || 'Could not save your revision. The draft is unchanged.');
     } finally {
+      releaseScratch();
       if (active.current) recording(null);
     }
   }
-  async function startExport(height) {
+  async function startExport(optionsOrHeight) {
     if (capturing || exporter.current) return;
-    const p = proj.current,
-      issue = checkRevision(session, p, height);
-    setExportError(issue);
+    const opts =
+      typeof optionsOrHeight === 'object' && optionsOrHeight !== null
+        ? optionsOrHeight
+        : { resolution: optionsOrHeight, fps: 30, quality: 'high', mode: 'revision' };
+    const p = proj.current;
+    const resId = normalizeResolutionId(opts.resolution) || '1080p';
+    const fps = normalizeFps(opts.fps);
+    const quality = normalizeQuality(opts.quality);
+    const mode = opts.mode === 'local' ? 'local' : 'revision';
+    const dims = resolveExportDimensions(p.ratio, resId);
+    if (!dims) return setExportError('Choose a supported aspect ratio and export resolution.');
+
+    clearLocalExport();
     complete(null);
-    if (issue) return;
-    if (native) return finishRevision(p, height, native);
-    if (Object.values(assets).filter((a) => a.assetId).length >= 20)
-      return setExportError(
-        'This project has reached its 20 media asset limit. Use the source editor for native edits.',
-      );
-    if (!recordType() || !canvas.current?.captureStream)
-      return setExportError('This browser does not support video recording.');
+    setExportError('');
+
+    if (mode === 'revision') {
+      const issue = checkRevision(session, p, resId, fps);
+      if (issue) {
+        // Allow local fallback if only duration/timeline_media blocks revision, otherwise surface plan/validation error.
+        if (!/plan|aspect ratio|resolution|frame rate/i.test(issue) && duration(p) >= 0.5) {
+          // continue as local-capable capture; finishRevision will deliver locally
+        } else {
+          setExportError(issue);
+          return;
+        }
+      }
+      if (native) return finishRevision(p, resId, fps, native, null, { resId, fps, dims, mode });
+    }
+
+    const candidates = selectExportMimeTypes(resId);
+    if (!candidates.length || !canvas.current?.captureStream)
+      return setExportError('This browser does not support video recording for ' + resId.toUpperCase() + '.');
     if (document.hidden) return setExportError('Keep this tab visible while recording.');
+
     pause();
-    const state = { controller: new AbortController(), previous: timeRef.current, project: p, ready: false };
+    const state = {
+      controller: new AbortController(),
+      previous: timeRef.current,
+      project: p,
+      ready: false,
+      fps,
+    };
     const { signal } = state.controller;
     exporter.current = state;
     try {
       mix.current.prime();
-      const a = aspect(p.ratio);
-      const width = a >= 1 ? Math.round((height * a) / 2) * 2 : height,
-        h = a >= 1 ? height : Math.round(height / a / 2) * 2;
-      recording({ width, height: h });
+      recording({ width: dims.width, height: dims.height, fps, resId, quality, mode });
       tick(0);
       seek(0);
       await document.fonts.ready;
@@ -687,23 +880,58 @@ export function useStudioState(narrow, session, host) {
       if (signal.aborted) return;
       if (document.hidden || !draw.current())
         throw Error('Keep this tab visible and wait for the first frame to load.');
-      const stream = (state.stream = canvas.current.captureStream(30));
+      const stream = (state.stream = canvas.current.captureStream(fps));
       for (const audio of mix.current.capture.stream.getAudioTracks()) stream.addTrack(audio);
-      const mime = recordType(),
-        chunks = [],
-        rec = (state.rec = new MediaRecorder(stream, {
-          mimeType: mime,
-          videoBitsPerSecond: height === 1080 ? 8000000 : 4200000,
-        }));
-      rec.ondataavailable = (ev) => {
-        if (ev.data.size) chunks.push(ev.data);
-      };
+
+      const bitrate = targetVideoBitrate(resId, fps, quality);
+      const chunks = [];
+      let rec = null;
+      let chosenMime = candidates[0];
+      let lastErr = null;
+      // Probe candidate encoders with graceful fallback if a high-profile codec fails at 2K/4K.
+      for (const mime of candidates) {
+        try {
+          const attempt = new MediaRecorder(stream, {
+            mimeType: mime,
+            videoBitsPerSecond: bitrate,
+            audioBitsPerSecond: AUDIO_BITRATE_BPS,
+          });
+          attempt.ondataavailable = (ev) => {
+            if (ev.data.size) chunks.push(ev.data);
+          };
+          attempt.start(500);
+          rec = attempt;
+          chosenMime = attempt.mimeType || mime;
+          break;
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      if (!rec) {
+        throw Error(
+          'Your browser could not initialize a ' +
+            resId.toUpperCase() +
+            ' encoder (' +
+            (lastErr?.message || 'codec unsupported') +
+            '). Try lowering resolution or switching to 30 fps.',
+        );
+      }
+
+      const meta = { resId, fps, quality, dims, mode, codecLabel: describeCodec(chosenMime) };
+      state.rec = rec;
       rec.onerror = () => {
         if (!active.current || (exporter.current !== state && !state.ready)) return;
         state.ready = false;
         if (exporter.current === state) endExport(false);
+        releaseScratch();
         recording(null);
-        setExportError('The browser could not record this format.');
+        setExportError(
+          'The browser encoder failed at ' +
+            dims.width +
+            '×' +
+            dims.height +
+            '. Try Balanced quality, 30 fps, or 1440p/1080p.',
+        );
       };
       rec.onstop = () => {
         if (exporter.current === state) {
@@ -713,13 +941,13 @@ export function useStudioState(narrow, session, host) {
         }
         if (!state.ready || !active.current) return;
         if (!chunks.length) {
+          releaseScratch();
           recording(null);
           setExportError('Empty video. Retry in a supported browser.');
           return;
         }
-        void finishRevision(p, height, null, new Blob(chunks, { type: mime }));
+        void finishRevision(p, resId, fps, null, new Blob(chunks, { type: chosenMime }), meta);
       };
-      rec.start(500);
       togglePlay();
     } catch (err) {
       if (signal.aborted) return;
@@ -735,7 +963,10 @@ export function useStudioState(narrow, session, host) {
     exporter.current = null;
     stopCapture(ex);
     if (save) recording({ saving: true });
-    else recording(null);
+    else {
+      releaseScratch();
+      recording(null);
+    }
     seek(ex.previous);
     if (!save) toast('Export canceled');
   }
@@ -743,6 +974,7 @@ export function useStudioState(narrow, session, host) {
     pause();
     setExportError('');
     complete(null);
+    clearLocalExport();
     dialog(name);
   }
   function setMobile(value) {
@@ -826,6 +1058,8 @@ export function useStudioState(narrow, session, host) {
     busyCaptions,
     exportError,
     completed,
+    localExport,
+    clearLocalExport,
     native,
     project,
     assets,
@@ -908,6 +1142,7 @@ export function useStudioState(narrow, session, host) {
     duplicate,
     addTitle,
     addSticker,
+    applyCaptionStyle,
     addMedia,
     addLayer,
     putTemplate,

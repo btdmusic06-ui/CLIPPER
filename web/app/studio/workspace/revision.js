@@ -3,6 +3,12 @@ import * as api from '@studio/lib/api';
 import { isResolutionLocked } from '@studio/lib/format';
 import { validateMediaDraft } from '@studio/lib/mediaTimeline';
 import { defaultGrade, filename, duration, lane, ratios, aspect } from './model.js';
+import {
+  normalizeResolutionId,
+  normalizeFps,
+  EXPORT_FPS_OPTIONS,
+  MAX_REVISION_UPLOAD_BYTES,
+} from './exportConfig.js';
 
 const originalGrade = JSON.stringify(defaultGrade());
 const needsAudioEffects = (c) => c.enhance || c.noise || (c.voice && c.voice !== 'Original') || c.pitch === false;
@@ -88,17 +94,33 @@ export function nativeParts(session, p, assets) {
     .map((a) => ({ ...a, id: a.assetId }));
   return validateMediaDraft(draft, media, session.source) ? null : draft;
 }
-export function checkRevision(session, p, height) {
+
+export function checkRevision(session, p, heightOrId, fps = 30) {
   const seconds = duration(p);
   if (!p.clips.length || !Number.isFinite(seconds) || seconds < 0.5 || seconds > 120.000001)
     return 'Use between 0.5 and 120 seconds of video for a project revision.';
-  if (!ratios.includes(p.ratio) || ![720, 1080].includes(height))
+  const resId = normalizeResolutionId(heightOrId);
+  if (!ratios.includes(p.ratio) || !resId)
     return 'Choose a supported aspect ratio and export resolution.';
+  if (!EXPORT_FPS_OPTIONS.includes(Number(fps)))
+    return 'Choose a supported frame rate (24, 30, or 60 fps).';
   if (!session.features.timeline_media)
     return 'This engine does not support media revisions. Use the source editor for export.';
-  if (isResolutionLocked(height + 'p', session.account).locked)
+  if (isResolutionLocked(resId, session.account).locked)
     return 'Choose a resolution included in your plan.';
   return '';
+}
+
+export async function prepareLocalDownloadBlob(recorded, durationSeconds) {
+  if (!recorded?.size || !/^video\/(mp4|webm)\b/i.test(recorded.type))
+    throw Error('The browser did not record a playable video.');
+  const webm = recorded.type.includes('webm');
+  const blob = webm
+    ? await fixWebmDuration(recorded, Math.max(500, durationSeconds * 1000), { logger: false }).catch(
+        () => recorded,
+      )
+    : recorded;
+  return { blob, ext: webm ? 'webm' : 'mp4', mime: webm ? 'video/webm' : 'video/mp4' };
 }
 
 // Upload and render are separate requests. A busy renderer can reject the
@@ -106,29 +128,28 @@ export function checkRevision(session, p, height) {
 // and resolution to avoid using another slot in the project's fixed media bin.
 const pendingMix = new WeakMap();
 
-export async function renderRevision(session, p, height, parts, recorded) {
-  const issue = checkRevision(session, p, height);
+export async function renderRevision(session, p, heightOrId, parts, recorded, fps = 30) {
+  const resId = normalizeResolutionId(heightOrId);
+  const safeFps = normalizeFps(fps);
+  const issue = checkRevision(session, p, resId, safeFps);
   if (issue) throw Error(issue);
   let segmentAsset;
   if (!parts) {
     const pending = pendingMix.get(session);
-    if (pending?.project === p && pending.height === height) {
+    if (pending?.project === p && pending.resId === resId && pending.fps === safeFps) {
       segmentAsset = pending.asset;
     } else {
-      if (!recorded?.size || !/^video\/(mp4|webm)\b/i.test(recorded.type))
-        throw Error('The browser did not record a playable video.');
-      const webm = recorded.type.includes('webm');
-      const data = webm ? await fixWebmDuration(recorded, duration(p) * 1000, { logger: false }) : recorded;
-      if (!data.size || data.size > 200 * 1024 * 1024)
+      const prepared = await prepareLocalDownloadBlob(recorded, duration(p));
+      if (!prepared.blob.size || prepared.blob.size > MAX_REVISION_UPLOAD_BYTES)
         throw Error('The rendered media must be between 1 byte and 200 MB.');
-      const file = new File([data], filename(p.name) + '-mix.' + (webm ? 'webm' : 'mp4'), {
-        type: webm ? 'video/webm' : 'video/mp4',
+      const file = new File([prepared.blob], filename(p.name) + '-mix.' + prepared.ext, {
+        type: prepared.mime,
       });
       const a = await api.uploadEditorAsset(session.pid, 'video', file);
       if (a.kind !== 'video' || a.duration < 0.5 || a.duration < duration(p) - 0.15)
         throw Error('This browser returned an incomplete capture. Keep the tab active and retry.');
       segmentAsset = { ...a, id: 'asset-' + a.id, assetId: a.id, src: a.preview_url, remote: true, custom: true };
-      pendingMix.set(session, { project: p, height, asset: segmentAsset });
+      pendingMix.set(session, { project: p, resId, fps: safeFps, asset: segmentAsset });
     }
     parts = {
       segments: [
@@ -146,8 +167,8 @@ export async function renderRevision(session, p, height, parts, recorded) {
     ...parts,
     transition: 'cut',
     ratio: p.ratio,
-    resolution: height + 'p',
-    fps: 30,
+    resolution: resId,
+    fps: safeFps,
     caption_mode: 'source',
   };
   const result = await api.saveEdit(session.pid, session.index, body, true).catch((error) => {
