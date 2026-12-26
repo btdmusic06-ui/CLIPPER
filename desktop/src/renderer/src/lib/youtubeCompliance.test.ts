@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { directMediaImportError, hasYouTubeAudience, isYouTubeMediaUrl, recordingExportGuide, youtubeAudienceOptions } from './youtubeCompliance';
 import { YouTubePublishNotice } from '../components/YouTubePublishNotice';
+import { CreatorSourceGuide } from '../components/CreatorSourceGuide';
 
 describe('YouTube upload compliance', () => {
   it.each([undefined,null,'false','true',0,1,{}])('rejects non-boolean audience %s', value => {
@@ -23,6 +24,35 @@ describe('YouTube upload compliance', () => {
     expect(guide?.provider).toBe(provider);
     expect(new URL(guide!.href).hostname).toBe(helpHost);
     expect(directMediaImportError(url)).toBe(guide?.message);
+  });
+  it.each([
+    ['https://clips.twitch.tv/ExampleSlug', 'Twitch', 'Clips Manager'],
+    ['https://www.twitch.tv/channel/clip/ExampleSlug', 'Twitch', 'Clips Manager'],
+    ['https://www.twitch.tv/videos/123', 'Twitch', 'VOD export'],
+    ['https://kick.com/channel/videos/123', 'KICK', 'VOD export'],
+    ['https://www.TikTok.com./@creator/video/123456', 'TikTok', 'save your own video'],
+    ['https://vm.tiktok.com/short', 'TikTok', 'save your own video'],
+    ['https://v1.tiktokv.com/video.mp4', 'TikTok', 'save your own video'],
+    ['https://v1.tiktokcdn-us.com/video.mp4', 'TikTok', 'save your own video'],
+    ['https://v1.tiktokcdn-eu.com/video.mp4', 'TikTok', 'save your own video'],
+  ])('routes %s to fixed official export guidance', (url, provider, label) => {
+    const guide = recordingExportGuide(url)!;
+    expect(guide.provider).toBe(provider);
+    expect(guide.label).toContain(label);
+    expect(directMediaImportError(url)).toBe(guide.message);
+    const markup = renderToStaticMarkup(createElement(CreatorSourceGuide, {guide, onUpload: () => {}}));
+    expect(markup).toContain(guide.href.replace(/&/g,'&amp;'));
+    expect(markup).toContain('Upload exported video');
+    expect(markup).toContain('Only use footage and audio you have rights to edit.');
+    expect(markup).toContain('noopener noreferrer');
+    expect(markup).not.toContain(url);
+    expect(markup).not.toContain('/v2/auth/authorize');
+  });
+  it('does not trust credentials or substring spoofing as a provider match', () => {
+    expect(recordingExportGuide('https://creator:secret@tiktok.com/@creator/video/123')).toBeNull();
+    expect(directMediaImportError('https://creator:secret@tiktok.com/@creator/video/123')).not.toBeNull();
+    expect(recordingExportGuide('https://tiktok.com.example.test/owned.mp4')).toBeNull();
+    expect(recordingExportGuide('https://files.example.test/owned.mp4?q=tiktok.com')).toBeNull();
   });
   it('keeps lawful video-file URLs including signed URLs', () => {
     expect(directMediaImportError('https://files.example.org/owned.mp4')).toBeNull();

@@ -139,6 +139,9 @@ TWITCH_MEDIA_DISABLED = (
 KICK_MEDIA_DISABLED = (
     'KICK watch pages and playback media are not direct file imports. Download your own VOD in Creator Dashboard, then upload it.'
 )
+TIKTOK_MEDIA_DISABLED = (
+    'TikTok watch pages and playback media cannot be imported. Save your own rights-cleared original through TikTok, then upload the file.'
+)
 DIRECT_MEDIA_ONLY = (
     'Only direct downloadable MP4, MOV, MKV or WebM video file links are supported. '
     'For a video webpage, upload a video file you own or are authorized to edit.'
@@ -159,6 +162,10 @@ _YOUTUBE_DOMAINS = (
 # recording via the platform's official UI, then upload or use their own storage.
 _TWITCH_DOMAINS = ('twitch.tv', 'ttvnw.net', 'jtvnw.net', 'twitchcdn.net')
 _KICK_DOMAINS = ('kick.com', 'kickcdn.com', 'kickcdn.net')
+_TIKTOK_DOMAINS = (
+    'tiktok.com', 'tiktokv.com', 'tiktokv.us', 'tiktokv.eu', 'tiktokcdn.com',
+    'tiktokcdn-us.com', 'tiktokcdn-eu.com', 'tiktokcdn.net', 'musical.ly', 'muscdn.com',
+)
 _ALLOWED_VIDEO_TYPES = frozenset({
     'video/mp4', 'video/quicktime', 'video/webm', 'video/x-matroska',
     'video/x-msvideo', 'video/avi', 'application/mp4',
@@ -182,6 +189,8 @@ def _check_media_host(host: str) -> None:
         raise MediaPolicyError(TWITCH_MEDIA_DISABLED)
     if any(h == d or h.endswith('.' + d) for d in _KICK_DOMAINS):
         raise MediaPolicyError(KICK_MEDIA_DISABLED)
+    if any(h == d or h.endswith('.' + d) for d in _TIKTOK_DOMAINS):
+        raise MediaPolicyError(TIKTOK_MEDIA_DISABLED)
 
 
 def validate_media_url(url: str, *, resolve_dns: bool = False) -> str:

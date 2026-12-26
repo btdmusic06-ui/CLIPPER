@@ -66,6 +66,14 @@ def test_known_youtube_host_rejected_before_dns_or_http(tmp_path, monkeypatch, u
     ('https://clips-media-assets2.twitch.tv/clip.mp4', 'Twitch'),
     ('https://www.kick.com/channel/videos/abc', 'KICK'),
     ('https://cdn.kickcdn.com/recording.mp4', 'KICK'),
+    ('https://clips.twitch.tv/ExampleSlug', 'Twitch'),
+    ('https://TikTok.com./@creator/video/123', 'TikTok'),
+    ('https://vm.tiktok.com/short', 'TikTok'),
+    ('https://v1.tiktokv.com/file.mp4', 'TikTok'),
+    ('https://v1.tiktokcdn.com/file.mp4', 'TikTok'),
+    ('https://v1.tiktokcdn-us.com/file.mp4', 'TikTok'),
+    ('https://v1.tiktokcdn-eu.com/file.mp4', 'TikTok'),
+    ('https://v1.tiktokcdn.net/file.mp4', 'TikTok'),
 ])
 def test_platform_export_guidance_rejects_before_dns_or_http(tmp_path, monkeypatch, url, provider):
     monkeypatch.setattr(socket, 'getaddrinfo', lambda *a, **k: pytest.fail('must not resolve prohibited destination'))
@@ -79,6 +87,7 @@ def test_platform_export_guidance_rejects_before_dns_or_http(tmp_path, monkeypat
     'https://youtu.be/abc', '//www.youtube.com/watch?v=abc',
     'https://rr7.googlevideo.com/video', 'https://www.twitch.tv/videos/123',
     'https://cdn.kickcdn.com/recording.mp4', 'http://127.0.0.1:8000/private',
+    'https://vm.tiktok.com/short', 'https://v1.tiktokcdn-us.com/file.mp4',
     'http://169.254.169.254/latest',
 ])
 def test_hidden_redirect_is_rejected_before_fetching_destination(tmp_path, monkeypatch, location):
@@ -88,6 +97,24 @@ def test_hidden_redirect_is_rejected_before_fetching_destination(tmp_path, monke
         ingestion.download_remote_media(initial, tmp_path)
     assert calls == [initial]
     assert not list(tmp_path.iterdir())
+
+
+def test_tiktok_content_location_and_dns_alias_are_rejected(tmp_path, monkeypatch):
+    url = 'https://media.example.test/file.mp4'
+    calls = transport(monkeypatch, {
+        url: Response(b'1234ftypmp42', **{'Content-Type':'video/mp4',
+                     'Content-Location':'https://v1.tiktokv.com/file.mp4'})
+    })
+    with pytest.raises(ingestion.MediaPolicyError, match='TikTok'):
+        ingestion.download_remote_media(url, tmp_path)
+    assert calls == [url]
+    assert not list(tmp_path.iterdir())
+    # Resolve a synthetic canonical alias only; do not make a network request.
+    monkeypatch.setattr(socket,'getaddrinfo',lambda *a,**k:[
+        (socket.AF_INET,socket.SOCK_STREAM,6,'v1.tiktokcdn-us.com',('93.184.216.34',443))
+    ])
+    with pytest.raises(ingestion.MediaPolicyError, match='TikTok'):
+        ingestion._resolve_media_target(url)
 
 
 def test_dns_rebinding_guard_pins_verified_addresses(monkeypatch):
@@ -171,7 +198,7 @@ def studio(tmp_path,monkeypatch):
 
 def test_all_studio_url_search_and_pending_job_paths(studio, synthetic_video,tmp_path,monkeypatch):
     # Reject direct and hidden YouTube links before charging/queuing a project.
-    for url in ('https://youtu.be/abc','https://www.youtube-nocookie.com/embed/abc','https://www.twitch.tv/videos/321','https://kick.com/video/321'):
+    for url in ('https://youtu.be/abc','https://www.youtube-nocookie.com/embed/abc','https://www.twitch.tv/videos/321','https://kick.com/video/321','https://tiktok.com/@creator/video/123','https://v1.tiktokcdn-us.com/file.mp4'):
         assert studio.post('/projects/import-url',json={'url':url}).status_code==422
         assert studio.post('/projects',data={'url':url}).status_code==422
     for source in ('youtube','twitch','twitch_clips'):
