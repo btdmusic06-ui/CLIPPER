@@ -39,7 +39,7 @@ import { Dashboard } from './views/Dashboard';
 const BrandKitView = lazy(() => import('./views/BrandKit').then((m) => ({ default: m.BrandKitView })));
 const CalendarView = lazy(() => import('./views/Calendar').then((m) => ({ default: m.CalendarView })));
 const DeveloperApiView = lazy(() => import('./views/DeveloperApiView').then((m) => ({ default: m.DeveloperApiView })));
-const Editor = lazy(() => import('./views/Editor').then((m) => ({ default: m.Editor })));
+const DefaultEditor = lazy(() => import('./views/Editor').then((m) => ({ default: m.Editor })));
 const EnginesView = lazy(() => import('./views/Engines').then((m) => ({ default: m.EnginesView })));
 const CreativeStudioView = lazy(() => import('./views/CreativeStudioView').then((m) => ({ default: m.CreativeStudioView })));
 const GalleryView = lazy(() => import('./views/GalleryView').then((m) => ({ default: m.GalleryView })));
@@ -205,7 +205,8 @@ function sameAccount(a: Account | null, b: Account): boolean {
   );
 }
 
-export default function App({ onReady, gateway = false, renderPhoneSignIn }: {
+export default function App({ onReady, gateway = false, renderPhoneSignIn, Editor = DefaultEditor }: {
+  Editor?: React.ComponentType<React.ComponentProps<typeof DefaultEditor>>;
   onReady?: () => void;
   gateway?: boolean;
   renderPhoneSignIn?: (onSignedIn: () => Promise<void>) => ReactNode;

@@ -6,7 +6,17 @@ import { StudioLaunch } from '@studio/components/StartSplash';
 import { PhoneQrSignIn } from '../components/PhoneQrSignIn';
 import { takePairReturn } from '../lib/qrSignIn';
 
-const StudioApp = dynamic(() => import('@studio/App'), { ssr: false });
+const Workspace = dynamic(() => import('./workspace/Workspace'), {
+  ssr: false,
+  loading: () => <div role="status" className="p-6">Opening editor…</div>,
+});
+
+const StudioApp = dynamic(async () => {
+  const { default: Studio } = await import('@studio/App');
+  return function WebStudio(props: React.ComponentProps<typeof Studio>) {
+    return <Studio {...props} Editor={Workspace} />;
+  };
+}, { ssr: false });
 
 export default function StudioPage() {
   const [checked, setChecked] = useState(false);

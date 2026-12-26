@@ -1,0 +1,813 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Button, Icon, Range, Select, Modal, useSize, useStudio, readDrag, pointerDrag } from './ui';
+import {
+  aspect,
+  clamp,
+  finish,
+  time,
+  ratios,
+  templates,
+  filename,
+  lane,
+  stock,
+  subtitles,
+  download,
+  stickers,
+} from './model';
+import { recordType } from './media';
+import { createPortal } from 'react-dom';
+import { SocialPublishModal } from '@studio/components/SocialPublishModal';
+import { placement } from './engine';
+export function Player() {
+  const s = useStudio(),
+    {
+      canvas,
+      icons,
+      assets,
+      project,
+      sel,
+      chosen,
+      current,
+      total,
+      timeNow,
+      playing,
+      togglePlay,
+      seek,
+      view,
+      setView,
+      muted,
+      mute,
+      mobile,
+      focus,
+      focusPlayer,
+      showModal,
+      choose,
+      updateProject,
+      capturing,
+      peek,
+      pickMedia,
+      addMedia,
+      putTemplate,
+    } = s;
+  const sprite = useRef(null),
+    screen = useRef(null),
+    box = useSize(screen),
+    touch = useRef(new Map()),
+    initial = useRef(null);
+  const ratio = aspect(project.ratio),
+    h = Math.max(1, Math.min(box.h - 2, (box.w - 2) / ratio)),
+    w = h * ratio,
+    mult = view === 'Fit' ? 1 : parseFloat(view) / 100;
+  const height = capturing?.height || Math.round((ratio >= 1 ? 720 : 720 / ratio) / 2) * 2,
+    width = capturing?.width || Math.round((height * ratio) / 2) * 2;
+  useEffect(() => {
+    for (const [i, n] of stickers.entries()) {
+      const img = new Image();
+      img.onload = s.refresh;
+      const node = sprite.current.children[i];
+      if (!node) continue;
+      const svg = new XMLSerializer().serializeToString(node);
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      icons.current[n] = img;
+    }
+  }, []);
+  const start = (e) => {
+    if (e.button !== 0 || capturing) return;
+    if (playing) s.pause();
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * 100 - 50,
+      y = ((e.clientY - r.top) / r.height) * 100 - 50;
+    const hit =
+      [...project.layers].reverse().find((a) => {
+        if (a.kind === 'audio' || project.hidden[lane(a)] || timeNow < a.start || timeNow >= finish(a))
+          return false;
+        const wide =
+          a.kind === 'sticker'
+            ? 10
+            : a.kind === 'overlay'
+              ? a.scale / 2
+              : Math.min(44, Math.max(14, a.text?.length * (a.style === 'Cinematic' ? 5.8 : 2.4)));
+        const high =
+          a.kind === 'sticker' ? 12 : a.kind === 'overlay' ? a.scale / 2 : a.style === 'Cinematic' ? 15 : 7;
+        return Math.abs(x - a.x) < wide && Math.abs(y - a.y) < high;
+      }) || current;
+    if (!hit || project.locked[lane(hit)]) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    touch.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touch.current.size === 1) {
+      initial.current = { r, x: e.clientX, y: e.clientY, item: hit, old: s.selected };
+      if (hit.id !== s.selected) choose(hit.id, undefined, false, false);
+    } else if (touch.current.size === 2 && initial.current) {
+      const [a, b] = [...touch.current.values()];
+      initial.current.d = Math.hypot(a.x - b.x, a.y - b.y);
+      initial.current.radians = Math.atan2(a.y - b.y, a.x - b.x);
+    }
+  };
+  const move = (e) => {
+    if (!touch.current.has(e.pointerId) || !initial.current) return;
+    touch.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const { r, x, y, item, d, radians } = initial.current;
+    if (touch.current.size === 2 && d) {
+      const [a, b] = [...touch.current.values()],
+        m = Math.hypot(a.x - b.x, a.y - b.y) / d,
+        ang = ((Math.atan2(a.y - b.y, a.x - b.x) - radians) * 180) / Math.PI;
+      s.transform(
+        item,
+        {
+          scale: clamp(Math.round(item.scale * m), 10, 300),
+          rotate: Math.round(((item.rotate + ang + 540) % 360) - 180),
+        },
+        'pinch',
+      );
+    } else if (!d) {
+      const dx = e.clientX - x,
+        dy = e.clientY - y;
+      if (Math.hypot(dx, dy) > 3)
+        s.transform(item, {
+          x: clamp(Math.round(item.x + (dx * 100) / r.width), -100, 100),
+          y: clamp(Math.round(item.y + (dy * 100) / r.height), -100, 100),
+        });
+    }
+  };
+  const end = (e) => {
+    touch.current.delete(e.pointerId);
+    if (!touch.current.size) initial.current = null;
+  };
+  const drop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const d = readDrag(e);
+    if (e.dataTransfer.files.length) {
+      s.importFiles(e.dataTransfer.files, null, true, timeNow);
+      return;
+    }
+    if (!d) return;
+    if (d.kind === 'media')
+      addMedia(assets[d.value], timeNow, s.picker || (current ? { replace: current.id } : null));
+    else if (d.kind === 'text') s.addTitle(d.value);
+    else if (d.kind === 'sticker') s.addSticker(d.value);
+    else if (d.kind === 'template') putTemplate(d.value, timeNow);
+    else if (['Filters', 'Effects'].includes(d.kind)) s.applyLook(d.value, d.kind);
+    else if (d.kind === 'Transitions') s.applyTransition(d.value);
+  };
+  const showFrame =
+    sel &&
+    sel.kind !== 'audio' &&
+    !playing &&
+    !capturing &&
+    timeNow >= sel.start &&
+    timeNow < finish(sel) &&
+    !project.hidden[lane(sel)] &&
+    !focus;
+  const label = showFrame && ['text', 'caption', 'sticker', 'overlay'].includes(sel.kind);
+  const transform = label ? placement(sel, timeNow) : null;
+  const switchRatio = () => showModal('ratio');
+  return (
+    <section className="panel player" aria-label="Player">
+      <div hidden ref={sprite}>
+        {stickers.map((n, i) => (
+          <Icon
+            key={n}
+            name={n}
+            size={180}
+            color={['#feda6a', '#86cbff', '#fa7480', '#9f9fff', '#31decf', '#fbb678'][i % 6]}
+            strokeWidth={2}
+          />
+        ))}
+      </div>
+      {!mobile && (
+        <header className="player-head">
+          <h2>Player</h2>
+          <div className="grow" />
+          <Select
+            label="Viewer zoom"
+            hideLabel
+            className="player-zoom"
+            value={view}
+            options={['Fit', '50%', '75%', '100%', '125%', '150%', '200%']}
+            set={setView}
+          />
+          <Button icon="Scan" label="Reset view" size={16} onClick={() => setView('Fit')} />
+        </header>
+      )}
+      <div
+        className="stage"
+        onPointerDown={(e) => {
+          if (e.target === e.currentTarget) choose(null);
+        }}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={drop}
+        ref={screen}
+      >
+        <div
+          className={'screen ' + (showFrame && !label ? 'has-picture' : '')}
+          style={{ width: w * mult, height: h * mult }}
+        >
+          <canvas
+            aria-label="Video preview"
+            ref={canvas}
+            width={width}
+            height={height}
+            onPointerDown={start}
+            onPointerMove={move}
+            onPointerUp={end}
+            onPointerCancel={end}
+            onDoubleClick={() => {
+              if (sel) choose(sel.id, undefined, true);
+            }}
+          />
+          {transform && (
+            <div
+              className="layer-frame"
+              style={{
+                left: 50 + transform.x + '%',
+                top: 50 + transform.y + '%',
+                width:
+                  (sel.kind === 'sticker'
+                    ? 20
+                    : sel.kind === 'overlay'
+                      ? sel.scale
+                      : sel.style === 'Cinematic'
+                        ? 62
+                        : Math.min(93, Math.max(16, sel.text.length * 4))) + '%',
+                height:
+                  (sel.kind === 'sticker'
+                    ? 25
+                    : sel.kind === 'overlay'
+                      ? sel.scale
+                      : sel.style === 'Cinematic'
+                        ? 32
+                        : 15) + '%',
+                transform: 'translate(-50%,-50%) rotate(' + transform.rotate + 'deg)',
+              }}
+            >
+              <button
+                type="button"
+                aria-label="Resize layer"
+                onPointerDown={(e) =>
+                  pointerDrag(e, (dx, dy) =>
+                    s.transform(
+                      sel,
+                      { scale: clamp(sel.scale + Math.round((dx / w) * 200 + (dy / h) * 100), 10, 300) },
+                      'resize',
+                    ),
+                  )
+                }
+              >
+                <Icon name="MoveDiagonal2" size={11} />
+              </button>
+            </div>
+          )}
+          {!total && (
+            <Button icon="Plus" className="empty-frame" onClick={() => s.askFiles()}>
+              Import media
+            </Button>
+          )}
+        </div>
+        {!s.frameReady && !playing && !capturing && !!total ? (
+          <span role="status" className="preview-tag">
+            Loading frame…
+          </span>
+        ) : (
+          peek && <span className="preview-tag">{peek.change.filter || peek.change.effect}</span>
+        )}
+      </div>
+      <div className="transport">
+        {mobile ? (
+          <Button
+            icon={focus ? 'Minimize2' : 'Maximize2'}
+            label="Expand preview"
+            onClick={() => focusPlayer(!focus)}
+          />
+        ) : (
+          <div className="timer">
+            <b>{time(timeNow)}</b>
+            <span>/</span>
+            {time(total)}
+          </div>
+        )}
+        <div className="controls">
+          {!mobile && (
+            <Button icon="StepBack" label="Previous frame" size={15} onClick={() => seek(timeNow - 1 / 30)} />
+          )}
+          <Button
+            label={playing ? 'Pause' : 'Play'}
+            icon={playing ? 'Pause' : 'Play'}
+            size={19}
+            filled
+            onClick={togglePlay}
+            disabled={!total}
+          />
+          {!mobile && (
+            <Button icon="StepForward" label="Next frame" size={15} onClick={() => seek(timeNow + 1 / 30)} />
+          )}
+        </div>
+        <div className="row gap4">
+          {!mobile && (
+            <Button
+              icon={muted ? 'VolumeX' : 'Volume2'}
+              label={muted ? 'Unmute preview' : 'Mute preview'}
+              size={16}
+              onClick={() => mute(!muted)}
+            />
+          )}
+          <Button label="Aspect ratio" className="ratio" onClick={switchRatio}>
+            {project.ratio}
+          </Button>
+          {mobile ? (
+            <>
+              <Button icon="Undo2" label="Undo" disabled={!s.canUndo} onClick={s.undo} />
+              <Button icon="Redo2" label="Redo" disabled={!s.canRedo} onClick={s.redo} />
+            </>
+          ) : (
+            <Button
+              icon={focus ? 'Minimize' : 'Maximize'}
+              label="Toggle full screen (F)"
+              size={15}
+              onClick={() => focusPlayer(!focus)}
+            />
+          )}
+        </div>
+      </div>
+      {focus && (
+        <Range
+          label="Playback position"
+          className="fullscreen-scrub"
+          min={0}
+          max={Math.max(total, 0.01)}
+          value={timeNow}
+          step={0.01}
+          set={seek}
+        />
+      )}
+    </section>
+  );
+}
+function TemplateModal({ name, close }) {
+  const { putTemplate } = useStudio();
+  const t = templates.find((x) => x.name === name);
+  const [idx, move] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => move((i) => (i + 1) % t.items.length), 1500);
+    return () => clearInterval(id);
+  }, [t]);
+  return (
+    <Modal title={t.name} close={close} className="template-modal">
+      <div className="template-preview">
+        <img alt={stock[t.items[idx]].name} key={idx} src={stock[t.items[idx]].thumb} />
+        <span className={'cover-type ' + t.style}>{t.label}</span>
+      </div>
+      <div className="template-thumbs">
+        {t.items.map((id, i) => (
+          <button type="button" className={idx === i ? 'on' : ''} key={i} onClick={() => move(i)}>
+            <img alt={stock[id].name} src={stock[id].thumb} />
+            <small>{i + 1}</small>
+          </button>
+        ))}
+      </div>
+      <div className="pair">
+        <span>
+          {t.items.length} media slots · {t.seconds}s
+        </span>
+        <span>{t.transition} · Neon Hours</span>
+      </div>
+      <p className="note">The template appends to your timeline. Select a numbered slot to swap in your media.</p>
+      <Button className="primary full" icon="Plus" onClick={() => putTemplate(name)}>
+        Use template
+      </Button>
+    </Modal>
+  );
+}
+function AssetModal({ id, close }) {
+  const { assets, addMedia, project, host, leave } = useStudio();
+  const a = assets[id];
+  const media = useRef(null);
+  useEffect(() => {
+    const el = media.current;
+    if (!el) return;
+    const pause = () => el.pause();
+    const visibility = () => {
+      if (document.hidden) pause();
+    };
+    window.addEventListener('blur', pause);
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      pause();
+      window.removeEventListener('blur', pause);
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, [a.src]);
+  const add = (mode) => {
+    addMedia(a, undefined, mode);
+    close();
+  };
+  return (
+    <Modal title={a.name} close={close} className="asset-modal">
+      {a.kind === 'image' ? (
+        <img src={a.src} alt={a.name} />
+      ) : a.kind === 'video' ? (
+        <video ref={media} src={a.src} controls playsInline />
+      ) : (
+        <audio ref={media} src={a.src} controls />
+      )}
+      {a.revision && (
+        <>
+          <p className="note">
+            To recover this revision’s settings, open the source editor and choose Restore saved edit.
+          </p>
+          <Button
+            icon="History"
+            className="subtle full"
+            onClick={() => leave(() => host.restoreSource(a.revision))}
+          >
+            Open in source editor
+          </Button>
+        </>
+      )}
+      <div className="row gap8 modal-actions">
+        {a.kind !== 'audio' && project.clips.length > 0 && (
+          <Button className="subtle grow" icon="Layers" onClick={() => add({ overlay: true })}>
+            Add overlay
+          </Button>
+        )}
+        <Button className="primary grow" icon="Plus" onClick={() => add()}>
+          Add to timeline
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+function RevisionActions({ close }) {
+  const { completed, saveState } = useStudio();
+  return (
+    <>
+      <p>
+        Saved to project revisions.{' '}
+        {saveState === 'Saved locally'
+          ? 'The editable draft is saved on this device.'
+          : 'Check your local draft before leaving.'}
+      </p>
+      <a className="button primary full" href={completed.download} download>
+        Download MP4
+      </a>
+      <div className="row gap8">
+        <Button className="subtle grow" icon="Send" onClick={() => close('immediate')}>
+          Publish
+        </Button>
+        <Button className="subtle grow" icon="CalendarDays" onClick={() => close('scheduled')}>
+          Schedule
+        </Button>
+      </div>
+      <Button onClick={() => close(null)} className="full">
+        Done
+      </Button>
+    </>
+  );
+}
+function Export({ close, srt }) {
+  const [publishing, publish] = useState(null);
+  const {
+    host,
+    leave,
+    toast: notify,
+    project,
+    total,
+    canvas,
+    capturing,
+    startExport,
+    endExport,
+    progress,
+    frameReady,
+    timeNow,
+    session,
+    completed,
+    exportError,
+    native,
+  } = useStudio();
+  const [preview, setPreview] = useState(null),
+    [frameError, setFrameError] = useState('');
+  useEffect(() => {
+    if (!frameReady || capturing || completed) return;
+    try {
+      setPreview(canvas.current.toDataURL('image/jpeg', 0.78));
+    } catch {
+      setFrameError('This browser could not read the current frame.');
+    }
+  }, [frameReady, capturing, completed, timeNow]);
+  const [res, resolution] = useState('720'),
+    [type, set] = useState(srt ? 'Captions' : 'Video');
+  const container = recordType(),
+    video = type === 'Video',
+    sub = type === 'Captions';
+  const text = subtitles(project);
+  const save = () => {
+    if (video) {
+      startExport(+res);
+      return;
+    }
+    const name = filename(project.name);
+    if (sub) download(new Blob([text], { type: 'text/plain;charset=utf-8' }), name + '.srt');
+    else {
+      try {
+        canvas.current.toBlob((blob) => {
+          if (!blob) {
+            setFrameError('The frame could not be saved.');
+            return;
+          }
+          download(blob, name + '-frame.png');
+          close();
+        }, 'image/png');
+      } catch {
+        setFrameError('The frame could not be saved.');
+      }
+      return;
+    }
+    close();
+  };
+  if (publishing && completed?.revision)
+    return createPortal(
+      <div className="studio-ui" style={{ position: 'fixed', inset: 0, zIndex: 90 }}>
+        <SocialPublishModal
+          open
+          initialMode={publishing}
+          projectId={session.pid}
+          clipIndex={session.index}
+          editRevision={completed.revision}
+          onClose={() => publish(null)}
+          onDone={host.onRefreshPlans}
+          onOpenSocials={host.onOpenSocials ? () => leave(host.onOpenSocials) : undefined}
+          onNotify={notify}
+        />
+      </div>,
+      document.body,
+    );
+  return (
+    <Modal
+      title={
+        completed
+          ? 'Revision saved'
+          : capturing?.saving
+            ? 'Saving revision'
+            : capturing
+              ? 'Exporting video'
+              : 'Export'
+      }
+      block={!!capturing}
+      close={close}
+    >
+      {completed ? (
+        <RevisionActions close={(mode) => (mode ? publish(mode) : close())} />
+      ) : capturing?.saving ? (
+        <div role="status" className="export-progress">
+          <progress />
+          <p>Finishing your MP4 with the CLIPEX engine…</p>
+        </div>
+      ) : !!capturing ? (
+        <div className="export-progress">
+          <strong>{Math.floor(progress * 100)}%</strong>
+          <progress value={progress} max="1" />
+          <p>Keep this tab visible while the timeline plays. Switching windows cancels the recording.</p>
+          <Button className="subtle full" onClick={() => endExport(false)}>
+            Cancel export
+          </Button>
+        </div>
+      ) : (
+        <>
+          <div className="export-preview">
+            {frameReady && preview ? (
+              <img src={preview} alt="Current frame" />
+            ) : (
+              <span>{frameError || 'Loading frame…'}</span>
+            )}
+          </div>
+          <div className="pair">
+            <strong>{project.name}</strong>
+            <span>
+              {time(total)} · {project.ratio}
+            </span>
+          </div>
+          <Select label="Export as" value={type} set={set} options={['Video', 'Current frame', 'Captions']} />
+          {video ? (
+            <>
+              <Select
+                label="Resolution"
+                value={res}
+                set={resolution}
+                options={
+                  session.max1080
+                    ? [
+                        ['720', '720p'],
+                        ['1080', '1080p'],
+                      ]
+                    : [['720', '720p']]
+                }
+              />
+              <div className="pair">
+                <span>Format</span>
+                <strong>MP4 · 30 fps</strong>
+              </div>
+              <p className="note">
+                {native
+                  ? 'CLIPEX will render these cuts from project media and save a new revision.'
+                  : 'Keep this tab visible during playback. CLIPEX uploads the finished mix as one project asset and saves a new MP4 revision.'}
+              </p>
+              {!native && !container && (
+                <p role="alert">
+                  This browser does not support timeline recording. Use the source editor for export.
+                </p>
+              )}
+            </>
+          ) : sub ? (
+            <p className="note">
+              {text
+                ? 'Download the editable captions as a SubRip (.srt) file.'
+                : 'Add captions to the timeline to export subtitles.'}
+            </p>
+          ) : (
+            <p className="note">Download the current frame at {time(timeNow)} as a PNG.</p>
+          )}
+          {exportError && (
+            <p role="alert" style={{ color: '#ffad99' }}>
+              {exportError}
+            </p>
+          )}
+          {!sub && !video && frameError && <p role="alert">{frameError}</p>}
+          <Button
+            className="primary full"
+            icon="Download"
+            onClick={save}
+            disabled={
+              !total || (sub && !text) || (video && !native && !container) || (!video && !sub && !frameReady)
+            }
+          >
+            {video ? 'Save revision & export MP4' : sub ? 'Export captions' : 'Export frame'}
+          </Button>
+        </>
+      )}
+    </Modal>
+  );
+}
+function Voice({ close }) {
+  const { importFiles, timeNow } = useStudio();
+  const [active, record] = useState(false),
+    [elapsed, at] = useState(0),
+    [err, problem] = useState(''),
+    [pending, request] = useState(false);
+  const recorder = useRef(),
+    stream = useRef(),
+    stop = useRef(),
+    gone = useRef(false);
+  const finish = () => {
+    if (recorder.current?.state === 'recording') recorder.current.stop();
+  };
+  useEffect(() => {
+    gone.current = false;
+    const visibility = () => {
+      if (document.hidden) finish();
+    };
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('pagehide', finish);
+    return () => {
+      gone.current = true;
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('pagehide', finish);
+      clearInterval(stop.current);
+      stream.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+  const start = async () => {
+    request(true);
+    problem('');
+    try {
+      const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (gone.current || document.hidden) {
+        mic.getTracks().forEach((t) => t.stop());
+        request(false);
+        return;
+      }
+      stream.current = mic;
+      const rec = new MediaRecorder(mic),
+        chunks = [];
+      rec.ondataavailable = (e) => {
+        if (e.data.size) chunks.push(e.data);
+      };
+      rec.onstop = async () => {
+        clearInterval(stop.current);
+        mic.getTracks().forEach((t) => t.stop());
+        if (gone.current) return;
+        record(false);
+        if (chunks.length) {
+          const file = new File(
+            chunks,
+            ['Voiceover-', Math.round(timeNow), rec.mimeType.includes('mp4') ? '.m4a' : '.webm'].join(''),
+            { type: rec.mimeType },
+          );
+          await importFiles([file], { audio: true, bus: 'voice' }, true, timeNow);
+        }
+        close();
+      };
+      rec.start(500);
+      record(true);
+      recorder.current = rec;
+      const begin = Date.now();
+      stop.current = setInterval(() => at((Date.now() - begin) / 1000), 150);
+    } catch {
+      stream.current?.getTracks().forEach((t) => t.stop());
+      problem('Microphone unavailable. Check your browser settings or import a voice recording.');
+    }
+    request(false);
+  };
+  return (
+    <Modal title="Voiceover" close={close} block={active}>
+      <div className="recording">
+        <Icon name="Mic" size={29} />
+        <strong>{time(elapsed)}</strong>
+      </div>
+      <p className="note">
+        Record from your microphone at {time(timeNow)}. Audio stays on this device until you export. Switching tabs
+        stops the recording.
+      </p>
+      {err && <p role="alert">{err}</p>}
+      <Button
+        className="primary full"
+        disabled={pending}
+        icon={active ? 'Square' : 'Mic'}
+        onClick={active ? finish : start}
+      >
+        {active ? 'Stop and add to timeline' : pending ? 'Waiting for microphone…' : 'Start recording'}
+      </Button>
+    </Modal>
+  );
+}
+export function Dialogs() {
+  const { modal, dialog, project, updateProject, chooseTab } = useStudio();
+  const close = () => dialog(null);
+  if (!modal) return null;
+  if (modal.type === 'template') return <TemplateModal name={modal.name} close={close} />;
+  if (modal.type === 'asset') return <AssetModal id={modal.id} close={close} />;
+  if (modal === 'export' || modal === 'srt') return <Export close={close} srt={modal === 'srt'} />;
+  if (modal === 'voice') return <Voice close={close} />;
+  if (modal === 'ratio')
+    return (
+      <Modal title="Aspect ratio" close={close}>
+        <div className="ratios">
+          {ratios.map((r) => (
+            <Button
+              key={r}
+              icon={aspect(r) > 1 ? 'RectangleHorizontal' : aspect(r) === 1 ? 'Square' : 'RectangleVertical'}
+              active={project.ratio === r}
+              size={26}
+              onClick={() => {
+                updateProject((p) => ({ ...p, ratio: r }));
+                close();
+              }}
+            >
+              {r}
+            </Button>
+          ))}
+        </div>
+      </Modal>
+    );
+  if (modal === 'translation')
+    return (
+      <Modal title="Audio translator" close={close}>
+        <p>Use Dubbing in the source editor to translate the original clip or create bilingual captions here.</p>
+        <Button
+          className="subtle full"
+          icon="Captions"
+          onClick={() => {
+            close();
+            updateProject((p) => ({ ...p, captions: { ...p.captions, bilingual: true } }));
+            chooseTab('Captions');
+          }}
+        >
+          Bilingual captions
+        </Button>
+      </Modal>
+    );
+  const shortcuts = [
+    ['Play or pause', 'Space'],
+    ['Previous or next frame', '←   →'],
+    ['Move one second', 'Shift  +  ←   →'],
+    ['Split selected clip', 'S'],
+    ['Duplicate selection', 'Ctrl  +  D'],
+    ['Remove selection', 'Delete'],
+    ['Undo and redo', 'Ctrl  +  Z  /  Y'],
+    ['Add or remove marker', 'M'],
+    ['Fit player to window', 'F'],
+    ['Timeline zoom', '−   +'],
+    ['Export', 'Ctrl  +  E'],
+    ['Deselect or close', 'Esc'],
+  ];
+  return (
+    <Modal title="Keyboard shortcuts" close={close} className="shortcuts">
+      {shortcuts.map(([n, k]) => (
+        <div key={n} className="pair">
+          <span>{n}</span>
+          <kbd>{k}</kbd>
+        </div>
+      ))}
+    </Modal>
+  );
+}
