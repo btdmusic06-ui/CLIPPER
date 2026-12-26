@@ -1,4 +1,4 @@
-"""Engine 5 â€” Dead-air/filler removal with cumulative timestamp remapping, denoise, and loudnorm."""
+"""Engine 5 — Dead-air/filler removal with cumulative timestamp remapping, denoise, and loudnorm."""
 from __future__ import annotations
 
 import re
