@@ -422,6 +422,14 @@ def _probe_sqlite_fts5() -> dict[str, Any]:
         return {'available': False}
 
 
+def _timeline_media_ready() -> bool:
+    try:
+        from clipper import editor_assets
+        return editor_assets.ready()
+    except Exception:
+        return False
+
+
 def capabilities(refresh: bool = False) -> dict[str, Any]:
     """Return real probed hardware/software capabilities (cached unless refresh=True)."""
     global _CAP_CACHE
@@ -516,6 +524,7 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'libass_captions': bool(ff.get('libass')),
                 'source_caption_policy': True,
                 'source_audio_regions': bool(ff.get('available') and fp.get('available') and ff.get('libass')),
+                'timeline_media': bool(ff.get('available') and fp.get('available') and ff.get('libass') and _timeline_media_ready()),
                 'batch_zip_export': True,
                 'aspect_ratios': ['9:16', '1:1', '4:5', '16:9'],
                 'resolutions': ['720p', '1080p', '1440p', '4k'],
