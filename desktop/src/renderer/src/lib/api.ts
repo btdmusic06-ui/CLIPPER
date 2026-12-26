@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { CaptionMode } from './captionLayer';
 import { assertStudioSocialPlatform, isStudioSocialPlatform, onlyStudioPlatforms } from './studioSocialPlatforms';
 import type {
   Account,
@@ -287,6 +288,7 @@ export async function uploadProject(form: FormData): Promise<{ id: string; statu
 
 export async function importUrl(payload: {
   url: string;
+  caption_mode?: CaptionMode;
   query?: string;
   language?: string | null;
   target_length?: string;
@@ -308,7 +310,7 @@ export async function searchVideos(q: string, source: 'youtube' | 'twitch' | 'tw
   return request(`/api/video-search?source=${source}&q=${encodeURIComponent(q)}`);
 }
 
-export async function saveEdit(projectId: string, index: number, body: unknown, timeline: boolean): Promise<{ revision: string; download: string }> {
+export async function saveEdit(projectId: string, index: number, body: unknown, timeline: boolean): Promise<{ revision: string; download: string; source_has_captions?: boolean }> {
   const path = timeline
     ? `/projects/${projectId}/clips/${index}/timeline`
     : `/projects/${projectId}/clips/${index}/edits`;

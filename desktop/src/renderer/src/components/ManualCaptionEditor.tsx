@@ -13,6 +13,7 @@ interface Props {
   busy: boolean;
   sourceTime: number | null;
   cleanPreview: boolean;
+  keepSourceText?: boolean;
   previewBusy: boolean;
   onChange: (cues: CaptionSegmentItem[] | null) => void;
   onHistory: () => void;
@@ -158,7 +159,7 @@ export function ManualCaptionEditor(p: Props) {
           <button type="button" disabled={disabled || cues.length >= MAX_CAPTION_CUES} onClick={add} className="inline-flex items-center gap-1 rounded-lg bg-orange-400 px-2.5 py-1.5 text-xs font-semibold text-black disabled:opacity-40"><Plus className="h-3.5 w-3.5" /> Add caption{sourceTime !== null ? ' at playhead' : ''}</button>
           <button type="button" disabled={disabled || previewBusy} onClick={onCleanPreview} className={button}>
             {previewBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Captions className="h-3 w-3" />}
-            {previewBusy ? 'Preparing preview…' : cleanPreview ? 'Preview captions' : 'Clean video preview'}
+            {previewBusy ? 'Preparing preview…' : cleanPreview ? 'Preview source' : 'Preview source video'}
           </button>
           {previewBusy && <button type="button" onClick={onCancelPreview} className={button}>Cancel preview</button>}
           <button type="button" disabled={busy} onClick={() => change(null)} className={button}><RotateCcw className="h-3 w-3" /> Use auto captions</button>
@@ -166,7 +167,7 @@ export function ManualCaptionEditor(p: Props) {
           {!!cues.length && translateMenu(disabled || !!validation)}
         </div>
         {translatingHint}
-        <p className="mt-2 text-[10px] leading-relaxed text-zinc-400">{cleanPreview ? 'Live caption preview is approximate. Save & Render shows the final styled subtitles.' : 'The original video may show older burned-in subtitles. Use clean video preview, then Save & Render to replace them.'}</p>
+        <p className="mt-2 text-[10px] leading-relaxed text-zinc-400">{p.keepSourceText ? 'Edits update the transcript and subtitle files, not words already visible in the original footage.' : cleanPreview ? 'Live caption preview is approximate. Save & Render shows the final styled subtitles.' : 'Preview source video without earlier CLIPEX overlays. Text already baked into the footage stays visible.'}</p>
       </div>
       {!supported && <p role="alert" className="rounded-lg border border-amber-400/25 p-2 text-xs text-amber-200">The video engine no longer supports manual captions. Export is blocked until it is updated or you return to auto captions.</p>}
       <div className="shrink-0 rounded-lg border border-white/10 bg-black/30 p-2" aria-label="Caption at playhead">
@@ -175,7 +176,7 @@ export function ManualCaptionEditor(p: Props) {
       </div>
       {(notice || validation) && <p role="status" className="shrink-0 rounded-lg border border-amber-400/30 bg-amber-400/10 p-2 text-xs text-amber-200">{notice || validation}</p>}
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5">
-        {cues.length === 0 && <div className="rounded-xl border border-dashed border-white/15 p-4 text-center text-xs text-zinc-400">No manual subtitles yet. Add your first caption, or render with no subtitles.</div>}
+        {cues.length === 0 && <div className="rounded-xl border border-dashed border-white/15 p-4 text-center text-xs text-zinc-400">No manual subtitles yet. Add a caption, or render without adding subtitles.</div>}
         {cues.map((cue, index) => (
           <div key={index} className={`space-y-2 rounded-xl border p-2.5 ${active === cue ? 'border-orange-400/50 bg-orange-400/10' : 'border-white/10 bg-black/25'}`}>
             <div className="flex items-center justify-between gap-2">

@@ -469,6 +469,7 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'audio_cleanup': bool(ff.get('available') and ff.get('afftdn') and ff.get('loudnorm')),
                 'gpu_rendering': bool(ff.get('nvenc_verified')),
                 'libass_captions': bool(ff.get('libass')),
+                'source_caption_policy': True,
                 'batch_zip_export': True,
                 'aspect_ratios': ['9:16', '1:1', '4:5', '16:9'],
                 'resolutions': ['720p', '1080p', '1440p', '4k'],

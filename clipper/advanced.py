@@ -2,6 +2,7 @@ import math, os, re
 from pathlib import Path
 
 from clipper import media_env, watermark
+from clipper.caption_policy import preserve_source
 from clipper.caption_cues import ass_caption_text, clip_caption_cues
 
 
@@ -42,6 +43,8 @@ def captions(clip):
         '[Events]\n'
         'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
     )
+    if preserve_source(clip):
+        return header  # The source pixels are kept; branding may still append intentional overlays.
     lines = []
     if clip.get('caption_cues') is not None:
         # Manual cues are whole-line timed captions rather than invented word timings.

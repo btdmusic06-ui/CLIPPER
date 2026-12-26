@@ -16,6 +16,7 @@ from clipper import faceless
 from clipper import caption_translate, cutout, script_writer, trends, video_tools, voice_studio
 from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, social, social_api, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
 from clipper.engine import candidates
+from clipper.caption_policy import CaptionMode, cached_source, inspect_source, policy_fields
 from clipper.advanced import rank, render
 from clipper.intelligence import ollama_embed, score_candidate
 from clipper.moments import pick_moments, suggest_titles
@@ -137,6 +138,7 @@ class CheckoutRequest(BaseModel):
 
 
 class UrlImportRequest(BaseModel):
+    caption_mode: CaptionMode = 'auto'
     url: str = Field(min_length=8, max_length=2048)
     query: str = Field(default='', max_length=1000)
     language: str | None = Field(default=None, max_length=16)
@@ -476,7 +478,7 @@ def _validate_transcript(transcript: str):
         raise HTTPException(422, 'Invalid transcript')
 
 
-def _enqueue_project(media_file: Path | None, *, account: dict, words, query: str, language: str | None = None, target_length: str = 'auto', source_meta: dict | None = None, auto_edit: bool = False, team_id: str | None = None, source_url: str | None = None):
+def _enqueue_project(media_file: Path | None, *, account: dict, words, query: str, language: str | None = None, target_length: str = 'auto', source_meta: dict | None = None, auto_edit: bool = False, team_id: str | None = None, source_url: str | None = None, caption_mode: CaptionMode = 'auto'):
     probe = media_env.probe_media(media_file) if media_file else {'duration': (source_meta or {}).get('duration')}
     w, h = probe.get('width') or 0, probe.get('height') or 0
     if w > ingestion.MAX_VIDEO_DIMENSION or h > ingestion.MAX_VIDEO_DIMENSION:
@@ -518,6 +520,7 @@ def _enqueue_project(media_file: Path | None, *, account: dict, words, query: st
             'source_meta': source_meta or {},
             'auto_edit': bool(auto_edit),
             'source_url': source_url,
+            'caption_mode': caption_mode,
         }
         (p / 'request.json').write_text(json.dumps(req_payload))
         with closing(db()) as c, c:
@@ -681,8 +684,9 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
     timings: dict[str, float] = {}
     t_pipeline_start = time.perf_counter()
     try:
+        req_file = p / 'request.json'
+        req_data = json.loads(req_file.read_text()) if req_file.is_file() else {}
         if not (p / 'source.mp4').is_file():
-            req_data = json.loads((p / 'request.json').read_text())
             url = req_data.get('source_url')
             source_meta = req_data.get('source_meta') if isinstance(req_data.get('source_meta'), dict) else None
             if url:
@@ -767,6 +771,7 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         # Engine 3: Real face & active-speaker tracking when OpenCV is available
         caps = media_env.capabilities()
         run_vision = bool(caps['opencv']['available']) and os.environ.get('CLIPPER_FACE_CROP', '1') != '0'
+        caption_checks = {}
         for i, c in enumerate(clips, 1):
             if queue_worker.is_canceled(qdb, qid):
                 state(id, 'canceled', 'Canceled by user')
@@ -799,6 +804,13 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
                 except Exception:
                     tracking = None
 
+            c['caption_mode'] = req_data.get('caption_mode', 'auto')
+            interval = (c['start'], c['end'])
+            if interval not in caption_checks:
+                inspect_source(p / 'source.mp4', c)
+                caption_checks[interval] = c['source_has_captions']
+            else:
+                c['source_has_captions'] = caption_checks[interval]
             _enrich_clip_metadata(c, i)
             with queue_worker.gpu_slot():
                 render(p / 'source.mp4', c, p / f'clip-{i}.mp4', tracking=tracking)
@@ -1010,6 +1022,7 @@ def create(
     language: str = Form(''),
     target_length: str = Form('auto'),
     auto_edit: str = Form(''),
+    caption_mode: CaptionMode = Form('auto'),
     team_id: str = Form(''),
     account: dict = Depends(current_account),
 ):
@@ -1042,7 +1055,7 @@ def create(
                 raise HTTPException(422, str(exc))
             return _enqueue_project(
                 downloaded, account=account, words=words, query=query,
-                language=clean_lang, target_length=target_length, source_meta=meta, auto_edit=run_auto_edit,
+                language=clean_lang, target_length=target_length, source_meta=meta, auto_edit=run_auto_edit, caption_mode=caption_mode,
             )
 
     if video is None:
@@ -1068,7 +1081,7 @@ def create(
             raise HTTPException(400, 'Invalid upload')
         return _enqueue_project(
             upload, account=account, words=words, query=query,
-            language=clean_lang, target_length=target_length, auto_edit=run_auto_edit, team_id=clean_team_id,
+            language=clean_lang, target_length=target_length, auto_edit=run_auto_edit, team_id=clean_team_id, caption_mode=caption_mode,
         )
 
 
@@ -1090,7 +1103,7 @@ def import_url(body: UrlImportRequest, account: dict = Depends(current_account))
     return _enqueue_project(
         None, account=account, words=None, query=body.query,
         language=body.language, target_length=body.target_length, source_meta=meta,
-        auto_edit=body.auto_edit, source_url=meta['url'],
+        auto_edit=body.auto_edit, source_url=meta['url'], caption_mode=body.caption_mode,
     )
 
 
@@ -1131,7 +1144,10 @@ def status(id: str, account: dict = Depends(current_account)):
 
 @app.get('/projects/{id}/clips')
 def clips(id: str, account: dict = Depends(current_account)):
-    return clip_list(id, account['id'])
+    items = clip_list(id, account['id'])
+    for item in items:
+        cached_source(ROOT / id / 'source.mp4', item)
+    return items
 
 
 @app.get('/projects/{id}/transcript')
@@ -1342,6 +1358,7 @@ def edit_clip(id: str, index: int, edit: Edit, account: dict = Depends(current_a
     original = clip_list(id, account['id'], require_write=True)
     if not 1 <= index <= len(original):
         raise HTTPException(404, 'Clip not found')
+    inspect_source(ROOT / id / 'source.mp4', original[index - 1])
     clip_src = original[index - 1] if edit.words or edit.caption_cues is not None else _apply_caption_override(ROOT / id, original[index - 1], index)
     spec = prepare(clip_src, edit)
     _attach_logo(spec, account['id'])
@@ -1361,7 +1378,7 @@ def edit_clip(id: str, index: int, edit: Edit, account: dict = Depends(current_a
     stored.pop('tracking', None)
     stored.pop('logo_path', None)
     (p / f'edit-{rev}.json').write_text(json.dumps(stored))
-    resp = {'revision': rev, 'download': f'/projects/{id}/edits/{rev}/download'}
+    resp = {'revision': rev, 'download': f'/projects/{id}/edits/{rev}/download', **policy_fields(stored)}
     if spec.get('encoder'):
         resp['encoder'] = spec['encoder']
     if spec.get('audio_stats'):
@@ -1499,6 +1516,7 @@ def timeline_edit(id: str, index: int, timeline: Timeline, account: dict = Depen
     originals = clip_list(id, account['id'], require_write=True)
     if not 1 <= index <= len(originals):
         raise HTTPException(404, 'Clip not found')
+    inspect_source(ROOT / id / 'source.mp4', originals[index - 1])
     clip_src = originals[index - 1] if timeline.words or timeline.caption_cues is not None else _apply_caption_override(ROOT / id, originals[index - 1], index)
     spec = timeline_spec(clip_src, timeline)
     _attach_logo(spec, account['id'])
@@ -1522,7 +1540,7 @@ def timeline_edit(id: str, index: int, timeline: Timeline, account: dict = Depen
     for part in stored.get('parts', []):
         part.pop('tracking', None)
     (p / f'edit-{rev}.json').write_text(json.dumps(stored))
-    resp = {'revision': rev, 'download': f'/projects/{id}/edits/{rev}/download'}
+    resp = {'revision': rev, 'download': f'/projects/{id}/edits/{rev}/download', **policy_fields(stored)}
     if stored.get('encoder'):
         resp['encoder'] = stored['encoder']
     return resp
@@ -1753,6 +1771,7 @@ def _clip_caption_segments(project_dir: Path, clip: dict, index: int) -> list[di
 
 
 def _apply_caption_override(project_dir: Path, clip: dict, index: int) -> dict:
+    inspect_source(project_dir / 'source.mp4', clip)  # Legacy projects: use original, not edited words.
     override = project_dir / f'captions-{index}.json'
     if not override.is_file():
         return clip

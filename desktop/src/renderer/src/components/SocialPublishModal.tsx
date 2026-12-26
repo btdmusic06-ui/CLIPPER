@@ -94,6 +94,7 @@ export interface SocialPublishModalProps {
   projectId: string;
   clipIndex: number;
   editRevision?: string | null;
+  initialMode?: 'immediate' | 'scheduled';
   initialCaption?: string;
   onClose: () => void;
   onDone?: () => Promise<void> | void;
@@ -106,6 +107,7 @@ export function SocialPublishModal({
   projectId,
   clipIndex,
   editRevision = null,
+  initialMode = 'immediate',
   initialCaption = '',
   onClose,
   onDone,
@@ -146,6 +148,7 @@ export function SocialPublishModal({
     setError('');
     setLoading(true);
     setCopyLoaded(false);
+    setMode(initialMode);
     setScheduledAt(defaultFutureLocal());
     setThumbnailPath(null);
     setThumbnailName('');
@@ -194,7 +197,7 @@ export function SocialPublishModal({
     return () => {
       cancelled = true;
     };
-  }, [open, projectId, clipIndex, initialCaption]);
+  }, [open, projectId, clipIndex, initialCaption, initialMode]);
 
   if (!open) return null;
 
