@@ -98,6 +98,8 @@ describe('format helpers', () => {
   it('does not fabricate engagement scores for deterministic Creative exports', () => {
     expect(computeScoreBreakdown({ scoring_mode: 'creative_photo_video', words: [] })).toBeNull();
     expect(computeScoreBreakdown({ scoring_mode: 'creative_photo_video', score: 95 })).toBeNull();
+    expect(computeScoreBreakdown({ scoring_mode: 'manual_import', words: [] })).toBeNull();
+    expect(computeScoreBreakdown({ scoring_mode: 'manual_import', score: 95 })).toBeNull();
     expect(computeScoreBreakdown({ scoring_mode: 'heuristic', score: 78 })?.overall).toBe(78);
   });
 

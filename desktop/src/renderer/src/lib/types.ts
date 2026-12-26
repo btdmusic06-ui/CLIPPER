@@ -37,6 +37,8 @@ export interface ProjectSummary {
   current_step?: string;
   eta_seconds?: number | null;
   status_message?: string | null;
+  job_id?: string;
+  manual_recovery_available?: boolean;
   title?: string;
   query?: string;
   target_length?: string;
@@ -45,6 +47,15 @@ export interface ProjectSummary {
     source?: { duration?: number; width?: number; height?: number };
     transcription?: Record<string, unknown>;
     auto_edit_error?: string;
+    manual_import?: {
+      reason: 'no_audio' | 'no_speech';
+      source_duration_s: number;
+      editable_duration_s: number;
+      limited: boolean;
+      message: string;
+      auto_edit_skipped?: boolean;
+      recovered_existing_source?: boolean;
+    };
   };
 }
 
@@ -67,6 +78,7 @@ export interface Clip {
   hook_window?: [number, number] | number[];
   tracking?: Tracking;
   scoring_mode?: string;
+  recommended_ratio?: '9:16' | '1:1' | '16:9' | '4:5';
   /** Hook title; may just be the clip's opening words when no model wrote one. */
   title?: string;
   /** 'ai' when a local model wrote the title. */

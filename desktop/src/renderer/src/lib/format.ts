@@ -228,8 +228,8 @@ export function computeScoreBreakdown(clip: {
   hook_window?: [number, number] | number[];
   words?: Array<{ text: string }>;
 }): ScoreBreakdown | null {
-  // Deterministic Creative exports were not analysed for engagement.
-  if (clip.scoring_mode === 'creative_photo_video') return null;
+  // Deterministic exports and unscored manual imports were not analysed for engagement.
+  if (clip.scoring_mode === 'creative_photo_video' || clip.scoring_mode === 'manual_import') return null;
   const base = Number.isFinite(clip.score)
     ? (clip.score as number)
     : Number.isFinite(clip.rank)
