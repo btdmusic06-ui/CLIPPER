@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { normalizeAssets, validEditorAsset, type EditorAsset, type EditorAssetKind } from './mediaTimeline';
 import { hasYouTubeAudience, youtubeAudienceOptions, directMediaImportError } from './youtubeCompliance';
 import type { CaptionMode } from './captionLayer';
 import { assertStudioSocialPlatform, isStudioSocialPlatform, onlyStudioPlatforms } from './studioSocialPlatforms';
@@ -315,11 +316,22 @@ export async function searchVideos(q: string, source: 'youtube' | 'twitch' | 'tw
   throw new Error('Video-page search is unavailable. Upload your own video or import a direct video-file URL.');
 }
 
-export async function saveEdit(projectId: string, index: number, body: unknown, timeline: boolean): Promise<{ revision: string; download: string; source_has_captions?: boolean }> {
+export async function saveEdit(projectId: string, index: number, body: unknown, timeline: boolean): Promise<{ revision: string; download: string; source_has_captions?: boolean; duration?: number }> {
   const path = timeline
     ? `/projects/${projectId}/clips/${index}/timeline`
     : `/projects/${projectId}/clips/${index}/edits`;
   return jsonRequest(path, 'POST', body);
+}
+
+export async function listEditorAssets(projectId: string, signal?: AbortSignal): Promise<EditorAsset[]> {
+  const result = await request<unknown>(`/projects/${projectId}/editor-assets`, { signal });
+  return normalizeAssets(result, projectId);
+}
+export async function uploadEditorAsset(projectId: string, kind: EditorAssetKind, file: File): Promise<EditorAsset> {
+  const form = new FormData(); form.set('kind',kind); form.set('file',file);
+  const result = await request<unknown>(`/projects/${projectId}/editor-assets`, {method:'POST',body:form});
+  if(!validEditorAsset(result,projectId))throw new Error('Editor media response could not be verified.');
+  return result;
 }
 
 export async function exportZip(projectId: string, clips: number[]): Promise<Blob> {

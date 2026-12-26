@@ -125,6 +125,7 @@ export interface Capabilities {
     manual_caption_cues?: boolean;
     source_caption_policy?: boolean;
     source_audio_regions?: boolean;
+    timeline_media?: boolean;
     voice_studio?: boolean;
     background_removal?: boolean;
     caption_translation?: boolean;

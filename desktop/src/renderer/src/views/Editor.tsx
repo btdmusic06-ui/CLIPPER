@@ -49,6 +49,11 @@ import { CaptionLayerControl } from '../components/CaptionLayerControl';
 import { addCaptionLayer, canPreviewCaptionLayer, readCaptionMode, type CaptionMode } from '../lib/captionLayer';
 import { ManualCaptionEditor } from '../components/ManualCaptionEditor';
 import { TimelineTracks } from '../components/TimelineTracks';
+import { EditorMediaBin } from '../components/EditorMediaBin';
+import { MediaSequenceTimeline } from '../components/MediaSequenceTimeline';
+import { MediaSequencePreview } from '../components/MediaSequencePreview';
+import { initialMediaDraft,addAssetToDraft,validateMediaDraft,mediaTotal,hasEnhancedMedia,type MediaDraft,type EditorAsset,type EditorAssetKind } from '../lib/mediaTimeline';
+import '../components/editor-media-timeline.css';
 import { OutputSequenceStrip } from '../components/OutputSequenceStrip';
 import { frameSampleTimes } from '../lib/timelineVisuals';
 import './pro-editor.css';
@@ -100,9 +105,10 @@ import {
 } from '../lib/types';
 
 type Tool = 'properties' | 'style' | 'framing' | 'notes';
-type LeftTab = 'transcript' | 'captions' | 'broll' | 'audio' | 'brand' | 'ai';
+type LeftTab = 'media' | 'transcript' | 'captions' | 'broll' | 'audio' | 'brand' | 'ai';
 
 const LEFT_TABS: Array<{ id: LeftTab; label: string; short: string; icon: typeof Sparkles }> = [
+  { id: 'media', label: 'Project media and export speed', short: 'Media', icon: Film },
   { id: 'transcript', label: 'Edit captions and transcript', short: 'Captions', icon: FileText },
   { id: 'captions', label: 'Caption styles and templates', short: 'Styles', icon: Captions },
   { id: 'broll', label: 'B-Roll', short: 'B-Roll', icon: Clapperboard },
@@ -144,6 +150,8 @@ interface HistorySnapshot {
   selectedSegment: number;
   selectedAudioRegion: number;
   selectedTrack: TrackKind;
+  mediaDraft: MediaDraft|null;
+  mediaPlayhead: number;
   resolution: ExportResolution;
 }
 
@@ -190,6 +198,15 @@ export function Editor({
   const [reframe, setReframe] = useState<Reframe>(DEFAULT_REFRAME);
   const [audio, setAudio] = useState<AudioOptions>(DEFAULT_AUDIO);
   const [segments, setSegments] = useState<Segment[]>([]);
+  const [mediaDraft,setMediaDraft] = useState<MediaDraft|null>(null);
+  const [editorAssets,setEditorAssets] = useState<EditorAsset[]>([]);
+  const [mediaLoading,setMediaLoading] = useState(false);
+  const [mediaAssetsReady,setMediaAssetsReady] = useState(false);
+  const [mediaBusy,setMediaBusy] = useState<EditorAssetKind|null>(null);
+  const [mediaError,setMediaError] = useState('');
+  const [mediaPlayhead,setMediaPlayhead] = useState(0);
+  const [mediaPreviewOpen,setMediaPreviewOpen] = useState(false);
+  const [mediaReload,setMediaReload] = useState(0);
   const [wordEdits, setWordEdits] = useState<string[] | null>(null);
   const [captionCues, setCaptionCues] = useState<CaptionSegmentItem[] | null>(null);
   const [captionMode, setCaptionMode] = useState<CaptionMode>('auto');
@@ -294,6 +311,11 @@ export function Editor({
   const sourcePreview = preview === sourceUrl || cleanCaptionPreview;
   const manualCaptionsSupported = caps?.features?.manual_caption_cues === true;
   const captionPolicySupported = caps?.features?.source_caption_policy === true;
+  const mediaSupported = caps?.features?.timeline_media === true;
+  const mediaBlocked = transition!=='cut'||useIntro||useOutro||brollOn||audio.music||audio.remove_silence||audio.remove_fillers
+    ? 'For an imported-media sequence, choose Cut transition and turn off intro/outro, B-roll, legacy Brand Kit music and automatic pause/filler cuts. Your current settings have not been changed.'
+    : null;
+  const mediaRenderError=mediaDraft&&clip?(!mediaSupported?'Update the local engine to render this media sequence.':mediaBlocked||validateMediaDraft(mediaDraft,editorAssets,clip)):null;
   const captionSourceEvidence = clip?.source_has_captions ?? revisions.find((item) =>
     Number(item.spec?.index) === clipIndex && typeof item.spec?.source_has_captions === 'boolean'
   )?.spec?.source_has_captions as boolean | undefined;
@@ -314,6 +336,17 @@ export function Editor({
   const frames=frameData.key===editKey?frameData.items:[];
   const peaks=peakData.key===editKey?peakData.items:[];
   activeEdit.current = editKey;
+  useEffect(()=>{
+    const controller=new AbortController();setEditorAssets([]);setMediaAssetsReady(false);setMediaError('');setMediaBusy(null);
+    if(!mediaSupported){setMediaLoading(false);return;}
+    setMediaLoading(true);
+    void api.listEditorAssets(projectId,controller.signal).then(assets=>{
+      if(!controller.signal.aborted){setEditorAssets(assets);setMediaAssetsReady(true);}
+    }).catch(error=>{
+      if(!controller.signal.aborted)setMediaError(error instanceof Error?error.message:'Project assets could not be loaded.');
+    }).finally(()=>{if(!controller.signal.aborted)setMediaLoading(false)});
+    return()=>controller.abort();
+  },[projectId,mediaSupported,mediaReload]);
 
   // Audio edits are source-window settings, never offsets into a previous revision.
   useEffect(() => {
@@ -347,9 +380,9 @@ export function Editor({
 
   const captureHistory = useCallback((): HistorySnapshot => ({
     brand, reframe, segments, wordEdits, captionCues, captionMode, ratio, layout, trackOn, audio, transition, useIntro, useOutro,
-    brollOn, brollStart, brollEnd, selectedBroll, selectedSegment, selectedAudioRegion, selectedTrack, resolution,
+    brollOn, brollStart, brollEnd, selectedBroll, selectedSegment, selectedAudioRegion, selectedTrack, mediaDraft, mediaPlayhead, resolution,
   }), [brand, reframe, segments, wordEdits, captionCues, captionMode, ratio, layout, trackOn, audio, transition, useIntro, useOutro,
-    brollOn, brollStart, brollEnd, selectedBroll, selectedSegment, selectedAudioRegion, selectedTrack, resolution]);
+    brollOn, brollStart, brollEnd, selectedBroll, selectedSegment, selectedAudioRegion, selectedTrack, mediaDraft, mediaPlayhead, resolution]);
 
   const restoreHistory = useCallback((snapshot: HistorySnapshot) => {
     setBrand(snapshot.brand); setReframe(snapshot.reframe); setSegments(snapshot.segments);
@@ -359,6 +392,7 @@ export function Editor({
     setBrollStart(snapshot.brollStart); setBrollEnd(snapshot.brollEnd); setSelectedBroll(snapshot.selectedBroll);
     setSelectedSegment(Math.max(0, Math.min(snapshot.selectedSegment, snapshot.segments.length - 1)));
     setSelectedAudioRegion(snapshot.selectedAudioRegion); setSelectedTrack(snapshot.selectedTrack);
+    setMediaDraft(snapshot.mediaDraft);setMediaPlayhead(snapshot.mediaPlayhead);setMediaPreviewOpen(false);
     videoRef.current?.pause();playSegmentRef.current=null;
     setResolution(snapshot.resolution);
   }, []);
@@ -469,6 +503,7 @@ export function Editor({
       setTrackOn(false);
     }
     setSegments([{ start: clip.start, end: clip.end }]);
+    setMediaDraft(null);setMediaPlayhead(0);setMediaPreviewOpen(false);
     setSelectedSegment(0);setSelectedAudioRegion(0);setSelectedTrack('video');playSegmentRef.current=null;desiredSourceSeek.current=null;rawSourceAttempted.current=false;
     setLastRendered(null);
     pendingSourceSeek.current = null;
@@ -779,13 +814,14 @@ export function Editor({
   const selectSegment = (index: number) => {if(rendering||!segments[index])return;setSelectedTrack('video');setSelectedSegment(index);seekSource(segments[index]!.start);};
   const selectTimelinePart=(track:TrackKind,index:number,time:number)=>{if(rendering)return;setSelectedTrack(track);if(track==='video')setSelectedSegment(index);else setSelectedAudioRegion(index);seekSource(time);};
   const applyTimelineChange = useCallback((next: TimelineChange, message: string, seek = false) => {
+    if(mediaDraft){setStatus('Trim, split or reorder picture in the output media sequence.');return;}
     videoRef.current?.pause();playSegmentRef.current=null;pushHistory();setSegments(next.segments);setSelectedTrack('video');setSelectedSegment(next.selected);setStatus(message+' · Save & Render for final video.');if(seek)seekSource(next.segments[next.selected]!.start);
-  }, [pushHistory,seekSource]);
+  }, [pushHistory,seekSource,mediaDraft]);
   const applyAudioChange=useCallback((regions:Segment[],selected:number,message:string)=>{if(!clip||!audioRegionsEditable||renderLock.current)return;videoRef.current?.pause();playSegmentRef.current=null;pushHistory();setSelectedTrack('audio');setSelectedAudioRegion(selected);setAudio(a=>withAudioRegions(a,regions,clip.start,clip.end));setStatus(message+' · Save & Render for final video.');},[clip,audioRegionsEditable,pushHistory]);
   const previewDraftAt=(time:number)=>{if(sourceClockReady){const v=videoRef.current;if(v&&clip){v.pause();v.currentTime=Math.max(0,Math.min(v.duration,time-clip.start));setCurrent(v.currentTime);syncPreviewAudio(v);}}};
   const commitTrackTrim=(track:TrackKind,index:number,edge:TrimEdge,time:number)=>{
     if(!clip||rendering||renderLock.current)return;
-    if(track==='video'){const next=trimVideoEdge(segments,index,edge,time,clip.start,clip.end);if(!next)return;applyTimelineChange(next,'Trimmed video '+edge);seekSource(next.segments[index]![edge]);if(!cleanCaptionPreview&&manualCaptionsSupported)void showCleanCaptionPreview(next.segments[index]![edge]);}
+    if(track==='video'){if(mediaDraft){setStatus('Trim picture in the output sequence.');return;}const next=trimVideoEdge(segments,index,edge,time,clip.start,clip.end);if(!next)return;applyTimelineChange(next,'Trimmed video '+edge);seekSource(next.segments[index]![edge]);if(!cleanCaptionPreview&&manualCaptionsSupported)void showCleanCaptionPreview(next.segments[index]![edge]);}
     else if(audioRegionsEditable){const next=trimAudioEdge(audioRegions,index,edge,time,clip.start,clip.end);if(!next)return;applyAudioChange(next,index,'Trimmed original voice '+edge);seekSource(next[index]![edge]);if(!cleanCaptionPreview&&manualCaptionsSupported)void showCleanCaptionPreview(next[index]![edge]);}
   };
   const splitAtPlayhead = useCallback(() => {
@@ -800,7 +836,7 @@ export function Editor({
     else{const next=trimSource(segments,selectedSegment,edge,time);if(!next){setStatus('Choose a playhead inside the selected video segment, keeping at least 0.5s.');return;}applyTimelineChange(next,`Trimmed video segment ${selectedSegment+1} ${edge}`);}
   };
   const changeSegmentBound = (edge:TrimEdge,value:string) => {
-    if(!clip||rendering||!value.trim()||!segments[selectedSegment])return false;const existing=segments[selectedSegment]!;const part={...existing,[edge]:clip.start+Number(value)};if(existing[edge]===part[edge])return true;
+    if(!clip||rendering||mediaDraft||!value.trim()||!segments[selectedSegment])return false;const existing=segments[selectedSegment]!;const part={...existing,[edge]:clip.start+Number(value)};if(existing[edge]===part[edge])return true;
     const next=setSegmentBounds(segments,selectedSegment,part,clip.start,clip.end);if(!next){setStatus('Choose valid times within the original clip, at least 0.5s apart (120s sequence maximum).');return false;}applyTimelineChange(next,`Updated video segment ${selectedSegment+1} ${edge}`);return true;
   };
   const setTextLayers = (layers: TextOverlay[]) => {
@@ -893,7 +929,7 @@ export function Editor({
     ? activeCaption(captionCues, clip.start + current) : undefined;
 
   const buildEditRequest = (targetRes: ExportResolution) => {
-    if (!clip || captionError) return null;
+    if (!clip || captionError || mediaRenderError) return null;
     const {source_regions,...legacyAudio}=audio;
     const body: Record<string, unknown> = {
       ratio,
@@ -912,8 +948,9 @@ export function Editor({
       ...(wordEdits ? { words: wordEdits } : {}),
       ...(captionCues !== null ? { caption_cues: canonicalCaptionCues(captionCues) } : {}),
     };
-    const timeline = segments.length > 1;
-    if (timeline) body.segments = segments;
+    const timeline = !!mediaDraft || segments.length > 1;
+    if (mediaDraft) {body.segments=mediaDraft.segments;body.audio_tracks=mediaDraft.audio_tracks;}
+    else if (timeline) body.segments = segments;
     else {
       body.start = segments[0]?.start ?? clip.start;
       body.end = segments[0]?.end ?? clip.end;
@@ -922,7 +959,7 @@ export function Editor({
   };
   const draftRequest = buildEditRequest(resolution);
   const renderedCurrent = !!lastRendered && lastRendered.fingerprint === draftRequest?.fingerprint;
-  const timelineDraftActive=!!clip&&(segments.length!==1||segments[0]?.start!==clip.start||segments[0]?.end!==clip.end||manualAudioEdits||audio.mute||audio.remove_silence||audio.remove_fillers||audio.denoise||audio.loudnorm||audio.music);
+  const timelineDraftActive=!!clip&&(!!mediaDraft||segments.length!==1||segments[0]?.start!==clip.start||segments[0]?.end!==clip.end||manualAudioEdits||audio.mute||audio.remove_silence||audio.remove_fillers||audio.denoise||audio.loudnorm||audio.music);
   // Compare the pre-interaction draft and last render, so picture/brand/audio
   // property edits cannot silently publish the old rendition.
   const propertiesChanged=interactionBaseline.current!==null&&interactionBaseline.current!==draftRequest?.fingerprint;
@@ -933,10 +970,9 @@ export function Editor({
     overrideRes?: ExportResolution,
   ): Promise<{ download: string; revision: string; resolution: ExportResolution } | null> {
     if (!clip) return null;
-    if (captionError) {
-      setStatus(captionError);
-      onNotify?.(captionError, 'error');
-      return null;
+    if (captionError || mediaRenderError) {
+      const message=captionError||mediaRenderError||'Draft is invalid.';setStatus(message);
+      onNotify?.(message, 'error');return null;
     }
     const targetRes = overrideRes ?? resolution;
     const gate = isResolutionLocked(targetRes, account ?? null);
@@ -999,7 +1035,7 @@ export function Editor({
       return;
     }
     const request = buildEditRequest(targetRes);
-    if (!request) { if (captionError) onNotify?.(captionError, 'error'); return; }
+    if (!request) { if (captionError||mediaRenderError) onNotify?.(captionError||mediaRenderError||'Draft is invalid.', 'error'); return; }
     let dlUrl = lastRendered?.fingerprint === request.fingerprint ? lastRendered.url : '';
     if (!dlUrl) {
       const rendered = await saveRevision(targetRes);
@@ -1032,6 +1068,47 @@ export function Editor({
         onNotify?.(err instanceof Error ? err.message : 'Export download failed.', 'error');
       }
     }
+  }
+
+  function setMediaSequence(next:MediaDraft,message:string) {
+    if(!clip||!mediaSupported||renderLock.current)return;
+    const err=validateMediaDraft(next,editorAssets,clip);if(err){setStatus(err);return;}
+    videoRef.current?.pause();playSegmentRef.current=null;pushHistory();
+    setMediaDraft(next);setMediaPlayhead(t=>Math.min(t,mediaTotal(next.segments)));setStatus(message+' · Save & Render for final video.');
+  }
+  function enableMediaSequence(){
+    if(!mediaSupported||!clip||rendering||renderLock.current)return;
+    if(mediaBlocked){setStatus(mediaBlocked);return;}
+    if(!mediaDraft)setMediaSequence(initialMediaDraft(segments),'Output media sequence enabled');
+    openMobilePanel('none');
+  }
+  function addEditorAsset(asset:EditorAsset){
+    if(!mediaSupported||!clip||mediaBlocked||rendering||renderLock.current||!editorAssets.some(a=>a.id===asset.id))return;
+    const next=addAssetToDraft(mediaDraft??initialMediaDraft(segments),asset,mediaPlayhead);
+    if(!next){setMediaError(asset.kind==='video'?'No space for another video within the 120 second output or 20-clip limit.':'Move the output playhead earlier or free an audio track.');return}
+    const err=validateMediaDraft(next,editorAssets,clip);if(err){setMediaError(err);return}
+    setMediaError('');setMediaSequence(next,asset.kind==='video'?'Added video to output':'Added audio to output');openMobilePanel('none');
+  }
+  async function importEditorAsset(kind:EditorAssetKind){
+    if(!mediaSupported||mediaBusy||rendering||renderLock.current)return;
+    const scope=projectId;const file=await pickLocalFile(kind);
+    if(!file||!activeEdit.current.startsWith(scope+':'))return;
+    const limit=kind==='video'?200*1024*1024:60*1024*1024;
+    if(file.size<1||file.size>limit){setMediaError('Choose a nonempty '+kind+' file within the upload limit.');return;}
+    setMediaBusy(kind);setMediaError('');
+    try{
+      const asset=await api.uploadEditorAsset(scope,kind,file);
+      if(!activeEdit.current.startsWith(scope+':'))return;
+      setEditorAssets(prev=>[...prev.filter(a=>a.id!==asset.id),asset]);setMediaAssetsReady(true);
+      setStatus('Media imported into this project. Add it to the output sequence.');onNotify?.('Media imported to the project bin.','success');
+    }catch(error){if(activeEdit.current.startsWith(scope+':'))setMediaError(error instanceof Error?error.message:'Media import failed.');}
+    finally{if(activeEdit.current.startsWith(scope+':'))setMediaBusy(null)}
+  }
+  async function openMediaPreview(){
+    if(!mediaDraft||!clip||mediaRenderError||rendering)return;
+    videoRef.current?.pause();playSegmentRef.current=null;
+    const key=editKey;if(mediaDraft.segments.some(seg=>!seg.asset_id)&&!cleanCaptionUrl){await showCleanCaptionPreview(clip.start);}
+    if(activeEdit.current===key&&!renderLock.current)setMediaPreviewOpen(true);
   }
 
   async function uploadAsset(kind: 'logo' | 'intro' | 'outro' | 'music' | 'broll') {
@@ -1133,11 +1210,14 @@ export function Editor({
   const clipRevs = revisions.filter((r) => Number(r.spec?.index) === clipIndex);
   const savedRevision=clipRevs[0];
   const restoreSavedEdit=()=>{
-    if(!clip||!savedRevision||rendering)return;const d=readSavedEditorDraft(savedRevision,clip);
+    if(!clip||!savedRevision||rendering)return;
+    const enhanced=hasEnhancedMedia(savedRevision.spec.editor_draft??savedRevision.spec);
+    if(enhanced&&(!mediaSupported||!mediaAssetsReady)){setStatus('Load the project media bin on a compatible engine before restoring this sequence.');return;}
+    const d=readSavedEditorDraft(savedRevision,clip,editorAssets);
     if(!d){setStatus('Saved edit could not be restored safely. The current draft is unchanged.');return;}
     if(d.audio.source_regions!=null&&!audioRegionsSupported){setStatus('Update the engine to restore saved voice regions.');return;}
     videoRef.current?.pause();pushHistory();kitDefaultsAllowed.current=false;captionDraftTouched.current=true;
-    setSegments(d.segments);setSelectedSegment(0);setSelectedAudioRegion(0);setSelectedTrack('video');setAudio(d.audio);setBrand(d.brand);setReframe(d.reframe);setRatio(d.ratio);setLayout(d.reframe.mode==='split'?'Split':d.reframe.mode==='fit'?'Fit':'Fill');setTrackOn(d.reframe.mode==='auto');setTransition(d.transition);setCaptionMode(d.captionMode);setCaptionCues(d.captionCues);setWordEdits(d.wordEdits);setUseIntro(d.useIntro);setUseOutro(d.useOutro);setBrollOn(d.brollOn);setBrollStart(d.brollStart);setBrollEnd(d.brollEnd);setSelectedBroll(d.selectedBroll);setResolution(d.resolution);setLastRendered(null);seekSource(d.segments[0]!.start);
+    setSegments(d.segments);setMediaDraft(d.mediaDraft);setMediaPlayhead(0);setMediaPreviewOpen(false);setSelectedSegment(0);setSelectedAudioRegion(0);setSelectedTrack('video');setAudio(d.audio);setBrand(d.brand);setReframe(d.reframe);setRatio(d.ratio);setLayout(d.reframe.mode==='split'?'Split':d.reframe.mode==='fit'?'Fit':'Fill');setTrackOn(d.reframe.mode==='auto');setTransition(d.transition);setCaptionMode(d.captionMode);setCaptionCues(d.captionCues);setWordEdits(d.wordEdits);setUseIntro(d.useIntro);setUseOutro(d.useOutro);setBrollOn(d.brollOn);setBrollStart(d.brollStart);setBrollEnd(d.brollEnd);setSelectedBroll(d.selectedBroll);setResolution(d.resolution);setLastRendered(null);seekSource(d.segments[0]!.start);
     setStatus(d.legacy?'Restored available source bounds and settings from the older revision. Undo returns to your previous draft.':'Saved edit restored. Undo returns to your previous draft.');
   };
   const styleNote = addsCaptions
@@ -1148,7 +1228,7 @@ export function Editor({
   const aspectCss = ratio.replace(':', ' / ');
 
   return (
-    <div className="pro-editor" data-mobile-panel={mobilePanel}
+    <div className="pro-editor" data-mobile-panel={mobilePanel} data-media-mode={!!mediaDraft}
          onPointerDownCapture={captureFirstInteraction}
          onKeyDownCapture={captureFirstInteraction}>
       {/* TOP STUDIO BAR */}
@@ -1328,15 +1408,17 @@ export function Editor({
                 <div className="my-1 border-t border-white/[0.07]" />
                 <button
                   type="button"
+                  disabled={!!mediaDraft||rendering}
+                  title={mediaDraft?'XML export does not support the mixed-media sequence; render MP4 instead.':undefined}
                   onClick={() => {
-                    setExportOpen(false);
+                    if(mediaDraft)return;setExportOpen(false);
                     void api
                       .exportXml(projectId, clipIndex, { segments, ratio, fps: 30 })
                       .then((blob) => api.downloadBlob(blob, `clipper-${shortId(projectId)}-clip-${clipIndex}.xml`));
                   }}
                   className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-zinc-100 hover:bg-white/[0.07]"
                 >
-                  <span>Premiere / Resolve XML</span>
+                  <span>{mediaDraft?'XML unavailable for mixed media':'Premiere / Resolve XML'}</span>
                   <span className="font-mono text-[10px] text-zinc-500">FCPXML</span>
                 </button>
                 {manualCaptionsSupported ? (['srt', 'vtt'] as const).map((format) => (
@@ -1392,7 +1474,7 @@ export function Editor({
         <aside ref={toolPaneRef} className="pro-pane pro-tools flex min-h-0 flex-col overflow-hidden border border-white/[0.07] bg-layer-1" aria-label="Editing tools">
           <div className="pro-panel-heading"><span>EDITING TOOLS</span><small>Media &amp; text</small></div>
           <div className="flex gap-0.5 border-b border-white/[0.07] p-1">
-            {LEFT_TABS.map((item) => (
+            {LEFT_TABS.filter(item=>item.id!=='media'||mediaSupported||!!mediaDraft).map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -1407,6 +1489,7 @@ export function Editor({
               </button>
             ))}
           </div>
+          {leftTab === 'media' && (mediaSupported||mediaDraft) ? <div className="flex-1 min-h-0 overflow-y-auto p-3"><EditorMediaBin assets={editorAssets} loading={mediaLoading} busy={mediaBusy} error={mediaError} blocked={!mediaSupported?'Update the engine to edit imported media.':mediaBlocked} active={!!mediaDraft} onUpload={kind=>void importEditorAsset(kind)} onAdd={addEditorAsset} onEnable={enableMediaSequence} onReload={()=>setMediaReload(n=>n+1)}/></div> : null}
           {leftTab === 'transcript' ? (
             <div className="flex flex-1 min-h-0 flex-col p-3 gap-2">
               {clip && captionPolicySupported && <CaptionLayerControl mode={captionMode} sourceHasCaptions={captionSourceEvidence} disabled={rendering}
@@ -2525,7 +2608,7 @@ export function Editor({
                 value={playbackRate}
                 onChange={(e) => setPlaybackRate(Number(e.target.value))}
                 className="rounded-lg border border-white/10 bg-black/60 px-2 py-1 font-mono text-[11px] text-zinc-200 outline-none"
-                title="Playback speed"
+                title="Source preview speed only. Use Media & speed for export speed." aria-label="Source preview speed"
               >
                 {[0.5, 1, 1.25, 1.5, 2].map((r) => (
                   <option key={r} value={r}>
@@ -2571,18 +2654,18 @@ export function Editor({
                 <div><small>Selected track</small><strong>{selectedTrack==='video'?'Video '+(selectedSegment+1):'Voice '+(selectedAudioRegion+1)}</strong><span>{selectedTrack==='video'?(segments[selectedSegment]?'Source cut':'No selected segment'):(selectedAudio?'Original audio region':'No retained voice')}</span></div>
               </div>
               <div className="pro-inspector-section">
-                <p className="pro-inspector-label">Source timing (seconds)</p>
+                <p className="pro-inspector-label">Source timing (seconds)</p>{mediaDraft&&selectedTrack==='video'&&<p className="text-[11px] text-sky-300">Picture timing is editable in the output media sequence below.</p>}
                 {selectedTrack==='video'&&segments[selectedSegment]?<div className="grid grid-cols-2 gap-2">{(['start','end'] as const).map(edge=>{
                   const part=segments[selectedSegment]!,value=Number((part[edge]-clip.start).toFixed(2));
                   return <label key={selectedSegment+'-'+edge+'-'+value} className="pro-field">{edge==='start'?'In point':'Out point'}
-                    <input type="number" step={.05} min={0} max={clip.end-clip.start} defaultValue={value} disabled={rendering} aria-label={'Segment '+edge+' source seconds'}
+                    <input type="number" step={.05} min={0} max={clip.end-clip.start} defaultValue={value} disabled={rendering||!!mediaDraft} aria-label={'Segment '+edge+' source seconds'}
                        onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} onBlur={e=>{if(!changeSegmentBound(edge,e.currentTarget.value))e.currentTarget.value=String(value);}}/>
                   </label>;
                 })}</div>:selectedTrack==='audio'&&selectedAudio?<div className="grid grid-cols-2 gap-2">{(['start','end'] as const).map(edge=><label key={selectedAudioRegion+'-'+edge+'-'+selectedAudio[edge]} className="pro-field">{edge==='start'?'In point':'Out point'}<input type="number" min={0} max={sourceAudioDuration} step={.05} defaultValue={Number((selectedAudio[edge]-clip.start).toFixed(3))} disabled={!audioRegionsEditable} aria-label={'Selected voice '+edge+' seconds'} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} onBlur={e=>{const n=Number(e.currentTarget.value);if(Number.isFinite(n))commitTrackTrim('audio',selectedAudioRegion,edge,clip.start+n);}}/></label>)}</div>:<p className="text-zinc-400">Select a video cut or voice region on the timeline.</p>}
                 <div className="pro-duration"><span>Retained duration</span><strong>{(selectedTrack==='video'?(segments[selectedSegment]?segments[selectedSegment].end-segments[selectedSegment].start:0):selectedAudio?selectedAudio.end-selectedAudio.start:0).toFixed(2)}s</strong></div>
                 <div className="pro-two-actions">
-                  <button type="button" disabled={rendering||!sourceClockReady||(selectedTrack==='video'?!segments[selectedSegment]:!audioRegionsEditable||!selectedAudio)} onClick={()=>trimAtPlayhead('start')} title="Trim start to playhead">Set in</button>
-                  <button type="button" disabled={rendering||!sourceClockReady||(selectedTrack==='video'?!segments[selectedSegment]:!audioRegionsEditable||!selectedAudio)} onClick={()=>trimAtPlayhead('end')} title="Trim end to playhead">Set out</button>
+                  <button type="button" disabled={rendering||!sourceClockReady||(selectedTrack==='video'?(!!mediaDraft||!segments[selectedSegment]):!audioRegionsEditable||!selectedAudio)} onClick={()=>trimAtPlayhead('start')} title="Trim start to playhead">Set in</button>
+                  <button type="button" disabled={rendering||!sourceClockReady||(selectedTrack==='video'?(!!mediaDraft||!segments[selectedSegment]):!audioRegionsEditable||!selectedAudio)} onClick={()=>trimAtPlayhead('end')} title="Trim end to playhead">Set out</button>
                 </div>
               </div>
               {selectedTrack==='audio'?<div className="pro-inspector-section space-y-2">
@@ -3001,12 +3084,13 @@ export function Editor({
             <Redo2 className="h-3.5 w-3.5" />
           </button>
           <div className="mx-1 h-4 w-px bg-white/10" />
-          <button type="button" disabled={rendering || !sourceClockReady || (selectedTrack==='audio'&&(!audioRegionsEditable||!selectedAudio))} onClick={splitAtPlayhead} title="Split selected track at playhead (S)" aria-label={selectedTrack==='video'?'Split video':'Split voice'} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-100 hover:bg-white/[0.07]">
+          {mediaSupported&&<button type="button" disabled={rendering} onClick={()=>openLeftTool('media')} className="inline-flex items-center gap-1 rounded-md border border-sky-400/25 bg-sky-400/10 px-2 py-1 text-[11px] font-semibold text-sky-200"><Film className="h-3.5 w-3.5"/>Media &amp; speed</button>}
+          <button type="button" disabled={rendering || !sourceClockReady || (selectedTrack==='video'&&!!mediaDraft) || (selectedTrack==='audio'&&(!audioRegionsEditable||!selectedAudio))} onClick={splitAtPlayhead} title="Split selected track at playhead (S)" aria-label={selectedTrack==='video'?'Split video':'Split voice'} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-100 hover:bg-white/[0.07]">
             <Scissors className="h-3.5 w-3.5 text-sky-300" /> <span>{selectedTrack==='video'?'Split video':'Split voice'}</span>
           </button>
           <button
             type="button"
-            disabled={rendering || (selectedTrack==='video'?(segments.length<2||!segments[selectedSegment]):(!audioRegionsEditable||!selectedAudio))}
+            disabled={rendering || (selectedTrack==='video'?(!!mediaDraft||segments.length<2||!segments[selectedSegment]):(!audioRegionsEditable||!selectedAudio))}
             title="Delete selected track region" aria-label={selectedTrack==='video'?'Delete video':'Delete voice'}
             onClick={deleteSelected}
             className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-200 hover:bg-white/[0.07] disabled:opacity-30"
@@ -3052,14 +3136,14 @@ export function Editor({
         </div>
 
         {timelineOpen&&clip?<div className="pro-sequence">
-          <OutputSequenceStrip parts={segments} lower={clip.start} upper={clip.end} frames={frames} selected={selectedTrack==='video'?selectedSegment:-1} disabled={rendering} onSelect={selectSegment} onMove={moveSelected}/>
+          {mediaDraft?<MediaSequenceTimeline draft={mediaDraft} assets={editorAssets} clip={clip} playhead={mediaPlayhead} onPlayhead={setMediaPlayhead} disabled={rendering} blocked={mediaRenderError} onCommit={setMediaSequence} onReset={()=>{if(!rendering){pushHistory();setMediaDraft(null);setMediaPlayhead(0);setStatus('Returned to source-only edit. Undo restores mixed media.');}}} onPreview={()=>void openMediaPreview()} previewReady={mediaSupported&&!captionPreviewBusy} onMediaBin={()=>openLeftTool('media')} zoom={zoom}/>:<OutputSequenceStrip parts={segments} lower={clip.start} upper={clip.end} frames={frames} selected={selectedTrack==='video'?selectedSegment:-1} disabled={rendering} onSelect={selectSegment} onMove={moveSelected}/>}
           <div className="pro-source-heading">
-            <div><strong>Source trim</strong><span className={'pro-track-status '+(selectedTrack==='audio'?'voice':'video')}>{selectedTrack==='video'?'Video selected':'Voice selected'}</span><small>{sourcePreview?(sourceClockReady?'Original source clock':'Source timing unavailable'):renderedCurrent?'Rendered preview':'Older preview'}</small></div>
+            <div><strong>{mediaDraft?'Original source reference':'Source trim'}</strong><span className={'pro-track-status '+(selectedTrack==='audio'?'voice':'video')}>{selectedTrack==='video'?'Video selected':'Voice selected'}</span><small>{sourcePreview?(sourceClockReady?'Original source clock':'Source timing unavailable'):renderedCurrent?'Rendered preview':'Older preview'}</small></div>
             <div>{!sourceClockReady&&<button type="button" disabled={rendering||captionPreviewBusy} onClick={()=>returnToSource(segments[selectedSegment]?.start??clip.start)}>Return to source</button>}{manualAudioEdits&&<button type="button" disabled={rendering} onClick={resetSourceAudio}>Reset voice</button>}{savedRevision&&<button type="button" disabled={rendering} onClick={restoreSavedEdit}>Restore saved edit</button>}</div>
           </div>
-          <TimelineTracks lower={clip.start} upper={clip.end} current={clip.start+current} sourceReady={sourceClockReady} videoParts={segments} audioParts={audioRegions} frames={frames} peaks={peaks} selectedTrack={selectedTrack} selectedVideo={selectedSegment} selectedAudio={selectedAudioRegion} audioEditable={audioRegionsEditable} audioMuted={audio.mute} disabled={rendering} zoom={zoom} captionStyle={brand.style} captionItems={timelineCaptionItems} captionMode={!addsCaptions?'preserved':timelineCaptionItems.length?'generated':'none'} onCaptionSelect={()=>openLeftTool('transcript')} broll={brollOn?{start:brollStart,end:brollEnd}:null} onSelect={selectTimelinePart} onSeek={seekSource} onDragStart={selectTimelinePart} onPreviewSeek={previewDraftAt} onTrim={commitTrackTrim}/>
+          <TimelineTracks lower={clip.start} upper={clip.end} current={clip.start+current} sourceReady={sourceClockReady} videoParts={segments} audioParts={audioRegions} frames={frames} peaks={peaks} selectedTrack={selectedTrack} selectedVideo={selectedSegment} selectedAudio={selectedAudioRegion} audioEditable={audioRegionsEditable} videoEditable={!mediaDraft} audioMuted={audio.mute} disabled={rendering} zoom={zoom} captionStyle={brand.style} captionItems={timelineCaptionItems} captionMode={!addsCaptions?'preserved':timelineCaptionItems.length?'generated':'none'} onCaptionSelect={()=>openLeftTool('transcript')} broll={brollOn?{start:brollStart,end:brollEnd}:null} onSelect={selectTimelinePart} onSeek={seekSource} onDragStart={selectTimelinePart} onPreviewSeek={previewDraftAt} onTrim={commitTrackTrim}/>
           <div className="pro-timeline-footer">
-            <span>Drag edge handles to trim · Split/Delete use selected track · Output order excludes final transitions</span>
+            <span>{mediaDraft?'Original source clock: captions and voice edits here; picture cuts, speed and added audio above.':'Drag edge handles to trim · Split/Delete use selected track · Output order excludes final transitions'}</span>
             {!audioRegionsSupported?<span className="warn">Update engine for voice-region edits</span>:!audioRegionsEditable&&!rendering?<span className="warn">Disable pause/filler cuts to trim voice</span>:pendingEditRender?<span className="warn">Draft · Save &amp; Render</span>:<span>Source time · {sourceClockReady?'Draft playback':'Preview only'}</span>}
           </div>
         </div>:null}
@@ -3071,6 +3155,7 @@ export function Editor({
         <button type="button" aria-pressed={mobilePanel==='inspector'} onClick={()=>openMobilePanel('inspector')}><SlidersHorizontal size={19}/>Inspector</button>
       </nav>
 
+      {mediaPreviewOpen&&mediaDraft&&clip&&<MediaSequencePreview key={editKey+'-output'} draft={mediaDraft} assets={editorAssets} clip={clip} sourceUrl={cleanCaptionUrl||sourceUrl} sourceAudio={audio} sourceRegions={audioRegions} startTime={mediaPlayhead} onClose={()=>setMediaPreviewOpen(false)}/>}
       <QuickScheduleModal
         open={scheduleOpen}
         projectId={projectId}
