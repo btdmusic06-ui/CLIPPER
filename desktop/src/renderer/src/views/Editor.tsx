@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   AudioLines,
@@ -48,12 +48,16 @@ import { CaptionStylePreview } from '../components/CaptionStylePreview';
 import { CaptionLayerControl } from '../components/CaptionLayerControl';
 import { addCaptionLayer, canPreviewCaptionLayer, readCaptionMode, type CaptionMode } from '../lib/captionLayer';
 import { ManualCaptionEditor } from '../components/ManualCaptionEditor';
+import { TimelineTracks } from '../components/TimelineTracks';
+import { readSavedEditorDraft } from '../lib/timelineRestore';
+import { sourceAudioRegions,withAudioRegions,hasSourceAudioEdits,splitAudioRegion,deleteAudioRegion,trimAudioEdge,trimVideoEdge,sourceAudioPreviewGain,playbackPart,nextPlaybackPart,type TrackKind,type TrimEdge } from '../lib/timelineEditing';
 import { QuickScheduleModal } from '../components/QuickScheduleModal';
 import { SocialPublishModal } from '../components/SocialPublishModal';
 import { UpgradeResolutionModal } from '../components/UpgradeResolutionModal';
 import * as api from '../lib/api';
 import { EDITOR_OPTIONAL_TIMEOUT_MS, loadEditorCore, withEditorDeadline } from '../lib/editorLoad';
-import { activeCaption, canonicalCaptionCues, captionRenderFingerprint, confirmsRenderedCaptionCues, readSavedCaptionCues, validateCaptionCues } from '../lib/manualCaptions';
+import { deleteSegment, editFingerprint, moveSegment, setSegmentBounds, splitSource, trimSource, type TimelineChange } from '../lib/editState';
+import { activeCaption, canonicalCaptionCues, readSavedCaptionCues, validateCaptionCues } from '../lib/manualCaptions';
 import { pickLocalFile, shareOrSaveVideoBlob } from '../lib/files';
 import {
   CAPTION_PRESET_META,
@@ -65,7 +69,6 @@ import {
   isResolutionLocked,
   RESOLUTION_OPTIONS,
   shortId,
-  splitSegment,
 } from '../lib/format';
 import {
   DEFAULT_AUDIO,
@@ -88,6 +91,7 @@ import {
   type Reframe,
   type Revision,
   type Segment,
+  type TextOverlay,
   type ThumbnailItem,
   type Tracking,
 } from '../lib/types';
@@ -121,6 +125,21 @@ interface HistorySnapshot {
   wordEdits: string[] | null;
   captionCues: CaptionSegmentItem[] | null;
   captionMode: CaptionMode;
+  ratio: string;
+  layout: 'Fill' | 'Split' | 'Fit';
+  trackOn: boolean;
+  audio: AudioOptions;
+  transition: 'cut' | 'fade' | 'zoom';
+  useIntro: boolean;
+  useOutro: boolean;
+  brollOn: boolean;
+  brollStart: number;
+  brollEnd: number;
+  selectedBroll: string;
+  selectedSegment: number;
+  selectedAudioRegion: number;
+  selectedTrack: TrackKind;
+  resolution: ExportResolution;
 }
 
 export function Editor({
@@ -144,8 +163,9 @@ export function Editor({
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const timelineRef = useRef<HTMLDivElement | null>(null);
-  const scrubbingRef = useRef(false);
+  const playSegmentRef = useRef<number | null>(null);
+  const desiredSourceSeek = useRef<number | null>(null);
+  const rawSourceAttempted=useRef(false);
   const dragLogo = useRef<{ ox: number; oy: number; sx: number; sy: number; mode: 'move' | 'resize' } | null>(null);
 
   const [project, setProject] = useState<ProjectSummary | null>(null);
@@ -172,13 +192,9 @@ export function Editor({
   const [captionPreviewBusy, setCaptionPreviewBusy] = useState(false);
   const captionPreviewAbort = useRef<AbortController | null>(null);
   const captionDraftTouched = useRef(false);
-  const activeEdit = useRef('');
-  const pendingSourceSeek = useRef<number | null>(null);
-  const renderLock = useRef(false);
-  const [lastRendered, setLastRendered] = useState<{ fingerprint: string; url: string; revision: string } | null>(null);
   const [tracking, setTracking] = useState<Tracking | null>(null);
   const [preview, setPreview] = useState('');
-  const [status, setStatus] = useState('Loading studioâ€¦');
+  const [status, setStatus] = useState('Loading studio…');
   const [rendering, setRendering] = useState(false);
 
   const [tool, setTool] = useState<Tool>('style');
@@ -206,9 +222,14 @@ export function Editor({
   const [resolution, setResolution] = useState<ExportResolution>(
     account?.entitlements?.max_resolution === '720p' ? '720p' : '1080p',
   );
-  const [renderedResolution, setRenderedResolution] = useState<ExportResolution>(
-    account?.entitlements?.max_resolution === '720p' ? '720p' : '1080p',
-  );
+  const [lastRendered, setLastRendered] = useState<{ fingerprint: string; url: string; revision: string } | null>(null);
+  const [selectedSegment, setSelectedSegment] = useState(0);
+  const [selectedAudioRegion, setSelectedAudioRegion] = useState(0);
+  const [selectedTrack, setSelectedTrack] = useState<TrackKind>('video');
+  const [assetEpoch, setAssetEpoch] = useState(0);
+  const activeEdit = useRef('');
+  const renderLock = useRef(false);
+  const pendingSourceSeek = useRef<number | null>(null);
   const userPickedResRef = useRef(false);
   const kitDefaultsAllowed = useRef(true);
   const [upgradePrompt, setUpgradePrompt] = useState<{
@@ -254,16 +275,12 @@ export function Editor({
   const sourceUrl = `/projects/${projectId}/clips/${clipIndex}/download`;
   const cleanCaptionPreview = !!cleanCaptionUrl && preview === cleanCaptionUrl;
   const sourcePreview = preview === sourceUrl || cleanCaptionPreview;
-  const sourceClockReady = sourcePreview && !!clip && Number.isFinite(duration) && Math.abs(duration - (clip.end - clip.start)) <= 0.3;
-  const editKey = `${projectId}:${clipIndex}`;
-  activeEdit.current = editKey;
   const manualCaptionsSupported = caps?.features?.manual_caption_cues === true;
   const captionPolicySupported = caps?.features?.source_caption_policy === true;
   const captionSourceEvidence = clip?.source_has_captions ?? revisions.find((item) =>
     Number(item.spec?.index) === clipIndex && typeof item.spec?.source_has_captions === 'boolean'
   )?.spec?.source_has_captions as boolean | undefined;
   const addsCaptions = addCaptionLayer(captionMode, captionSourceEvidence);
-  const showCaptionLayer = canPreviewCaptionLayer(cleanCaptionPreview && sourceClockReady, liveCaptionPreview, captionMode, captionSourceEvidence);
   const captionError = captionCues !== null && clip
     ? !manualCaptionsSupported ? 'Update the video engine to render manual captions, or return to auto captions.' : validateCaptionCues(captionCues, clip)
     : '';
@@ -272,6 +289,33 @@ export function Editor({
     const latest = revisions.find((item) => Number(item.spec?.index) === clipIndex);
     return readSavedCaptionCues(latest?.spec?.caption_cues, clip);
   }, [clip, clipIndex, revisions, manualCaptionsSupported]);
+  const sourceClockReady = sourcePreview && !!clip && Number.isFinite(duration) && Math.abs(duration - (clip.end - clip.start)) <= 0.3;
+  const showCaptionLayer = canPreviewCaptionLayer(cleanCaptionPreview && sourceClockReady, liveCaptionPreview, captionMode, captionSourceEvidence);
+  const editKey = `${projectId}:${clipIndex}`;
+  activeEdit.current = editKey;
+
+  // Audio edits are source-window settings, never offsets into a previous revision.
+  useEffect(() => {
+    setAudio((prev) => ({
+      ...prev,
+      source_regions: null,
+      source_start: null,
+      source_end: null,
+      source_gain_db: 0,
+      source_fade_in_s: 0,
+      source_fade_out_s: 0,
+    }));
+  }, [projectId, clipIndex]);
+  const sourceAudioDuration = clip ? clip.end - clip.start : 0;
+  const audioRegionsSupported = caps?.features?.source_audio_regions === true;
+  const manualAudioEdits = hasSourceAudioEdits(audio);
+  const audioRegionsEditable = audioRegionsSupported && !audio.remove_silence && !audio.remove_fillers && !rendering;
+  const audioRegions = useMemo(() => clip ? sourceAudioRegions(audio,clip.start,clip.end) : [], [audio,clip]);
+  const selectedAudio = audioRegions[selectedAudioRegion];
+  const sourceAudioIn = Math.max(0, (selectedAudio?.start ?? clip?.start ?? 0) - (clip?.start ?? 0));
+  const sourceAudioOut = Math.max(sourceAudioIn, (selectedAudio?.end ?? clip?.start ?? 0) - (clip?.start ?? 0));
+  const sourceAudioLength = audioRegions.length ? Math.min(...audioRegions.map(r=>r.end-r.start)) : 0;
+  const maxSourceFade = (other: number) => Math.min(30, Math.max(0, Math.floor((sourceAudioLength - other) * 100) / 100));
   const words = useMemo(() => {
     if (!clip) return [];
     return clip.words.map((word, index) => ({ ...word, text: wordEdits?.[index] ?? word.text }));
@@ -279,42 +323,45 @@ export function Editor({
 
   const breakdown = useMemo(() => (clip ? computeScoreBreakdown(clip) : null), [clip]);
 
+  const captureHistory = useCallback((): HistorySnapshot => ({
+    brand, reframe, segments, wordEdits, captionCues, captionMode, ratio, layout, trackOn, audio, transition, useIntro, useOutro,
+    brollOn, brollStart, brollEnd, selectedBroll, selectedSegment, selectedAudioRegion, selectedTrack, resolution,
+  }), [brand, reframe, segments, wordEdits, captionCues, captionMode, ratio, layout, trackOn, audio, transition, useIntro, useOutro,
+    brollOn, brollStart, brollEnd, selectedBroll, selectedSegment, selectedAudioRegion, selectedTrack, resolution]);
+
+  const restoreHistory = useCallback((snapshot: HistorySnapshot) => {
+    setBrand(snapshot.brand); setReframe(snapshot.reframe); setSegments(snapshot.segments);
+    setWordEdits(snapshot.wordEdits); setCaptionCues(snapshot.captionCues); setCaptionMode(snapshot.captionMode); setRatio(snapshot.ratio); setLayout(snapshot.layout);
+    setTrackOn(snapshot.trackOn); setAudio(snapshot.audio); setTransition(snapshot.transition);
+    setUseIntro(snapshot.useIntro); setUseOutro(snapshot.useOutro); setBrollOn(snapshot.brollOn);
+    setBrollStart(snapshot.brollStart); setBrollEnd(snapshot.brollEnd); setSelectedBroll(snapshot.selectedBroll);
+    setSelectedSegment(Math.max(0, Math.min(snapshot.selectedSegment, snapshot.segments.length - 1)));
+    setSelectedAudioRegion(snapshot.selectedAudioRegion); setSelectedTrack(snapshot.selectedTrack);
+    videoRef.current?.pause();playSegmentRef.current=null;
+    setResolution(snapshot.resolution);
+  }, []);
+
   const pushHistory = useCallback(() => {
-    setPast((prev) => [...prev.slice(-19), { brand, reframe, segments, wordEdits, captionCues, captionMode }]);
+    const snapshot = captureHistory();
+    setPast((prev) => [...prev.slice(-19), snapshot]);
     setFuture([]);
-  }, [brand, reframe, segments, wordEdits, captionCues, captionMode]);
+  }, [captureHistory]);
 
   const undo = useCallback(() => {
-    setPast((prev) => {
-      const last = prev[prev.length - 1];
-      if (!last) return prev;
-      setFuture((f) => [{ brand, reframe, segments, wordEdits, captionCues, captionMode }, ...f.slice(0, 19)]);
-      setBrand(last.brand);
-      setReframe(last.reframe);
-      setSegments(last.segments);
-      setWordEdits(last.wordEdits);
-      setCaptionCues(last.captionCues);
-      setCaptionMode(last.captionMode);
-      captionDraftTouched.current = true;
-      return prev.slice(0, -1);
-    });
-  }, [brand, reframe, segments, wordEdits, captionCues, captionMode]);
+    const last = past[past.length - 1];
+    if (!last) return;
+    setFuture((prev) => [captureHistory(), ...prev.slice(0, 19)]);
+    setPast(past.slice(0, -1));
+    restoreHistory(last);
+  }, [past, captureHistory, restoreHistory]);
 
   const redo = useCallback(() => {
-    setFuture((prev) => {
-      const next = prev[0];
-      if (!next) return prev;
-      setPast((p) => [...p.slice(-19), { brand, reframe, segments, wordEdits, captionCues, captionMode }]);
-      setBrand(next.brand);
-      setReframe(next.reframe);
-      setSegments(next.segments);
-      setWordEdits(next.wordEdits);
-      setCaptionCues(next.captionCues);
-      setCaptionMode(next.captionMode);
-      captionDraftTouched.current = true;
-      return prev.slice(1);
-    });
-  }, [brand, reframe, segments, wordEdits, captionCues, captionMode]);
+    const next = future[0];
+    if (!next) return;
+    setPast((prev) => [...prev.slice(-19), captureHistory()]);
+    setFuture(future.slice(1));
+    restoreHistory(next);
+  }, [future, captureHistory, restoreHistory]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -322,7 +369,7 @@ export function Editor({
     kitDefaultsAllowed.current = true;
     setBootLoading(true);
     setBootError('');
-    setStatus('Loading studioâ€¦');
+    setStatus('Loading studio…');
     setProject(null);
     setClips([]);
     setRevisions([]);
@@ -367,7 +414,6 @@ export function Editor({
   useEffect(() => {
     if (!userPickedResRef.current && account?.entitlements?.max_resolution === '720p' && account?.entitlements?.enforced !== false) {
       setResolution('720p');
-      setRenderedResolution('720p');
     }
   }, [account?.entitlements?.max_resolution, account?.entitlements?.enforced]);
 
@@ -395,6 +441,11 @@ export function Editor({
   useEffect(() => {
     if (!clip) return;
     setSegments([{ start: clip.start, end: clip.end }]);
+    setSelectedSegment(0);setSelectedAudioRegion(0);setSelectedTrack('video');playSegmentRef.current=null;desiredSourceSeek.current=null;rawSourceAttempted.current=false;
+    setLastRendered(null);
+    pendingSourceSeek.current = null;
+    setBrollStart(0);
+    setBrollEnd(Math.min(2, clip.end - clip.start));
     setWordEdits(null);
     setCaptionCues(null);
     setCaptionMode(readCaptionMode(clip.caption_mode));
@@ -405,32 +456,26 @@ export function Editor({
     captionPreviewAbort.current = null;
     setCaptionPreviewBusy(false);
     setLiveCaptionPreview(false);
-    setLastRendered(null);
-    pendingSourceSeek.current = null;
     setPast([]);
     setFuture([]);
-    setDuration(0);
     setPreview(`/projects/${projectId}/clips/${clipIndex}/download`);
-    setRenderedResolution('720p');
     // A suggested clip title is metadata, not a banner the user chose to add.
-    setBrand((prev) => ({ ...prev, hook_text: '' }));
+    setBrand((prev) => ({ ...prev, hook_text: '', text_overlays: [] }));
     setThumbHeadline(clipHookTitle(clip).slice(0, 48));
     setCurrent(0);
     void api.socialCopy(projectId, clipIndex).then(setSocial).catch(() => setSocial(null));
     void api.listClipComments(projectId, clipIndex).then(setComments).catch(() => setComments([]));
   }, [clip, clipIndex, projectId]);
 
-  // A framing ratio change refreshes tracking without discarding caption or timeline edits.
   useEffect(() => {
     if (!clip) return;
     let cancelled = false;
+    setTracking(null);
     void api.getTracking(projectId, clipIndex, ratio).then((value) => {
       if (!cancelled) setTracking(value);
     }).catch(() => { if (!cancelled) setTracking(null); });
     return () => { cancelled = true; };
   }, [clip, clipIndex, projectId, ratio]);
-
-  useEffect(() => () => { captionPreviewAbort.current?.abort(); }, [editKey]);
 
   useEffect(() => {
     if (leftTab !== 'ai') return;
@@ -447,8 +492,11 @@ export function Editor({
     if (videoRef.current) videoRef.current.playbackRate = playbackRate;
   }, [playbackRate, preview]);
 
+  useEffect(() => () => captionPreviewAbort.current?.abort(), []);
+
   // Decode waveform peaks
   useEffect(() => {
+    setPeaks([]);
     if (!preview) return;
     let cancelled = false;
     const controller = new AbortController();
@@ -485,6 +533,7 @@ export function Editor({
 
   // Capture filmstrip thumbnails using an off-screen video so playback/playhead is never hijacked
   useEffect(() => {
+    setFrames([]);
     if (!preview) return;
     let cancelled = false;
     const probe = document.createElement('video');
@@ -525,7 +574,6 @@ export function Editor({
     const onMeta = () => {
       if (cancelled) return;
       setDuration((prev) => (prev > 0 ? prev : probe.duration || 0));
-      if (sourcePreview) setBrollEnd((prev) => Math.min(probe.duration || 2, prev > 0 ? prev : 2));
       void capture();
     };
     probe.addEventListener('loadedmetadata', onMeta);
@@ -537,111 +585,45 @@ export function Editor({
     };
   }, [preview]);
 
-  // Smooth 60fps playhead sync while video is playing
-  useEffect(() => {
-    if (!playing) return;
-    let rafId = 0;
-    const tick = () => {
-      const video = videoRef.current;
-      if (video && !scrubbingRef.current) {
-        setCurrent(video.currentTime);
-      }
-      rafId = window.requestAnimationFrame(tick);
-    };
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [playing]);
-
-  const splitAtPlayhead = useCallback(() => {
-    const playhead = (clip?.start ?? 0) + (videoRef.current?.currentTime ?? current);
-    const next = splitSegment(segments, playhead);
-    if (!next) {
-      setStatus('Move the playhead at least 0.50s inside a segment to split.');
-      onNotify?.('Move playhead at least 0.5s inside a segment to split.', 'info');
-      return;
-    }
-    pushHistory();
-    setSegments(next);
-    setStatus(`Split into ${next.length} segments`);
-  }, [clip, current, segments, pushHistory, onNotify]);
-
-  // Keyboard shortcuts
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const tag = (event.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (event.target as HTMLElement | null)?.isContentEditable) {
-        return;
-      }
-      if (event.code === 'Space') {
-        event.preventDefault();
-        const video = videoRef.current;
-        if (!video) return;
-        if (video.paused) void video.play();
-        else video.pause();
-      } else if (event.key === 's' || event.key === 'S') {
-        if (!event.metaKey && !event.ctrlKey) {
-          event.preventDefault();
-          splitAtPlayhead();
-        }
-      } else if (event.key === 'ArrowLeft') {
-        event.preventDefault();
-        if (videoRef.current) videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 2);
-      } else if (event.key === 'ArrowRight') {
-        event.preventDefault();
-        if (videoRef.current) videoRef.current.currentTime = Math.min(duration || 9999, videoRef.current.currentTime + 2);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [duration, splitAtPlayhead]);
-
-  const activeWordIdx = useMemo(() => {
-    const abs = (clip?.start ?? 0) + current;
-    return words.findIndex((w) => abs >= w.start && abs <= w.end);
-  }, [words, clip, current]);
-
-  const activeWord = activeWordIdx >= 0 ? words[activeWordIdx] : undefined;
-
-  const captionWindow = useMemo(() => {
-    if (captionCues !== null || !words.length || !sourcePreview) return { slice: [] as string[], activePos: 0 };
-    const abs = (clip?.start ?? 0) + current;
-    let center = activeWordIdx;
-    if (center < 0) {
-      let lastIdx = -1;
-      for (let i = 0; i < words.length; i += 1) {
-        const w = words[i];
-        if (w && w.start <= abs) lastIdx = i;
-        else break;
-      }
-      const lastWord = lastIdx >= 0 ? words[lastIdx] : undefined;
-      if (!lastWord || abs - lastWord.end > 1.5) {
-        return { slice: [] as string[], activePos: 0 };
-      }
-      center = lastIdx;
-    }
-    const start = Math.max(0, center - 1);
-    const slice = words.slice(start, start + 4).map((w) => w.text);
-    return { slice, activePos: Math.max(0, center - start) };
-  }, [words, activeWordIdx, clip, current, sourcePreview, captionCues]);
-  const manualActiveCue = captionCues !== null && cleanCaptionPreview && sourceClockReady && clip
-    ? activeCaption(captionCues, clip.start + current) : undefined;
-
-  function seekSource(absolute: number) {
+  const syncPreviewAudio=useCallback((video:HTMLVideoElement)=>{
+    const gain=sourceClockReady&&clip?sourceAudioPreviewGain(audioRegions,clip.start+video.currentTime,audio):sourcePreview&&audio.mute?0:1;
+    video.muted=gain<=0;try{video.volume=Math.max(0,Math.min(1,gain));}catch{/* Some mobile browsers limit programmatic volume; mute still auditions removed regions. */}
+  },[sourceClockReady,clip,audioRegions,audio,sourcePreview]);
+  useEffect(()=>{const video=videoRef.current;if(video)syncPreviewAudio(video);},[syncPreviewAudio,preview]);
+  function startDraftPlayback(video:HTMLVideoElement){
+    if(sourceClockReady&&clip&&segments.length){const abs=clip.start+video.currentTime;const i=playbackPart(segments,abs,selectedSegment);const part=segments[i]!;playSegmentRef.current=i;if(abs<part.start||abs>=part.end-.001)video.currentTime=part.start-clip.start;}
+    else playSegmentRef.current=null;
+    syncPreviewAudio(video);setPlaying(true);
+  }
+  function finishDraftPlayback(video:HTMLVideoElement){
+    if(sourceClockReady&&clip&&playSegmentRef.current!==null){const next=nextPlaybackPart(segments,playSegmentRef.current,clip.start+video.currentTime+.02);if(next&&!next.stop){playSegmentRef.current=next.index;video.currentTime=next.sourceTime-clip.start;syncPreviewAudio(video);void video.play().catch(()=>setPlaying(false));return;}}
+    playSegmentRef.current=null;setPlaying(false);
+  }
+  // Source-clock playback follows ordered retained video segments and region-gated voice.
+  useEffect(()=>{
+    if(!playing)return;let raf=0;
+    const tick=()=>{const video=videoRef.current;if(video&&!video.seeking){
+      if(sourceClockReady&&clip&&playSegmentRef.current!==null){const next=nextPlaybackPart(segments,playSegmentRef.current,clip.start+video.currentTime);if(next){playSegmentRef.current=next.index;if(next.stop){video.pause();video.currentTime=Math.max(0,next.sourceTime-clip.start);playSegmentRef.current=null;}else{const target=next.sourceTime-clip.start;if(Math.abs(video.currentTime-target)>.025)video.currentTime=target;}}}
+      syncPreviewAudio(video);setCurrent(video.currentTime);
+    }raf=window.requestAnimationFrame(tick);};raf=window.requestAnimationFrame(tick);return()=>window.cancelAnimationFrame(raf);
+  },[playing,sourceClockReady,clip,segments,syncPreviewAudio]);
+  const seekSource = useCallback((sourceTime: number) => {
     if (!clip) return;
-    const next = Math.max(0, Math.min(clip.end - clip.start, absolute - clip.start));
-    const video = videoRef.current;
-    if (sourceClockReady && video) {
-      video.currentTime = next;
-      setCurrent(next);
+    const next = Math.max(0, Math.min(clip.end-clip.start,sourceTime - clip.start));
+    desiredSourceSeek.current=next;playSegmentRef.current=null;
+    if (sourcePreview && videoRef.current && videoRef.current.readyState >= 1) {
+      videoRef.current.pause();
+      videoRef.current.currentTime = Math.min(videoRef.current.duration || next, next);
+      setCurrent(videoRef.current.currentTime);
     } else {
-      video?.pause();
+      videoRef.current?.pause();
       pendingSourceSeek.current = next;
       setDuration(0);
       setPreview(cleanCaptionUrl || sourceUrl);
     }
-  }
+  }, [clip, sourcePreview, sourceUrl, cleanCaptionUrl]);
 
-  async function showCleanCaptionPreview() {
+  async function showCleanCaptionPreview(sourceTime?: number) {
     if (!clip || !manualCaptionsSupported || renderLock.current || captionPreviewAbort.current) return;
     if (cleanCaptionPreview) {
       setLiveCaptionPreview(addsCaptions);
@@ -651,14 +633,15 @@ export function Editor({
     const controller = new AbortController();
     captionPreviewAbort.current = controller;
     setCaptionPreviewBusy(true);
-    const sourcePosition = sourceClockReady ? current : Math.max(0, (captionCues?.[0]?.start ?? clip.start) - clip.start);
+    const sourcePosition = sourceTime!==undefined?Math.max(0,Math.min(clip.end-clip.start,sourceTime-clip.start)):sourceClockReady ? current : Math.max(0, (captionCues?.[0]?.start ?? clip.start) - clip.start);
+    desiredSourceSeek.current=sourcePosition;
     try {
       const expected = `/projects/${projectId}/clips/${clipIndex}/caption-preview`;
       const result = cleanCaptionUrl ? { download: cleanCaptionUrl } : await api.prepareCaptionPreview(projectId, clipIndex, controller.signal);
       if (controller.signal.aborted || activeEdit.current !== key || renderLock.current) return;
       if (result.download !== expected) throw new Error('Unexpected preview response');
       videoRef.current?.pause();
-      pendingSourceSeek.current = sourcePosition;
+      pendingSourceSeek.current = desiredSourceSeek.current ?? sourcePosition;
       setDuration(0);
       setCleanCaptionUrl(expected);
       setPreview(expected);
@@ -676,6 +659,16 @@ export function Editor({
       }
     }
   }
+
+  const returnToSource=(sourceTime:number)=>{
+    if(cleanCaptionPreview&&sourceClockReady){seekSource(sourceTime);return;}
+    if(manualCaptionsSupported){void showCleanCaptionPreview(sourceTime);return;}
+    seekSource(sourceTime);
+  };
+  useEffect(()=>{
+    if(!clip||rendering||!sourcePreview||cleanCaptionPreview||sourceClockReady||duration<=0||!manualCaptionsSupported||rawSourceAttempted.current)return;
+    rawSourceAttempted.current=true;void showCleanCaptionPreview(clip.start+(desiredSourceSeek.current??0));
+  },[clip,rendering,sourcePreview,cleanCaptionPreview,sourceClockReady,duration,manualCaptionsSupported]);
 
   function cancelCaptionPreview() {
     captionPreviewAbort.current?.abort();
@@ -706,40 +699,134 @@ export function Editor({
     setStatus(!addsCaptions ? 'Transcript changed. Save & Render to update the subtitle files; original video text stays unchanged.' : next === null ? 'Auto captions restored. Save & Render to apply.' : 'Manual subtitles changed. Save & Render to apply.');
   }
 
-  function seekByClientX(clientX: number) {
-    const bar = timelineRef.current;
-    const video = videoRef.current;
-    if (!bar || !video || !duration) return;
-    const rect = bar.getBoundingClientRect();
-    const ratioPos = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    const nextTime = ratioPos * duration;
-    video.currentTime = nextTime;
-    setCurrent(nextTime);
-  }
+  const selectSegment = (index: number) => {if(rendering||!segments[index])return;setSelectedTrack('video');setSelectedSegment(index);seekSource(segments[index]!.start);};
+  const selectTimelinePart=(track:TrackKind,index:number,time:number)=>{if(rendering)return;setSelectedTrack(track);if(track==='video')setSelectedSegment(index);else setSelectedAudioRegion(index);seekSource(time);};
+  const applyTimelineChange = useCallback((next: TimelineChange, message: string, seek = false) => {
+    videoRef.current?.pause();playSegmentRef.current=null;pushHistory();setSegments(next.segments);setSelectedTrack('video');setSelectedSegment(next.selected);setStatus(message+' · Save & Render for final video.');if(seek)seekSource(next.segments[next.selected]!.start);
+  }, [pushHistory,seekSource]);
+  const applyAudioChange=useCallback((regions:Segment[],selected:number,message:string)=>{if(!clip||!audioRegionsEditable||renderLock.current)return;videoRef.current?.pause();playSegmentRef.current=null;pushHistory();setSelectedTrack('audio');setSelectedAudioRegion(selected);setAudio(a=>withAudioRegions(a,regions,clip.start,clip.end));setStatus(message+' · Save & Render for final video.');},[clip,audioRegionsEditable,pushHistory]);
+  const previewDraftAt=(time:number)=>{if(sourceClockReady){const v=videoRef.current;if(v&&clip){v.pause();v.currentTime=Math.max(0,Math.min(v.duration,time-clip.start));setCurrent(v.currentTime);syncPreviewAudio(v);}}};
+  const commitTrackTrim=(track:TrackKind,index:number,edge:TrimEdge,time:number)=>{
+    if(!clip||rendering||renderLock.current)return;
+    if(track==='video'){const next=trimVideoEdge(segments,index,edge,time,clip.start,clip.end);if(!next)return;applyTimelineChange(next,'Trimmed video '+edge);seekSource(next.segments[index]![edge]);if(!cleanCaptionPreview&&manualCaptionsSupported)void showCleanCaptionPreview(next.segments[index]![edge]);}
+    else if(audioRegionsEditable){const next=trimAudioEdge(audioRegions,index,edge,time,clip.start,clip.end);if(!next)return;applyAudioChange(next,index,'Trimmed original voice '+edge);seekSource(next[index]![edge]);if(!cleanCaptionPreview&&manualCaptionsSupported)void showCleanCaptionPreview(next[index]![edge]);}
+  };
+  const splitAtPlayhead = useCallback(() => {
+    if(renderLock.current||!clip||!sourceClockReady||!videoRef.current||!Number.isFinite(videoRef.current.duration)||Math.abs(videoRef.current.duration-(clip.end-clip.start))>.3){setStatus('Return to the original source to split at the playhead.');return;}
+    const playhead=clip.start+(videoRef.current?.currentTime??current);
+    if(selectedTrack==='audio'){if(!audioRegionsEditable){setStatus('Disable automatic pause/filler cuts or update the engine to split original voice.');return;}const next=splitAudioRegion(audioRegions,playhead,selectedAudioRegion);if(!next){setStatus('Move the playhead at least 0.1s inside a voice region to split.');return;}applyAudioChange(next.regions,next.selected,'Split voice region');return;}
+    const next=splitSource(segments,playhead,selectedSegment);if(!next){setStatus('Move the source playhead at least 0.50s inside a video segment to split.');onNotify?.('A video split needs at least 0.5s on both sides.','info');return;}applyTimelineChange(next,`Split into ${next.segments.length} video segments`);
+  },[clip,current,segments,selectedSegment,sourceClockReady,applyTimelineChange,onNotify,selectedTrack,audioRegionsEditable,audioRegions,selectedAudioRegion,applyAudioChange]);
+  const trimAtPlayhead=(edge:TrimEdge)=>{
+    if(!clip||!sourceClockReady||rendering||!videoRef.current)return;const time=clip.start+videoRef.current.currentTime;
+    if(selectedTrack==='audio'){if(!selectedAudio||time<=selectedAudio.start||time>=selectedAudio.end){setStatus('Choose a playhead inside the selected voice region.');return;}commitTrackTrim('audio',selectedAudioRegion,edge,time);}
+    else{const next=trimSource(segments,selectedSegment,edge,time);if(!next){setStatus('Choose a playhead inside the selected video segment, keeping at least 0.5s.');return;}applyTimelineChange(next,`Trimmed video segment ${selectedSegment+1} ${edge}`);}
+  };
+  const changeSegmentBound = (edge:TrimEdge,value:string) => {
+    if(!clip||rendering||!value.trim()||!segments[selectedSegment])return false;const existing=segments[selectedSegment]!;const part={...existing,[edge]:clip.start+Number(value)};if(existing[edge]===part[edge])return true;
+    const next=setSegmentBounds(segments,selectedSegment,part,clip.start,clip.end);if(!next){setStatus('Choose valid times within the original clip, at least 0.5s apart (120s sequence maximum).');return false;}applyTimelineChange(next,`Updated video segment ${selectedSegment+1} ${edge}`);return true;
+  };
+  const setTextLayers = (layers: TextOverlay[]) => {
+    if (renderLock.current) return;
+    pushHistory();
+    setBrand((prev) => ({ ...prev, text_overlays: layers }));
+  };
+  const addTextLayer = () => {
+    if (!clip || (brand.text_overlays?.length ?? 0) >= 12) return;
+    const start = sourceClockReady ? Math.min(clip.end - 0.5, clip.start + current) : clip.start;
+    setTextLayers([...(brand.text_overlays ?? []), { start: Math.max(clip.start, start), end: Math.min(clip.end, start + 3), text: 'New text', position: 'middle', color: '#ffffff', font_size: 52 }]);
+  };
+  const patchTextLayer = (index: number, patch: Partial<TextOverlay>, history = true) => {
+    if (renderLock.current) return;
+    const layers = brand.text_overlays ?? [];
+    const next = layers.map((layer, i) => i === index ? { ...layer, ...patch } : layer);
+    if (history) setTextLayers(next);
+    else setBrand((prev) => ({ ...prev, text_overlays: next }));
+  };
+  const moveSelected = (offset: -1 | 1) => {
+    if (rendering) return;
+    const next = moveSegment(segments, selectedSegment, offset);
+    if (next) applyTimelineChange(next, 'Reordered segment in output sequence', true);
+  };
+  const deleteSelected = () => {
+    if(rendering)return;
+    if(selectedTrack==='audio'){const next=deleteAudioRegion(audioRegions,selectedAudioRegion);if(next)applyAudioChange(next.regions,next.selected,'Removed selected voice region');return;}
+    const next=deleteSegment(segments,selectedSegment);if(next)applyTimelineChange(next,'Deleted selected video segment',true);
+  };
+  const resetSourceAudio=()=>{if(rendering||!clip)return;pushHistory();setAudio(a=>({...a,source_regions:null,source_start:null,source_end:null,source_gain_db:0,source_fade_in_s:0,source_fade_out_s:0}));setSelectedAudioRegion(0);setStatus('Original voice track restored.');};
 
-  function handleTimelineMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
-    scrubbingRef.current = true;
-    seekByClientX(event.clientX);
-    const onMove = (e: MouseEvent) => {
-      if (scrubbingRef.current) seekByClientX(e.clientX);
+  // Keyboard shortcuts
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (event.target as HTMLElement | null)?.isContentEditable) {
+        return;
+      }
+      if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='z'){event.preventDefault();if(event.shiftKey)redo();else undo();return;}
+      if (event.code === 'Space') {
+        event.preventDefault();
+        const video = videoRef.current;
+        if (!video) return;
+        if (video.paused) void video.play();
+        else video.pause();
+      } else if (event.key === 's' || event.key === 'S') {
+        if (!event.metaKey && !event.ctrlKey) {
+          event.preventDefault();
+          splitAtPlayhead();
+        }
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        if (videoRef.current) videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 2);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        if (videoRef.current) videoRef.current.currentTime = Math.min(duration || 9999, videoRef.current.currentTime + 2);
+      }
     };
-    const onUp = () => {
-      scrubbingRef.current = false;
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-  }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [duration, splitAtPlayhead,undo,redo]);
 
-  function buildEditRequest(targetRes: ExportResolution) {
+  const activeWordIdx = useMemo(() => {
+    if (!sourcePreview) return -1;
+    const abs = (clip?.start ?? 0) + current;
+    return words.findIndex((w) => abs >= w.start && abs <= w.end);
+  }, [words, clip, current, sourcePreview]);
+
+  const activeWord = activeWordIdx >= 0 ? words[activeWordIdx] : undefined;
+
+  const captionWindow = useMemo(() => {
+    if (captionCues !== null || !words.length || !sourcePreview) return { slice: [] as string[], activePos: 0 };
+    const abs = (clip?.start ?? 0) + current;
+    let center = activeWordIdx;
+    if (center < 0) {
+      let lastIdx = -1;
+      for (let i = 0; i < words.length; i += 1) {
+        const w = words[i];
+        if (w && w.start <= abs) lastIdx = i;
+        else break;
+      }
+      const lastWord = lastIdx >= 0 ? words[lastIdx] : undefined;
+      if (!lastWord || abs - lastWord.end > 1.5) {
+        return { slice: [] as string[], activePos: 0 };
+      }
+      center = lastIdx;
+    }
+    const start = Math.max(0, center - 1);
+    const slice = words.slice(start, start + 4).map((w) => w.text);
+    return { slice, activePos: Math.max(0, center - start) };
+  }, [words, activeWordIdx, clip, current, sourcePreview, captionCues]);
+  const manualActiveCue = captionCues !== null && cleanCaptionPreview && sourceClockReady && clip
+    ? activeCaption(captionCues, clip.start + current) : undefined;
+
+  const buildEditRequest = (targetRes: ExportResolution) => {
     if (!clip || captionError) return null;
+    const {source_regions,...legacyAudio}=audio;
     const body: Record<string, unknown> = {
       ratio,
       resolution: targetRes,
       brand,
       reframe,
-      audio,
+      audio:audioRegionsSupported?{...legacyAudio,source_regions:source_regions??null}:legacyAudio,
       transition,
       use_intro: useIntro,
       use_outro: useOutro,
@@ -757,20 +844,17 @@ export function Editor({
       body.start = segments[0]?.start ?? clip.start;
       body.end = segments[0]?.end ?? clip.end;
     }
-    return { body, timeline, fingerprint: captionRenderFingerprint(projectId, clipIndex, { body, timeline }) };
-  }
-
-  const renderedCurrent = !!lastRendered
-    && buildEditRequest(resolution)?.fingerprint === lastRendered.fingerprint;
-
-  function hasCaptionDraft() {
-    return captionDraftTouched.current || captionCues !== null || wordEdits !== null;
-  }
+    return { body, timeline, fingerprint: editFingerprint(projectId, clipIndex, { body, assetEpoch }) };
+  };
+  const draftRequest = buildEditRequest(resolution);
+  const renderedCurrent = !!lastRendered && lastRendered.fingerprint === draftRequest?.fingerprint;
+  const timelineDraftActive=!!clip&&(segments.length!==1||segments[0]?.start!==clip.start||segments[0]?.end!==clip.end||manualAudioEdits||audio.mute||audio.remove_silence||audio.remove_fillers||audio.denoise||audio.loudnorm||audio.music);
+  const pendingEditRender=!renderedCurrent&&(timelineDraftActive||captionCues!==null||captionDraftTouched.current||wordEdits!==null);
 
   async function saveRevision(
     overrideRes?: ExportResolution,
   ): Promise<{ download: string; revision: string; resolution: ExportResolution } | null> {
-    if (!clip || renderLock.current) return null;
+    if (!clip) return null;
     if (captionError) {
       setStatus(captionError);
       onNotify?.(captionError, 'error');
@@ -788,54 +872,35 @@ export function Editor({
       return null;
     }
     const request = buildEditRequest(targetRes);
-    if (!request) return null;
+    if (!request || renderLock.current) return null;
     const { body, timeline, fingerprint } = request;
-    const key = editKey;
-    const expected = captionCues === null ? null : canonicalCaptionCues(captionCues);
+    const capturedKey = editKey;
     captionPreviewAbort.current?.abort();
     captionPreviewAbort.current = null;
     setCaptionPreviewBusy(false);
     renderLock.current = true;
     setRendering(true);
-    setStatus(targetRes === '1440p' || targetRes === '4k' ? `Rendering ${targetRes === '4k' ? '4K UHD' : '1440p (2K)'}â€¦` : 'Rendering revisionâ€¦');
+    setStatus(targetRes === '1440p' || targetRes === '4k' ? `Rendering ${targetRes === '4k' ? '4K UHD' : '1440p (2K)'}…` : 'Rendering revision…');
     try {
       const result = await api.saveEdit(projectId, clipIndex, body, timeline);
-      if (activeEdit.current !== key) return null;
-      let refreshed: Revision[] | null = null;
-      try {
-        refreshed = await withEditorDeadline(
-          (signal) => api.getRevisions(projectId, signal),
-          new AbortController().signal,
-          EDITOR_OPTIONAL_TIMEOUT_MS,
-        );
-      } catch {
-        if (expected !== null) throw new Error('The render returned, but the engine did not confirm your manual captions. Retry Save & Render.');
-      }
-      if (activeEdit.current !== key) return null;
-      // Do not trust an old engine which accepts but silently ignores caption_cues.
-      if (expected !== null && !confirmsRenderedCaptionCues(
-        refreshed?.find((item) => item.revision === result.revision)?.spec?.caption_cues, expected, clip,
-      )) {
-        throw new Error('The engine did not save your manual captions. The draft is still here; update the engine and retry.');
-      }
+      if (activeEdit.current !== capturedKey) return null;
       pendingSourceSeek.current = null;
-      setDuration(0);
       setLastRendered({ fingerprint, url: result.download, revision: result.revision });
       setPreview(result.download);
       setLiveCaptionPreview(false);
       setResolution(targetRes);
-      setRenderedResolution(targetRes);
-      if (refreshed) setRevisions(refreshed);
+      const refreshed = await api.getRevisions(projectId).catch(() => null);
+      if (activeEdit.current !== capturedKey) return null;
+      if (refreshed?.some((item) => item.revision === result.revision)) setRevisions(refreshed);
       else setRevisions((previous) => [{ revision: result.revision, download: result.download, spec: { ...body, index: clipIndex, ...(typeof result.source_has_captions === 'boolean' ? { source_has_captions: result.source_has_captions } : {}) } }, ...previous.filter((r) => r.revision !== result.revision)]);
       setStatus(`Saved revision ${shortId(result.revision)} (${targetRes === '4k' ? '4K' : targetRes})`);
       onNotify?.(`Revision ${shortId(result.revision)} rendered in ${targetRes === '4k' ? '4K UHD' : targetRes}.`, 'success');
       return { download: result.download, revision: result.revision, resolution: targetRes };
     } catch (error) {
-      if (activeEdit.current !== key) return null;
       if (error instanceof api.ApiError && error.code === 'upgrade_required') {
         const reqPlan = error.requiredPlan === 'starter' ? 'starter' : 'pro';
         setUpgradePrompt({ resolution: targetRes, requiredPlan: reqPlan, upgradeUrl: error.upgradeUrl });
-        setStatus(`Upgrade to ${reqPlan === 'pro' ? 'Pro' : 'Starter'} for ${targetRes === '4k' ? '4K UHD' : targetRes} export`);
+        setStatus(`Upgrade to ${reqPlan === 'pro' ? 'Pro' : 'Starter'} for ${targetRes === '4k' ? '4K' : targetRes} export`);
         return null;
       }
       const msg = error instanceof Error ? error.message : 'Render failed';
@@ -858,8 +923,6 @@ export function Editor({
     const request = buildEditRequest(targetRes);
     if (!request) { if (captionError) onNotify?.(captionError, 'error'); return; }
     let dlUrl = lastRendered?.fingerprint === request.fingerprint ? lastRendered.url : '';
-    // Keep historical-revision export for an untouched draft; never use it for new caption edits.
-    if (!dlUrl && !hasCaptionDraft() && !lastRendered && preview.includes('/edits/') && renderedResolution === targetRes) dlUrl = preview;
     if (!dlUrl) {
       const rendered = await saveRevision(targetRes);
       if (!rendered) return;
@@ -898,8 +961,8 @@ export function Editor({
     if (!file) return;
     try {
       const updated = await api.uploadBrandAsset(kind, file);
-      setLastRendered(null);
       setKit(updated);
+      setAssetEpoch((v) => v + 1);
       if (kind === 'broll') {
         setSelectedBroll(updated.assets.broll || '');
         if (updated.assets.broll) setBrollOn(true);
@@ -930,10 +993,7 @@ export function Editor({
 
   async function exportCaptionFile(format: 'srt' | 'vtt') {
     setExportOpen(false);
-    if (!manualCaptionsSupported || captionError) {
-      if (captionError) onNotify?.(captionError, 'error');
-      return;
-    }
+    if (!manualCaptionsSupported) return;
     const revision = renderedCurrent ? lastRendered?.revision : (await saveRevision())?.revision;
     if (!revision) return;
     try {
@@ -947,7 +1007,8 @@ export function Editor({
   async function exportAllClips() {
     setExportOpen(false);
     if (captionError) { onNotify?.(captionError, 'error'); return; }
-    if (!renderedCurrent && (hasCaptionDraft() || lastRendered) && !(await saveRevision())) return;
+    // The bundle uses latest saved revisions, so never export a stale caption draft.
+    if (!renderedCurrent && (timelineDraftActive || captionDraftTouched.current || captionCues !== null || wordEdits !== null || lastRendered) && !(await saveRevision())) return;
     try {
       const blob = await api.exportZip(projectId, clips.map((_, i) => i + 1));
       api.downloadBlob(blob, `clipper-${shortId(projectId)}.zip`);
@@ -970,7 +1031,7 @@ export function Editor({
   }
 
   if (bootLoading || bootError || !project || project.status !== 'complete' || !clip) {
-    const message = bootLoading ? 'Opening your clipâ€¦' : bootError || status || 'The selected clip is not ready.';
+    const message = bootLoading ? 'Opening your clip…' : bootError || status || 'The selected clip is not ready.';
     return (
       <section className="mx-auto mt-8 max-w-2xl rounded-2xl border border-white/10 bg-layer-1 p-6 space-y-4"
                aria-busy={bootLoading} aria-live="polite">
@@ -992,14 +1053,21 @@ export function Editor({
   }
 
   const clipRevs = revisions.filter((r) => Number(r.spec?.index) === clipIndex);
-  const playheadPct = duration > 0 ? Math.max(0, Math.min(100, (current / duration) * 100)) : 0;
+  const savedRevision=clipRevs[0];
+  const restoreSavedEdit=()=>{
+    if(!clip||!savedRevision||rendering)return;const d=readSavedEditorDraft(savedRevision,clip);
+    if(!d){setStatus('Saved edit could not be restored safely. The current draft is unchanged.');return;}
+    if(d.audio.source_regions!=null&&!audioRegionsSupported){setStatus('Update the engine to restore saved voice regions.');return;}
+    videoRef.current?.pause();pushHistory();kitDefaultsAllowed.current=false;captionDraftTouched.current=true;
+    setSegments(d.segments);setSelectedSegment(0);setSelectedAudioRegion(0);setSelectedTrack('video');setAudio(d.audio);setBrand(d.brand);setReframe(d.reframe);setRatio(d.ratio);setLayout(d.reframe.mode==='split'?'Split':d.reframe.mode==='fit'?'Fit':'Fill');setTrackOn(d.reframe.mode==='auto');setTransition(d.transition);setCaptionMode(d.captionMode);setCaptionCues(d.captionCues);setWordEdits(d.wordEdits);setUseIntro(d.useIntro);setUseOutro(d.useOutro);setBrollOn(d.brollOn);setBrollStart(d.brollStart);setBrollEnd(d.brollEnd);setSelectedBroll(d.selectedBroll);setResolution(d.resolution);setLastRendered(null);seekSource(d.segments[0]!.start);
+    setStatus(d.legacy?'Restored available source bounds and settings from the older revision. Undo returns to your previous draft.':'Saved edit restored. Undo returns to your previous draft.');
+  };
   const styleNote = addsCaptions
     ? <p className="text-[11px] leading-relaxed text-zinc-400">Choose a style, then Save &amp; Render to update the video.</p>
     : <div className="rounded-lg border border-white/10 p-2 text-[11px] leading-relaxed text-zinc-300">Styles apply only to new CLIPEX subtitles, not text in the original footage.
         <button type="button" onClick={() => setLeftTab('transcript')} className="ml-1 text-sky-300 underline">Choose subtitle layer</button>
       </div>;
   const aspectCss = ratio.replace(':', ' / ');
-  const totalClipSpan = Math.max(0.1, (clip?.end ?? 1) - (clip?.start ?? 0));
 
   return (
     <div className="flex min-h-[calc(100dvh-1rem)] flex-col gap-1.5 lg:h-[calc(100dvh-1rem)] lg:overflow-hidden"
@@ -1019,18 +1087,20 @@ export function Editor({
 
           <select
             value={clipIndex}
+            disabled={rendering}
             onChange={(e) => setClipIndex(Number(e.target.value))}
             className="max-w-[155px] xl:max-w-[210px] truncate rounded-xl border border-white/10 bg-black/70 px-2 py-1.5 text-xs font-medium text-white outline-none focus:border-violet-500/60"
           >
             {clips.map((item, idx) => (
               <option key={idx + 1} value={idx + 1}>
-                #{idx + 1} Â· Score {item.score ?? 'â€”'} â€” {clipHookTitle(item).slice(0, 32)}
+                #{idx + 1} · Score {item.score ?? '—'} — {clipHookTitle(item).slice(0, 32)}
               </option>
             ))}
           </select>
 
           <select
             value={preview}
+            disabled={rendering}
             onChange={(e) => {
               const nextUrl = e.target.value;
               captionPreviewAbort.current?.abort();
@@ -1038,17 +1108,8 @@ export function Editor({
               setCaptionPreviewBusy(false);
               pendingSourceSeek.current = null;
               setDuration(0);
-              setLiveCaptionPreview(false);
               setPreview(nextUrl);
-              const found = clipRevs.find((r) => r.download === nextUrl);
-              if (!hasCaptionDraft()) setCaptionMode(readCaptionMode(found?.spec?.caption_mode ?? clip?.caption_mode));
-              const revRes = found?.spec?.resolution;
-              if (revRes === '720p' || revRes === '1080p' || revRes === '1440p' || revRes === '4k') {
-                setRenderedResolution(revRes);
-                setResolution(revRes);
-              } else {
-                setRenderedResolution('720p');
-              }
+              setStatus(nextUrl === sourceUrl ? 'Original source preview' : 'Viewing revision only; Export uses the current edit draft.');
             }}
             className="hidden xl:block rounded-xl border border-white/10 bg-black/70 px-2.5 py-1.5 font-mono text-[11px] text-zinc-300 outline-none"
             title="Revision history"
@@ -1102,18 +1163,18 @@ export function Editor({
             aria-label="Export resolution"
           >
             <option value="720p">720p</option>
-            <option value="1080p">{isResolutionLocked('1080p', account ?? null).locked ? '1080p Â· Starter' : '1080p'}</option>
-            <option value="1440p">{isResolutionLocked('1440p', account ?? null).locked ? '1440p Â· Pro' : '1440p (2K)'}</option>
-            <option value="4k">{isResolutionLocked('4k', account ?? null).locked ? '4K Â· Pro' : '4K UHD'}</option>
+            <option value="1080p">{isResolutionLocked('1080p', account ?? null).locked ? '1080p · Starter' : '1080p'}</option>
+            <option value="1440p">{isResolutionLocked('1440p', account ?? null).locked ? '1440p · Pro' : '1440p (2K)'}</option>
+            <option value="4k">{isResolutionLocked('4k', account ?? null).locked ? '4K · Pro' : '4K UHD'}</option>
           </select>
 
           <button
             type="button"
-            onClick={() => {
-              if ((hasCaptionDraft() || lastRendered) && !renderedCurrent) { onNotify?.('Save & Render captions before publishing.', 'info'); return; }
-              setPublishMode('immediate');
-              setPublishOpen(true);
-            }}
+              onClick={() => {
+                if (pendingEditRender) { setStatus('Save & Render current video, voice and caption edits before publishing.');onNotify?.('Save & Render your edits before publishing.', 'info'); return; }
+                setPublishMode('immediate');
+                setPublishOpen(true);
+              }}
             className="hidden sm:inline-flex items-center gap-1 rounded-xl bg-white px-2.5 py-1.5 text-xs font-semibold text-black hover:bg-zinc-200"
           >
             <Send className="h-3.5 w-3.5" /> Publish
@@ -1121,16 +1182,15 @@ export function Editor({
 
           <button
             type="button"
-            onClick={() => {
-              if ((hasCaptionDraft() || lastRendered) && !renderedCurrent) { onNotify?.('Save & Render captions before scheduling.', 'info'); return; }
-              if (renderedCurrent) {
-                // Quick Schedule handles base clips only; keep edited subtitles and styles.
-                setPublishMode('scheduled');
-                setPublishOpen(true);
-                return;
-              }
-              setScheduleOpen(true);
-            }}
+              onClick={() => {
+                if (pendingEditRender) { setStatus('Save & Render current video, voice and caption edits before scheduling.');onNotify?.('Save & Render your edits before scheduling.', 'info'); return; }
+                if (renderedCurrent) {
+                  setPublishMode('scheduled');
+                  setPublishOpen(true);
+                  return;
+                }
+                setScheduleOpen(true);
+              }}
             className="hidden sm:inline-flex items-center gap-1 rounded-xl border border-white/12 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.06]"
           >
             <CalendarDays className="h-3.5 w-3.5" /> Schedule
@@ -1205,14 +1265,23 @@ export function Editor({
                   <button key={format} type="button" disabled={rendering || !!captionError} onClick={() => void exportCaptionFile(format)} className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-zinc-100 hover:bg-white/[0.07] disabled:opacity-40">
                     <span>Edited captions ({format.toUpperCase()})</span><span className="font-mono text-[10px] text-zinc-500">.{format}</span>
                   </button>
-                )) : captionCues === null ? <>
-                  <a href={api.captionsSrtUrl(projectId, clipIndex)} download className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-zinc-100 hover:bg-white/[0.07]">
-                    <span>Original captions (SRT)</span><span className="font-mono text-[10px] text-zinc-500">.srt</span>
-                  </a>
-                  <a href={api.captionsVttUrl(projectId, clipIndex)} download className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-zinc-100 hover:bg-white/[0.07]">
-                    <span>Original captions (VTT)</span><span className="font-mono text-[10px] text-zinc-500">.vtt</span>
-                  </a>
-                </> : <p className="px-3 py-2 text-xs text-amber-200">Edited captions unavailable until the engine is updated.</p>}
+                )) : <>
+                <a
+                  href={api.captionsSrtUrl(projectId, clipIndex)}
+                  download
+                  className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-zinc-100 hover:bg-white/[0.07]"
+                >
+                  <span>Original captions (SRT)</span>
+                  <span className="font-mono text-[10px] text-zinc-500">.srt</span>
+                </a>
+                <a
+                  href={api.captionsVttUrl(projectId, clipIndex)}
+                  download
+                  className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-zinc-100 hover:bg-white/[0.07]"
+                >
+                  <span>Original captions (VTT)</span>
+                  <span className="font-mono text-[10px] text-zinc-500">.vtt</span>
+                </a></>}
                 <div className="my-1 border-t border-white/[0.07]" />
                 <button
                   type="button"
@@ -1229,12 +1298,12 @@ export function Editor({
 
           <button
             type="button"
-            disabled={rendering || !!captionError}
+            disabled={rendering}
             onClick={() => void saveRevision()}
             className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-1.5 text-xs font-semibold text-white shadow-md hover:opacity-95 disabled:opacity-60"
           >
             {rendering ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-            <span>{rendering ? 'Renderingâ€¦' : 'Save & Render'}</span>
+            <span>{rendering ? 'Rendering…' : 'Save & Render'}</span>
           </button>
         </div>
       </header>
@@ -1276,7 +1345,7 @@ export function Editor({
                 <input
                   value={transcriptFilter}
                   onChange={(e) => setTranscriptFilter(e.target.value)}
-                  placeholder="Find word in scriptâ€¦"
+                  placeholder="Find word in script…"
                   className="w-full rounded-xl border border-white/10 bg-black/55 py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-violet-500/60"
                 />
               </div>
@@ -1284,7 +1353,7 @@ export function Editor({
               <div className="flex flex-wrap gap-1.5 text-[11px]">
                 <button
                   type="button"
-                  onClick={() => setAudio((a) => ({ ...a, remove_silence: !a.remove_silence }))}
+                  disabled={manualAudioEdits&&!audio.remove_silence} onClick={() => { pushHistory(); setAudio((a) => ({ ...a, remove_silence: !a.remove_silence })); }}
                   className={`rounded-lg border px-2 py-1 ${
                     audio.remove_silence
                       ? 'border-orange-400/45 bg-orange-400/15 text-orange-200'
@@ -1295,7 +1364,7 @@ export function Editor({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAudio((a) => ({ ...a, remove_fillers: !a.remove_fillers }))}
+                  disabled={manualAudioEdits&&!audio.remove_fillers} onClick={() => { pushHistory(); setAudio((a) => ({ ...a, remove_fillers: !a.remove_fillers })); }}
                   className={`rounded-lg border px-2 py-1 ${
                     audio.remove_fillers
                       ? 'border-orange-400/45 bg-orange-400/15 text-orange-200'
@@ -1337,7 +1406,11 @@ export function Editor({
                         ) : null}
                         <button
                           type="button"
-                          onClick={() => seekSource(word.start)}
+                          onClick={() => {
+                            if (videoRef.current && clip) {
+                              videoRef.current.currentTime = Math.max(0, word.start - clip.start);
+                            }
+                          }}
                           onDoubleClick={() => setEditWord({ index, text: word.text })}
                           className={`rounded-md px-1.5 py-0.5 text-[13px] transition-colors ${
                             active
@@ -1390,7 +1463,7 @@ export function Editor({
                   </div>
                 </div>
               ) : (
-                <p className="text-[11px] text-zinc-500">Click to seek Â· Double-click a word to fix captions.</p>
+                <p className="text-[11px] text-zinc-500">Click to seek · Double-click a word to fix captions.</p>
               )}
               </>}
             </div>
@@ -1459,10 +1532,13 @@ export function Editor({
                               <div className="flex items-center justify-between">
                                 <p className="text-sm font-semibold text-white">Animated Captions</p>
                                 <span className="flex gap-2 font-mono text-[10px]">
-                                  {manualCaptionsSupported ? (['srt', 'vtt'] as const).map((format) => <button key={format} type="button" disabled={rendering || !!captionError} onClick={() => void exportCaptionFile(format)} className="text-orange-300 hover:underline disabled:opacity-40">{format.toUpperCase()}</button>) : captionCues === null ? <>
-                                    <a href={api.captionsSrtUrl(projectId, clipIndex)} download className="text-orange-300 hover:underline">Original SRT</a>
-                                    <a href={api.captionsVttUrl(projectId, clipIndex)} download className="text-orange-300 hover:underline">Original VTT</a>
-                                  </> : null}
+                                  {manualCaptionsSupported ? (['srt', 'vtt'] as const).map((format) => <button key={format} type="button" disabled={rendering || !!captionError} onClick={() => void exportCaptionFile(format)} className="text-orange-300 hover:underline disabled:opacity-40">{format.toUpperCase()}</button>) : <>
+                                  <a href={api.captionsSrtUrl(projectId, clipIndex)} download className="text-orange-300 hover:underline">
+                                    Original SRT
+                                  </a>
+                                  <a href={api.captionsVttUrl(projectId, clipIndex)} download className="text-orange-300 hover:underline">
+                                    Original VTT
+                                  </a></>}
                                 </span>
                               </div>
 
@@ -1598,7 +1674,7 @@ export function Editor({
                         className="w-full rounded-xl border border-white/[0.08] bg-black/45 p-2 text-left hover:border-violet-400/50"
                       >
                         <p className="font-mono text-[10px] text-orange-300">
-                          {s.start.toFixed(1)}s â€“ {s.end.toFixed(1)}s
+                          {s.start.toFixed(1)}s – {s.end.toFixed(1)}s
                         </p>
                         {s.reason ? <p className="mt-0.5 text-[11px] text-zinc-300">{s.reason}</p> : null}
                       </button>
@@ -1619,13 +1695,13 @@ export function Editor({
                   className="studio-cta inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 py-2 text-xs font-semibold text-white disabled:opacity-60"
                 >
                   {enhancing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
-                  {enhancing ? 'Enhancing speechâ€¦' : 'One-Click Enhance Speech'}
+                  {enhancing ? 'Enhancing speech…' : 'One-Click Enhance Speech'}
                 </button>
                 {speechRes ? (
                   <div className="rounded-xl border border-orange-400/25 bg-orange-400/[0.06] p-3 space-y-1.5 text-[11px]">
                     <div className="flex justify-between font-mono text-zinc-300">
-                      <span>Before: {speechRes.before?.integrated_lufs ?? speechRes.before?.lufs ?? 'â€”'} LUFS</span>
-                      <span className="text-orange-300">After: {speechRes.after?.integrated_lufs ?? speechRes.after?.lufs ?? 'â€”'} LUFS</span>
+                      <span>Before: {speechRes.before?.integrated_lufs ?? speechRes.before?.lufs ?? '—'} LUFS</span>
+                      <span className="text-orange-300">After: {speechRes.after?.integrated_lufs ?? speechRes.after?.lufs ?? '—'} LUFS</span>
                     </div>
                     <a
                       href={api.enhancedSpeechDownloadUrl(projectId, clipIndex)}
@@ -1661,6 +1737,7 @@ export function Editor({
                     <input
                       type="checkbox"
                       checked={audio.remove_silence}
+                      disabled={manualAudioEdits&&!audio.remove_silence}
                       onChange={(e) => setAudio({ ...audio, remove_silence: e.target.checked })}
                     />
                     Remove silent pauses
@@ -1669,12 +1746,92 @@ export function Editor({
                     <input
                       type="checkbox"
                       checked={audio.remove_fillers}
+                      disabled={manualAudioEdits&&!audio.remove_fillers}
                       onChange={(e) => setAudio({ ...audio, remove_fillers: e.target.checked })}
                     />
                     Remove filler words
                   </label>
                 </div>
 
+                {clip && sourceAudioDuration >= 0.5 ? (
+                  <div className="space-y-3 border-t border-white/[0.07] pt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-mono text-[10px] uppercase text-zinc-400">Original audio</p>
+                      <button
+                        type="button"
+                        onClick={resetSourceAudio}
+                        className="text-[11px] text-orange-300 hover:underline"
+                      >Reset</button>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-zinc-400">
+                      Drag the orange voice handles below the video or split and delete voice regions. Video and captions keep their original timing. Preview auditions kept voice; positive gain, music and advanced audio effects are finalized when you render.
+                    </p>
+                    {audioRegionsSupported?<div className="space-y-2">
+                      <p className="text-[11px] text-zinc-300">{audioRegions.length} retained voice region{audioRegions.length!==1?'s':''} · {audioRegions.reduce((n,r)=>n+r.end-r.start,0).toFixed(2)}s</p>
+                      {!audioRegionsEditable&&<p className="text-[11px] text-amber-200">Disable automatic pause/filler cuts before trimming voice.</p>}
+                      {selectedAudio&&<div className="grid grid-cols-2 gap-2">{(['start','end'] as const).map(edge=><label key={edge} className="text-[11px] text-zinc-300">{edge==='start'?'Audio in':'Audio out'}<input type="number" aria-label={`Audio ${edge} source seconds`} min={0} max={sourceAudioDuration} step={.05} key={`${selectedAudioRegion}-${edge}-${selectedAudio[edge]}`} defaultValue={Number((selectedAudio[edge]-clip.start).toFixed(3))} disabled={!audioRegionsEditable} onBlur={e=>{const n=Number(e.currentTarget.value);if(Number.isFinite(n))commitTrackTrim('audio',selectedAudioRegion,edge,clip.start+n);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} className="block w-full rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs"/></label>)}</div>}
+                    </div>:<>
+                    <label className="block space-y-1">
+                      <span className="flex justify-between text-[11px] text-zinc-300"><span>Audio in</span><span className="font-mono">{sourceAudioIn.toFixed(2)}s</span></span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={Math.max(0, sourceAudioOut - 0.1)}
+                        step={0.01}
+                        value={sourceAudioIn}
+                        onPointerDown={pushHistory}
+                        onKeyDown={(e) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) pushHistory(); }}
+                        onChange={(e) => {
+                          const next = Number(e.target.value);
+                          setAudio((a) => ({ ...a, source_start: clip.start + next, source_end: clip.start + sourceAudioOut, source_fade_in_s: Math.min(a.source_fade_in_s, Math.max(0, sourceAudioOut - next)), source_fade_out_s: Math.min(a.source_fade_out_s, Math.max(0, sourceAudioOut - next - a.source_fade_in_s)) }));
+                        }}
+                        disabled={audio.remove_silence||audio.remove_fillers} className="w-full accent-orange-400"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="flex justify-between text-[11px] text-zinc-300"><span>Audio out</span><span className="font-mono">{sourceAudioOut.toFixed(2)}s</span></span>
+                      <input
+                        type="range"
+                        min={Math.min(sourceAudioDuration, sourceAudioIn + 0.1)}
+                        max={sourceAudioDuration}
+                        step={0.01}
+                        value={sourceAudioOut}
+                        onPointerDown={pushHistory}
+                        onKeyDown={(e) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) pushHistory(); }}
+                        onChange={(e) => {
+                          const next = Number(e.target.value);
+                          setAudio((a) => ({ ...a, source_start: clip.start + sourceAudioIn, source_end: clip.start + next, source_fade_in_s: Math.min(a.source_fade_in_s, Math.max(0, next - sourceAudioIn)), source_fade_out_s: Math.min(a.source_fade_out_s, Math.max(0, next - sourceAudioIn - a.source_fade_in_s)) }));
+                        }}
+                        disabled={audio.remove_silence||audio.remove_fillers} className="w-full accent-orange-400"
+                      />
+                    </label>
+
+                    </>}
+                    <div className="rounded-lg border border-white/[0.08] bg-black/40 p-2.5 space-y-2.5">
+                      {([
+                        { key: 'source_gain_db', label: 'Gain', min: -24, max: 12, step: 0.5, suffix: 'dB' },
+                        { key: 'source_fade_in_s', label: 'Fade in', min: 0, max: maxSourceFade(audio.source_fade_out_s), step: 0.01, suffix: 's' },
+                        { key: 'source_fade_out_s', label: 'Fade out', min: 0, max: maxSourceFade(audio.source_fade_in_s), step: 0.01, suffix: 's' },
+                      ] as const).map(({ key, label, min, max, step, suffix }) => (
+                        <label key={key} className="block space-y-1">
+                          <span className="flex justify-between text-[11px] text-zinc-300"><span>{label}</span><span className="font-mono">{audio[key].toFixed(key === 'source_gain_db' ? 1 : 2)} {suffix}</span></span>
+                          <input
+                            type="range"
+                            min={min}
+                            max={max}
+                            step={step}
+                            value={audio[key]}
+                            disabled={audio.remove_silence||audio.remove_fillers}
+                            onPointerDown={pushHistory}
+                            onKeyDown={(e) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) pushHistory(); }}
+                            onChange={(e) => setAudio((a) => ({ ...a, [key]: Number(e.target.value) }))}
+                            className="w-full accent-orange-400"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
                 <div className="space-y-2 border-t border-white/[0.07] pt-3">
                   <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-zinc-500">
                     <Music className="h-3 w-3" /> Background music
@@ -1746,6 +1903,45 @@ export function Editor({
                     >
                       {pos}
                     </button>
+                  ))}
+                </div>
+                <div className="space-y-2 border-t border-white/[0.07] pt-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-zinc-200">Timed text overlays</span>
+                    <button type="button" disabled={rendering || (brand.text_overlays?.length ?? 0) >= 12}
+                      onClick={addTextLayer} className="rounded border border-white/10 px-2 py-1 text-[11px] text-white disabled:opacity-40">+ Add text</button>
+                  </div>
+                  <p className="text-[10px] text-zinc-400">Source-relative timing follows your clip cuts. Render to preview the final text.</p>
+                  {(brand.text_overlays ?? []).map((layer, i) => (
+                    <div className="space-y-2 rounded-lg border border-white/10 p-2" key={i}>
+                      <div className="flex gap-1">
+                        <input aria-label={`Text layer ${i+1}`} value={layer.text} maxLength={140} disabled={rendering}
+                          onFocus={pushHistory} onChange={(e) => patchTextLayer(i, {text:e.target.value}, false)}
+                          className="min-w-0 flex-1 rounded bg-black/50 px-2 py-1 text-[11px] text-white outline-none" />
+                        <button aria-label={`Delete text layer ${i+1}`} type="button" disabled={rendering} onClick={() => setTextLayers((brand.text_overlays ?? []).filter((_, j) => i !== j))} className="px-1 text-rose-300">×</button>
+                      </div>
+                      <div className="flex flex-wrap gap-2 text-[10px] text-zinc-400">
+                        {(['start','end'] as const).map(edge => {
+                          const n = Number((layer[edge] - (clip?.start ?? 0)).toFixed(2));
+                          return <label key={`${edge}-${n}`}>{edge === 'start' ? 'In' : 'Out'}
+                            <input aria-label={`Text layer ${i+1} ${edge}`} type="number" step={0.05} min={0} max={clip ? clip.end-clip.start : 0} defaultValue={n} disabled={rendering}
+                              onKeyDown={(e) => {if(e.key==='Enter')e.currentTarget.blur();}}
+                              onBlur={(e) => {
+                                const val = Number(e.currentTarget.value) + (clip?.start ?? 0);
+                                if (!clip || !e.currentTarget.value.trim() || !Number.isFinite(val) || val < clip.start || val > clip.end || (edge==='start' ? val >= layer.end : val <= layer.start)) {e.currentTarget.value=String(n);return;}
+                                if (Math.abs(val-layer[edge])>0.0001) patchTextLayer(i,{[edge]:val});
+                              }} className="ml-1 w-16 rounded bg-black/50 px-1 py-1 text-[11px] text-zinc-100" />
+                          </label>;
+                        })}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-[10px] text-zinc-300">
+                        <select aria-label={`Text layer ${i+1} position`} value={layer.position} disabled={rendering} onChange={(e) => patchTextLayer(i,{position:e.target.value as TextOverlay['position']})} className="rounded bg-black/50 px-1 py-1">
+                          <option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option>
+                        </select>
+                        <input aria-label={`Text layer ${i+1} color`} type="color" value={layer.color} disabled={rendering} onFocus={pushHistory} onChange={(e) => patchTextLayer(i,{color:e.target.value},false)} />
+                        <label>Size <input aria-label={`Text layer ${i+1} size`} type="number" min={24} max={96} value={layer.font_size} disabled={rendering} onFocus={pushHistory} onChange={(e) => patchTextLayer(i,{font_size:Math.max(24,Math.min(96,Number(e.target.value)||24))},false)} className="w-12 rounded bg-black/50 px-1 py-1"/></label>
+                      </div>
+                    </div>
                   ))}
                 </div>
                 <label className="block space-y-1">
@@ -1831,7 +2027,7 @@ export function Editor({
                   <input
                     value={thumbHeadline}
                     onChange={(e) => setThumbHeadline(e.target.value)}
-                    placeholder="Cover headlineâ€¦"
+                    placeholder="Cover headline…"
                     className="w-full rounded-xl border border-white/10 bg-black px-2.5 py-1.5 text-white outline-none"
                   />
                   <div className="flex gap-1.5">
@@ -1907,7 +2103,7 @@ export function Editor({
                     rows={2}
                     value={dubText}
                     onChange={(e) => setDubText(e.target.value)}
-                    placeholder="Optional translated scriptâ€¦"
+                    placeholder="Optional translated script…"
                     className="w-full rounded-xl border border-white/10 bg-black px-2.5 py-1.5 text-white placeholder:text-zinc-500 outline-none"
                   />
                   <button
@@ -1957,7 +2153,7 @@ export function Editor({
                   <button
                     key={r}
                     type="button"
-                    onClick={() => setRatio(r)}
+                    onClick={() => { if (ratio !== r) { pushHistory(); setRatio(r); } }}
                     className={`rounded-md px-1.5 py-0.5 font-mono ${
                       ratio === r ? 'bg-violet-500 text-white' : 'text-zinc-400 hover:text-zinc-200'
                     }`}
@@ -2063,17 +2259,16 @@ export function Editor({
                   ref={videoRef}
                   key={preview}
                   src={preview}
-                  muted={audio.mute}
+                  muted={sourcePreview && audio.mute}
                   playsInline
                   onLoadedMetadata={(e) => {
                     const dur = e.currentTarget.duration || 0;
                     setDuration(dur);
-                    if (sourcePreview) setBrollEnd((prev) => Math.min(dur || 2, prev > 0 ? prev : 2));
-                    const next = pendingSourceSeek.current;
-                    if (sourcePreview && next !== null) {
+                    if (sourcePreview && pendingSourceSeek.current !== null) {
+                      const next = Math.max(0, Math.min(dur, pendingSourceSeek.current));
                       pendingSourceSeek.current = null;
-                      e.currentTarget.currentTime = Math.max(0, Math.min(dur, next));
-                      setCurrent(e.currentTarget.currentTime);
+                      e.currentTarget.currentTime = next;
+                      setCurrent(next);
                     }
                   }}
                   onError={() => {
@@ -2084,11 +2279,11 @@ export function Editor({
                     setLiveCaptionPreview(false);
                     setStatus('Captionless preview could not play. Your caption draft is unchanged.');
                   }}
-                  onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
-                  onSeeked={(e) => setCurrent(e.currentTarget.currentTime)}
-                  onPlay={() => setPlaying(true)}
+                  onTimeUpdate={(e) => {setCurrent(e.currentTarget.currentTime);syncPreviewAudio(e.currentTarget);}}
+                  onSeeked={(e) => {setCurrent(e.currentTarget.currentTime);syncPreviewAudio(e.currentTarget);}}
+                  onPlay={(e) => startDraftPlayback(e.currentTarget)}
                   onPause={() => setPlaying(false)}
-                  onEnded={() => setPlaying(false)}
+                  onEnded={(e) => finishDraftPlayback(e.currentTarget)}
                   onClick={() => {
                     const v = videoRef.current;
                     if (!v) return;
@@ -2120,8 +2315,13 @@ export function Editor({
                 </div>
               ) : null}
 
+              {/* Text layers appear only on the unrendered, duration-matched preview. */}
+              {sourceClockReady && clip && (brand.text_overlays ?? []).filter(layer => clip.start + current >= layer.start && clip.start + current < layer.end).map((layer,i) => (
+                <div key={i} className={`pointer-events-none absolute inset-x-3 z-10 text-center font-bold leading-tight drop-shadow-md ${layer.position === 'top' ? 'top-10' : layer.position==='bottom' ? 'bottom-12' : 'top-1/2 -translate-y-1/2'}`}
+                  style={{color:layer.color,fontSize:Math.max(12,Math.min(30,layer.font_size/3.5))}}>{layer.text}</div>
+              ))}
               {/* Hook Banner */}
-              {brand.hook_text ? (
+              {sourcePreview && brand.hook_text ? (
                 <div data-testid="user-hook-banner"
                   className={`pointer-events-none absolute inset-x-3 text-center text-sm font-black leading-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] ${
                     brand.hook_position === 'bottom'
@@ -2142,7 +2342,7 @@ export function Editor({
                   <span className="max-w-full whitespace-pre-wrap break-words rounded-lg bg-black/55 px-2.5 py-1 text-center leading-tight text-white drop-shadow-lg" style={{ fontSize: Math.max(13, Math.min(28, Math.round(brand.font_size / 3.4))), fontWeight: brand.weight === 'bold' ? 800 : 500 }}>{manualActiveCue.text}</span>
                 </div>
               )}
-              {/* Live Animated Caption Overlay (opt-in preview â€” rendered clip MP4 already has burned-in captions) */}
+              {/* Live Animated Caption Overlay (opt-in preview — rendered clip MP4 already has burned-in captions) */}
               {showCaptionLayer && captionWindow.slice.length > 0 ? (
                 <div
                   className={`pointer-events-none absolute inset-x-3 flex justify-center ${
@@ -2246,7 +2446,7 @@ export function Editor({
 
             <p className="hidden xl:block min-w-0 max-w-[280px] truncate text-[11px] text-zinc-500">
               {status}
-              {tracking ? ` Â· ${tracking.detector || 'track'} ${tracking.tracking_confidence ?? ''}` : ''}
+              {tracking ? ` · ${tracking.detector || 'track'} ${tracking.tracking_confidence ?? ''}` : ''}
             </p>
 
             <div className="flex items-center gap-1.5">
@@ -2449,7 +2649,7 @@ export function Editor({
                               </label>
                               {tracking ? (
                                 <div className="rounded-xl border border-orange-400/25 bg-orange-400/[0.06] p-3 font-mono text-[10px] text-orange-200">
-                                  Detector: {tracking.detector || 'auto'} Â· Confidence {tracking.tracking_confidence ?? 'â€”'}
+                                  Detector: {tracking.detector || 'auto'} · Confidence {tracking.tracking_confidence ?? '—'}
                                 </div>
                               ) : null}
                             </div>
@@ -2501,7 +2701,7 @@ export function Editor({
                 <input
                   value={commentText}
                   onChange={(e) => setCommentText(e.target.value)}
-                  placeholder={`Note at ${current.toFixed(1)}sâ€¦`}
+                  placeholder={`Note at ${current.toFixed(1)}s…`}
                   className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/55 px-2.5 py-1.5 text-xs text-white placeholder:text-zinc-500 outline-none"
                 />
                 <button
@@ -2544,7 +2744,7 @@ export function Editor({
                 }}
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-orange-400/35 bg-orange-400/15 py-1.5 text-[11px] font-semibold text-orange-200 hover:bg-orange-400/20 disabled:opacity-40"
               >
-                <Sparkles className="h-3 w-3" /> Apply open notes â†’ revision
+                <Sparkles className="h-3 w-3" /> Apply open notes → revision
               </button>
 
               <div className="flex-1 overflow-y-auto space-y-2">
@@ -2596,7 +2796,7 @@ export function Editor({
               <div className="rounded-xl border border-violet-500/30 bg-violet-500/10 p-3 flex items-center justify-between">
                 <div>
                   <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-violet-200">AI Engagement Estimate</p>
-                  <p className="mt-0.5 text-[11px] text-zinc-300">{clip?.scoring_mode || 'Estimate only â€” not a guarantee'}</p>
+                  <p className="mt-0.5 text-[11px] text-zinc-300">{clip?.scoring_mode || 'Estimate only — not a guarantee'}</p>
                 </div>
                 <span className="font-mono text-3xl font-extrabold text-orange-300">{breakdown.overall}</span>
               </div>
@@ -2676,8 +2876,7 @@ export function Editor({
         </aside>
       </div>
 
-      {/* BOTTOM MULTI-TRACK TIMELINE */}
-      {/* BOTTOM MULTI-TRACK TIMELINE (CapCut-style) */}
+      {/* Clip timeline and preview tracks */}
       <section className="shrink-0 overflow-hidden rounded-xl border border-white/[0.07] bg-layer-1">
         <div className="flex flex-wrap items-center gap-1 border-b border-white/[0.06] px-2 py-1 text-xs">
           <button type="button" disabled={!past.length} onClick={undo} title="Undo (Ctrl+Z)" className="grid h-7 w-7 place-items-center rounded-md text-zinc-300 hover:bg-white/[0.06] disabled:opacity-30">
@@ -2687,38 +2886,35 @@ export function Editor({
             <Redo2 className="h-3.5 w-3.5" />
           </button>
           <div className="mx-1 h-4 w-px bg-white/10" />
-          <button type="button" onClick={splitAtPlayhead} title="Split at playhead (S)" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-100 hover:bg-white/[0.07]">
-            <Scissors className="h-3.5 w-3.5 text-sky-300" /> <span className="hidden sm:inline">Split</span>
+          <button type="button" disabled={rendering || !sourceClockReady || (selectedTrack==='audio'&&(!audioRegionsEditable||!selectedAudio))} onClick={splitAtPlayhead} title="Split selected track at playhead (S)" aria-label={selectedTrack==='video'?'Split video':'Split voice'} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-100 hover:bg-white/[0.07]">
+            <Scissors className="h-3.5 w-3.5 text-sky-300" /> <span>{selectedTrack==='video'?'Split video':'Split voice'}</span>
           </button>
           <button
             type="button"
-            disabled={segments.length < 2}
-            title="Delete last segment"
-            onClick={() => {
-              pushHistory();
-              setSegments((prev) => prev.slice(0, -1));
-            }}
+            disabled={rendering || (selectedTrack==='video'?(segments.length<2||!segments[selectedSegment]):(!audioRegionsEditable||!selectedAudio))}
+            title="Delete selected track region" aria-label={selectedTrack==='video'?'Delete video':'Delete voice'}
+            onClick={deleteSelected}
             className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-200 hover:bg-white/[0.07] disabled:opacity-30"
           >
-            <Trash2 className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Delete</span>
+            <Trash2 className="h-3.5 w-3.5" /> <span>{selectedTrack==='video'?'Delete video':'Delete voice'}</span>
           </button>
           <button
             type="button"
-            onClick={() => setAudio((a) => ({ ...a, remove_silence: !a.remove_silence }))}
+            disabled={manualAudioEdits&&!audio.remove_silence} onClick={() => { pushHistory(); setAudio((a) => ({ ...a, remove_silence: !a.remove_silence })); }}
             className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px]  ${audio.remove_silence ? 'bg-orange-400/15 text-orange-200' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}
           >
             Cut pauses
           </button>
           <button
             type="button"
-            onClick={() => setAudio((a) => ({ ...a, remove_fillers: !a.remove_fillers }))}
+            disabled={manualAudioEdits&&!audio.remove_fillers} onClick={() => { pushHistory(); setAudio((a) => ({ ...a, remove_fillers: !a.remove_fillers })); }}
             className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px]  ${audio.remove_fillers ? 'bg-orange-400/15 text-orange-200' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}
           >
             Cut fillers
           </button>
           <span className="hidden sm:inline rounded-full bg-white/[0.05] px-2 py-0.5 font-mono text-[10px] text-zinc-500">
             {segments.length} seg{segments.length === 1 ? '' : 's'}
-            {segments.length > 1 ? ` Â· ${transition}` : ''}
+            {segments.length > 1 ? ` · ${transition}` : ''}
           </span>
           <div className="ml-auto flex items-center gap-1">
             <button type="button" onClick={() => setTimelineOpen((v) => !v)} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-400 hover:bg-white/[0.06] hover:text-white">
@@ -2730,8 +2926,8 @@ export function Editor({
                 <button type="button" onClick={() => setZoom((z) => Math.max(1, +(z - 0.5).toFixed(1)))} className="grid h-6 w-6 place-items-center rounded-md text-zinc-400 hover:bg-white/[0.06] hover:text-white" title="Zoom out">
                   <Minus className="h-3 w-3" />
                 </button>
-                <input type="range" min={1} max={4} step={0.1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="w-16 sm:w-28" />
-                <button type="button" onClick={() => setZoom((z) => Math.min(4, +(z + 0.5).toFixed(1)))} className="grid h-6 w-6 place-items-center rounded-md text-zinc-400 hover:bg-white/[0.06] hover:text-white" title="Zoom in">
+                <input type="range" min={1} max={12} step={0.1} aria-label="Timeline zoom" value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="w-16 sm:w-28" />
+                <button type="button" onClick={() => setZoom((z) => Math.min(12, +(z + 0.5).toFixed(1)))} className="grid h-6 w-6 place-items-center rounded-md text-zinc-400 hover:bg-white/[0.06] hover:text-white" title="Zoom in">
                   <Plus className="h-3 w-3" />
                 </button>
                 <span className="w-9 text-right font-mono text-[10px] text-zinc-500">{zoom.toFixed(1)}x</span>
@@ -2741,90 +2937,54 @@ export function Editor({
         </div>
 
         {timelineOpen ? (
-          <div className="max-h-[260px] overflow-x-auto overflow-y-hidden bg-canvas py-2 pr-2">
-            <div className="flex gap-2" style={{ width: `${zoom * 100}%`, minWidth: '100%' }}>
-              {/* Track headers */}
-              <div className="sticky left-0 z-30 w-14 shrink-0 space-y-1.5 border-r border-white/[0.08] bg-canvas pl-2 pr-2 pt-5 shadow-[4px_0_12px_rgba(0,0,0,0.55)] font-mono text-[9px] uppercase text-zinc-400">
-                <div className="flex h-7 items-center gap-1"><Type className="h-3 w-3 text-violet-300" />T1</div>
-                <div className="flex h-12 items-center gap-1"><Film className="h-3 w-3 text-sky-300" />V1</div>
-                <div className="flex h-9 items-center gap-1"><AudioLines className="h-3 w-3 text-orange-300" />A1</div>
-              </div>
-
-              {/* Scrubbable tracks */}
-              <div ref={timelineRef} onMouseDown={handleTimelineMouseDown} className="relative min-w-0 flex-1 cursor-ew-resize select-none space-y-1.5">
-                {/* Ruler */}
-                <div className="flex h-4 justify-between border-b border-white/[0.06] font-mono text-[9px] text-zinc-500">
-                  {Array.from({ length: 9 }, (_, i) => (
-                    <span key={i}>{formatDuration(0, (duration * i) / 8).replace('s', '')}s</span>
-                  ))}
-                </div>
-
-                {/* T1 Captions / B-Roll overlay track */}
-                <div className="relative h-7 overflow-hidden rounded-md bg-white/[0.02]">
-                  <div className="absolute inset-y-1 left-0.5 right-0.5 flex min-w-0 items-center overflow-hidden rounded-md border border-violet-400/40 bg-gradient-to-r from-violet-500/35 to-sky-500/30 px-2">
-                    <span className="block min-w-0 truncate whitespace-nowrap font-mono text-[9px] uppercase text-violet-100">Captions Â· {brand.style}</span>
-                  </div>
-                  {brollOn && duration > 0 ? (
-                    <div
-                      className="absolute inset-y-0.5 flex min-w-0 items-center overflow-hidden rounded-md border border-orange-300/60 bg-orange-500/45 px-1.5"
-                      style={{
-                        left: `${Math.max(0, (brollStart / duration) * 100)}%`,
-                        width: `${Math.max(4, ((brollEnd - brollStart) / duration) * 100)}%`,
-                      }}
-                    >
-                      <span className="block min-w-0 truncate whitespace-nowrap font-mono text-[8px] uppercase text-white">B-Roll</span>
-                    </div>
-                  ) : null}
-                </div>
-
-                {/* V1 Video Track */}
-                <div data-true-color className="relative flex h-12 overflow-hidden rounded-md border border-sky-400/25 bg-black">
-                  {(frames.length ? frames : Array.from({ length: 12 }, () => '')).map((src, index) => (
-                    <div key={index} className="relative flex-1 border-r border-black/40 last:border-r-0">
-                      {src ? <img src={src} alt="" className="h-full w-full object-cover opacity-85" /> : null}
-                    </div>
-                  ))}
-                  {segments.slice(1).map((seg, idx) => {
-                    const pct = Math.max(0, Math.min(100, ((seg.start - (clip?.start ?? 0)) / totalClipSpan) * 100));
-                    return (
-                      <div
-                        key={idx}
-                        className="absolute inset-y-0 w-0.5 bg-violet-400"
-                        style={{ left: `${pct}%` }}
-                      >
-                        <span className="absolute top-0.5 -translate-x-1/2 max-w-[72px] truncate whitespace-nowrap rounded bg-violet-500 px-1.5 font-mono text-[8px] uppercase text-white">
-                          {transition}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* A1 Audio Track */}
-                <div className="relative flex h-9 items-end gap-px overflow-hidden rounded-md bg-black/50 px-1 py-1">
-                  {(peaks.length ? peaks : Array.from({ length: 80 }, () => 0.08)).map((peak, index) => (
-                    <div
-                      key={index}
-                      className={`flex-1 rounded-t-xs ${audio.mute ? 'bg-zinc-700' : 'bg-orange-400/65'}`}
-                      style={{ height: `${Math.max(10, peak * 100)}%` }}
-                    />
-                  ))}
-                  {audio.music ? (
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-violet-400/60" />
-                  ) : null}
-                </div>
-
-                {/* Playhead needle */}
-                <div
-                  className="pointer-events-none absolute -top-0.5 bottom-0 z-20 w-px bg-cyan-300 shadow-[0_0_8px_rgba(103,232,249,0.9)]"
-                  style={{ left: `${playheadPct}%` }}
-                >
-                  <span className="absolute -top-0.5 left-1/2 block h-3 w-2.5 -translate-x-1/2 rounded-b-[3px] rounded-t-sm bg-cyan-300" />
-                </div>
-              </div>
+          <div className="border-b border-white/10 bg-black/20 px-2 py-2">
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <span className="font-semibold text-zinc-200">Output sequence</span>
+              <span className={`rounded border px-1.5 py-0.5 ${selectedTrack==='video'?'border-sky-400/40 text-sky-200':'border-orange-400/40 text-orange-200'}`}>{selectedTrack==='video'?'Video selected':'Voice selected'}</span>
+              <span className="text-zinc-400">{segments.reduce((sum, segment) => sum + segment.end - segment.start, 0).toFixed(2)}s before audio cuts/transitions</span>
+              <span className="ml-auto text-zinc-400">{sourcePreview ? (sourceClockReady ? 'Original source timeline' : 'Source timing unavailable for precise trims') : renderedCurrent ? 'Rendered revision' : 'Older preview — render to refresh'}</span>
             </div>
+            <div className="mt-1 flex flex-wrap items-center gap-1">
+              {segments.map((segment, index) => (
+                <button key={`${index}-${segment.start}-${segment.end}`} type="button" disabled={rendering}
+                  aria-pressed={selectedTrack==='video'&&selectedSegment === index} onClick={() => selectSegment(index)}
+                  className={`rounded-lg border px-2 py-1 text-[11px] font-mono hover:bg-white/10 ${selectedTrack==='video'&&selectedSegment === index ? 'border-violet-400 bg-violet-500/20 text-white' : 'border-white/10 text-zinc-300'}`}>
+                  #{index + 1} · {(segment.end - segment.start).toFixed(2)}s
+                </button>
+              ))}
+            </div>
+            <div className="mt-1 flex flex-wrap gap-1 text-[11px]">
+              <button type="button" disabled={rendering || selectedTrack!=='video' || selectedSegment <= 0} onClick={() => moveSelected(-1)} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10 disabled:opacity-30">Move earlier</button>
+              <button type="button" disabled={rendering || selectedTrack!=='video' || selectedSegment >= segments.length - 1} onClick={() => moveSelected(1)} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10 disabled:opacity-30">Move later</button>
+              <button type="button" disabled={rendering || !sourceClockReady || (selectedTrack==='video'?!segments[selectedSegment]:!audioRegionsEditable||!selectedAudio)} onClick={() => trimAtPlayhead('start')} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10 disabled:opacity-30">Trim start to playhead</button>
+              <button type="button" disabled={rendering || !sourceClockReady || (selectedTrack==='video'?!segments[selectedSegment]:!audioRegionsEditable||!selectedAudio)} onClick={() => trimAtPlayhead('end')} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10 disabled:opacity-30">Trim end to playhead</button>
+              {!sourceClockReady && <button type="button" disabled={rendering||captionPreviewBusy} onClick={() => returnToSource(segments[selectedSegment]?.start ?? clip?.start ?? 0)} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10">Return to source</button>}
+            </div>
+            {clip && selectedTrack==='video' && segments[selectedSegment] && (
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-zinc-300">
+                <span>Segment {selectedSegment + 1} • source time (s)</span>
+                {(['start', 'end'] as const).map((edge) => {
+                  const part = segments[selectedSegment]!;
+                  const value = Number((part[edge] - clip.start).toFixed(2));
+                  return <label key={`${selectedSegment}-${edge}-${value}`} className="flex items-center gap-1">
+                    {edge === 'start' ? 'In' : 'Out'}
+                    <input type="number" step={0.05} min={0} max={clip.end - clip.start} defaultValue={value}
+                      disabled={rendering} aria-label={`Segment ${edge} source seconds`}
+                      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                      onBlur={(e) => { if (!changeSegmentBound(edge, e.currentTarget.value)) e.currentTarget.value = String(value); }}
+                      className="w-16 rounded border border-white/10 bg-black/40 px-1 py-1 text-[11px] text-zinc-100" />
+                  </label>;
+                })}
+              </div>
+            )}
+            <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px]"><span className="font-semibold text-zinc-300">Voice</span>{audioRegions.map((region,index)=><button type="button" key={index} aria-pressed={selectedTrack==='audio'&&selectedAudioRegion===index} disabled={rendering} onClick={()=>selectTimelinePart('audio',index,region.start)} className={'rounded border px-2 py-1 font-mono hover:bg-white/10 '+(selectedTrack==='audio'&&selectedAudioRegion===index?'border-orange-400 bg-orange-500/20 text-white':'border-white/10 text-zinc-300')}>A{index+1} · {(region.end-region.start).toFixed(2)}s</button>)}{audioRegions.length===0&&<span className="text-zinc-400">No original voice retained</span>}<button type="button" onClick={resetSourceAudio} disabled={rendering||!manualAudioEdits} className="rounded border border-white/10 px-2 py-1 text-zinc-300 hover:bg-white/10 disabled:opacity-30">Reset voice</button>{savedRevision&&<button type="button" disabled={rendering} onClick={restoreSavedEdit} className="rounded border border-sky-400/30 px-2 py-1 text-sky-300">Restore saved edit</button>}</div>
+            <p className="mt-1 text-[10px] text-zinc-300">Drag the blue video and orange voice edge handles. Tap the ruler to seek; Split/Delete apply to the selected track.</p>
+            {!audioRegionsSupported?<p className="text-[10px] text-amber-200">Update the engine for direct voice regions; existing Audio controls still work.</p>:!audioRegionsEditable&&!rendering?<p className="text-[10px] text-amber-200">Disable Cut pauses / Cut fillers before trimming original voice.</p>:null}
+            {sourceClockReady&&<p className="text-[10px] text-zinc-400">Draft playback skips removed video and silences removed voice. Final transitions and advanced effects require Save &amp; Render.</p>}
+            {!renderedCurrent && <p className="mt-1 text-[10px] text-amber-200">Draft changes — Save &amp; Render for final preview. Export uses current edits.</p>}
           </div>
         ) : null}
+        {timelineOpen&&clip?<TimelineTracks lower={clip.start} upper={clip.end} current={clip.start+current} sourceReady={sourceClockReady} videoParts={segments} audioParts={audioRegions} frames={frames} peaks={peaks} selectedTrack={selectedTrack} selectedVideo={selectedSegment} selectedAudio={selectedAudioRegion} audioEditable={audioRegionsEditable} audioMuted={audio.mute} disabled={rendering} zoom={zoom} captionStyle={brand.style} broll={brollOn?{start:brollStart,end:brollEnd}:null} onSelect={selectTimelinePart} onSeek={seekSource} onDragStart={selectTimelinePart} onPreviewSeek={previewDraftAt} onTrim={commitTrackTrim}/>:null}
       </section>
 
       <QuickScheduleModal

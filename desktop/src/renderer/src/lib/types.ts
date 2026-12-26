@@ -112,6 +112,7 @@ export interface Capabilities {
     ai_video_gen?: boolean;
     manual_caption_cues?: boolean;
     source_caption_policy?: boolean;
+    source_audio_regions?: boolean;
     voice_studio?: boolean;
     background_removal?: boolean;
     caption_translation?: boolean;
@@ -139,6 +140,15 @@ export interface Capabilities {
   };
 }
 
+export interface TextOverlay {
+  start: number;
+  end: number;
+  text: string;
+  position: 'top' | 'middle' | 'bottom';
+  color: string;
+  font_size: number;
+}
+
 export interface Brand {
   style: CaptionStyleId;
   accent: string;
@@ -153,6 +163,7 @@ export interface Brand {
   logo_scale: number;
   hook_text: string;
   hook_position: 'top' | 'middle' | 'bottom';
+  text_overlays?: TextOverlay[];
   highlight: string;
 }
 
@@ -174,6 +185,12 @@ export interface AudioOptions {
   music: boolean;
   music_volume: number;
   music_duck: boolean;
+  source_regions?: Segment[] | null;
+  source_start: number | null;
+  source_end: number | null;
+  source_gain_db: number;
+  source_fade_in_s: number;
+  source_fade_out_s: number;
 }
 
 export interface Segment {
@@ -238,6 +255,7 @@ export const DEFAULT_BRAND: Brand = {
   logo_scale: 0.17,
   hook_text: '',
   hook_position: 'top',
+  text_overlays: [],
   highlight: '#ff5e1a',
 };
 
@@ -259,6 +277,12 @@ export const DEFAULT_AUDIO: AudioOptions = {
   music: false,
   music_volume: 0.22,
   music_duck: true,
+  source_regions: null,
+  source_start: null,
+  source_end: null,
+  source_gain_db: 0,
+  source_fade_in_s: 0,
+  source_fade_out_s: 0,
 };
 
 export const LANGUAGES = [
