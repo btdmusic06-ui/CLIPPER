@@ -1,3 +1,4 @@
+import type { CaptionMode } from './captionLayer';
 import type { CaptionStyleId } from './format';
 
 export type ExportResolution = '720p' | '1080p' | '1440p' | '4k';
@@ -54,6 +55,8 @@ export interface Word {
 }
 
 export interface Clip {
+  source_has_captions?: boolean;
+  caption_mode?: CaptionMode;
   start: number;
   end: number;
   score?: number;
@@ -107,6 +110,7 @@ export interface Capabilities {
   features: {
     ai_video_gen?: boolean;
     manual_caption_cues?: boolean;
+    source_caption_policy?: boolean;
     voice_studio?: boolean;
     background_removal?: boolean;
     caption_translation?: boolean;

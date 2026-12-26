@@ -19,6 +19,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { CaptionLayerControl } from '../components/CaptionLayerControl';
+import type { CaptionMode } from '../lib/captionLayer';
 import { CaptionStylePreview } from '../components/CaptionStylePreview';
 import { DemoPreviewModal, type PreviewModalItem } from '../components/DemoPreviewModal';
 import { VideoSearch } from '../components/VideoSearch';
@@ -106,6 +108,7 @@ export function Dashboard({
   const [query, setQuery] = useState(initialQuery);
   const [target, setTarget] = useState('auto');
   const [language, setLanguage] = useState('');
+  const [captionMode, setCaptionMode] = useState<CaptionMode>('auto');
   const [captionStyle, setCaptionStyle] = useState<CaptionStyleId>('karaoke');
   const [transcript, setTranscript] = useState('');
   const [activeRecipeLabel, setActiveRecipeLabel] = useState('Default Recipe');
@@ -270,6 +273,7 @@ export function Dashboard({
       if (file) {
         const form = new FormData();
         form.set('video', file);
+        if (caps?.features.source_caption_policy) form.set('caption_mode', captionMode);
         form.set('query', query);
         form.set('language', language);
         form.set('target_length', target);
@@ -287,11 +291,13 @@ export function Dashboard({
           language: language || null,
           target_length: target,
           auto_edit: autoEdit,
+          ...(caps.features.source_caption_policy ? { caption_mode: captionMode } : {}),
         });
         await onCreated(result.id);
       }
       setFile(null);
       setValue('');
+      setCaptionMode('auto');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Import failed');
     } finally {
@@ -477,6 +483,7 @@ export function Dashboard({
 
           {mode === 'clip' ? (
             <>
+          {caps?.features.source_caption_policy && <CaptionLayerControl mode={captionMode} onChange={setCaptionMode} disabled={busy} />}
           {/* Recipe + Sample Row */}
             <div className="flex flex-wrap items-center gap-4 pt-0.5 text-xs">
               <button

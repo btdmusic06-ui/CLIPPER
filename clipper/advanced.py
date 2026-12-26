@@ -2,6 +2,7 @@ import math, os, re
 from pathlib import Path
 
 from clipper import media_env, watermark
+from clipper.caption_policy import preserve_source
 
 
 def rank(clips, query):
@@ -41,6 +42,8 @@ def captions(clip):
         '[Events]\n'
         'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
     )
+    if preserve_source(clip):
+        return header  # The source pixels are kept; branding may still append intentional overlays.
     lines = []
     words = clip['words']
     base = clip['start']
