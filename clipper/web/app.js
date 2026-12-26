@@ -366,7 +366,7 @@ function applyCapabilitiesToUi() {
       const gpuLabel = cuda.gpu_name ? `${cuda.gpu_name} (${nvenc.encoder || 'h264_nvenc'})` : (nvenc.available ? 'NVENC hardware encoder' : 'CPU libx264 encoder');
       homeCaps.append(
         capItem(!!feat.auto_transcription, feat.auto_transcription ? `Local upload + automatic Faster-Whisper transcription (${fw.default_device || 'local'})` : 'Local upload (Faster-Whisper unavailable; supply transcript JSON)'),
-        capItem(!!feat.url_import, feat.url_import ? 'SSRF-safe public URL import via yt-dlp' : 'URL import unavailable (yt-dlp not detected)'),
+        capItem(!!feat.url_import, feat.url_import ? 'Direct downloadable public video file import' : 'Direct file import unavailable (video probe not detected)'),
         capItem(!!feat.face_reframe, feat.face_reframe ? 'OpenCV active-speaker & face tracking reframe + live preview overlays' : 'Face tracking unavailable (manual & split reframe still available)'),
         capItem(!!feat.audio_cleanup, feat.audio_cleanup ? 'Audio cleanup: dead-air/filler removal, FFmpeg afftdn denoise, -14 LUFS loudnorm' : 'Audio cleanup filters partially unavailable'),
         capItem(!!nvenc.available || !!ff.available, `Video rendering: ${gpuLabel} · up to 4K 60fps & Batch ZIP export`),
@@ -380,7 +380,7 @@ function applyCapabilitiesToUi() {
     clear(createCaps);
     createCaps.append(
       capItem(true, 'Uploads a local video up to 4 GiB to POST /projects'),
-      capItem(!!feat.url_import, feat.url_import ? 'Imports public http/https URLs via SSRF-safe yt-dlp (POST /projects/import-url)' : 'URL import disabled (yt-dlp not installed)'),
+      capItem(!!feat.url_import, feat.url_import ? 'Imports direct downloadable public video files (POST /projects/import-url)' : 'Direct video file import unavailable'),
       capItem(!!feat.auto_transcription, feat.auto_transcription ? `Auto-transcribes speech locally via Faster-Whisper (${fw.default_device || 'cpu'}) — no transcript JSON required` : 'Faster-Whisper unavailable; provide optional timed transcript JSON'),
       capItem(true, 'Target clip length (auto/short/medium/long), language, and focus topic sent to backend'),
       capItem(true, 'Usage is billed in whole minutes at acceptance (quota checked before job creation)')
@@ -401,10 +401,10 @@ function applyCapabilitiesToUi() {
   if (urlNote && caps) {
     if (feat.url_import) {
       urlNote.className = 'muted small';
-      urlNote.textContent = `SSRF-safe download via yt-dlp (${caps.yt_dlp && caps.yt_dlp.version ? caps.yt_dlp.version : 'local'}). Public http/https URLs only; private/loopback hosts are blocked.`;
+      urlNote.textContent = 'Direct downloadable video files only. YouTube and webpage links are disabled; use a video file you own or are authorized to edit.';
     } else {
       urlNote.className = 'unavailable-note';
-      urlNote.textContent = 'Unavailable: yt-dlp is not installed on this machine. Upload a local video file instead.';
+      urlNote.textContent = 'Direct file import is unavailable. Upload a local video file instead.';
     }
   }
   const asrNote = $('importAsrNote');
@@ -1292,7 +1292,7 @@ let lastScrollY = 0;
 /* ==========================================================================
    Dashboard views: Home, Projects, Create, Search, Profile
    ========================================================================== */
-const STATUS_LABELS = { queued: 'Queued', processing: 'Processing', complete: 'Complete', failed: 'Failed', planned: 'Planned', ready_manual: 'Ready (manual)', cancelled: 'Cancelled' };
+const STATUS_LABELS = { queued: 'Queued', processing: 'Processing', complete: 'Complete', failed: 'Failed', needs_source: 'Needs source file', needs_audience: 'Needs audience', planned: 'Planned', ready_manual: 'Ready (manual)', cancelled: 'Cancelled' };
 function statusPill(status) {
   return h('span', { class: 'status-pill', 'data-status': status, text: STATUS_LABELS[status] || String(status) });
 }
@@ -1305,7 +1305,7 @@ function projectCounts() {
   const counts = { total: app.projects.length, complete: 0, active: 0, failed: 0 };
   for (const p of app.projects) {
     if (p.status === 'complete') counts.complete++;
-    else if (p.status === 'failed') counts.failed++;
+    else if (p.status === 'failed' || p.status === 'needs_source') counts.failed++;
     else counts.active++;
   }
   return counts;
@@ -1407,6 +1407,8 @@ function makeProjectCard(project, opts = {}) {
       { label: 'Copy project ID', icon: 'share', action: async () => { const ok = await copyText(project.id); announce(ok ? 'Project ID copied.' : 'Could not copy project ID.', ok ? 'ok' : 'error'); } }
     ]);
     actions.appendChild(open);
+  } else if (project.status === 'needs_source') {
+    actions.appendChild(h('span', { class: 'small muted', text: project.error || 'Upload a video file you own or are authorized to edit.' }));
   } else if (project.status === 'failed') {
     actions.appendChild(h('span', { class: 'small muted', text: 'Processing failed. Review the error above and retry with valid local dependencies/input.' }));
   } else {
@@ -1460,7 +1462,7 @@ function renderPlansList() {
       ),
       plan.caption ? h('p', { class: 'small muted', text: plan.caption }) : null
     );
-    if (plan.status === 'planned' || plan.status === 'ready_manual') {
+    if ((plan.status === 'planned' || plan.status === 'needs_audience') || plan.status === 'ready_manual') {
       const cancelBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button', text: 'Cancel plan' });
       const msg = h('p', { class: 'small form-message' });
       cancelBtn.addEventListener('click', async () => {
@@ -4383,7 +4385,7 @@ async function submitImport() {
     }
     submit.disabled = true;
     submit.textContent = 'Importing URL…';
-    setMessage(msg, 'Validating URL and downloading media via local yt-dlp…', '');
+    setMessage(msg, 'Checking direct downloadable video file…', '');
     if (transcriptText) {
       const fd = new FormData();
       fd.append('url', urlVal);
@@ -4481,7 +4483,7 @@ function renderExportPlans() {
       ),
       plan.caption ? h('p', { class: 'small muted', text: plan.caption }) : null
     );
-    if (plan.status === 'planned' || plan.status === 'ready_manual') {
+    if ((plan.status === 'planned' || plan.status === 'needs_audience') || plan.status === 'ready_manual') {
       const cancelBtn = h('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: 'Cancel plan' });
       cancelBtn.addEventListener('click', async () => {
         if (!app.editor) return;
@@ -4700,6 +4702,12 @@ async function submitPublishPlan(event) {
     setMessage(msg, 'Select a supported manual publishing platform.', 'error');
     return;
   }
+  const audience = $('publishAudience').value;
+  if (platform === 'youtube' && !['yes', 'no'].includes(audience)) {
+    setMessage(msg, 'Choose whether this YouTube video is made for kids or not made for kids.', 'error');
+    $('publishAudience').focus();
+    return;
+  }
   const localValue = $('publishDate').value;
   if (!localValue) {
     setMessage(msg, 'Choose a scheduled date and time.', 'error');
@@ -4724,9 +4732,11 @@ async function submitPublishPlan(event) {
   setMessage(msg, 'Saving manual publishing plan…', '');
   try {
     await jsonRequest(`/projects/${ed.projectId}/clips/${ed.clipIndex}/publishing`, 'POST', {
-      platform, caption, scheduled_at: when.toISOString()
+      platform, caption, scheduled_at: when.toISOString(),
+      ...(platform === 'youtube' ? { made_for_kids: audience === 'yes' } : {})
     });
     if (app.editor !== ed) return;
+    $('publishAudience').value = '';
     setMessage(msg, `Manual publishing plan saved for ${PLATFORM_LABELS[platform]}. Nothing was posted to any external service.`, 'ok');
     await refreshData({ silent: true });
     if (app.editor === ed) renderExportPlans();

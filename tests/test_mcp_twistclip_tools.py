@@ -6,7 +6,7 @@ import httpx
 from clipper.mcp_server import TOOLS, TWISTCLIP_TOOLS, ClipperMCPServer
 
 CLIPEX_TOOLS = {'list_projects', 'get_clips', 'search_catalog', 'produce_clips', 'render_edit', 'export_xml',
-                'generate_thumbnail', 'dub_clip', 'search_videos', 'import_video', 'get_project', 'edit_clip'}
+                'generate_thumbnail', 'dub_clip', 'import_video', 'get_project', 'edit_clip'}
 
 
 def _call(server, name, args=None):
@@ -18,7 +18,7 @@ def _call(server, name, args=None):
 def test_tools_list_has_clipex_and_twistclip_tools():
     resp = ClipperMCPServer(api_key='k').handle_message({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'})
     names = [t['name'] for t in resp['result']['tools']]
-    assert len(names) == len(set(names)) == 28
+    assert len(names) == len(set(names)) == 27
     assert CLIPEX_TOOLS <= set(names)
     assert len(TWISTCLIP_TOOLS) == 16 and all(t['name'].startswith('twistclip_') for t in TWISTCLIP_TOOLS)
     delete = next(t for t in TOOLS if t['name'] == 'twistclip_delete_project')
@@ -59,3 +59,11 @@ def test_twistclip_engine_not_running():
     server = ClipperMCPServer(twistclip_url='http://127.0.0.1:9')
     data, err = _call(server, 'twistclip_status')
     assert err and 'not running' in data['error']
+
+def test_mcp_delegated_url_import_cannot_bypass():
+    transport=httpx.MockTransport(lambda r: (_ for _ in ()).throw(AssertionError('No remote import delegation')))
+    client=httpx.Client(transport=transport,base_url='http://tc')
+    server=ClipperMCPServer(api_key='k',twistclip_client=client)
+    for args in ({'url':'https://youtu.be/abc'},{'path':'https://youtube.com/watch?v=abc'},{'url':'https://example.test/a.mp4'}):
+        data,err=_call(server,'twistclip_create_project',args)
+        assert err

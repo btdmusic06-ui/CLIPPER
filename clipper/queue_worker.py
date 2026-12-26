@@ -342,6 +342,28 @@ def mark_failed(path: Path | str, job_id: str, error_msg: str) -> None:
     _publish_event(job_id, {'status': 'failed', 'error': str(error_msg)[:500]})
 
 
+def mark_needs_source(path: Path | str, job_id: str, message: str) -> None:
+    """Pause an old blocked link import without deleting source or project data."""
+    now_iso = _utc_now()
+    with closing(connect(path)) as c, c:
+        row = c.execute('SELECT status,logs_json FROM processing_jobs WHERE id=?', (job_id,)).fetchone()
+        if not row or row['status'] in ('complete', 'canceled'):
+            return
+        logs = _append_log(row['logs_json'], str(message)[:500], 'needs_source')
+        c.execute(
+            "UPDATE processing_jobs SET status='needs_source', current_step='needs_source', eta_seconds=NULL,"
+            "error=?, logs_json=?, updated_at=? WHERE id=?",
+            (str(message)[:500], logs, now_iso, job_id),
+        )
+    client = _redis_client()
+    if client is not None:
+        try:
+            client.zrem('clipper:jobs:queue', job_id)
+        except Exception:
+            pass
+    _publish_event(job_id, {'status': 'needs_source', 'error': str(message)[:500]})
+
+
 def is_canceled(path: Path | str, job_id: str | None) -> bool:
     if not job_id:
         return False

@@ -479,7 +479,9 @@ def _validate_transcript(transcript: str):
 
 
 def _enqueue_project(media_file: Path | None, *, account: dict, words, query: str, language: str | None = None, target_length: str = 'auto', source_meta: dict | None = None, auto_edit: bool = False, team_id: str | None = None, source_url: str | None = None, caption_mode: CaptionMode = 'auto'):
-    probe = media_env.probe_media(media_file) if media_file else {'duration': (source_meta or {}).get('duration')}
+    probe = (source_meta or {}).get('probe') if (source_meta or {}).get('import_kind') == ingestion.DIRECT_IMPORT_KIND else None
+    if not isinstance(probe, dict):
+        probe = media_env.probe_media(media_file) if media_file else {'duration': (source_meta or {}).get('duration')}
     w, h = probe.get('width') or 0, probe.get('height') or 0
     if w > ingestion.MAX_VIDEO_DIMENSION or h > ingestion.MAX_VIDEO_DIMENSION:
         raise HTTPException(422, f'Video dimensions ({w}x{h}) exceed {ingestion.MAX_VIDEO_DIMENSION}px limit')
@@ -679,13 +681,14 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
     if queue_worker.is_canceled(qdb, qid):
         state(id, 'canceled', 'Canceled before start')
         return
-    state(id, 'processing')
-    queue_worker.mark_running(qdb, qid, 'Starting video clipping pipeline')
     timings: dict[str, float] = {}
     t_pipeline_start = time.perf_counter()
     try:
         req_file = p / 'request.json'
         req_data = json.loads(req_file.read_text()) if req_file.is_file() else {}
+        ingestion.validate_saved_source(req_data)
+        state(id, 'processing')
+        queue_worker.mark_running(qdb, qid, 'Starting video clipping pipeline')
         if not (p / 'source.mp4').is_file():
             url = req_data.get('source_url')
             source_meta = req_data.get('source_meta') if isinstance(req_data.get('source_meta'), dict) else None
@@ -850,6 +853,9 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
                 api_keys.dispatch_event(qdb, owner_id, 'project.completed', {'project_id': id, 'clip_count': len(clips)})
             except Exception:
                 pass
+    except ingestion.MediaPolicyError as exc:
+        state(id, 'needs_source', str(exc))
+        queue_worker.mark_needs_source(qdb, qid, str(exc))
     except Exception as exc:
         msg = _public_error_message(exc, context='project_processing')
         state(id, 'failed', msg)
@@ -1043,7 +1049,7 @@ def create(
 
     if url and url.strip():
         try:
-            ingestion.validate_public_url(url.strip(), resolve_dns=True)
+            ingestion.validate_media_url(url.strip())
         except ingestion.UnsafeURLError as exc:
             raise HTTPException(422, str(exc))
         with tempfile.TemporaryDirectory() as tmp:
@@ -1087,35 +1093,27 @@ def create(
 
 @app.post('/projects/import-url', status_code=202)
 def import_url(body: UrlImportRequest, account: dict = Depends(current_account)):
+    # The actual video file is verified locally before quota is charged or a
+    # project is queued. A webpage extractor must never inspect or download it.
     try:
-        ingestion.validate_public_url(body.url, resolve_dns=True)
+        ingestion.validate_media_url(body.url)
+        with tempfile.TemporaryDirectory() as tmp:
+            downloaded, meta = ingestion.download_remote_media(body.url, Path(tmp))
+            return _enqueue_project(
+                downloaded, account=account, words=None, query=body.query,
+                language=body.language, target_length=body.target_length, source_meta=meta,
+                auto_edit=body.auto_edit, source_url=meta['url'], caption_mode=body.caption_mode,
+            )
     except ingestion.UnsafeURLError as exc:
         raise HTTPException(422, str(exc))
-    # Only read the metadata here. Downloading can take many minutes, longer than
-    # the hosted site's proxy waits, so the job does it.
-    try:
-        meta = ingestion.inspect_remote_media(body.url)
     except (ValueError, subprocess.TimeoutExpired) as exc:
         raise HTTPException(422, _public_error_message(
-            exc, context='url_import', default='Could not read that link. Check it opens in a browser.'))
-    if not meta.get('duration'):
-        raise HTTPException(422, 'This link has no known length. Live streams can be clipped after they end.')
-    return _enqueue_project(
-        None, account=account, words=None, query=body.query,
-        language=body.language, target_length=body.target_length, source_meta=meta,
-        auto_edit=body.auto_edit, source_url=meta['url'], caption_mode=body.caption_mode,
-    )
+            exc, context='url_import', default=ingestion.DIRECT_MEDIA_ONLY))
 
 
 @app.get('/api/video-search')
 def video_search(q: str, source: Literal['youtube', 'twitch', 'twitch_clips'] = 'youtube', account: dict = Depends(current_account)):
-    ok, _ = auth.auth_rate_limiter.check(f"search:{account['id']}", limit=20, window=60.0)
-    if not ok:
-        raise HTTPException(429, 'Too many searches. Wait a minute.')
-    try:
-        return {'results': ingestion.search_videos(q, source)}
-    except (ValueError, subprocess.TimeoutExpired) as exc:
-        raise HTTPException(422, str(exc) if isinstance(exc, ValueError) else 'Search timed out. Try again.')
+    raise HTTPException(422, ingestion.YOUTUBE_MEDIA_DISABLED if source == 'youtube' else ingestion.DIRECT_MEDIA_ONLY)
 
 
 @app.get('/projects/{id}')
@@ -2723,12 +2721,7 @@ def api_trends_list(account: dict = Depends(current_account)):
 
 @app.post('/api/trends/research', status_code=202)
 def api_trends_start(body: TrendResearchRequest, account: dict = Depends(current_account)):
-    try:
-        return trends.start(account['id'], body.topic, body.focus)
-    except trends.Busy as exc:
-        raise HTTPException(429, str(exc))
-    except ValueError as exc:
-        raise HTTPException(422, str(exc))
+    raise HTTPException(422, ingestion.YOUTUBE_MEDIA_DISABLED)
 
 
 @app.get('/api/trends/research/{job_id}')
@@ -3414,6 +3407,24 @@ def api_cancel_job(job_id: str, account: dict = Depends(current_account)):
 
 @app.post('/api/jobs/{job_id}/retry')
 def api_retry_job(job_id: str, account: dict = Depends(current_account)):
+    existing = queue_worker.get_job(db_path(), job_id)
+    if existing is None:
+        raise HTTPException(404, 'Job not found')
+    if existing['owner'] != account['id'] and not accounts.is_admin_account(account):
+        raise HTTPException(403, 'Access denied')
+    if existing.get('job_type') == 'clip_project' and existing.get('status') in ('failed','canceled','needs_source','queued','running'):
+        pid = existing.get('project_id')
+        req_file = ROOT / pid / 'request.json' if pid else None
+        try:
+            if existing.get('status') == 'needs_source':
+                raise ingestion.MediaPolicyError(existing.get('error') or ingestion.DIRECT_MEDIA_ONLY)
+            if req_file and req_file.is_file():
+                ingestion.validate_saved_source(json.loads(req_file.read_text()))
+        except ingestion.MediaPolicyError as exc:
+            if pid:
+                state(pid, 'needs_source', str(exc))
+            queue_worker.mark_needs_source(db_path(), job_id, str(exc))
+            raise HTTPException(422, str(exc))
     try:
         item = queue_worker.retry_job(db_path(), job_id, owner=account['id'], is_admin=accounts.is_admin_account(account))
     except PermissionError:

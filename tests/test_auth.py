@@ -118,7 +118,7 @@ class AuthTests(unittest.TestCase):
             ('post',f'/projects/{pid}/clips/1/timeline',{'json':{'segments':[{'start':0,'end':2}]}}),
             ('get',f'/projects/{pid}/revisions',{}),
             ('get',f'/projects/{pid}/clips/1/social-copy',{}),
-            ('post',f'/projects/{pid}/clips/1/publishing',{'json':{'platform':'youtube','caption':'x','scheduled_at':FUTURE}}),
+            ('post',f'/projects/{pid}/clips/1/publishing',{'json':{'platform':'youtube','made_for_kids':False,'caption':'x','scheduled_at':FUTURE}}),
             ('get','/publishing',{}),('delete','/publishing/'+plan,{})
         ]
         anon=TestClient(api.app)
@@ -154,14 +154,14 @@ class AuthTests(unittest.TestCase):
             ('post',f'/projects/{pid}/clips/1/timeline',{'json':{'segments':[{'start':0,'end':2}]}}),
             ('get',f'/projects/{pid}/revisions',{}),
             ('get',f'/projects/{pid}/clips/1/social-copy',{}),
-            ('post',f'/projects/{pid}/clips/1/publishing',{'json':{'platform':'youtube','caption':'x','scheduled_at':FUTURE}}),
+            ('post',f'/projects/{pid}/clips/1/publishing',{'json':{'platform':'youtube','made_for_kids':False,'caption':'x','scheduled_at':FUTURE}}),
         ]:
             with self.subTest(method=method,path=path):
                 self.assertEqual(getattr(b,method)(path,**kwargs).status_code,404)
         self.assertEqual(b.get('/projects').json(),[])
         self.assertEqual(b.get('/projects/not-a-valid-id').status_code,404)
         self.assertEqual(b.get(f'/projects/{pid}/edits/not-a-revision/download').status_code,404)
-        r=a.post(f'/projects/{pid}/clips/1/publishing',json={'platform':'youtube','caption':'hi','scheduled_at':FUTURE})
+        r=a.post(f'/projects/{pid}/clips/1/publishing',json={'platform':'youtube','made_for_kids':False,'caption':'hi','scheduled_at':FUTURE})
         self.assertEqual(r.status_code,201,r.text); plan=r.json()['id']
         self.assertEqual([x['id'] for x in a.get('/publishing').json()],[plan])
         self.assertEqual(b.get('/publishing').json(),[])
