@@ -72,6 +72,10 @@ def prepare(original, e):
         raise HTTPException(422, 'Invalid trim or ratio')
     if e.words and len(e.words) != len(original['words']):
         raise HTTPException(422, 'Caption count must match original')
+    # A revision keeps the full source-clock draft, including words outside the
+    # current picture trim. Validate every edited word before storing it.
+    if any(len(text) > 500 for text in e.words):
+        raise HTTPException(422, 'Caption too long')
     if any(layer.start < original['start'] - 0.0001 or layer.end > original['end'] + 0.0001 for layer in e.brand.text_overlays):
         raise HTTPException(422, 'Text overlay must be within the original clip')
     ws = []
