@@ -99,8 +99,8 @@ export function LabsHubView({
     },
     {
       id: 'gallery',
-      title: 'Inspiration Gallery',
-      desc: 'Browse workspace presets and clone winning caption and aspect-ratio setups to your Brand Kit.',
+      title: 'Clip templates',
+      desc: 'Caption and layout looks you can use on a clip in one click, or for every new clip.',
       icon: LayoutGrid,
       view: 'gallery',
       meta: 'Reusable templates',

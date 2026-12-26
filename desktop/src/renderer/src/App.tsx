@@ -31,6 +31,7 @@ import { UpgradeResolutionModal } from './components/UpgradeResolutionModal';
 import * as api from './lib/api';
 import { useStudioTheme } from './lib/theme';
 import { shortId } from './lib/format';
+import { setPendingVideoTool } from './lib/videoTools';
 import type { Account, Capabilities, ProjectSummary, PublishingPlan } from './lib/types';
 import { Dashboard } from './views/Dashboard';
 
@@ -51,6 +52,11 @@ const VideoGenView = lazy(() => import('./views/VideoGenView').then((m) => ({ de
 const FacelessView = lazy(() => import('./views/FacelessView').then((m) => ({ default: m.FacelessView })));
 const EffectsView = lazy(() => import('./views/EffectsView').then((m) => ({ default: m.EffectsView })));
 const OpenMotionView = lazy(() => import('./views/OpenMotionView').then((m) => ({ default: m.OpenMotionView })));
+const AllToolsView = lazy(() => import('./views/AllToolsView').then((m) => ({ default: m.AllToolsView })));
+const VoiceStudioView = lazy(() => import('./views/VoiceStudioView').then((m) => ({ default: m.VoiceStudioView })));
+const CutoutView = lazy(() => import('./views/CutoutView').then((m) => ({ default: m.CutoutView })));
+const TrendsView = lazy(() => import('./views/TrendsView').then((m) => ({ default: m.TrendsView })));
+const VideoToolsView = lazy(() => import('./views/VideoToolsView').then((m) => ({ default: m.VideoToolsView })));
 
 const viewFallback = (
   <div className="grid min-h-[260px] place-items-center text-zinc-500">
@@ -82,6 +88,19 @@ const TOOL_VIEW: Record<string, StudioView> = {
   gallery: 'gallery',
   api: 'api',
   mcp: 'api',
+  tools: 'tools',
+  'all-tools': 'tools',
+  'voice-studio': 'voice',
+  'text-to-speech': 'voice',
+  voiceover: 'voice',
+  'remove-background': 'cutout',
+  cutout: 'cutout',
+  'video-tools': 'videotools',
+  stabilize: 'videotools',
+  'slow-motion': 'videotools',
+  'resize-video': 'videotools',
+  trends: 'trends',
+  'trend-research': 'trends',
 };
 
 const TOOL_LABEL: Record<string, string> = {
@@ -107,7 +126,20 @@ const TOOL_LABEL: Record<string, string> = {
   'enhance-speech': 'Enhance speech',
   api: 'API',
   mcp: 'MCP',
-  gallery: 'Inspiration gallery',
+  gallery: 'Clip templates',
+  tools: 'All tools',
+  'all-tools': 'All tools',
+  'voice-studio': 'Voice Studio',
+  'text-to-speech': 'Voice Studio',
+  voiceover: 'Voice Studio',
+  'remove-background': 'Remove background',
+  cutout: 'Remove background',
+  'video-tools': 'Video tools',
+  stabilize: 'Video tools',
+  'slow-motion': 'Video tools',
+  'resize-video': 'Video tools',
+  trends: 'Trend research',
+  'trend-research': 'Trend research',
 };
 
 const VIEW_TITLE: Record<StudioView, string> = {
@@ -127,9 +159,14 @@ const VIEW_TITLE: Record<StudioView, string> = {
   faceless: 'Faceless video',
   openmotion: 'OpenMotion Auto-Edit',
   teams: 'Team Workspaces',
-  gallery: 'Inspiration Gallery',
+  gallery: 'Clip templates',
   api: 'MCP & API',
   engines: 'Local AI Engines',
+  tools: 'All tools',
+  voice: 'Voice Studio',
+  cutout: 'Remove background',
+  videotools: 'Video tools',
+  trends: 'Trend research',
 };
 
 const LABS_SUBNAV: Array<{
@@ -144,7 +181,7 @@ const LABS_SUBNAV: Array<{
   { id: 'producer', label: 'AI Producer', view: 'producer', producerTab: 'produce' },
   { id: 'clipanything', label: 'ClipAnything', view: 'producer', producerTab: 'search' },
   { id: 'dubbing', label: 'AI Dubbing', view: 'producer', producerTab: 'dubbing' },
-  { id: 'gallery', label: 'Inspiration', view: 'gallery' },
+  { id: 'gallery', label: 'Templates', view: 'gallery' },
   { id: 'engines', label: 'Local Engines', view: 'engines' },
 ];
 
@@ -196,6 +233,9 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
   const [launchUrl, setLaunchUrl] = useState('');
   const [launchAutoEdit, setLaunchAutoEdit] = useState(false);
   const [launchQuery, setLaunchQuery] = useState('');
+  // Text typed on Home that a tool should start with (a script for a faceless video or a voiceover).
+  // Text typed elsewhere for a tool to start with. 'brief' is a description to write a script from.
+  const [toolDraft, setToolDraft] = useState<{ view: StudioView; text: string; kind?: 'brief' } | null>(null);
   const [handoff, setHandoff] = useState<Record<string, unknown> | null>(null);
 
   const desktopBridge = typeof window !== 'undefined' ? window.clipper : undefined;
@@ -281,6 +321,9 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
 
     const tool = params.get('tool') || '';
     if (tool && TOOL_VIEW[tool]) setView(TOOL_VIEW[tool]);
+    if (tool === 'stabilize') setPendingVideoTool('stabilize');
+    else if (tool === 'slow-motion') setPendingVideoTool('slow_motion');
+    else if (tool === 'resize-video') setPendingVideoTool('resize');
     if (tool === 'thumbnails') setProducerTab('thumbnails');
     else if (tool === 'captions' || tool === 'enhance-speech') setProducerTab('captions');
     else if (tool === 'ai-dubbing') setProducerTab('dubbing');
@@ -471,6 +514,10 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
     setView('home');
   }
 
+  useEffect(() => {
+    if (toolDraft && view !== toolDraft.view) setToolDraft(null);
+  }, [view, toolDraft]);
+
   function navigate(nextView: StudioView, nextProducerTab?: ProducerTabId) {
     const safeView: StudioView = nextView === 'engines' && account?.role !== 'admin' && account?.role !== 'owner' ? 'labs' : nextView;
     setView(safeView);
@@ -547,7 +594,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
       : 'Engine limited';
 
   return (
-    <div className="studio-ui flex min-h-screen w-full max-w-full overflow-x-hidden bg-canvas text-white">
+    <div className="studio-ui flex min-h-screen w-full max-w-full overflow-x-clip bg-canvas text-white">
       <StudioSidebar
         activeView={view}
         activeProducerTab={producerTab}
@@ -834,6 +881,10 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
               onOpen={openProjectResults}
               onEdit={(id) => openProjectEditor(id, 1)}
               onNavigate={navigate}
+              onStartTool={(nextView, text, kind) => {
+                setToolDraft({ view: nextView, text, kind });
+                navigate(nextView);
+              }}
               onOpenUpgrade={() => setUpgradeOpen(true)}
               onCreated={async (id) => {
                 notify(`Project ${shortId(id)} queued for clipping.`, 'success');
@@ -937,6 +988,8 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
             <FacelessView
               key={account?.email || 'signed-out'}
               offline={offline}
+              initialScript={toolDraft?.view === 'faceless' && toolDraft.kind !== 'brief' ? toolDraft.text : ''}
+              initialBrief={toolDraft?.view === 'faceless' && toolDraft.kind === 'brief' ? toolDraft.text : ''}
               onNotify={notify}
             />
           ) : null}
@@ -946,6 +999,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
               key={account?.email || 'signed-out'}
               offline={offline}
               hostedGpu={hostedGpu}
+              initialPrompt={toolDraft?.view === 'videogen' ? toolDraft.text : ''}
               onOpenInEditor={(projectId) => {
                 void refreshWorkspace();
                 openProjectEditor(projectId, 1);
@@ -965,8 +1019,39 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
             />
           ) : null}
 
+          {view === 'tools' ? <AllToolsView caps={caps} onNavigate={navigate} /> : null}
+          {view === 'voice' ? (
+            <VoiceStudioView
+              key={account?.email || 'signed-out'}
+              caps={caps}
+              offline={offline}
+              initialText={toolDraft?.view === 'voice' ? toolDraft.text : ''}
+              onNotify={notify}
+            />
+          ) : null}
+          {view === 'cutout' ? <CutoutView caps={caps} offline={offline} hostedGpu={hostedGpu} website={!desktopApp} onNotify={notify} /> : null}
+          {view === 'trends' ? (
+            <TrendsView
+              caps={caps}
+              offline={offline}
+              website={!desktopApp}
+              initialTopic={toolDraft?.view === 'trends' ? toolDraft.text : ''}
+              onMakeVideo={(text) => {
+                setToolDraft({ view: 'faceless', text, kind: 'brief' });
+                navigate('faceless');
+              }}
+              onClipUrl={(url) => {
+                setLaunchUrl(url);
+                navigate('home');
+              }}
+              onNotify={notify}
+            />
+          ) : null}
+          {view === 'videotools' ? (
+            <VideoToolsView caps={caps} offline={offline} website={!desktopApp} onOpenCutout={() => navigate('cutout')} onNotify={notify} />
+          ) : null}
           {view === 'teams' ? <TeamsView offline={offline} /> : null}
-          {view === 'gallery' ? <GalleryView projects={projects} offline={offline} onNotify={notify} /> : null}
+          {view === 'gallery' ? <GalleryView projects={projects} offline={offline} onNotify={notify} onOpenClip={openProjectEditor} /> : null}
           {view === 'api' ? <DeveloperApiView offline={offline} /> : null}
           {view === 'engines' && isAdmin ? (
             <EnginesView
@@ -993,7 +1078,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
                 { id: 'home', label: 'Home', icon: Home, active: view === 'home', action: () => navigate('home') },
                 { id: 'projects', label: 'Projects', icon: FolderKanban, active: view === 'projects' || view === 'results', action: () => navigate('projects') },
                 { id: 'faceless', label: 'Faceless', icon: Clapperboard, active: view === 'faceless', action: () => navigate('faceless') },
-                { id: 'producer', label: 'AI Tools', icon: Wand2, active: view === 'producer' || view === 'openmotion' || view === 'videogen', action: () => navigate('producer') },
+                { id: 'producer', label: 'Tools', icon: Wand2, active: view === 'tools' || view === 'voice' || view === 'cutout' || view === 'videotools' || view === 'producer' || view === 'openmotion' || view === 'videogen', action: () => navigate('tools') },
                 { id: 'more', label: 'More', icon: MoreHorizontal, active: mobileMenuOpen, action: () => setMobileMenuOpen(true) },
               ] as const
             ).map((item) => {

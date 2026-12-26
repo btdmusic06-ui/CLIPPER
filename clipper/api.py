@@ -7,13 +7,16 @@ from concurrent.futures import ThreadPoolExecutor
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request, Response, Depends
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from clipper import media_env
 from clipper import ingestion
 from clipper import vision
 from clipper import faceless
+from clipper import caption_translate, cutout, script_writer, trends, video_tools, voice_studio
 from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, social, social_api, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
 from clipper.engine import candidates
+from clipper.caption_policy import CaptionMode, cached_source, inspect_source, policy_fields
 from clipper.advanced import rank, render
 from clipper.intelligence import ollama_embed, score_candidate
 from clipper.moments import pick_moments, suggest_titles
@@ -135,6 +138,7 @@ class CheckoutRequest(BaseModel):
 
 
 class UrlImportRequest(BaseModel):
+    caption_mode: CaptionMode = 'auto'
     url: str = Field(min_length=8, max_length=2048)
     query: str = Field(default='', max_length=1000)
     language: str | None = Field(default=None, max_length=16)
@@ -153,6 +157,7 @@ _DIRECT_UPLOAD_PATH_PREFIXES = (
     '/api/openmotion/',
     '/api/brand-kit/',
     '/api/video-gen/',
+    '/api/video-tools/jobs',
 )
 
 
@@ -473,7 +478,7 @@ def _validate_transcript(transcript: str):
         raise HTTPException(422, 'Invalid transcript')
 
 
-def _enqueue_project(media_file: Path | None, *, account: dict, words, query: str, language: str | None = None, target_length: str = 'auto', source_meta: dict | None = None, auto_edit: bool = False, team_id: str | None = None, source_url: str | None = None):
+def _enqueue_project(media_file: Path | None, *, account: dict, words, query: str, language: str | None = None, target_length: str = 'auto', source_meta: dict | None = None, auto_edit: bool = False, team_id: str | None = None, source_url: str | None = None, caption_mode: CaptionMode = 'auto'):
     probe = media_env.probe_media(media_file) if media_file else {'duration': (source_meta or {}).get('duration')}
     w, h = probe.get('width') or 0, probe.get('height') or 0
     if w > ingestion.MAX_VIDEO_DIMENSION or h > ingestion.MAX_VIDEO_DIMENSION:
@@ -515,6 +520,7 @@ def _enqueue_project(media_file: Path | None, *, account: dict, words, query: st
             'source_meta': source_meta or {},
             'auto_edit': bool(auto_edit),
             'source_url': source_url,
+            'caption_mode': caption_mode,
         }
         (p / 'request.json').write_text(json.dumps(req_payload))
         with closing(db()) as c, c:
@@ -678,8 +684,9 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
     timings: dict[str, float] = {}
     t_pipeline_start = time.perf_counter()
     try:
+        req_file = p / 'request.json'
+        req_data = json.loads(req_file.read_text()) if req_file.is_file() else {}
         if not (p / 'source.mp4').is_file():
-            req_data = json.loads((p / 'request.json').read_text())
             url = req_data.get('source_url')
             source_meta = req_data.get('source_meta') if isinstance(req_data.get('source_meta'), dict) else None
             if url:
@@ -764,6 +771,7 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         # Engine 3: Real face & active-speaker tracking when OpenCV is available
         caps = media_env.capabilities()
         run_vision = bool(caps['opencv']['available']) and os.environ.get('CLIPPER_FACE_CROP', '1') != '0'
+        caption_checks = {}
         for i, c in enumerate(clips, 1):
             if queue_worker.is_canceled(qdb, qid):
                 state(id, 'canceled', 'Canceled by user')
@@ -796,6 +804,13 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
                 except Exception:
                     tracking = None
 
+            c['caption_mode'] = req_data.get('caption_mode', 'auto')
+            interval = (c['start'], c['end'])
+            if interval not in caption_checks:
+                inspect_source(p / 'source.mp4', c)
+                caption_checks[interval] = c['source_has_captions']
+            else:
+                c['source_has_captions'] = caption_checks[interval]
             _enrich_clip_metadata(c, i)
             with queue_worker.gpu_slot():
                 render(p / 'source.mp4', c, p / f'clip-{i}.mp4', tracking=tracking)
@@ -1007,6 +1022,7 @@ def create(
     language: str = Form(''),
     target_length: str = Form('auto'),
     auto_edit: str = Form(''),
+    caption_mode: CaptionMode = Form('auto'),
     team_id: str = Form(''),
     account: dict = Depends(current_account),
 ):
@@ -1039,7 +1055,7 @@ def create(
                 raise HTTPException(422, str(exc))
             return _enqueue_project(
                 downloaded, account=account, words=words, query=query,
-                language=clean_lang, target_length=target_length, source_meta=meta, auto_edit=run_auto_edit,
+                language=clean_lang, target_length=target_length, source_meta=meta, auto_edit=run_auto_edit, caption_mode=caption_mode,
             )
 
     if video is None:
@@ -1065,7 +1081,7 @@ def create(
             raise HTTPException(400, 'Invalid upload')
         return _enqueue_project(
             upload, account=account, words=words, query=query,
-            language=clean_lang, target_length=target_length, auto_edit=run_auto_edit, team_id=clean_team_id,
+            language=clean_lang, target_length=target_length, auto_edit=run_auto_edit, team_id=clean_team_id, caption_mode=caption_mode,
         )
 
 
@@ -1087,7 +1103,7 @@ def import_url(body: UrlImportRequest, account: dict = Depends(current_account))
     return _enqueue_project(
         None, account=account, words=None, query=body.query,
         language=body.language, target_length=body.target_length, source_meta=meta,
-        auto_edit=body.auto_edit, source_url=meta['url'],
+        auto_edit=body.auto_edit, source_url=meta['url'], caption_mode=body.caption_mode,
     )
 
 
@@ -1128,7 +1144,10 @@ def status(id: str, account: dict = Depends(current_account)):
 
 @app.get('/projects/{id}/clips')
 def clips(id: str, account: dict = Depends(current_account)):
-    return clip_list(id, account['id'])
+    items = clip_list(id, account['id'])
+    for item in items:
+        cached_source(ROOT / id / 'source.mp4', item)
+    return items
 
 
 @app.get('/projects/{id}/transcript')
@@ -1339,6 +1358,7 @@ def edit_clip(id: str, index: int, edit: Edit, account: dict = Depends(current_a
     original = clip_list(id, account['id'], require_write=True)
     if not 1 <= index <= len(original):
         raise HTTPException(404, 'Clip not found')
+    inspect_source(ROOT / id / 'source.mp4', original[index - 1])
     clip_src = original[index - 1] if edit.words or edit.caption_cues is not None else _apply_caption_override(ROOT / id, original[index - 1], index)
     spec = prepare(clip_src, edit)
     _attach_logo(spec, account['id'])
@@ -1358,7 +1378,7 @@ def edit_clip(id: str, index: int, edit: Edit, account: dict = Depends(current_a
     stored.pop('tracking', None)
     stored.pop('logo_path', None)
     (p / f'edit-{rev}.json').write_text(json.dumps(stored))
-    resp = {'revision': rev, 'download': f'/projects/{id}/edits/{rev}/download'}
+    resp = {'revision': rev, 'download': f'/projects/{id}/edits/{rev}/download', **policy_fields(stored)}
     if spec.get('encoder'):
         resp['encoder'] = spec['encoder']
     if spec.get('audio_stats'):
@@ -1496,6 +1516,7 @@ def timeline_edit(id: str, index: int, timeline: Timeline, account: dict = Depen
     originals = clip_list(id, account['id'], require_write=True)
     if not 1 <= index <= len(originals):
         raise HTTPException(404, 'Clip not found')
+    inspect_source(ROOT / id / 'source.mp4', originals[index - 1])
     clip_src = originals[index - 1] if timeline.words or timeline.caption_cues is not None else _apply_caption_override(ROOT / id, originals[index - 1], index)
     spec = timeline_spec(clip_src, timeline)
     _attach_logo(spec, account['id'])
@@ -1519,7 +1540,7 @@ def timeline_edit(id: str, index: int, timeline: Timeline, account: dict = Depen
     for part in stored.get('parts', []):
         part.pop('tracking', None)
     (p / f'edit-{rev}.json').write_text(json.dumps(stored))
-    resp = {'revision': rev, 'download': f'/projects/{id}/edits/{rev}/download'}
+    resp = {'revision': rev, 'download': f'/projects/{id}/edits/{rev}/download', **policy_fields(stored)}
     if stored.get('encoder'):
         resp['encoder'] = stored['encoder']
     return resp
@@ -1750,6 +1771,7 @@ def _clip_caption_segments(project_dir: Path, clip: dict, index: int) -> list[di
 
 
 def _apply_caption_override(project_dir: Path, clip: dict, index: int) -> dict:
+    inspect_source(project_dir / 'source.mp4', clip)  # Legacy projects: use original, not edited words.
     override = project_dir / f'captions-{index}.json'
     if not override.is_file():
         return clip
@@ -2207,6 +2229,18 @@ class DubRequest(BaseModel):
     burn_captions: bool = False
 
 
+class VoiceSpeakRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=voice_studio.MAX_TEXT)
+    voice: str = Field(min_length=6, max_length=80)
+    rate: int = Field(default=0, ge=-50, le=100)
+    pitch: int = Field(default=0, ge=-50, le=50)
+
+
+class CaptionTranslateRequest(BaseModel):
+    language: str = Field(min_length=2, max_length=8)
+    segments: list[CaptionSegment] = Field(min_length=1, max_length=caption_translate.MAX_SEGMENTS)
+
+
 class GalleryPublishRequest(BaseModel):
     project_id: str = Field(min_length=32, max_length=32)
     clip_index: int = Field(ge=1, le=50)
@@ -2563,6 +2597,174 @@ def download_project_dub(id: str, dub_id: str, account: dict = Depends(current_a
     return FileResponse(p, media_type='video/mp4', filename=f'dub-{dub_id[:8]}.mp4')
 
 
+# --- Voice Studio (text to speech) ---
+
+@app.get('/api/voice-studio/voices')
+def api_voice_studio_voices(refresh: bool = False, account: dict = Depends(current_account)):
+    try:
+        voices = voice_studio.list_voices(refresh=refresh)
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc))
+    return {'engine': 'edge-tts', 'voices': voices, 'max_text': voice_studio.MAX_TEXT}
+
+
+@app.post('/api/voice-studio/speak')
+def api_voice_studio_speak(body: VoiceSpeakRequest, account: dict = Depends(current_account)):
+    try:
+        audio = voice_studio.synthesize(body.text, body.voice, rate=body.rate, pitch=body.pitch)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except (RuntimeError, subprocess.SubprocessError) as exc:
+        raise HTTPException(503, str(exc)[:220])
+    return Response(content=audio, media_type='audio/mpeg', headers={'Content-Disposition': 'attachment; filename="clipex-voice.mp3"'})
+
+
+# --- Background removal ---
+
+@app.get('/api/cutout/status')
+def api_cutout_status(account: dict = Depends(current_account)):
+    return cutout.status()
+
+
+@app.post('/api/cutout/prepare')
+def api_cutout_prepare(account: dict = Depends(current_account)):
+    return cutout.prepare()
+
+
+@app.post('/api/cutout')
+async def api_cutout(image: UploadFile = File(...), account: dict = Depends(current_account)):
+    data = await image.read(cutout.MAX_UPLOAD + 1)
+    try:
+        png = await run_in_threadpool(cutout.remove_background, data)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+    return Response(content=png, media_type='image/png', headers={'Content-Disposition': 'attachment; filename="clipex-cutout.png"'})
+
+
+# --- Video quick tools (stabilize, slow motion, resize, remove background) ---
+
+@app.get('/api/video-tools/status')
+def api_video_tools_status(account: dict = Depends(current_account)):
+    return video_tools.status()
+
+
+@app.get('/api/video-tools/jobs')
+def api_video_tools_jobs(account: dict = Depends(current_account)):
+    return {'jobs': video_tools.list_jobs(account['id'])}
+
+
+@app.post('/api/video-tools/jobs', status_code=202)
+def api_video_tools_create(
+    tool: str = Form(...),
+    options: str = Form('{}'),
+    video: UploadFile = File(...),
+    account: dict = Depends(current_account),
+):
+    try:
+        return video_tools.create_job(account['id'], tool, options, video.filename or '', video.file)
+    except video_tools.Busy as exc:
+        raise HTTPException(429, str(exc))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+
+
+def _video_tool_call(fn, job_id: str, account: dict):
+    try:
+        return fn(job_id, account['id'], is_admin=accounts.is_admin_account(account))
+    except KeyError:
+        raise HTTPException(404, 'That video job was not found. Finished videos are deleted after an hour.')
+    except PermissionError:
+        raise HTTPException(403, 'Access denied')
+    except FileNotFoundError:
+        raise HTTPException(404, 'The video is not ready yet')
+
+
+@app.get('/api/video-tools/jobs/{job_id}')
+def api_video_tools_job(job_id: str, account: dict = Depends(current_account)):
+    return _video_tool_call(video_tools.get_job, job_id, account)
+
+
+@app.get('/api/video-tools/jobs/{job_id}/media')
+def api_video_tools_media(job_id: str, download: int = 0, account: dict = Depends(current_account)):
+    path, filename, media_type = _video_tool_call(video_tools.media, job_id, account)
+    return FileResponse(
+        path,
+        media_type=media_type,
+        headers={'Content-Disposition': f'{"attachment" if download else "inline"}; filename="{filename}"'},
+    )
+
+
+@app.delete('/api/video-tools/jobs/{job_id}')
+def api_video_tools_cancel(job_id: str, account: dict = Depends(current_account)):
+    _video_tool_call(video_tools.cancel, job_id, account)
+    return {'ok': True}
+
+
+# --- Trend research ---
+
+class TrendResearchRequest(BaseModel):
+    topic: str = Field(min_length=1, max_length=200)
+    focus: Literal['any', 'shorts', 'long'] = 'any'
+
+
+@app.get('/api/trends/status')
+def api_trends_status(account: dict = Depends(current_account)):
+    return trends.status()
+
+
+@app.get('/api/trends/research')
+def api_trends_list(account: dict = Depends(current_account)):
+    return {'jobs': trends.list_jobs(account['id'])}
+
+
+@app.post('/api/trends/research', status_code=202)
+def api_trends_start(body: TrendResearchRequest, account: dict = Depends(current_account)):
+    try:
+        return trends.start(account['id'], body.topic, body.focus)
+    except trends.Busy as exc:
+        raise HTTPException(429, str(exc))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@app.get('/api/trends/research/{job_id}')
+def api_trends_get(job_id: str, account: dict = Depends(current_account)):
+    try:
+        return trends.get_job(account['id'], job_id)
+    except KeyError:
+        raise HTTPException(404, 'That research was not found. Results are kept for six hours.')
+
+
+# --- Caption translation ---
+
+@app.post('/projects/{id}/clips/{index}/captions/translate')
+def translate_clip_captions(id: str, index: int, body: CaptionTranslateRequest, poll: int = 0, account: dict = Depends(current_account)):
+    items = clip_list(id, account['id'])
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    segments = [{'start': seg.start, 'end': seg.end, 'text': seg.text} for seg in body.segments]
+    try:
+        if poll:
+            # Answer within caption_translate.POLL_WAIT seconds; the Studio asks again until it is ready.
+            state, result = caption_translate.translate_job(account['id'], f'{id}:{index}', segments, body.language)
+            if result is None:
+                return JSONResponse(status_code=202, content={'status': state, 'language': body.language})
+            translated, engine = result
+        else:
+            translated, engine = caption_translate.translate_segments(segments, body.language)
+    except caption_translate.Busy as exc:
+        raise HTTPException(429, str(exc))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)[:220])
+    return {'language': body.language, 'engine': engine, 'segments': translated}
+
+
 # --- 4. Inspiration Gallery ---
 
 @app.get('/api/gallery')
@@ -2615,6 +2817,33 @@ def api_gallery_apply_template(item_id: str, account: dict = Depends(current_acc
     if result is None:
         raise HTTPException(404, 'Gallery item not found')
     return result
+
+
+class GalleryApplyToClipRequest(BaseModel):
+    project_id: str = Field(pattern=r'^[a-f0-9]{32}$')
+    clip_index: int = Field(ge=1, le=500)
+    resolution: Literal['720p', '1080p', '1440p', '4k'] | None = None
+
+
+@app.post('/api/gallery/{item_id}/apply-to-clip')
+def api_gallery_apply_to_clip(item_id: str, body: GalleryApplyToClipRequest, account: dict = Depends(current_account)):
+    """Render one clip again in a template's caption look and shape, as a new version of the clip."""
+    item = gallery.get_item(db_path(), account['id'], item_id)
+    if item is None:
+        raise HTTPException(404, 'Template not found')
+    items = clip_list(body.project_id, account['id'], require_write=True)
+    if not 1 <= body.clip_index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    kit = brandkit.load_kit(ROOT, account['id'])
+    request = gallery.clip_edit_for_template(item, kit, items[body.clip_index - 1])
+    if body.resolution:
+        request['resolution'] = body.resolution
+    try:
+        edit = Edit(**request)
+    except ValueError as exc:
+        raise HTTPException(422, f'This template cannot be applied: {exc}'[:300])
+    result = edit_clip(body.project_id, body.clip_index, edit, account)
+    return {**result, 'applied_item_id': item['id'], 'applied_title': item['title'], 'ratio': request['ratio']}
 
 
 # --- 5. Social Scheduler Dispatch & Downloadable Bundle ---
@@ -2824,6 +3053,30 @@ class FacelessJobRequest(BaseModel):
     visual_mode: Literal['ai_scenes', 'ai_motion'] = 'ai_scenes'
     engine: str = Field(default='ffmpeg', max_length=24)
     template: str = Field(default='', max_length=64)
+
+
+class ScriptDraftRequest(BaseModel):
+    description: str = Field(min_length=1, max_length=1000)
+    seconds: int | None = Field(default=None, ge=5, le=600)
+
+
+@app.post('/api/faceless/script-drafts', status_code=202)
+def api_script_draft_start(body: ScriptDraftRequest, account: dict = Depends(current_account)):
+    """Have the local AI model write a hook and script from a plain description."""
+    try:
+        return script_writer.start(account['id'], body.description, body.seconds)
+    except script_writer.Busy as exc:
+        raise HTTPException(429, str(exc))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@app.get('/api/faceless/script-drafts/{job_id}')
+def api_script_draft_get(job_id: str, account: dict = Depends(current_account)):
+    try:
+        return script_writer.get_job(account['id'], job_id)
+    except KeyError:
+        raise HTTPException(404, 'That script was not found. Drafts are kept for an hour.')
 
 
 @app.get('/api/faceless/options')

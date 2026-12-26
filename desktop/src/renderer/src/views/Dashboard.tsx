@@ -1,20 +1,42 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRight,
+  Captions,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clapperboard,
   Clock,
+  Eraser,
+  MonitorPlay,
   Film,
+  Languages,
+  Mic,
   Play,
+  Sparkles,
   SlidersHorizontal,
+  TrendingUp,
   Upload,
   X,
 } from 'lucide-react';
+import { CaptionLayerControl } from '../components/CaptionLayerControl';
+import type { CaptionMode } from '../lib/captionLayer';
 import { CaptionStylePreview } from '../components/CaptionStylePreview';
 import { DemoPreviewModal, type PreviewModalItem } from '../components/DemoPreviewModal';
 import { VideoSearch } from '../components/VideoSearch';
 import type { ProducerTabId, StudioView } from '../components/StudioSidebar';
+import {
+  DESCRIBE_PLACEHOLDERS,
+  IDEAS_PLACEHOLDER,
+  readHomeMode,
+  readMakeAs,
+  routeHomePrompt,
+  saveHomeMode,
+  saveMakeAs,
+  type HomeMode,
+  type MakeAs,
+} from '../lib/homeMode';
+import { setPendingVideoTool } from '../lib/videoTools';
 import * as api from '../lib/api';
 import {
   DEMO_PROJECTS,
@@ -28,6 +50,26 @@ import { isVideoFile, pickLocalFile } from '../lib/files';
 import { CAPTION_PRESET_META, formatClock, shortId, type CaptionStyleId } from '../lib/format';
 import { takePendingFile } from '../lib/pending';
 import { LANGUAGES, type Capabilities, type ProjectSummary } from '../lib/types';
+
+const QUICK_TOOLS: Array<{ label: string; icon: typeof Film; view: StudioView; tab?: ProducerTabId }> = [
+  { label: 'Auto captions', icon: Captions, view: 'producer', tab: 'captions' },
+  { label: 'Voiceover', icon: Mic, view: 'voice' },
+  { label: 'Remove background', icon: Eraser, view: 'cutout' },
+  { label: 'Video tools', icon: MonitorPlay, view: 'videotools' },
+  { label: 'AI video', icon: Sparkles, view: 'videogen' },
+  { label: 'Video dubbing', icon: Languages, view: 'producer', tab: 'dubbing' },
+];
+
+const HOME_TABS: Array<{ id: HomeMode; label: string; icon: typeof Film; on: string }> = [
+  { id: 'describe', label: 'Describe a video', icon: Sparkles, on: 'border-violet-400/45 bg-violet-500/15 text-violet-100' },
+  { id: 'clip', label: 'Clip a link / upload', icon: Film, on: 'border-sky-400/45 bg-sky-500/15 text-sky-100' },
+  { id: 'ideas', label: 'Find ideas', icon: TrendingUp, on: 'border-orange-400/45 bg-orange-500/15 text-orange-100' },
+];
+
+const MAKE_AS_OPTIONS: Array<{ id: MakeAs; label: string; hint: string }> = [
+  { id: 'faceless', label: 'Faceless video', hint: 'voice, captions and visuals' },
+  { id: 'videogen', label: 'AI video', hint: 'a short generated clip' },
+];
 
 const LENGTH_OPTIONS = [
   { id: 'auto', label: 'Auto 15–60s' },
@@ -43,6 +85,7 @@ export function Dashboard({
   onEdit,
   onCreated,
   onNavigate,
+  onStartTool,
   initialUrl = '',
   initialAutoEdit = false,
   initialQuery = '',
@@ -53,6 +96,8 @@ export function Dashboard({
   onEdit: (id: string) => void;
   onCreated: (id: string) => Promise<void>;
   onNavigate: (view: StudioView, producerTab?: ProducerTabId) => void;
+  /** Opens a tool with text typed on Home (a script for a voiceover or faceless video). */
+  onStartTool?: (view: StudioView, text: string, kind?: 'brief') => void;
   onOpenUpgrade?: () => void;
   initialUrl?: string;
   initialAutoEdit?: boolean;
@@ -63,6 +108,7 @@ export function Dashboard({
   const [query, setQuery] = useState(initialQuery);
   const [target, setTarget] = useState('auto');
   const [language, setLanguage] = useState('');
+  const [captionMode, setCaptionMode] = useState<CaptionMode>('auto');
   const [captionStyle, setCaptionStyle] = useState<CaptionStyleId>('karaoke');
   const [transcript, setTranscript] = useState('');
   const [activeRecipeLabel, setActiveRecipeLabel] = useState('Default Recipe');
@@ -78,6 +124,9 @@ export function Dashboard({
   const [previewAction, setPreviewAction] = useState<(() => void) | null>(null);
   const [recipeScrolled, setRecipeScrolled] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [mode, setMode] = useState<HomeMode>(() => (initialUrl ? 'clip' : readHomeMode()));
+  const [makeAs, setMakeAs] = useState<MakeAs>(() => readMakeAs());
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const recipesRef = useRef<HTMLDivElement | null>(null);
@@ -85,7 +134,10 @@ export function Dashboard({
   const whatsNewRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (initialUrl) setValue(initialUrl);
+    if (initialUrl) {
+      setValue(initialUrl);
+      setMode('clip');
+    }
     if (initialAutoEdit) setAutoEdit(true);
     if (initialQuery) setQuery(initialQuery);
   }, [initialUrl, initialAutoEdit, initialQuery]);
@@ -111,6 +163,7 @@ export function Dashboard({
         if (!cancelled && pending) {
           setFile(pending);
           setValue(pending.name);
+          setMode('clip');
         }
       })
       .catch(() => undefined);
@@ -120,6 +173,25 @@ export function Dashboard({
   }, []);
 
   const looksLikeUrl = useMemo(() => /^https?:\/\//i.test(value.trim()), [value]);
+  const preview = useMemo(() => routeHomePrompt({ mode, makeAs, text: value, hasFile: Boolean(file) }), [mode, makeAs, value, file]);
+
+  /** Recipes and the sample project are for clipping: switch the box to clip mode and focus it. */
+  function focusClipInput() {
+    setMode('clip');
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+  }
+
+  function chooseMode(next: HomeMode) {
+    setMode(next);
+    saveHomeMode(next);
+    setError('');
+  }
+
+  function onValueChange(next: string) {
+    setValue(next);
+    if (file && next !== file.name) setFile(null);
+    if (mode !== 'clip' && /^https?:\/\//i.test(next.trim())) setMode('clip');
+  }
 
   function scrollTrack(ref: React.RefObject<HTMLDivElement | null>, delta: number) {
     ref.current?.scrollBy({ left: delta, behavior: 'smooth' });
@@ -129,7 +201,7 @@ export function Dashboard({
     const demo = DEMO_PROJECTS[demoIndex] ?? DEMO_PROJECTS[0]!;
     setPreviewAction(() => () => {
       setRecipeOpen(true);
-      inputRef.current?.focus();
+      focusClipInput();
     });
     setPreviewItem({
       id: demo.id,
@@ -154,7 +226,7 @@ export function Dashboard({
     if (recipe.query !== undefined) setQuery(recipe.query);
     setAutoEdit(Boolean(recipe.autoEdit));
     setRecipeOpen(true);
-    inputRef.current?.focus();
+    focusClipInput();
   }
 
   async function chooseFile() {
@@ -162,6 +234,7 @@ export function Dashboard({
     if (next) {
       setFile(next);
       setValue(next.name);
+      setMode('clip');
       setError('');
     }
   }
@@ -177,12 +250,30 @@ export function Dashboard({
 
   async function submit(event?: FormEvent) {
     event?.preventDefault();
+    const action = routeHomePrompt({ mode, makeAs, text: value, hasFile: Boolean(file) });
+    if (action.kind === 'error') {
+      setError(action.message);
+      return;
+    }
+    if (action.kind === 'intent') {
+      const { intent } = action;
+      if (intent.videoTool) setPendingVideoTool(intent.videoTool);
+      if (intent.text && onStartTool) onStartTool(intent.view, intent.text);
+      else onNavigate(intent.view, intent.tab);
+      return;
+    }
+    if (action.kind === 'tool') {
+      if (onStartTool) onStartTool(action.view, action.text, action.brief ? 'brief' : undefined);
+      else onNavigate(action.view);
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       if (file) {
         const form = new FormData();
         form.set('video', file);
+        if (caps?.features.source_caption_policy) form.set('caption_mode', captionMode);
         form.set('query', query);
         form.set('language', language);
         form.set('target_length', target);
@@ -190,7 +281,7 @@ export function Dashboard({
         if (autoEdit) form.set('auto_edit', 'true');
         const result = await api.uploadProject(form);
         await onCreated(result.id);
-      } else if (looksLikeUrl) {
+      } else {
         if (!caps?.features.url_import) {
           throw new Error('URL import is unavailable until yt-dlp is installed on this PC.');
         }
@@ -200,13 +291,13 @@ export function Dashboard({
           language: language || null,
           target_length: target,
           auto_edit: autoEdit,
+          ...(caps.features.source_caption_policy ? { caption_mode: captionMode } : {}),
         });
         await onCreated(result.id);
-      } else {
-        throw new Error('Drop a video link or upload a local video file.');
       }
       setFile(null);
       setValue('');
+      setCaptionMode('auto');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Import failed');
     } finally {
@@ -230,6 +321,7 @@ export function Dashboard({
           if (dropped && isVideoFile(dropped)) {
             setFile(dropped);
             setValue(dropped.name);
+            setMode('clip');
             setError('');
           } else {
             setError('Drop an MP4, MOV, MKV, or WebM video file.');
@@ -240,29 +332,52 @@ export function Dashboard({
         }`}
       >
         <form onSubmit={(e) => void submit(e)} className="mx-auto max-w-[660px] space-y-3">
-          {/* Mode Switcher: Link/Upload Clip vs Generate Faceless Video */}
-          <div className="flex flex-wrap items-center justify-center gap-2 pb-1">
-            <span className="inline-flex items-center gap-2 rounded-full border border-sky-400/45 max-md:min-h-12 pointer-coarse:min-h-12 bg-sky-500/15 px-4 py-1 text-[11.5px] font-semibold text-sky-100">
-              <Film className="h-3.5 w-3.5" />
-              Clip a link / upload
-            </span>
-            <button
-              type="button"
-              onClick={() => onNavigate('faceless')}
-              className="inline-flex items-center gap-2 rounded-full border border-violet-400/40 bg-gradient-to-r from-violet-500/15 to-orange-500/15 px-4 py-1 text-[11.5px] font-semibold text-zinc-100 transition-colors hover:border-orange-400/60 hover:text-white"
-            >
-              <Clapperboard className="h-3.5 w-3.5 text-orange-300" />
-              Generate faceless video
-            </button>
+          {/* What the box is for: describe a new video, clip one, or find ideas */}
+          <div role="tablist" aria-label="What do you want to do?" className="flex flex-wrap items-center justify-center gap-2 pb-1">
+            {HOME_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const on = mode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => chooseMode(tab.id)}
+                  className={`inline-flex items-center gap-2 rounded-full border px-4 py-1 text-[11.5px] font-semibold transition-colors max-md:min-h-12 pointer-coarse:min-h-12 ${
+                    on ? tab.on : 'border-white/[0.09] bg-layer-2 text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
 
           {/* Subtle Hover/Focus Tooltip */}
           <div className="flex h-5 items-center justify-center">
-            {inputFocused || dragOver ? (
+            {dragOver ? (
+              <span className="rounded-md bg-layer-3 px-2.5 py-0.5 text-[11px] text-zinc-300">Drop your MP4, MOV, MKV, or WebM file to start</span>
+            ) : preview.kind === 'intent' ? (
+              <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/15 px-2.5 py-0.5 text-[11px] text-sky-200">
+                Start opens {preview.intent.label}
+                {preview.intent.text ? ' with your text' : ''} <ArrowRight className="h-3 w-3" />
+              </span>
+            ) : preview.kind === 'tool' && value.trim() ? (
+              <span className="inline-flex items-center gap-1 rounded-md bg-violet-500/15 px-2.5 py-0.5 text-[11px] text-violet-100">
+                {preview.view === 'faceless'
+                  ? caps?.features.script_writer
+                    ? 'The AI model writes a script, then Faceless video opens for you to review it'
+                    : 'Opens Faceless video with your description in the script box'
+                  : preview.view === 'videogen'
+                    ? 'Opens AI video with your description'
+                    : 'Reads YouTube for this topic and plans videos'}
+                <ArrowRight className="h-3 w-3" />
+              </span>
+            ) : inputFocused && mode === 'clip' ? (
               <span className="rounded-md bg-layer-3 px-2.5 py-0.5 text-[11px] text-zinc-300">
-                {dragOver
-                  ? 'Drop your MP4, MOV, MKV, or WebM file to start'
-                  : 'Supports YouTube, Twitch, Vimeo, Loom, Drive & local MP4 up to 4 GiB'}
+                Supports YouTube, Twitch, Vimeo, Loom, Drive & local MP4 up to 4 GiB
               </span>
             ) : null}
           </div>
@@ -279,18 +394,37 @@ export function Dashboard({
                 <span>Upload</span>
               </button>
               <span className="h-5 w-px shrink-0 bg-white/12" aria-hidden="true" />
-              <input
-                ref={inputRef}
-                value={value}
-                onFocus={() => setInputFocused(true)}
-                onBlur={() => setInputFocused(false)}
-                onChange={(e) => {
-                  setValue(e.target.value);
-                  if (file && e.target.value !== file.name) setFile(null);
-                }}
-                placeholder={ROTATING_LINK_PLACEHOLDERS[placeholderIndex]}
-                className="min-w-0 flex-1 bg-transparent py-2 text-[13.5px] text-white placeholder:text-zinc-400 outline-none"
-              />
+              {mode === 'describe' ? (
+                <textarea
+                  ref={textareaRef}
+                  rows={2}
+                  value={value}
+                  onFocus={() => setInputFocused(true)}
+                  onBlur={() => setInputFocused(false)}
+                  onChange={(e) => onValueChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      void submit();
+                    }
+                  }}
+                  maxLength={600}
+                  aria-label="Describe the video you want"
+                  placeholder={DESCRIBE_PLACEHOLDERS[placeholderIndex % DESCRIBE_PLACEHOLDERS.length]}
+                  className="min-w-0 flex-1 resize-none bg-transparent py-2 text-[13.5px] leading-snug text-white placeholder:text-zinc-400 outline-none"
+                />
+              ) : (
+                <input
+                  ref={inputRef}
+                  value={value}
+                  onFocus={() => setInputFocused(true)}
+                  onBlur={() => setInputFocused(false)}
+                  onChange={(e) => onValueChange(e.target.value)}
+                  aria-label={mode === 'ideas' ? 'Topic to research' : 'Video link'}
+                  placeholder={mode === 'ideas' ? IDEAS_PLACEHOLDER : ROTATING_LINK_PLACEHOLDERS[placeholderIndex % ROTATING_LINK_PLACEHOLDERS.length]}
+                  className="min-w-0 flex-1 bg-transparent py-2 text-[13.5px] text-white placeholder:text-zinc-400 outline-none"
+                />
+              )}
               {file ? (
                 <button
                   type="button"
@@ -311,51 +445,88 @@ export function Dashboard({
               disabled={busy}
               className="studio-cta whitespace-nowrap rounded-xl bg-white px-6 py-2.5 text-[14px] sm:text-[13.5px] font-semibold text-canvas transition-colors hover:bg-zinc-200 disabled:opacity-60"
             >
-              {busy ? 'Creating…' : 'Start creating'}
+              {busy ? 'Creating…' : mode === 'describe' ? 'Make video' : mode === 'ideas' ? 'Find ideas' : 'Start creating'}
             </button>
           </div>
 
-          {/* Recipe + Sample Row */}
-          <div className="flex flex-wrap items-center gap-4 pt-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setRecipeOpen((v) => !v)}
-              className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 transition-colors ${
-                recipeOpen
-                  ? 'border-white/20 bg-layer-4 text-white'
-                  : 'border-white/[0.08] bg-layer-2 text-zinc-400 hover:border-white/15 hover:text-zinc-200'
-              }`}
-            >
-              <span>Recipe</span>
-              <span className="font-semibold text-white">{activeRecipeLabel}</span>
-              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${recipeOpen ? 'rotate-180' : ''}`} />
-            </button>
-
-            {caps?.features.url_import ? (
+          {mode === 'describe' ? (
+            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
+              <span className="text-zinc-500">Make it as</span>
+              {MAKE_AS_OPTIONS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={makeAs === option.id}
+                  onClick={() => {
+                    setMakeAs(option.id);
+                    saveMakeAs(option.id);
+                  }}
+                  className={`rounded-lg border px-2.5 py-1.5 transition-colors ${
+                    makeAs === option.id
+                      ? 'border-white/25 bg-layer-4 text-white'
+                      : 'border-white/[0.08] bg-layer-2 text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <span className="font-semibold">{option.label}</span>
+                  <span className="hidden text-zinc-500 sm:inline"> · {option.hint}</span>
+                </button>
+              ))}
               <button
                 type="button"
-                onClick={() => setSearchOpen((v) => !v)}
-                aria-expanded={searchOpen}
+                onClick={() => chooseMode('clip')}
+                className="ml-auto text-xs font-medium text-zinc-400 transition-colors hover:text-white"
+              >
+                Have a video? Clip it instead
+              </button>
+            </div>
+          ) : null}
+
+          {mode === 'clip' ? (
+            <>
+          {caps?.features.source_caption_policy && <CaptionLayerControl mode={captionMode} onChange={setCaptionMode} disabled={busy} />}
+          {/* Recipe + Sample Row */}
+            <div className="flex flex-wrap items-center gap-4 pt-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setRecipeOpen((v) => !v)}
+                className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 transition-colors ${
+                  recipeOpen
+                    ? 'border-white/20 bg-layer-4 text-white'
+                    : 'border-white/[0.08] bg-layer-2 text-zinc-400 hover:border-white/15 hover:text-zinc-200'
+                }`}
+              >
+                <span>Recipe</span>
+                <span className="font-semibold text-white">{activeRecipeLabel}</span>
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${recipeOpen ? 'rotate-180' : ''}`} />
+              </button>
+  
+              {caps?.features.url_import ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen((v) => !v)}
+                  aria-expanded={searchOpen}
+                  className="text-xs font-medium text-zinc-400 transition-colors hover:text-white"
+                >
+                  Search YouTube / Twitch
+                </button>
+              ) : null}
+  
+              <button
+                type="button"
+                onClick={() => openDemo(0)}
                 className="text-xs font-medium text-zinc-400 transition-colors hover:text-white"
               >
-                Search YouTube / Twitch
+                Try a sample project
               </button>
-            ) : null}
-
-            <button
-              type="button"
-              onClick={() => openDemo(0)}
-              className="text-xs font-medium text-zinc-400 transition-colors hover:text-white"
-            >
-              Try a sample project
-            </button>
-
-            {autoEdit ? (
-              <span className="rounded-md bg-orange-400/15 px-2 py-0.5 text-[11px] font-medium text-orange-400">
-                Auto-edit on
-              </span>
-            ) : null}
-          </div>
+  
+              {autoEdit ? (
+                <span className="rounded-md bg-orange-400/15 px-2 py-0.5 text-[11px] font-medium text-orange-400">
+                  Auto-edit on
+                </span>
+              ) : null}
+            </div>
+            </>
+          ) : null}
 
           {error ? (
             <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
@@ -476,7 +647,7 @@ export function Dashboard({
                             : 'border-white/[0.08] bg-layer-1 hover:border-white/20'
                         }`}
                       >
-                        <div className="grid h-9 place-items-center overflow-hidden rounded-lg bg-black/80 px-1">
+                        <div data-true-color className="grid h-9 place-items-center overflow-hidden rounded-lg bg-black/80 px-1">
                           <CaptionStylePreview
                             style={preset.id}
                             accent={preset.defaultAccent}
@@ -522,6 +693,31 @@ export function Dashboard({
             </div>
           ) : null}
         </form>
+
+        {/* Quick tools */}
+        <div className="mx-auto mt-6 flex max-w-[760px] flex-wrap items-center justify-center gap-2">
+          {QUICK_TOOLS.map((tool) => {
+            const Icon = tool.icon;
+            return (
+              <button
+                key={tool.label}
+                type="button"
+                onClick={() => onNavigate(tool.view, tool.tab)}
+                className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-layer-2 px-3.5 py-1.5 text-[12px] font-medium text-zinc-200 transition-colors hover:border-white/20 hover:text-white"
+              >
+                <Icon className="h-3.5 w-3.5 text-zinc-400" />
+                {tool.label}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => onNavigate('tools')}
+            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium text-sky-300 transition-colors hover:text-sky-200"
+          >
+            All tools <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
 
         {/* Start with a Recipe Carousel */}
         <div className="mt-8">

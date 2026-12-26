@@ -4,6 +4,7 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
+from clipper.caption_policy import CaptionMode, inspect_source, policy_fields
 from clipper.branding import Brand, branded_captions, ffmpeg_export_args, logo_overlay_geom, resolve_logo_asset, remap_text_overlays, words_to_segments
 from clipper.caption_cues import CaptionCue, MAX_CAPTION_CUES, validated_cues, map_caption_cues, clip_caption_cues, normalize_caption_text
 from clipper.vision import ReframeOptions, build_reframe_filter, analyze_video_tracking
@@ -31,6 +32,7 @@ class BrollRange(BaseModel):
 
 
 class Edit(BaseModel):
+    caption_mode: CaptionMode | None = None
     start: float
     end: float
     brand: Brand = Field(default_factory=Brand)
@@ -81,6 +83,7 @@ def prepare(original, e):
             raise HTTPException(422, 'Caption too long')
         ws.append(dict(start=max(e.start, w['start']), end=min(e.end, w['end']), text=text))
     spec = dict(start=e.start, end=e.end, words=ws, ratio=e.ratio, brand=e.brand.model_dump())
+    spec.update(policy_fields(original, e.caption_mode))
     if e.caption_cues is not None:
         try:
             # Keep source-clock cues, including those outside the current trim,
@@ -162,6 +165,7 @@ def _export_with_cuts(source, clip, out, w, h, keep_segments, remapped_words, au
     trimmed_dur = sum(e - s for s, e in keep_segments)
     brand = brand.model_copy(update={'text_overlays': remap_text_overlays(brand.text_overlays, float(clip['start']), keep_segments)})
     remapped_clip = {
+        **policy_fields(clip),
         'start': 0.0,
         'end': trimmed_dur,
         'words': remapped_words,
@@ -265,6 +269,7 @@ def export(source, clip, out, *, marked: bool | None = None):
         marked = watermark.enabled() and not watermark.broll_follows(clip)
     out = Path(out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
+    inspect_source(source, clip)  # Legacy projects have no saved detection result.
     w, h = resolve_dimensions(clip['ratio'], clip.get('resolution'))
     reframe_vf, reframe_split_fc = _resolve_reframe(source, clip, w, h)
 
@@ -322,6 +327,7 @@ class Segment(BaseModel):
 
 
 class Timeline(BaseModel):
+    caption_mode: CaptionMode | None = None
     segments: list[Segment] = Field(min_length=1, max_length=20)
     brand: Brand = Field(default_factory=Brand)
     ratio: str = '9:16'
@@ -350,6 +356,7 @@ def timeline_spec(original, t):
                 end=s.end,
                 ratio=t.ratio,
                 resolution=t.resolution,
+                caption_mode=t.caption_mode,
                 fps=t.fps,
                 encoder=t.encoder,
                 reframe=t.reframe,
@@ -370,7 +377,7 @@ def timeline_spec(original, t):
     duration = sum(p['end'] - p['start'] for p in parts)
     if duration > 120:
         raise HTTPException(422, 'Timeline exceeds 120 seconds')
-    spec = {'parts': parts, 'ratio': t.ratio, 'duration': duration}
+    spec = {'parts': parts, 'ratio': t.ratio, 'duration': duration, **policy_fields(original, t.caption_mode)}
     if t.caption_cues is not None:
         spec['caption_cues'] = validated_cues(t.caption_cues, float(original['start']), float(original['end']))
     if t.resolution:

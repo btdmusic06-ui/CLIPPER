@@ -53,7 +53,7 @@ const QUICK_COMMANDS: Array<{
   { id: 'producer', label: 'AI Producer', hint: 'Multi-clip & reference style', view: 'producer', producerTab: 'produce', icon: Wand2 },
   { id: 'search', label: 'ClipAnything Search', hint: 'Find moments across footage', view: 'producer', producerTab: 'search', icon: Sparkles },
   { id: 'dubbing', label: 'AI Dubbing', hint: 'Offline voice dubbing', view: 'producer', producerTab: 'dubbing', icon: Languages },
-  { id: 'gallery', label: 'Inspiration Gallery', hint: 'Clone preset templates', view: 'gallery', icon: LayoutGrid },
+  { id: 'gallery', label: 'Clip templates', hint: 'Caption and layout looks for your clips', view: 'gallery', icon: LayoutGrid },
   { id: 'teams', label: 'Teams & RBAC', hint: 'Members & audit logs', view: 'teams', icon: Users },
   { id: 'api', label: 'API & Webhooks', hint: 'Keys & event webhooks', view: 'api', icon: KeyRound },
   { id: 'engines', label: 'Local Engines', hint: 'GPU, Whisper & FFmpeg status', view: 'engines', icon: Activity },

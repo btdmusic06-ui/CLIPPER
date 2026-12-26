@@ -1,7 +1,11 @@
 import { z } from 'zod';
+import type { CaptionMode } from './captionLayer';
 import { assertStudioSocialPlatform, isStudioSocialPlatform, onlyStudioPlatforms } from './studioSocialPlatforms';
 import type {
   Account,
+  CaptionTranslation,
+  CutoutStatus,
+  StudioVoice,
   BrandKit,
   Capabilities,
   Clip,
@@ -29,6 +33,13 @@ import type {
   Tracking,
   VideoGenJob,
   VideoGenStatus,
+  VideoToolId,
+  VideoToolJob,
+  VideoToolsStatus,
+  TrendFocus,
+  TrendJob,
+  TrendStatus,
+  ScriptDraft,
 } from './types';
 
 const accountSchema = z.object({
@@ -277,6 +288,7 @@ export async function uploadProject(form: FormData): Promise<{ id: string; statu
 
 export async function importUrl(payload: {
   url: string;
+  caption_mode?: CaptionMode;
   query?: string;
   language?: string | null;
   target_length?: string;
@@ -298,7 +310,7 @@ export async function searchVideos(q: string, source: 'youtube' | 'twitch' | 'tw
   return request(`/api/video-search?source=${source}&q=${encodeURIComponent(q)}`);
 }
 
-export async function saveEdit(projectId: string, index: number, body: unknown, timeline: boolean): Promise<{ revision: string; download: string }> {
+export async function saveEdit(projectId: string, index: number, body: unknown, timeline: boolean): Promise<{ revision: string; download: string; source_has_captions?: boolean }> {
   const path = timeline
     ? `/projects/${projectId}/clips/${index}/timeline`
     : `/projects/${projectId}/clips/${index}/edits`;
@@ -630,6 +642,41 @@ export async function applyGalleryTemplate(itemId: string): Promise<Record<strin
   return request(`/api/gallery/${encodeURIComponent(itemId)}/apply-template`, { method: 'POST' });
 }
 
+/** Have the local AI model write a hook and script for a faceless video from a plain description. */
+export async function startScriptDraft(description: string, seconds?: number): Promise<ScriptDraft> {
+  return jsonRequest('/api/faceless/script-drafts', 'POST', { description, ...(seconds ? { seconds } : {}) });
+}
+
+export async function getScriptDraft(id: string): Promise<ScriptDraft> {
+  return request(`/api/faceless/script-drafts/${encodeURIComponent(id)}`);
+}
+
+export async function getTrendStatus(): Promise<TrendStatus> {
+  return request('/api/trends/status');
+}
+
+export async function listTrendResearch(): Promise<TrendJob[]> {
+  const res = await request<{ jobs: TrendJob[] }>('/api/trends/research');
+  return res.jobs || [];
+}
+
+export async function startTrendResearch(topic: string, focus: TrendFocus): Promise<TrendJob> {
+  return jsonRequest('/api/trends/research', 'POST', { topic, focus });
+}
+
+export async function getTrendResearch(id: string): Promise<TrendJob> {
+  return request(`/api/trends/research/${encodeURIComponent(id)}`);
+}
+
+/** Render one clip again in a template's caption look and frame shape, as a new version of the clip. */
+export async function applyTemplateToClip(
+  itemId: string,
+  projectId: string,
+  clipIndex: number,
+): Promise<{ revision: string; download: string; applied_item_id: string; applied_title: string; ratio: string }> {
+  return jsonRequest(`/api/gallery/${encodeURIComponent(itemId)}/apply-to-clip`, 'POST', { project_id: projectId, clip_index: clipIndex });
+}
+
 export async function dispatchPublishingNow(planId: string): Promise<Record<string, unknown>> {
   return request(`/publishing/${encodeURIComponent(planId)}/dispatch-now`, { method: 'POST' });
 }
@@ -950,4 +997,130 @@ export async function getSocialAnalytics(): Promise<SocialAnalyticsSummary> {
   // The five metrics displayed by Studio are exact sums of the enabled-platform rows.
   for (const key of metrics) totals[key] = visible.reduce((sum, row) => sum + (Number(row[key]) || 0), 0);
   return { ...data, totals, by_platform, recent_published: onlyStudioPlatforms(data.recent_published || [], (post) => post.platform) };
+}
+
+// --- Voice Studio, background removal and caption translation ---
+
+export async function listStudioVoices(refresh = false): Promise<{ voices: StudioVoice[]; max_text: number }> {
+  return request(`/api/voice-studio/voices${refresh ? '?refresh=true' : ''}`);
+}
+
+async function binaryRequest(path: string, init: RequestInit): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(path, { credentials: 'include', ...init });
+  } catch {
+    throw new ApiError(0, OFFLINE_MESSAGE);
+  }
+  if (!response.ok) {
+    const parsed = await parseErrorDetail(response);
+    throw new ApiError(response.status, parsed.message, { code: parsed.code, upgradeUrl: parsed.upgradeUrl });
+  }
+  return response.blob();
+}
+
+export async function speakText(body: { text: string; voice: string; rate: number; pitch: number }): Promise<Blob> {
+  return binaryRequest('/api/voice-studio/speak', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function getCutoutStatus(): Promise<CutoutStatus> {
+  return request('/api/cutout/status');
+}
+
+export async function prepareCutout(): Promise<CutoutStatus> {
+  return request('/api/cutout/prepare', { method: 'POST' });
+}
+
+export async function removeBackground(image: File): Promise<Blob> {
+  const form = new FormData();
+  form.set('image', image);
+  return binaryRequest('/api/cutout', { method: 'POST', body: form });
+}
+
+export async function getVideoToolsStatus(): Promise<VideoToolsStatus> {
+  return request('/api/video-tools/status');
+}
+
+export async function listVideoToolJobs(): Promise<VideoToolJob[]> {
+  const data = await request<{ jobs: VideoToolJob[] }>('/api/video-tools/jobs');
+  return data.jobs || [];
+}
+
+export async function getVideoToolJob(id: string): Promise<VideoToolJob> {
+  return request(`/api/video-tools/jobs/${encodeURIComponent(id)}`);
+}
+
+export async function removeVideoToolJob(id: string): Promise<void> {
+  await request(`/api/video-tools/jobs/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function videoToolMediaUrl(id: string, download = false): string {
+  return `/api/video-tools/jobs/${encodeURIComponent(id)}/media${download ? '?download=1' : ''}`;
+}
+
+/** Upload a video for one of the quick fixes, reporting upload progress from 0 to 1. */
+export async function createVideoToolJob(
+  file: File,
+  tool: VideoToolId,
+  options: Record<string, string | number | boolean>,
+  onProgress?: (fraction: number) => void,
+): Promise<VideoToolJob> {
+  const path = '/api/video-tools/jobs';
+  const form = new FormData();
+  form.set('tool', tool);
+  form.set('options', JSON.stringify(options));
+  form.set('video', file, file.name);
+  // On the website the video goes straight to the CLIPEX PC, like project uploads, so large files
+  // do not pass through the web host.
+  const direct = shouldUseDirectUpload(path, { method: 'POST', body: form });
+  const token = direct ? await mintDirectUploadToken() : '';
+  return new Promise<VideoToolJob>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', direct ? DIRECT_API_URL + path : path);
+    if (direct) xhr.setRequestHeader('X-Clipper-Upload-Token', token);
+    else xhr.withCredentials = true;
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) onProgress(event.loaded / event.total);
+    };
+    xhr.onerror = () => reject(new ApiError(0, OFFLINE_MESSAGE));
+    xhr.onload = () => {
+      let body: unknown = null;
+      try {
+        body = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        body = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && body) {
+        resolve(body as VideoToolJob);
+        return;
+      }
+      const detail = body && typeof body === 'object' && 'detail' in body ? (body as { detail: unknown }).detail : null;
+      const message = typeof detail === 'string' ? detail : isOfflineStatus(xhr.status) ? OFFLINE_MESSAGE : `The upload failed (HTTP ${xhr.status}).`;
+      reject(new ApiError(xhr.status, message));
+    };
+    xhr.send(form);
+  });
+}
+
+export async function translateClipCaptions(
+  projectId: string,
+  index: number,
+  language: string,
+  segments: CaptionSegmentItem[],
+): Promise<CaptionTranslation> {
+  // The engine answers within about 20 seconds. While the translation is still running it says
+  // "working" (202), and the same request is sent again until the result is ready, so proxies in
+  // front of the website never time out. Engines without this answer at once with the result.
+  const path = `/projects/${projectId}/clips/${index}/captions/translate?poll=1`;
+  const giveUp = Date.now() + 15 * 60 * 1000;
+  for (;;) {
+    const result = await jsonRequest<CaptionTranslation | { status: 'working' }>(path, 'POST', { language, segments });
+    if ('segments' in result) return result;
+    if (Date.now() > giveUp) throw new Error('The translation is taking too long. Try again in a few minutes.');
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
 }
