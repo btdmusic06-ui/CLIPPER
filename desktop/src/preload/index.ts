@@ -29,7 +29,7 @@ const bridge: ClipperBridge = {
     },
     cancelApply: () => ipcRenderer.invoke('effects:cancel-apply'),
     reveal: (path) => ipcRenderer.invoke('effects:reveal', path),
-    drag: (path, picture) => ipcRenderer.send('effects:drag', path, picture),
+    drag: (path, picture) => ipcRenderer.invoke('effects:drag', path, picture),
   },
   on(event, listener) {
     if (!EVENTS.includes(event)) {
