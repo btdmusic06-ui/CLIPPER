@@ -114,7 +114,7 @@ export const SOURCE_TABS: SourceTab[] = [
     label: 'URL Import',
     status: 'Ready',
     headline: 'Import authorized direct video-file URLs',
-    body: 'Paste a direct downloadable video-file URL into Studio. Use footage you own or have permission to edit. YouTube and other video watch-page imports are not supported.',
+    body: 'Paste a direct downloadable video-file URL into Studio. Use footage you own or have permission to edit. Platform watch pages, including YouTube and TikTok, cannot be imported.',
     rawMedia: VIDEOS.solLivestream,
     editedMedia: VIDEOS.vertical,
     rawSpec: 'Direct media file · HTTP(S)',

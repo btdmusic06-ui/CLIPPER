@@ -64,6 +64,13 @@ describe('Studio API client focus',()=>{
   it('blocks YouTube URL imports and legacy YouTube planning before any request', async()=>{
     const mock=fakeFetch();
     await expect(api.importUrl({url:'https://youtu.be/abc'})).rejects.toThrow('YouTube video downloads');
+    for (const url of [
+      'https://vm.tiktok.com/short',
+      'https://tiktok.com/@creator/video/123',
+      'https://v1.tiktokcdn-us.com/video.mp4',
+      'https://clips.twitch.tv/ExampleSlug',
+      'https://kick.com/channel/videos/123',
+    ]) await expect(api.importUrl({url})).rejects.toThrow();
     await expect(api.createPlan('p',1,{platform:'youtube'})).rejects.toThrow('connected YouTube channel');
     await expect(api.searchVideos('test','youtube')).rejects.toThrow('search is unavailable');
     expect(mock).not.toHaveBeenCalled();

@@ -401,7 +401,7 @@ function applyCapabilitiesToUi() {
   if (urlNote && caps) {
     if (feat.url_import) {
       urlNote.className = 'muted small';
-      urlNote.textContent = 'Direct downloadable video files only. YouTube and webpage links are disabled; use a video file you own or are authorized to edit.';
+      urlNote.textContent = 'Direct downloadable video files only. YouTube, TikTok, Twitch and KICK playback links are not supported. Use an original file with rights-cleared footage and audio.';
     } else {
       urlNote.className = 'unavailable-note';
       urlNote.textContent = 'Direct file import is unavailable. Upload a local video file instead.';

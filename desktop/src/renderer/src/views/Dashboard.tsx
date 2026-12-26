@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { CaptionLayerControl } from '../components/CaptionLayerControl';
+import { CreatorSourceGuide } from '../components/CreatorSourceGuide';
 import type { CaptionMode } from '../lib/captionLayer';
 import { CaptionStylePreview } from '../components/CaptionStylePreview';
 import { DemoPreviewModal, type PreviewModalItem } from '../components/DemoPreviewModal';
@@ -500,9 +501,9 @@ export function Dashboard({
 
           {clipMode ? (
             <>
-          {mode === 'link' && linkError && <div role="status" className="rounded-xl border border-amber-400/25 bg-amber-400/10 px-3 py-2.5 text-xs leading-relaxed text-amber-100">
-            <p>{linkError}</p>{guide && <a href={guide.href} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block font-semibold underline underline-offset-2">{guide.label}</a>}
-          </div>}
+          {mode === 'link' && linkError && (guide
+            ? <CreatorSourceGuide guide={guide} onUpload={() => void chooseFile()} disabled={busy} />
+            : <div role="status" className="rounded-xl border border-amber-400/25 bg-amber-400/10 px-3 py-2.5 text-xs leading-relaxed text-amber-100">{linkError}</div>)}
           {mode === 'link' && !caps?.features.url_import && <p role="status" className="text-xs text-amber-100">Direct link import is unavailable on this engine. Upload your original file instead.</p>}
           {caps?.features.source_caption_policy && <CaptionLayerControl mode={captionMode} onChange={setCaptionMode} disabled={busy} />}
           <div className="space-y-2 rounded-xl border border-white/[0.08] bg-layer-2/50 px-3 py-2.5 text-xs leading-relaxed text-zinc-300">
@@ -512,7 +513,7 @@ export function Dashboard({
             </div>
             <p>{mode === 'link' ? DIRECT_MEDIA_NOTICE : 'Upload an original MP4, MOV, MKV or WebM file that you own or have permission to edit.'} Processing uses minutes for the full recording, subject to your plan. Large high-quality recordings may exceed the file-size limit.</p>
             {mode === 'link' && <>
-              <p>For YouTube, Twitch or KICK, export your own recording from its official creator tools first. YouTube publishing through connected channels is unchanged.</p>
+              <p>For YouTube, TikTok, Twitch or KICK, save an original recording from official creator tools first. Connected YouTube and TikTok publishing is unchanged.</p>
               {!guide && <div className="flex flex-wrap gap-2" aria-label="Official creator export guides">
                 {RECORDING_EXPORT_GUIDES.map(g => <a key={g.provider} href={g.href} target="_blank" rel="noopener noreferrer" className="rounded-full border border-white/10 px-2.5 py-1 text-sky-200 hover:bg-white/10">{g.provider} export guide <span aria-hidden="true">&#8599;</span></a>)}
               </div>}
