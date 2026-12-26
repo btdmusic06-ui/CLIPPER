@@ -40,6 +40,7 @@ const CalendarView = lazy(() => import('./views/Calendar').then((m) => ({ defaul
 const DeveloperApiView = lazy(() => import('./views/DeveloperApiView').then((m) => ({ default: m.DeveloperApiView })));
 const Editor = lazy(() => import('./views/Editor').then((m) => ({ default: m.Editor })));
 const EnginesView = lazy(() => import('./views/Engines').then((m) => ({ default: m.EnginesView })));
+const CreativeStudioView = lazy(() => import('./views/CreativeStudioView').then((m) => ({ default: m.CreativeStudioView })));
 const GalleryView = lazy(() => import('./views/GalleryView').then((m) => ({ default: m.GalleryView })));
 const ProducerWorkbench = lazy(() => import('./views/ProducerWorkbench').then((m) => ({ default: m.ProducerWorkbench })));
 const ProjectResults = lazy(() => import('./views/ProjectResults').then((m) => ({ default: m.ProjectResults })));
@@ -86,6 +87,8 @@ const TOOL_VIEW: Record<string, StudioView> = {
   labs: 'labs',
   workspace: 'teams',
   gallery: 'gallery',
+  creative: 'creative',
+  'creative-studio': 'creative',
   api: 'api',
   mcp: 'api',
   tools: 'tools',
@@ -127,6 +130,7 @@ const TOOL_LABEL: Record<string, string> = {
   api: 'API',
   mcp: 'MCP',
   gallery: 'Clip templates',
+  creative: 'Creative Studio',
   tools: 'All tools',
   'all-tools': 'All tools',
   'voice-studio': 'Voice Studio',
@@ -160,6 +164,7 @@ const VIEW_TITLE: Record<StudioView, string> = {
   openmotion: 'OpenMotion Auto-Edit',
   teams: 'Team Workspaces',
   gallery: 'Clip templates',
+  creative: 'Creative Studio',
   api: 'MCP & API',
   engines: 'Local AI Engines',
   tools: 'All tools',
@@ -189,6 +194,7 @@ function sameAccount(a: Account | null, b: Account): boolean {
   return Boolean(
     a &&
       a.email === b.email &&
+      a.creative_owner_id === b.creative_owner_id &&
       a.role === b.role &&
       a.plan === b.plan &&
       a.used === b.used &&
@@ -1064,6 +1070,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn }: {
             <VideoToolsView caps={caps} offline={offline} website={!desktopApp} onOpenCutout={() => navigate('cutout')} onNotify={notify} />
           ) : null}
           {view === 'teams' ? <TeamsView offline={offline} /> : null}
+          {view === 'creative' ? <CreativeStudioView key={account?.creative_owner_id || account?.email || 'guest-session'} owner={account?.creative_owner_id} onOpenClip={openProjectEditor} onNotify={notify} /> : null}
           {view === 'gallery' ? <GalleryView projects={projects} offline={offline} onNotify={notify} onOpenClip={openProjectEditor} /> : null}
           {view === 'api' ? <DeveloperApiView offline={offline} /> : null}
           {view === 'engines' && isAdmin ? (

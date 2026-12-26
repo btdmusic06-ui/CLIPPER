@@ -44,6 +44,7 @@ import type {
 } from './types';
 
 const accountSchema = z.object({
+  creative_owner_id: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   email: z.string(),
   plan: z.string(),
   used: z.number(),

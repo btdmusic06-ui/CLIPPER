@@ -52,6 +52,7 @@ import { takePendingFile } from '../lib/pending';
 import { LANGUAGES, type Capabilities, type ProjectSummary } from '../lib/types';
 
 const QUICK_TOOLS: Array<{ label: string; icon: typeof Film; view: StudioView; tab?: ProducerTabId }> = [
+  { label: 'Creative Studio', icon: Sparkles, view: 'creative' },
   { label: 'Auto captions', icon: Captions, view: 'producer', tab: 'captions' },
   { label: 'Voiceover', icon: Mic, view: 'voice' },
   { label: 'Remove background', icon: Eraser, view: 'cutout' },

@@ -42,6 +42,7 @@ export interface StudioToolEntry {
 }
 
 export const STUDIO_TOOLS: StudioToolEntry[] = [
+  { id: 'creative', title: 'Creative Studio', desc: 'Design posts, stories and carousels with real photos, editable templates and image exports.', icon: Palette, view: 'creative', categories: ['image', 'video'], badge: 'New' },
   { id: 'shorts', title: 'Long video to shorts', desc: 'Drop a link or upload a video and get captioned short clips ranked by moment.', icon: Scissors, view: 'home', categories: ['video', 'ai'] },
   { id: 'faceless', title: 'Faceless video', desc: 'Turn a script into a narrated video with stock footage, voiceover and captions.', icon: Clapperboard, view: 'faceless', categories: ['video', 'ai'] },
   { id: 'videogen', title: 'AI video', desc: 'Generate short video beats from a prompt or a still image on your GPU.', icon: Sparkles, view: 'videogen', categories: ['video', 'ai'] },
