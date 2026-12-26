@@ -188,6 +188,7 @@ export function AnalyticsView({
   onNewImport: () => void;
 }) {
   const [socialStats, setSocialStats] = useState<SocialAnalyticsSummary | null>(null);
+  const tiktokStats = socialStats?.by_platform.tiktok;
   const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
@@ -383,7 +384,7 @@ export function AnalyticsView({
         <div className="rounded-xl border border-white/[0.07] bg-black/35 p-3 text-xs">
           <span className="text-zinc-400">CLIPEX publishing history: </span><strong className="text-white">{socialStats?.totals.published ?? 0} completed posts</strong>
         </div>
-        {socialStats?.by_platform.tiktok ? <div className="rounded-xl border border-white/[0.07] bg-black/35 p-3 text-xs space-y-2"><p className="font-semibold text-white">TikTok performance</p><p className="text-zinc-400">Analytics depend on provider access.</p><div className="flex flex-wrap gap-4">{(['views','likes','comments','shares'] as const).map(key=><span key={key} className="capitalize">{key}: <strong className="text-white">{socialStats.by_platform.tiktok[key].toLocaleString()}</strong></span>)}</div></div> : null}
+        {tiktokStats ? <div className="rounded-xl border border-white/[0.07] bg-black/35 p-3 text-xs space-y-2"><p className="font-semibold text-white">TikTok performance</p><p className="text-zinc-400">Analytics depend on provider access.</p><div className="flex flex-wrap gap-4">{(['views','likes','comments','shares'] as const).map(key=><span key={key} className="capitalize">{key}: <strong className="text-white">{tiktokStats[key].toLocaleString()}</strong></span>)}</div></div> : null}
         {socialStats?.recent_published.filter(post=>post.platform==='youtube').map(post=>(
           <div key={post.id} className="rounded-xl border border-white/[0.07] bg-black/35 p-3 space-y-2 text-xs">
             <p className="text-white font-semibold">YouTube · {post.title || 'Published clip'}</p>
