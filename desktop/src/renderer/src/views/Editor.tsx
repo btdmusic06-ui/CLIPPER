@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   AudioLines,
@@ -48,6 +48,9 @@ import { CaptionStylePreview } from '../components/CaptionStylePreview';
 import { CaptionLayerControl } from '../components/CaptionLayerControl';
 import { addCaptionLayer, canPreviewCaptionLayer, readCaptionMode, type CaptionMode } from '../lib/captionLayer';
 import { ManualCaptionEditor } from '../components/ManualCaptionEditor';
+import { TimelineTracks } from '../components/TimelineTracks';
+import { readSavedEditorDraft } from '../lib/timelineRestore';
+import { sourceAudioRegions,withAudioRegions,hasSourceAudioEdits,splitAudioRegion,deleteAudioRegion,trimAudioEdge,trimVideoEdge,sourceAudioPreviewGain,playbackPart,nextPlaybackPart,type TrackKind,type TrimEdge } from '../lib/timelineEditing';
 import { QuickScheduleModal } from '../components/QuickScheduleModal';
 import { SocialPublishModal } from '../components/SocialPublishModal';
 import { UpgradeResolutionModal } from '../components/UpgradeResolutionModal';
@@ -134,6 +137,8 @@ interface HistorySnapshot {
   brollEnd: number;
   selectedBroll: string;
   selectedSegment: number;
+  selectedAudioRegion: number;
+  selectedTrack: TrackKind;
   resolution: ExportResolution;
 }
 
@@ -158,8 +163,9 @@ export function Editor({
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const timelineRef = useRef<HTMLDivElement | null>(null);
-  const scrubbingRef = useRef(false);
+  const playSegmentRef = useRef<number | null>(null);
+  const desiredSourceSeek = useRef<number | null>(null);
+  const rawSourceAttempted=useRef(false);
   const dragLogo = useRef<{ ox: number; oy: number; sx: number; sy: number; mode: 'move' | 'resize' } | null>(null);
 
   const [project, setProject] = useState<ProjectSummary | null>(null);
@@ -218,6 +224,8 @@ export function Editor({
   );
   const [lastRendered, setLastRendered] = useState<{ fingerprint: string; url: string; revision: string } | null>(null);
   const [selectedSegment, setSelectedSegment] = useState(0);
+  const [selectedAudioRegion, setSelectedAudioRegion] = useState(0);
+  const [selectedTrack, setSelectedTrack] = useState<TrackKind>('video');
   const [assetEpoch, setAssetEpoch] = useState(0);
   const activeEdit = useRef('');
   const renderLock = useRef(false);
@@ -290,6 +298,7 @@ export function Editor({
   useEffect(() => {
     setAudio((prev) => ({
       ...prev,
+      source_regions: null,
       source_start: null,
       source_end: null,
       source_gain_db: 0,
@@ -298,9 +307,14 @@ export function Editor({
     }));
   }, [projectId, clipIndex]);
   const sourceAudioDuration = clip ? clip.end - clip.start : 0;
-  const sourceAudioIn = Math.max(0, Math.min(sourceAudioDuration, (audio.source_start ?? clip?.start ?? 0) - (clip?.start ?? 0)));
-  const sourceAudioOut = Math.max(sourceAudioIn, Math.min(sourceAudioDuration, (audio.source_end ?? clip?.end ?? 0) - (clip?.start ?? 0)));
-  const sourceAudioLength = sourceAudioOut - sourceAudioIn;
+  const audioRegionsSupported = caps?.features?.source_audio_regions === true;
+  const manualAudioEdits = hasSourceAudioEdits(audio);
+  const audioRegionsEditable = audioRegionsSupported && !audio.remove_silence && !audio.remove_fillers && !rendering;
+  const audioRegions = useMemo(() => clip ? sourceAudioRegions(audio,clip.start,clip.end) : [], [audio,clip]);
+  const selectedAudio = audioRegions[selectedAudioRegion];
+  const sourceAudioIn = Math.max(0, (selectedAudio?.start ?? clip?.start ?? 0) - (clip?.start ?? 0));
+  const sourceAudioOut = Math.max(sourceAudioIn, (selectedAudio?.end ?? clip?.start ?? 0) - (clip?.start ?? 0));
+  const sourceAudioLength = audioRegions.length ? Math.min(...audioRegions.map(r=>r.end-r.start)) : 0;
   const maxSourceFade = (other: number) => Math.min(30, Math.max(0, Math.floor((sourceAudioLength - other) * 100) / 100));
   const words = useMemo(() => {
     if (!clip) return [];
@@ -311,9 +325,9 @@ export function Editor({
 
   const captureHistory = useCallback((): HistorySnapshot => ({
     brand, reframe, segments, wordEdits, captionCues, captionMode, ratio, layout, trackOn, audio, transition, useIntro, useOutro,
-    brollOn, brollStart, brollEnd, selectedBroll, selectedSegment, resolution,
+    brollOn, brollStart, brollEnd, selectedBroll, selectedSegment, selectedAudioRegion, selectedTrack, resolution,
   }), [brand, reframe, segments, wordEdits, captionCues, captionMode, ratio, layout, trackOn, audio, transition, useIntro, useOutro,
-    brollOn, brollStart, brollEnd, selectedBroll, selectedSegment, resolution]);
+    brollOn, brollStart, brollEnd, selectedBroll, selectedSegment, selectedAudioRegion, selectedTrack, resolution]);
 
   const restoreHistory = useCallback((snapshot: HistorySnapshot) => {
     setBrand(snapshot.brand); setReframe(snapshot.reframe); setSegments(snapshot.segments);
@@ -322,6 +336,8 @@ export function Editor({
     setUseIntro(snapshot.useIntro); setUseOutro(snapshot.useOutro); setBrollOn(snapshot.brollOn);
     setBrollStart(snapshot.brollStart); setBrollEnd(snapshot.brollEnd); setSelectedBroll(snapshot.selectedBroll);
     setSelectedSegment(Math.max(0, Math.min(snapshot.selectedSegment, snapshot.segments.length - 1)));
+    setSelectedAudioRegion(snapshot.selectedAudioRegion); setSelectedTrack(snapshot.selectedTrack);
+    videoRef.current?.pause();playSegmentRef.current=null;
     setResolution(snapshot.resolution);
   }, []);
 
@@ -425,7 +441,7 @@ export function Editor({
   useEffect(() => {
     if (!clip) return;
     setSegments([{ start: clip.start, end: clip.end }]);
-    setSelectedSegment(0);
+    setSelectedSegment(0);setSelectedAudioRegion(0);setSelectedTrack('video');playSegmentRef.current=null;desiredSourceSeek.current=null;rawSourceAttempted.current=false;
     setLastRendered(null);
     pendingSourceSeek.current = null;
     setBrollStart(0);
@@ -480,6 +496,7 @@ export function Editor({
 
   // Decode waveform peaks
   useEffect(() => {
+    setPeaks([]);
     if (!preview) return;
     let cancelled = false;
     const controller = new AbortController();
@@ -516,6 +533,7 @@ export function Editor({
 
   // Capture filmstrip thumbnails using an off-screen video so playback/playhead is never hijacked
   useEffect(() => {
+    setFrames([]);
     if (!preview) return;
     let cancelled = false;
     const probe = document.createElement('video');
@@ -567,24 +585,32 @@ export function Editor({
     };
   }, [preview]);
 
-  // Smooth 60fps playhead sync while video is playing
-  useEffect(() => {
-    if (!playing) return;
-    let rafId = 0;
-    const tick = () => {
-      const video = videoRef.current;
-      if (video && !scrubbingRef.current) {
-        setCurrent(video.currentTime);
-      }
-      rafId = window.requestAnimationFrame(tick);
-    };
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [playing]);
-
+  const syncPreviewAudio=useCallback((video:HTMLVideoElement)=>{
+    const gain=sourceClockReady&&clip?sourceAudioPreviewGain(audioRegions,clip.start+video.currentTime,audio):sourcePreview&&audio.mute?0:1;
+    video.muted=gain<=0;try{video.volume=Math.max(0,Math.min(1,gain));}catch{/* Some mobile browsers limit programmatic volume; mute still auditions removed regions. */}
+  },[sourceClockReady,clip,audioRegions,audio,sourcePreview]);
+  useEffect(()=>{const video=videoRef.current;if(video)syncPreviewAudio(video);},[syncPreviewAudio,preview]);
+  function startDraftPlayback(video:HTMLVideoElement){
+    if(sourceClockReady&&clip&&segments.length){const abs=clip.start+video.currentTime;const i=playbackPart(segments,abs,selectedSegment);const part=segments[i]!;playSegmentRef.current=i;if(abs<part.start||abs>=part.end-.001)video.currentTime=part.start-clip.start;}
+    else playSegmentRef.current=null;
+    syncPreviewAudio(video);setPlaying(true);
+  }
+  function finishDraftPlayback(video:HTMLVideoElement){
+    if(sourceClockReady&&clip&&playSegmentRef.current!==null){const next=nextPlaybackPart(segments,playSegmentRef.current,clip.start+video.currentTime+.02);if(next&&!next.stop){playSegmentRef.current=next.index;video.currentTime=next.sourceTime-clip.start;syncPreviewAudio(video);void video.play().catch(()=>setPlaying(false));return;}}
+    playSegmentRef.current=null;setPlaying(false);
+  }
+  // Source-clock playback follows ordered retained video segments and region-gated voice.
+  useEffect(()=>{
+    if(!playing)return;let raf=0;
+    const tick=()=>{const video=videoRef.current;if(video&&!video.seeking){
+      if(sourceClockReady&&clip&&playSegmentRef.current!==null){const next=nextPlaybackPart(segments,playSegmentRef.current,clip.start+video.currentTime);if(next){playSegmentRef.current=next.index;if(next.stop){video.pause();video.currentTime=Math.max(0,next.sourceTime-clip.start);playSegmentRef.current=null;}else{const target=next.sourceTime-clip.start;if(Math.abs(video.currentTime-target)>.025)video.currentTime=target;}}}
+      syncPreviewAudio(video);setCurrent(video.currentTime);
+    }raf=window.requestAnimationFrame(tick);};raf=window.requestAnimationFrame(tick);return()=>window.cancelAnimationFrame(raf);
+  },[playing,sourceClockReady,clip,segments,syncPreviewAudio]);
   const seekSource = useCallback((sourceTime: number) => {
     if (!clip) return;
-    const next = Math.max(0, sourceTime - clip.start);
+    const next = Math.max(0, Math.min(clip.end-clip.start,sourceTime - clip.start));
+    desiredSourceSeek.current=next;playSegmentRef.current=null;
     if (sourcePreview && videoRef.current && videoRef.current.readyState >= 1) {
       videoRef.current.pause();
       videoRef.current.currentTime = Math.min(videoRef.current.duration || next, next);
@@ -597,7 +623,7 @@ export function Editor({
     }
   }, [clip, sourcePreview, sourceUrl, cleanCaptionUrl]);
 
-  async function showCleanCaptionPreview() {
+  async function showCleanCaptionPreview(sourceTime?: number) {
     if (!clip || !manualCaptionsSupported || renderLock.current || captionPreviewAbort.current) return;
     if (cleanCaptionPreview) {
       setLiveCaptionPreview(addsCaptions);
@@ -607,14 +633,15 @@ export function Editor({
     const controller = new AbortController();
     captionPreviewAbort.current = controller;
     setCaptionPreviewBusy(true);
-    const sourcePosition = sourceClockReady ? current : Math.max(0, (captionCues?.[0]?.start ?? clip.start) - clip.start);
+    const sourcePosition = sourceTime!==undefined?Math.max(0,Math.min(clip.end-clip.start,sourceTime-clip.start)):sourceClockReady ? current : Math.max(0, (captionCues?.[0]?.start ?? clip.start) - clip.start);
+    desiredSourceSeek.current=sourcePosition;
     try {
       const expected = `/projects/${projectId}/clips/${clipIndex}/caption-preview`;
       const result = cleanCaptionUrl ? { download: cleanCaptionUrl } : await api.prepareCaptionPreview(projectId, clipIndex, controller.signal);
       if (controller.signal.aborted || activeEdit.current !== key || renderLock.current) return;
       if (result.download !== expected) throw new Error('Unexpected preview response');
       videoRef.current?.pause();
-      pendingSourceSeek.current = sourcePosition;
+      pendingSourceSeek.current = desiredSourceSeek.current ?? sourcePosition;
       setDuration(0);
       setCleanCaptionUrl(expected);
       setPreview(expected);
@@ -632,6 +659,16 @@ export function Editor({
       }
     }
   }
+
+  const returnToSource=(sourceTime:number)=>{
+    if(cleanCaptionPreview&&sourceClockReady){seekSource(sourceTime);return;}
+    if(manualCaptionsSupported){void showCleanCaptionPreview(sourceTime);return;}
+    seekSource(sourceTime);
+  };
+  useEffect(()=>{
+    if(!clip||rendering||!sourcePreview||cleanCaptionPreview||sourceClockReady||duration<=0||!manualCaptionsSupported||rawSourceAttempted.current)return;
+    rawSourceAttempted.current=true;void showCleanCaptionPreview(clip.start+(desiredSourceSeek.current??0));
+  },[clip,rendering,sourcePreview,cleanCaptionPreview,sourceClockReady,duration,manualCaptionsSupported]);
 
   function cancelCaptionPreview() {
     captionPreviewAbort.current?.abort();
@@ -662,56 +699,32 @@ export function Editor({
     setStatus(!addsCaptions ? 'Transcript changed. Save & Render to update the subtitle files; original video text stays unchanged.' : next === null ? 'Auto captions restored. Save & Render to apply.' : 'Manual subtitles changed. Save & Render to apply.');
   }
 
-  const selectSegment = (index: number) => {
-    if (rendering || !segments[index]) return;
-    setSelectedSegment(index);
-    seekSource(segments[index]!.start);
-  };
-
+  const selectSegment = (index: number) => {if(rendering||!segments[index])return;setSelectedTrack('video');setSelectedSegment(index);seekSource(segments[index]!.start);};
+  const selectTimelinePart=(track:TrackKind,index:number,time:number)=>{if(rendering)return;setSelectedTrack(track);if(track==='video')setSelectedSegment(index);else setSelectedAudioRegion(index);seekSource(time);};
   const applyTimelineChange = useCallback((next: TimelineChange, message: string, seek = false) => {
-    pushHistory();
-    setSegments(next.segments);
-    setSelectedSegment(next.selected);
-    setStatus(message);
-    if (seek) seekSource(next.segments[next.selected]!.start);
-  }, [pushHistory, seekSource]);
-
-  const splitAtPlayhead = useCallback(() => {
-    if (renderLock.current || !clip || !sourceClockReady || !videoRef.current || !Number.isFinite(videoRef.current.duration) || Math.abs(videoRef.current.duration - (clip.end - clip.start)) > 0.3) {
-      setStatus('Split requires a duration-matched original preview. Choose a segment or return to source.');
-      return;
-    }
-    const playhead = clip.start + (videoRef.current?.currentTime ?? current);
-    const next = splitSource(segments, playhead, selectedSegment);
-    if (!next) {
-      setStatus('Move the source playhead at least 0.50s inside a segment to split.');
-      onNotify?.('A split needs at least 0.5s on both sides (20 segments maximum).', 'info');
-      return;
-    }
-    applyTimelineChange(next, `Split into ${next.segments.length} segments`);
-  }, [clip, current, segments, selectedSegment, sourceClockReady, applyTimelineChange, onNotify]);
-
-  const trimAtPlayhead = (edge: 'start' | 'end') => {
-    if (!clip || !sourceClockReady || rendering || !videoRef.current || !Number.isFinite(videoRef.current.duration) || Math.abs(videoRef.current.duration - (clip.end - clip.start)) > 0.3) {
-      setStatus('Trim requires a duration-matched original preview. Choose a segment or return to source.');
-      return;
-    }
-    const next = trimSource(segments, selectedSegment, edge, clip.start + (videoRef.current?.currentTime ?? current));
-    if (!next) { setStatus('Choose a playhead inside the selected segment, keeping at least 0.5s.'); return; }
-    applyTimelineChange(next, `Trimmed segment ${selectedSegment + 1} ${edge}`);
+    videoRef.current?.pause();playSegmentRef.current=null;pushHistory();setSegments(next.segments);setSelectedTrack('video');setSelectedSegment(next.selected);setStatus(message+' · Save & Render for final video.');if(seek)seekSource(next.segments[next.selected]!.start);
+  }, [pushHistory,seekSource]);
+  const applyAudioChange=useCallback((regions:Segment[],selected:number,message:string)=>{if(!clip||!audioRegionsEditable||renderLock.current)return;videoRef.current?.pause();playSegmentRef.current=null;pushHistory();setSelectedTrack('audio');setSelectedAudioRegion(selected);setAudio(a=>withAudioRegions(a,regions,clip.start,clip.end));setStatus(message+' · Save & Render for final video.');},[clip,audioRegionsEditable,pushHistory]);
+  const previewDraftAt=(time:number)=>{if(sourceClockReady){const v=videoRef.current;if(v&&clip){v.pause();v.currentTime=Math.max(0,Math.min(v.duration,time-clip.start));setCurrent(v.currentTime);syncPreviewAudio(v);}}};
+  const commitTrackTrim=(track:TrackKind,index:number,edge:TrimEdge,time:number)=>{
+    if(!clip||rendering||renderLock.current)return;
+    if(track==='video'){const next=trimVideoEdge(segments,index,edge,time,clip.start,clip.end);if(!next)return;applyTimelineChange(next,'Trimmed video '+edge);seekSource(next.segments[index]![edge]);if(!cleanCaptionPreview&&manualCaptionsSupported)void showCleanCaptionPreview(next.segments[index]![edge]);}
+    else if(audioRegionsEditable){const next=trimAudioEdge(audioRegions,index,edge,time,clip.start,clip.end);if(!next)return;applyAudioChange(next,index,'Trimmed original voice '+edge);seekSource(next[index]![edge]);if(!cleanCaptionPreview&&manualCaptionsSupported)void showCleanCaptionPreview(next[index]![edge]);}
   };
-  const changeSegmentBound = (edge: 'start' | 'end', value: string) => {
-    if (!clip || rendering || !value.trim() || !segments[selectedSegment]) return false;
-    const existing = segments[selectedSegment]!;
-    const part = { ...existing, [edge]: clip.start + Number(value) };
-    if (existing[edge] === part[edge]) return true;
-    const next = setSegmentBounds(segments, selectedSegment, part, clip.start, clip.end);
-    if (!next) {
-      setStatus('Choose valid times within the original clip, at least 0.5s apart (120s sequence maximum).');
-      return false;
-    }
-    applyTimelineChange(next, `Updated segment ${selectedSegment + 1} ${edge}`);
-    return true;
+  const splitAtPlayhead = useCallback(() => {
+    if(renderLock.current||!clip||!sourceClockReady||!videoRef.current||!Number.isFinite(videoRef.current.duration)||Math.abs(videoRef.current.duration-(clip.end-clip.start))>.3){setStatus('Return to the original source to split at the playhead.');return;}
+    const playhead=clip.start+(videoRef.current?.currentTime??current);
+    if(selectedTrack==='audio'){if(!audioRegionsEditable){setStatus('Disable automatic pause/filler cuts or update the engine to split original voice.');return;}const next=splitAudioRegion(audioRegions,playhead,selectedAudioRegion);if(!next){setStatus('Move the playhead at least 0.1s inside a voice region to split.');return;}applyAudioChange(next.regions,next.selected,'Split voice region');return;}
+    const next=splitSource(segments,playhead,selectedSegment);if(!next){setStatus('Move the source playhead at least 0.50s inside a video segment to split.');onNotify?.('A video split needs at least 0.5s on both sides.','info');return;}applyTimelineChange(next,`Split into ${next.segments.length} video segments`);
+  },[clip,current,segments,selectedSegment,sourceClockReady,applyTimelineChange,onNotify,selectedTrack,audioRegionsEditable,audioRegions,selectedAudioRegion,applyAudioChange]);
+  const trimAtPlayhead=(edge:TrimEdge)=>{
+    if(!clip||!sourceClockReady||rendering||!videoRef.current)return;const time=clip.start+videoRef.current.currentTime;
+    if(selectedTrack==='audio'){if(!selectedAudio||time<=selectedAudio.start||time>=selectedAudio.end){setStatus('Choose a playhead inside the selected voice region.');return;}commitTrackTrim('audio',selectedAudioRegion,edge,time);}
+    else{const next=trimSource(segments,selectedSegment,edge,time);if(!next){setStatus('Choose a playhead inside the selected video segment, keeping at least 0.5s.');return;}applyTimelineChange(next,`Trimmed video segment ${selectedSegment+1} ${edge}`);}
+  };
+  const changeSegmentBound = (edge:TrimEdge,value:string) => {
+    if(!clip||rendering||!value.trim()||!segments[selectedSegment])return false;const existing=segments[selectedSegment]!;const part={...existing,[edge]:clip.start+Number(value)};if(existing[edge]===part[edge])return true;
+    const next=setSegmentBounds(segments,selectedSegment,part,clip.start,clip.end);if(!next){setStatus('Choose valid times within the original clip, at least 0.5s apart (120s sequence maximum).');return false;}applyTimelineChange(next,`Updated video segment ${selectedSegment+1} ${edge}`);return true;
   };
   const setTextLayers = (layers: TextOverlay[]) => {
     if (renderLock.current) return;
@@ -736,10 +749,11 @@ export function Editor({
     if (next) applyTimelineChange(next, 'Reordered segment in output sequence', true);
   };
   const deleteSelected = () => {
-    if (rendering) return;
-    const next = deleteSegment(segments, selectedSegment);
-    if (next) applyTimelineChange(next, 'Deleted selected segment', true);
+    if(rendering)return;
+    if(selectedTrack==='audio'){const next=deleteAudioRegion(audioRegions,selectedAudioRegion);if(next)applyAudioChange(next.regions,next.selected,'Removed selected voice region');return;}
+    const next=deleteSegment(segments,selectedSegment);if(next)applyTimelineChange(next,'Deleted selected video segment',true);
   };
+  const resetSourceAudio=()=>{if(rendering||!clip)return;pushHistory();setAudio(a=>({...a,source_regions:null,source_start:null,source_end:null,source_gain_db:0,source_fade_in_s:0,source_fade_out_s:0}));setSelectedAudioRegion(0);setStatus('Original voice track restored.');};
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -748,6 +762,7 @@ export function Editor({
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (event.target as HTMLElement | null)?.isContentEditable) {
         return;
       }
+      if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='z'){event.preventDefault();if(event.shiftKey)redo();else undo();return;}
       if (event.code === 'Space') {
         event.preventDefault();
         const video = videoRef.current;
@@ -769,7 +784,7 @@ export function Editor({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [duration, splitAtPlayhead]);
+  }, [duration, splitAtPlayhead,undo,redo]);
 
   const activeWordIdx = useMemo(() => {
     if (!sourcePreview) return -1;
@@ -803,40 +818,15 @@ export function Editor({
   const manualActiveCue = captionCues !== null && cleanCaptionPreview && sourceClockReady && clip
     ? activeCaption(captionCues, clip.start + current) : undefined;
 
-  function seekByClientX(clientX: number) {
-    const bar = timelineRef.current;
-    const video = videoRef.current;
-    if (!bar || !video || !duration) return;
-    const rect = bar.getBoundingClientRect();
-    const ratioPos = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    const nextTime = ratioPos * duration;
-    video.currentTime = nextTime;
-    setCurrent(nextTime);
-  }
-
-  function handleTimelineMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
-    scrubbingRef.current = true;
-    seekByClientX(event.clientX);
-    const onMove = (e: MouseEvent) => {
-      if (scrubbingRef.current) seekByClientX(e.clientX);
-    };
-    const onUp = () => {
-      scrubbingRef.current = false;
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-  }
-
   const buildEditRequest = (targetRes: ExportResolution) => {
     if (!clip || captionError) return null;
+    const {source_regions,...legacyAudio}=audio;
     const body: Record<string, unknown> = {
       ratio,
       resolution: targetRes,
       brand,
       reframe,
-      audio,
+      audio:audioRegionsSupported?{...legacyAudio,source_regions:source_regions??null}:legacyAudio,
       transition,
       use_intro: useIntro,
       use_outro: useOutro,
@@ -858,6 +848,8 @@ export function Editor({
   };
   const draftRequest = buildEditRequest(resolution);
   const renderedCurrent = !!lastRendered && lastRendered.fingerprint === draftRequest?.fingerprint;
+  const timelineDraftActive=!!clip&&(segments.length!==1||segments[0]?.start!==clip.start||segments[0]?.end!==clip.end||manualAudioEdits||audio.mute||audio.remove_silence||audio.remove_fillers||audio.denoise||audio.loudnorm||audio.music);
+  const pendingEditRender=!renderedCurrent&&(timelineDraftActive||captionCues!==null||captionDraftTouched.current||wordEdits!==null);
 
   async function saveRevision(
     overrideRes?: ExportResolution,
@@ -1016,7 +1008,7 @@ export function Editor({
     setExportOpen(false);
     if (captionError) { onNotify?.(captionError, 'error'); return; }
     // The bundle uses latest saved revisions, so never export a stale caption draft.
-    if (!renderedCurrent && (captionDraftTouched.current || captionCues !== null || wordEdits !== null || lastRendered) && !(await saveRevision())) return;
+    if (!renderedCurrent && (timelineDraftActive || captionDraftTouched.current || captionCues !== null || wordEdits !== null || lastRendered) && !(await saveRevision())) return;
     try {
       const blob = await api.exportZip(projectId, clips.map((_, i) => i + 1));
       api.downloadBlob(blob, `clipper-${shortId(projectId)}.zip`);
@@ -1061,14 +1053,21 @@ export function Editor({
   }
 
   const clipRevs = revisions.filter((r) => Number(r.spec?.index) === clipIndex);
-  const playheadPct = duration > 0 ? Math.max(0, Math.min(100, (current / duration) * 100)) : 0;
+  const savedRevision=clipRevs[0];
+  const restoreSavedEdit=()=>{
+    if(!clip||!savedRevision||rendering)return;const d=readSavedEditorDraft(savedRevision,clip);
+    if(!d){setStatus('Saved edit could not be restored safely. The current draft is unchanged.');return;}
+    if(d.audio.source_regions!=null&&!audioRegionsSupported){setStatus('Update the engine to restore saved voice regions.');return;}
+    videoRef.current?.pause();pushHistory();kitDefaultsAllowed.current=false;captionDraftTouched.current=true;
+    setSegments(d.segments);setSelectedSegment(0);setSelectedAudioRegion(0);setSelectedTrack('video');setAudio(d.audio);setBrand(d.brand);setReframe(d.reframe);setRatio(d.ratio);setLayout(d.reframe.mode==='split'?'Split':d.reframe.mode==='fit'?'Fit':'Fill');setTrackOn(d.reframe.mode==='auto');setTransition(d.transition);setCaptionMode(d.captionMode);setCaptionCues(d.captionCues);setWordEdits(d.wordEdits);setUseIntro(d.useIntro);setUseOutro(d.useOutro);setBrollOn(d.brollOn);setBrollStart(d.brollStart);setBrollEnd(d.brollEnd);setSelectedBroll(d.selectedBroll);setResolution(d.resolution);setLastRendered(null);seekSource(d.segments[0]!.start);
+    setStatus(d.legacy?'Restored available source bounds and settings from the older revision. Undo returns to your previous draft.':'Saved edit restored. Undo returns to your previous draft.');
+  };
   const styleNote = addsCaptions
     ? <p className="text-[11px] leading-relaxed text-zinc-400">Choose a style, then Save &amp; Render to update the video.</p>
     : <div className="rounded-lg border border-white/10 p-2 text-[11px] leading-relaxed text-zinc-300">Styles apply only to new CLIPEX subtitles, not text in the original footage.
         <button type="button" onClick={() => setLeftTab('transcript')} className="ml-1 text-sky-300 underline">Choose subtitle layer</button>
       </div>;
   const aspectCss = ratio.replace(':', ' / ');
-  const totalClipSpan = Math.max(0.1, (clip?.end ?? 1) - (clip?.start ?? 0));
 
   return (
     <div className="flex min-h-[calc(100dvh-1rem)] flex-col gap-1.5 lg:h-[calc(100dvh-1rem)] lg:overflow-hidden"
@@ -1172,7 +1171,7 @@ export function Editor({
           <button
             type="button"
               onClick={() => {
-                if ((captionCues !== null || captionDraftTouched.current) && !renderedCurrent) { onNotify?.('Save & Render captions before publishing.', 'info'); return; }
+                if (pendingEditRender) { setStatus('Save & Render current video, voice and caption edits before publishing.');onNotify?.('Save & Render your edits before publishing.', 'info'); return; }
                 setPublishMode('immediate');
                 setPublishOpen(true);
               }}
@@ -1184,7 +1183,7 @@ export function Editor({
           <button
             type="button"
               onClick={() => {
-                if ((captionCues !== null || captionDraftTouched.current) && !renderedCurrent) { onNotify?.('Save & Render captions before scheduling.', 'info'); return; }
+                if (pendingEditRender) { setStatus('Save & Render current video, voice and caption edits before scheduling.');onNotify?.('Save & Render your edits before scheduling.', 'info'); return; }
                 if (renderedCurrent) {
                   setPublishMode('scheduled');
                   setPublishOpen(true);
@@ -1354,7 +1353,7 @@ export function Editor({
               <div className="flex flex-wrap gap-1.5 text-[11px]">
                 <button
                   type="button"
-                  onClick={() => { pushHistory(); setAudio((a) => ({ ...a, remove_silence: !a.remove_silence })); }}
+                  disabled={manualAudioEdits&&!audio.remove_silence} onClick={() => { pushHistory(); setAudio((a) => ({ ...a, remove_silence: !a.remove_silence })); }}
                   className={`rounded-lg border px-2 py-1 ${
                     audio.remove_silence
                       ? 'border-orange-400/45 bg-orange-400/15 text-orange-200'
@@ -1365,7 +1364,7 @@ export function Editor({
                 </button>
                 <button
                   type="button"
-                  onClick={() => { pushHistory(); setAudio((a) => ({ ...a, remove_fillers: !a.remove_fillers })); }}
+                  disabled={manualAudioEdits&&!audio.remove_fillers} onClick={() => { pushHistory(); setAudio((a) => ({ ...a, remove_fillers: !a.remove_fillers })); }}
                   className={`rounded-lg border px-2 py-1 ${
                     audio.remove_fillers
                       ? 'border-orange-400/45 bg-orange-400/15 text-orange-200'
@@ -1738,6 +1737,7 @@ export function Editor({
                     <input
                       type="checkbox"
                       checked={audio.remove_silence}
+                      disabled={manualAudioEdits&&!audio.remove_silence}
                       onChange={(e) => setAudio({ ...audio, remove_silence: e.target.checked })}
                     />
                     Remove silent pauses
@@ -1746,6 +1746,7 @@ export function Editor({
                     <input
                       type="checkbox"
                       checked={audio.remove_fillers}
+                      disabled={manualAudioEdits&&!audio.remove_fillers}
                       onChange={(e) => setAudio({ ...audio, remove_fillers: e.target.checked })}
                     />
                     Remove filler words
@@ -1758,23 +1759,24 @@ export function Editor({
                       <p className="font-mono text-[10px] uppercase text-zinc-400">Original audio</p>
                       <button
                         type="button"
-                        onClick={() => {
-                          pushHistory();
-                          setAudio((a) => ({ ...a, source_start: null, source_end: null, source_gain_db: 0, source_fade_in_s: 0, source_fade_out_s: 0 }));
-                        }}
+                        onClick={resetSourceAudio}
                         className="text-[11px] text-orange-300 hover:underline"
                       >Reset</button>
                     </div>
                     <p className="text-[11px] leading-relaxed text-zinc-400">
-                      Keep sound only within this source-time window. Video and captions retain their timing.
-                      Listen to changes after rendering a revision. Disable silence/filler removal before using these controls; positive gain can clip loud material.
+                      Drag the orange voice handles below the video or split and delete voice regions. Video and captions keep their original timing. Preview auditions kept voice; positive gain, music and advanced audio effects are finalized when you render.
                     </p>
+                    {audioRegionsSupported?<div className="space-y-2">
+                      <p className="text-[11px] text-zinc-300">{audioRegions.length} retained voice region{audioRegions.length!==1?'s':''} · {audioRegions.reduce((n,r)=>n+r.end-r.start,0).toFixed(2)}s</p>
+                      {!audioRegionsEditable&&<p className="text-[11px] text-amber-200">Disable automatic pause/filler cuts before trimming voice.</p>}
+                      {selectedAudio&&<div className="grid grid-cols-2 gap-2">{(['start','end'] as const).map(edge=><label key={edge} className="text-[11px] text-zinc-300">{edge==='start'?'Audio in':'Audio out'}<input type="number" aria-label={`Audio ${edge} source seconds`} min={0} max={sourceAudioDuration} step={.05} key={`${selectedAudioRegion}-${edge}-${selectedAudio[edge]}`} defaultValue={Number((selectedAudio[edge]-clip.start).toFixed(3))} disabled={!audioRegionsEditable} onBlur={e=>{const n=Number(e.currentTarget.value);if(Number.isFinite(n))commitTrackTrim('audio',selectedAudioRegion,edge,clip.start+n);}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}} className="block w-full rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs"/></label>)}</div>}
+                    </div>:<>
                     <label className="block space-y-1">
                       <span className="flex justify-between text-[11px] text-zinc-300"><span>Audio in</span><span className="font-mono">{sourceAudioIn.toFixed(2)}s</span></span>
                       <input
                         type="range"
                         min={0}
-                        max={Math.max(0, sourceAudioOut - 0.05)}
+                        max={Math.max(0, sourceAudioOut - 0.1)}
                         step={0.01}
                         value={sourceAudioIn}
                         onPointerDown={pushHistory}
@@ -1783,14 +1785,14 @@ export function Editor({
                           const next = Number(e.target.value);
                           setAudio((a) => ({ ...a, source_start: clip.start + next, source_end: clip.start + sourceAudioOut, source_fade_in_s: Math.min(a.source_fade_in_s, Math.max(0, sourceAudioOut - next)), source_fade_out_s: Math.min(a.source_fade_out_s, Math.max(0, sourceAudioOut - next - a.source_fade_in_s)) }));
                         }}
-                        className="w-full accent-orange-400"
+                        disabled={audio.remove_silence||audio.remove_fillers} className="w-full accent-orange-400"
                       />
                     </label>
                     <label className="block space-y-1">
                       <span className="flex justify-between text-[11px] text-zinc-300"><span>Audio out</span><span className="font-mono">{sourceAudioOut.toFixed(2)}s</span></span>
                       <input
                         type="range"
-                        min={Math.min(sourceAudioDuration, sourceAudioIn + 0.05)}
+                        min={Math.min(sourceAudioDuration, sourceAudioIn + 0.1)}
                         max={sourceAudioDuration}
                         step={0.01}
                         value={sourceAudioOut}
@@ -1800,9 +1802,11 @@ export function Editor({
                           const next = Number(e.target.value);
                           setAudio((a) => ({ ...a, source_start: clip.start + sourceAudioIn, source_end: clip.start + next, source_fade_in_s: Math.min(a.source_fade_in_s, Math.max(0, next - sourceAudioIn)), source_fade_out_s: Math.min(a.source_fade_out_s, Math.max(0, next - sourceAudioIn - a.source_fade_in_s)) }));
                         }}
-                        className="w-full accent-orange-400"
+                        disabled={audio.remove_silence||audio.remove_fillers} className="w-full accent-orange-400"
                       />
                     </label>
+
+                    </>}
                     <div className="rounded-lg border border-white/[0.08] bg-black/40 p-2.5 space-y-2.5">
                       {([
                         { key: 'source_gain_db', label: 'Gain', min: -24, max: 12, step: 0.5, suffix: 'dB' },
@@ -1817,6 +1821,7 @@ export function Editor({
                             max={max}
                             step={step}
                             value={audio[key]}
+                            disabled={audio.remove_silence||audio.remove_fillers}
                             onPointerDown={pushHistory}
                             onKeyDown={(e) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) pushHistory(); }}
                             onChange={(e) => setAudio((a) => ({ ...a, [key]: Number(e.target.value) }))}
@@ -2254,7 +2259,7 @@ export function Editor({
                   ref={videoRef}
                   key={preview}
                   src={preview}
-                  muted={audio.mute}
+                  muted={sourcePreview && audio.mute}
                   playsInline
                   onLoadedMetadata={(e) => {
                     const dur = e.currentTarget.duration || 0;
@@ -2274,11 +2279,11 @@ export function Editor({
                     setLiveCaptionPreview(false);
                     setStatus('Captionless preview could not play. Your caption draft is unchanged.');
                   }}
-                  onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
-                  onSeeked={(e) => setCurrent(e.currentTarget.currentTime)}
-                  onPlay={() => setPlaying(true)}
+                  onTimeUpdate={(e) => {setCurrent(e.currentTarget.currentTime);syncPreviewAudio(e.currentTarget);}}
+                  onSeeked={(e) => {setCurrent(e.currentTarget.currentTime);syncPreviewAudio(e.currentTarget);}}
+                  onPlay={(e) => startDraftPlayback(e.currentTarget)}
                   onPause={() => setPlaying(false)}
-                  onEnded={() => setPlaying(false)}
+                  onEnded={(e) => finishDraftPlayback(e.currentTarget)}
                   onClick={() => {
                     const v = videoRef.current;
                     if (!v) return;
@@ -2881,28 +2886,28 @@ export function Editor({
             <Redo2 className="h-3.5 w-3.5" />
           </button>
           <div className="mx-1 h-4 w-px bg-white/10" />
-          <button type="button" disabled={rendering || !sourceClockReady} onClick={splitAtPlayhead} title="Split source at playhead (S)" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-100 hover:bg-white/[0.07]">
-            <Scissors className="h-3.5 w-3.5 text-sky-300" /> <span className="hidden sm:inline">Split</span>
+          <button type="button" disabled={rendering || !sourceClockReady || (selectedTrack==='audio'&&(!audioRegionsEditable||!selectedAudio))} onClick={splitAtPlayhead} title="Split selected track at playhead (S)" aria-label={selectedTrack==='video'?'Split video':'Split voice'} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-100 hover:bg-white/[0.07]">
+            <Scissors className="h-3.5 w-3.5 text-sky-300" /> <span>{selectedTrack==='video'?'Split video':'Split voice'}</span>
           </button>
           <button
             type="button"
-            disabled={rendering || segments.length < 2 || !segments[selectedSegment]}
-            title="Delete selected segment"
+            disabled={rendering || (selectedTrack==='video'?(segments.length<2||!segments[selectedSegment]):(!audioRegionsEditable||!selectedAudio))}
+            title="Delete selected track region" aria-label={selectedTrack==='video'?'Delete video':'Delete voice'}
             onClick={deleteSelected}
             className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-200 hover:bg-white/[0.07] disabled:opacity-30"
           >
-            <Trash2 className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Delete</span>
+            <Trash2 className="h-3.5 w-3.5" /> <span>{selectedTrack==='video'?'Delete video':'Delete voice'}</span>
           </button>
           <button
             type="button"
-            onClick={() => { pushHistory(); setAudio((a) => ({ ...a, remove_silence: !a.remove_silence })); }}
+            disabled={manualAudioEdits&&!audio.remove_silence} onClick={() => { pushHistory(); setAudio((a) => ({ ...a, remove_silence: !a.remove_silence })); }}
             className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px]  ${audio.remove_silence ? 'bg-orange-400/15 text-orange-200' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}
           >
             Cut pauses
           </button>
           <button
             type="button"
-            onClick={() => { pushHistory(); setAudio((a) => ({ ...a, remove_fillers: !a.remove_fillers })); }}
+            disabled={manualAudioEdits&&!audio.remove_fillers} onClick={() => { pushHistory(); setAudio((a) => ({ ...a, remove_fillers: !a.remove_fillers })); }}
             className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px]  ${audio.remove_fillers ? 'bg-orange-400/15 text-orange-200' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'}`}
           >
             Cut fillers
@@ -2921,8 +2926,8 @@ export function Editor({
                 <button type="button" onClick={() => setZoom((z) => Math.max(1, +(z - 0.5).toFixed(1)))} className="grid h-6 w-6 place-items-center rounded-md text-zinc-400 hover:bg-white/[0.06] hover:text-white" title="Zoom out">
                   <Minus className="h-3 w-3" />
                 </button>
-                <input type="range" min={1} max={4} step={0.1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="w-16 sm:w-28" />
-                <button type="button" onClick={() => setZoom((z) => Math.min(4, +(z + 0.5).toFixed(1)))} className="grid h-6 w-6 place-items-center rounded-md text-zinc-400 hover:bg-white/[0.06] hover:text-white" title="Zoom in">
+                <input type="range" min={1} max={12} step={0.1} aria-label="Timeline zoom" value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="w-16 sm:w-28" />
+                <button type="button" onClick={() => setZoom((z) => Math.min(12, +(z + 0.5).toFixed(1)))} className="grid h-6 w-6 place-items-center rounded-md text-zinc-400 hover:bg-white/[0.06] hover:text-white" title="Zoom in">
                   <Plus className="h-3 w-3" />
                 </button>
                 <span className="w-9 text-right font-mono text-[10px] text-zinc-500">{zoom.toFixed(1)}x</span>
@@ -2935,26 +2940,27 @@ export function Editor({
           <div className="border-b border-white/10 bg-black/20 px-2 py-2">
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
               <span className="font-semibold text-zinc-200">Output sequence</span>
+              <span className={`rounded border px-1.5 py-0.5 ${selectedTrack==='video'?'border-sky-400/40 text-sky-200':'border-orange-400/40 text-orange-200'}`}>{selectedTrack==='video'?'Video selected':'Voice selected'}</span>
               <span className="text-zinc-400">{segments.reduce((sum, segment) => sum + segment.end - segment.start, 0).toFixed(2)}s before audio cuts/transitions</span>
               <span className="ml-auto text-zinc-400">{sourcePreview ? (sourceClockReady ? 'Original source timeline' : 'Source timing unavailable for precise trims') : renderedCurrent ? 'Rendered revision' : 'Older preview — render to refresh'}</span>
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-1">
               {segments.map((segment, index) => (
                 <button key={`${index}-${segment.start}-${segment.end}`} type="button" disabled={rendering}
-                  aria-pressed={selectedSegment === index} onClick={() => selectSegment(index)}
-                  className={`rounded-lg border px-2 py-1 text-[11px] font-mono hover:bg-white/10 ${selectedSegment === index ? 'border-violet-400 bg-violet-500/20 text-white' : 'border-white/10 text-zinc-300'}`}>
+                  aria-pressed={selectedTrack==='video'&&selectedSegment === index} onClick={() => selectSegment(index)}
+                  className={`rounded-lg border px-2 py-1 text-[11px] font-mono hover:bg-white/10 ${selectedTrack==='video'&&selectedSegment === index ? 'border-violet-400 bg-violet-500/20 text-white' : 'border-white/10 text-zinc-300'}`}>
                   #{index + 1} · {(segment.end - segment.start).toFixed(2)}s
                 </button>
               ))}
             </div>
             <div className="mt-1 flex flex-wrap gap-1 text-[11px]">
-              <button type="button" disabled={rendering || selectedSegment <= 0} onClick={() => moveSelected(-1)} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10 disabled:opacity-30">Move earlier</button>
-              <button type="button" disabled={rendering || selectedSegment >= segments.length - 1} onClick={() => moveSelected(1)} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10 disabled:opacity-30">Move later</button>
-              <button type="button" disabled={rendering || !sourceClockReady || !segments[selectedSegment]} onClick={() => trimAtPlayhead('start')} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10 disabled:opacity-30">Trim start to playhead</button>
-              <button type="button" disabled={rendering || !sourceClockReady || !segments[selectedSegment]} onClick={() => trimAtPlayhead('end')} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10 disabled:opacity-30">Trim end to playhead</button>
-              {!sourcePreview && <button type="button" disabled={rendering} onClick={() => seekSource(segments[selectedSegment]?.start ?? clip?.start ?? 0)} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10">Return to source</button>}
+              <button type="button" disabled={rendering || selectedTrack!=='video' || selectedSegment <= 0} onClick={() => moveSelected(-1)} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10 disabled:opacity-30">Move earlier</button>
+              <button type="button" disabled={rendering || selectedTrack!=='video' || selectedSegment >= segments.length - 1} onClick={() => moveSelected(1)} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10 disabled:opacity-30">Move later</button>
+              <button type="button" disabled={rendering || !sourceClockReady || (selectedTrack==='video'?!segments[selectedSegment]:!audioRegionsEditable||!selectedAudio)} onClick={() => trimAtPlayhead('start')} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10 disabled:opacity-30">Trim start to playhead</button>
+              <button type="button" disabled={rendering || !sourceClockReady || (selectedTrack==='video'?!segments[selectedSegment]:!audioRegionsEditable||!selectedAudio)} onClick={() => trimAtPlayhead('end')} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10 disabled:opacity-30">Trim end to playhead</button>
+              {!sourceClockReady && <button type="button" disabled={rendering||captionPreviewBusy} onClick={() => returnToSource(segments[selectedSegment]?.start ?? clip?.start ?? 0)} className="rounded border border-white/10 px-2 py-1 text-zinc-200 hover:bg-white/10">Return to source</button>}
             </div>
-            {clip && segments[selectedSegment] && (
+            {clip && selectedTrack==='video' && segments[selectedSegment] && (
               <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-zinc-300">
                 <span>Segment {selectedSegment + 1} • source time (s)</span>
                 {(['start', 'end'] as const).map((edge) => {
@@ -2971,94 +2977,14 @@ export function Editor({
                 })}
               </div>
             )}
+            <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px]"><span className="font-semibold text-zinc-300">Voice</span>{audioRegions.map((region,index)=><button type="button" key={index} aria-pressed={selectedTrack==='audio'&&selectedAudioRegion===index} disabled={rendering} onClick={()=>selectTimelinePart('audio',index,region.start)} className={'rounded border px-2 py-1 font-mono hover:bg-white/10 '+(selectedTrack==='audio'&&selectedAudioRegion===index?'border-orange-400 bg-orange-500/20 text-white':'border-white/10 text-zinc-300')}>A{index+1} · {(region.end-region.start).toFixed(2)}s</button>)}{audioRegions.length===0&&<span className="text-zinc-400">No original voice retained</span>}<button type="button" onClick={resetSourceAudio} disabled={rendering||!manualAudioEdits} className="rounded border border-white/10 px-2 py-1 text-zinc-300 hover:bg-white/10 disabled:opacity-30">Reset voice</button>{savedRevision&&<button type="button" disabled={rendering} onClick={restoreSavedEdit} className="rounded border border-sky-400/30 px-2 py-1 text-sky-300">Restore saved edit</button>}</div>
+            <p className="mt-1 text-[10px] text-zinc-300">Drag the blue video and orange voice edge handles. Tap the ruler to seek; Split/Delete apply to the selected track.</p>
+            {!audioRegionsSupported?<p className="text-[10px] text-amber-200">Update the engine for direct voice regions; existing Audio controls still work.</p>:!audioRegionsEditable&&!rendering?<p className="text-[10px] text-amber-200">Disable Cut pauses / Cut fillers before trimming original voice.</p>:null}
+            {sourceClockReady&&<p className="text-[10px] text-zinc-400">Draft playback skips removed video and silences removed voice. Final transitions and advanced effects require Save &amp; Render.</p>}
             {!renderedCurrent && <p className="mt-1 text-[10px] text-amber-200">Draft changes — Save &amp; Render for final preview. Export uses current edits.</p>}
           </div>
         ) : null}
-        {timelineOpen ? (
-          <div className="max-h-[260px] overflow-x-auto overflow-y-hidden bg-canvas py-2 pr-2">
-            <div className="flex gap-2" style={{ width: `${zoom * 100}%`, minWidth: '100%' }}>
-              {/* Track headers */}
-              <div className="sticky left-0 z-30 w-14 shrink-0 space-y-1.5 border-r border-white/[0.08] bg-canvas pl-2 pr-2 pt-5 shadow-[4px_0_12px_rgba(0,0,0,0.55)] font-mono text-[9px] uppercase text-zinc-400">
-                <div className="flex h-7 items-center gap-1"><Type className="h-3 w-3 text-violet-300" />T1</div>
-                <div className="flex h-12 items-center gap-1"><Film className="h-3 w-3 text-sky-300" />V1</div>
-                <div className="flex h-9 items-center gap-1"><AudioLines className="h-3 w-3 text-orange-300" />A1</div>
-              </div>
-
-              {/* Scrubbable tracks */}
-              <div ref={timelineRef} onMouseDown={handleTimelineMouseDown} className="relative min-w-0 flex-1 cursor-ew-resize select-none space-y-1.5">
-                {/* Ruler */}
-                <div className="flex h-4 justify-between border-b border-white/[0.06] font-mono text-[9px] text-zinc-500">
-                  {Array.from({ length: 9 }, (_, i) => (
-                    <span key={i}>{formatDuration(0, (duration * i) / 8).replace('s', '')}s</span>
-                  ))}
-                </div>
-
-                {/* T1 Captions / B-Roll overlay track */}
-                <div className="relative h-7 overflow-hidden rounded-md bg-white/[0.02]">
-                  <div className="absolute inset-y-1 left-0.5 right-0.5 flex min-w-0 items-center overflow-hidden rounded-md border border-violet-400/40 bg-gradient-to-r from-violet-500/35 to-sky-500/30 px-2">
-                    <span className="block min-w-0 truncate whitespace-nowrap font-mono text-[9px] uppercase text-violet-100">Captions · {brand.style}</span>
-                  </div>
-                  {brollOn && duration > 0 ? (
-                    <div
-                      className="absolute inset-y-0.5 flex min-w-0 items-center overflow-hidden rounded-md border border-orange-300/60 bg-orange-500/45 px-1.5"
-                      style={{
-                        left: `${Math.max(0, (brollStart / duration) * 100)}%`,
-                        width: `${Math.max(4, ((brollEnd - brollStart) / duration) * 100)}%`,
-                      }}
-                    >
-                      <span className="block min-w-0 truncate whitespace-nowrap font-mono text-[8px] uppercase text-white">B-Roll</span>
-                    </div>
-                  ) : null}
-                </div>
-
-                {/* V1 Video Track */}
-                <div data-true-color className="relative flex h-12 overflow-hidden rounded-md border border-sky-400/25 bg-black">
-                  {(frames.length ? frames : Array.from({ length: 12 }, () => '')).map((src, index) => (
-                    <div key={index} className="relative flex-1 border-r border-black/40 last:border-r-0">
-                      {src ? <img src={src} alt="" className="h-full w-full object-cover opacity-85" /> : null}
-                    </div>
-                  ))}
-                  {segments.slice(1).map((seg, idx) => {
-                    const pct = Math.max(0, Math.min(100, ((seg.start - (clip?.start ?? 0)) / totalClipSpan) * 100));
-                    return (
-                      <div
-                        key={idx}
-                        className="absolute inset-y-0 w-0.5 bg-violet-400"
-                        style={{ left: `${pct}%` }}
-                      >
-                        <span className="absolute top-0.5 -translate-x-1/2 max-w-[72px] truncate whitespace-nowrap rounded bg-violet-500 px-1.5 font-mono text-[8px] uppercase text-white">
-                          {transition}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* A1 Audio Track */}
-                <div className="relative flex h-9 items-end gap-px overflow-hidden rounded-md bg-black/50 px-1 py-1">
-                  {(peaks.length ? peaks : Array.from({ length: 80 }, () => 0.08)).map((peak, index) => (
-                    <div
-                      key={index}
-                      className={`flex-1 rounded-t-xs ${audio.mute ? 'bg-zinc-700' : 'bg-orange-400/65'}`}
-                      style={{ height: `${Math.max(10, peak * 100)}%` }}
-                    />
-                  ))}
-                  {audio.music ? (
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-violet-400/60" />
-                  ) : null}
-                </div>
-
-                {/* Playhead needle */}
-                <div
-                  className="pointer-events-none absolute -top-0.5 bottom-0 z-20 w-px bg-cyan-300 shadow-[0_0_8px_rgba(103,232,249,0.9)]"
-                  style={{ left: `${playheadPct}%` }}
-                >
-                  <span className="absolute -top-0.5 left-1/2 block h-3 w-2.5 -translate-x-1/2 rounded-b-[3px] rounded-t-sm bg-cyan-300" />
-                </div>
-              </div>
-            </div>
-          </div>
-        ) : null}
+        {timelineOpen&&clip?<TimelineTracks lower={clip.start} upper={clip.end} current={clip.start+current} sourceReady={sourceClockReady} videoParts={segments} audioParts={audioRegions} frames={frames} peaks={peaks} selectedTrack={selectedTrack} selectedVideo={selectedSegment} selectedAudio={selectedAudioRegion} audioEditable={audioRegionsEditable} audioMuted={audio.mute} disabled={rendering} zoom={zoom} captionStyle={brand.style} broll={brollOn?{start:brollStart,end:brollEnd}:null} onSelect={selectTimelinePart} onSeek={seekSource} onDragStart={selectTimelinePart} onPreviewSeek={previewDraftAt} onTrim={commitTrackTrim}/>:null}
       </section>
 
       <QuickScheduleModal

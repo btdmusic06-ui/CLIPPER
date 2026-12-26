@@ -112,6 +112,7 @@ export interface Capabilities {
     ai_video_gen?: boolean;
     manual_caption_cues?: boolean;
     source_caption_policy?: boolean;
+    source_audio_regions?: boolean;
     voice_studio?: boolean;
     background_removal?: boolean;
     caption_translation?: boolean;
@@ -184,6 +185,7 @@ export interface AudioOptions {
   music: boolean;
   music_volume: number;
   music_duck: boolean;
+  source_regions?: Segment[] | null;
   source_start: number | null;
   source_end: number | null;
   source_gain_db: number;
@@ -275,6 +277,7 @@ export const DEFAULT_AUDIO: AudioOptions = {
   music: false,
   music_volume: 0.22,
   music_duck: true,
+  source_regions: null,
   source_start: null,
   source_end: null,
   source_gain_db: 0,
