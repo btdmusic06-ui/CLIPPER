@@ -64,3 +64,31 @@ export function nextPlaybackPart(parts:Segment[],index:number,time:number){
  const current=parts[index];if(!current||time<current.end-.005)return null;
  const next=parts[index+1];return next?{index:index+1,sourceTime:next.start,stop:false}:{index,sourceTime:current.end,stop:true};
 }
+
+/** Electron may report a visible document while its native window is
+ * occluded/minimized; require native focus for source-clock playback. A regular
+ * web page still uses the platform visibility signal and its blur listener. */
+export function sourcePreviewCanRun(visible:boolean,native:boolean,focused:boolean){
+ return visible&&(!native||focused);
+}
+
+export type DraftPreviewTick=
+ | {kind:'continue'}
+ | {kind:'pause'}
+ | {kind:'wait-seek'}
+ | {kind:'advance';index:number;sourceTime:number}
+ | {kind:'stop';sourceTime:number};
+
+/** Used by both animation-frame and media-event callbacks. Source footage
+ * must not keep playing when the page is hidden and animation frames throttle.
+ * A pending seek is muted until its completion; paused scrubbing never advances. */
+export function planDraftPreviewTick(parts:Segment[],index:number|null,time:number,flags:{
+ sourcePreview:boolean;sourceClockReady:boolean;visible:boolean;paused:boolean;seeking:boolean;
+}):DraftPreviewTick{
+ if(!flags.sourcePreview)return {kind:'continue'};
+ if(!flags.visible)return {kind:'pause'};
+ if(flags.seeking)return {kind:'wait-seek'};
+ if(!flags.sourceClockReady||flags.paused||index===null)return {kind:'continue'};
+ const next=nextPlaybackPart(parts,index,time);
+ return next?(next.stop?{kind:'stop',sourceTime:next.sourceTime}:{kind:'advance',index:next.index,sourceTime:next.sourceTime}):{kind:'continue'};
+}
