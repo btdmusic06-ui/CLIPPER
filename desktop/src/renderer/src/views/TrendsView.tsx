@@ -182,7 +182,7 @@ export function TrendsView({
         <p className="text-xs text-amber-200/80">
           {offline
             ? 'The CLIPEX engine is not running. Start it from the sidebar, then try again.'
-            : 'It needs yt-dlp on the CLIPEX PC to read YouTube. Update the engine, then try again.'}
+            : 'Trend research is paused until a compliant data source is available. You can still create videos from your own files.'}
         </p>
       </div>
     );

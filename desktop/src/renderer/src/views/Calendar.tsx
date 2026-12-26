@@ -13,6 +13,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { SocialPublishModal } from '../components/SocialPublishModal';
+import { hasYouTubeAudience } from '../lib/youtubeCompliance';
 import * as api from '../lib/api';
 import { isStudioSocialPlatform } from '../lib/studioSocialPlatforms';
 import { shortId } from '../lib/format';
@@ -124,6 +126,7 @@ export function CalendarView({
   const [caption, setCaption] = useState('');
   const [when, setWhen] = useState('');
   const [error, setError] = useState('');
+  const [youtubeSchedule, setYoutubeSchedule] = useState(false);
   const [postBusy, setPostBusy] = useState('');
 
   const loadSocialPosts = useCallback(async () => {
@@ -179,6 +182,10 @@ export function CalendarView({
     setError('');
     if (!projectId || !when) {
       setError('Choose a completed project and a future date/time.');
+      return;
+    }
+    if (platform === 'youtube') {
+      setYoutubeSchedule(true);
       return;
     }
     try {
@@ -592,8 +599,9 @@ export function CalendarView({
               {(selectedPost.status === 'draft' || selectedPost.status === 'scheduled') ? (
                 <button
                   type="button"
-                  disabled={postBusy === 'publish'}
+                  disabled={postBusy === 'publish' || !hasYouTubeAudience(selectedPost.platform, selectedPost.platform_options?.made_for_kids)}
                   onClick={async () => {
+                    if (!hasYouTubeAudience(selectedPost.platform, selectedPost.platform_options?.made_for_kids)) return;
                     setPostBusy('publish');
                     try {
                       const updated = await api.publishSocialPostNow(selectedPost.id);
@@ -622,11 +630,15 @@ export function CalendarView({
                   <Send className="h-3.5 w-3.5" /> Publish Now
                 </button>
               ) : null}
+              {!hasYouTubeAudience(selectedPost.platform, selectedPost.platform_options?.made_for_kids) && selectedPost.status !== 'published' && (
+                <p role="status" className="w-full rounded-lg border border-amber-400/25 p-2 text-xs text-amber-200">This older YouTube post has no audience selection. Cancel it if queued, then open its project and create a new post with a selected audience before publishing.</p>
+              )}
               {(selectedPost.status === 'failed' || selectedPost.status === 'cancelled') ? (
                 <button
                   type="button"
-                  disabled={postBusy === 'retry'}
+                  disabled={postBusy === 'retry' || !hasYouTubeAudience(selectedPost.platform, selectedPost.platform_options?.made_for_kids)}
                   onClick={async () => {
+                    if (!hasYouTubeAudience(selectedPost.platform, selectedPost.platform_options?.made_for_kids)) return;
                     setPostBusy('retry');
                     try {
                       const updated = await api.retrySocialPost(selectedPost.id);
@@ -708,9 +720,12 @@ export function CalendarView({
               >
                 <ExternalLink className="h-3.5 w-3.5" /> Open Project
               </button>
+              {selected.platform === 'youtube' && !hasYouTubeAudience(selected.platform, selected.made_for_kids) && <p className="w-full text-xs text-amber-200">Older YouTube plan: audience not selected. Download the bundle for manual use, or create a new compliant scheduled post.</p>}
               <button
                 type="button"
+                disabled={!hasYouTubeAudience(selected.platform, selected.made_for_kids)}
                 onClick={async () => {
+                  if (!hasYouTubeAudience(selected.platform, selected.made_for_kids)) return;
                   try {
                     await api.dispatchPublishingNow(selected.id);
                     await onRefresh();
@@ -732,7 +747,7 @@ export function CalendarView({
               >
                 <Download className="h-3.5 w-3.5" /> Bundle .zip
               </a>
-              {selected.status === 'planned' ? (
+              {(selected.status === 'planned' || selected.status === 'needs_audience') ? (
                 <button
                   type="button"
                   onClick={() =>
@@ -753,6 +768,8 @@ export function CalendarView({
           </div>
         </div>
       ) : null}
+      <SocialPublishModal open={youtubeSchedule} projectId={projectId} clipIndex={clip} initialMode="scheduled" initialPlatform="youtube"
+        initialCaption={caption} initialScheduledAt={when} onClose={() => setYoutubeSchedule(false)} onDone={refreshAll} onNotify={onNotify} />
     </div>
   );
 }

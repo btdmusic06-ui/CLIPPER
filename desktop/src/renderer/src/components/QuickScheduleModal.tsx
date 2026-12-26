@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { CalendarDays, Sparkles, X } from 'lucide-react';
+import { SocialPublishModal } from './SocialPublishModal';
 import * as api from '../lib/api';
 import { isStudioSocialPlatform, onlyStudioPlatforms } from '../lib/studioSocialPlatforms';
 
@@ -37,6 +38,7 @@ export function QuickScheduleModal({
   onScheduled,
   onNotify,
 }: QuickScheduleModalProps) {
+  const [youtubeSchedule, setYoutubeSchedule] = useState(false);
   const [platform, setPlatform] = useState<string>('youtube');
   const [scheduledAt, setScheduledAt] = useState<string>(defaultFutureLocal);
   const [caption, setCaption] = useState<string>(initialCaption);
@@ -48,6 +50,7 @@ export function QuickScheduleModal({
   useEffect(() => {
     if (!open) return;
     setError('');
+    setYoutubeSchedule(false);
     setPlatform('youtube');
     setScheduledAt(defaultFutureLocal());
     setCaption(initialCaption);
@@ -73,6 +76,10 @@ export function QuickScheduleModal({
   }, [open, projectId, clipIndex, initialCaption]);
 
   if (!open) return null;
+  if (youtubeSchedule) return (
+    <SocialPublishModal open={open} projectId={projectId} clipIndex={clipIndex} initialMode="scheduled" initialPlatform="youtube"
+      initialCaption={caption} initialScheduledAt={scheduledAt} onClose={onClose} onDone={onScheduled} onNotify={onNotify} />
+  );
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -80,6 +87,10 @@ export function QuickScheduleModal({
     if (!isStudioSocialPlatform(platform)) { setError('Select YouTube Shorts or TikTok.'); return; }
     if (!scheduledAt) {
       setError('Choose a future date and time.');
+      return;
+    }
+    if (platform === 'youtube') {
+      setYoutubeSchedule(true);
       return;
     }
     setBusy(true);
@@ -178,7 +189,8 @@ export function QuickScheduleModal({
         </label>
 
         <p className="text-[11px] text-zinc-500">
-          Saved locally in your CLIPEX Content Calendar. Export a ready-to-post ZIP bundle or dispatch via webhook anytime.
+          {platform === 'youtube' ? 'Continue to choose your connected YouTube channel and its required audience setting.'
+            : 'Saved locally in your CLIPEX Content Calendar. Export a ready-to-post ZIP bundle or dispatch via webhook anytime.'}
         </p>
 
         {error ? <p className="text-xs text-rose-400">{error}</p> : null}

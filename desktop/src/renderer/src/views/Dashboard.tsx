@@ -23,7 +23,7 @@ import { CaptionLayerControl } from '../components/CaptionLayerControl';
 import type { CaptionMode } from '../lib/captionLayer';
 import { CaptionStylePreview } from '../components/CaptionStylePreview';
 import { DemoPreviewModal, type PreviewModalItem } from '../components/DemoPreviewModal';
-import { VideoSearch } from '../components/VideoSearch';
+import { directMediaImportError, DIRECT_MEDIA_NOTICE } from '../lib/youtubeCompliance';
 import type { ProducerTabId, StudioView } from '../components/StudioSidebar';
 import {
   DESCRIBE_PLACEHOLDERS,
@@ -62,7 +62,7 @@ const QUICK_TOOLS: Array<{ label: string; icon: typeof Film; view: StudioView; t
 
 const HOME_TABS: Array<{ id: HomeMode; label: string; icon: typeof Film; on: string }> = [
   { id: 'describe', label: 'Describe a video', icon: Sparkles, on: 'border-violet-400/45 bg-violet-500/15 text-violet-100' },
-  { id: 'clip', label: 'Clip a link / upload', icon: Film, on: 'border-sky-400/45 bg-sky-500/15 text-sky-100' },
+  { id: 'clip', label: 'Clip a file / URL', icon: Film, on: 'border-sky-400/45 bg-sky-500/15 text-sky-100' },
   { id: 'ideas', label: 'Find ideas', icon: TrendingUp, on: 'border-orange-400/45 bg-orange-500/15 text-orange-100' },
 ];
 
@@ -123,7 +123,6 @@ export function Dashboard({
   const [previewItem, setPreviewItem] = useState<PreviewModalItem | null>(null);
   const [previewAction, setPreviewAction] = useState<(() => void) | null>(null);
   const [recipeScrolled, setRecipeScrolled] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [mode, setMode] = useState<HomeMode>(() => (initialUrl ? 'clip' : readHomeMode()));
   const [makeAs, setMakeAs] = useState<MakeAs>(() => readMakeAs());
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -143,10 +142,11 @@ export function Dashboard({
   }, [initialUrl, initialAutoEdit, initialQuery]);
 
   useEffect(() => {
+    if (mode === 'ideas' && !caps?.features.trend_research) setMode('describe');
     if (caps && !caps.features.auto_transcription) {
       setAdvancedOpen(true);
     }
-  }, [caps]);
+  }, [caps, mode]);
 
   useEffect(() => {
     if (value || file) return;
@@ -282,8 +282,10 @@ export function Dashboard({
         const result = await api.uploadProject(form);
         await onCreated(result.id);
       } else {
+        const importError = directMediaImportError(value.trim());
+        if (importError) throw new Error(importError);
         if (!caps?.features.url_import) {
-          throw new Error('URL import is unavailable until yt-dlp is installed on this PC.');
+          throw new Error('Direct video-file URL import is not available on this engine. Upload a local video instead.');
         }
         const result = await api.importUrl({
           url: value.trim(),
@@ -334,7 +336,7 @@ export function Dashboard({
         <form onSubmit={(e) => void submit(e)} className="mx-auto max-w-[660px] space-y-3">
           {/* What the box is for: describe a new video, clip one, or find ideas */}
           <div role="tablist" aria-label="What do you want to do?" className="flex flex-wrap items-center justify-center gap-2 pb-1">
-            {HOME_TABS.map((tab) => {
+            {HOME_TABS.filter((tab) => tab.id !== 'ideas' || caps?.features.trend_research).map((tab) => {
               const Icon = tab.icon;
               const on = mode === tab.id;
               return (
@@ -372,12 +374,12 @@ export function Dashboard({
                     : 'Opens Faceless video with your description in the script box'
                   : preview.view === 'videogen'
                     ? 'Opens AI video with your description'
-                    : 'Reads YouTube for this topic and plans videos'}
+                    : 'Opens trend research when a compatible source is available'}
                 <ArrowRight className="h-3 w-3" />
               </span>
             ) : inputFocused && mode === 'clip' ? (
               <span className="rounded-md bg-layer-3 px-2.5 py-0.5 text-[11px] text-zinc-300">
-                Supports YouTube, Twitch, Vimeo, Loom, Drive & local MP4 up to 4 GiB
+                Direct video-file URLs and local MP4, MOV, MKV or WebM up to 4 GiB
               </span>
             ) : null}
           </div>
@@ -484,6 +486,7 @@ export function Dashboard({
           {mode === 'clip' ? (
             <>
           {caps?.features.source_caption_policy && <CaptionLayerControl mode={captionMode} onChange={setCaptionMode} disabled={busy} />}
+          <p className="text-[11px] leading-relaxed text-zinc-400">{DIRECT_MEDIA_NOTICE} YouTube downloads are unavailable; publishing to your connected YouTube channel still works.</p>
           {/* Recipe + Sample Row */}
             <div className="flex flex-wrap items-center gap-4 pt-0.5 text-xs">
               <button
@@ -500,16 +503,7 @@ export function Dashboard({
                 <ChevronDown className={`h-3.5 w-3.5 transition-transform ${recipeOpen ? 'rotate-180' : ''}`} />
               </button>
   
-              {caps?.features.url_import ? (
-                <button
-                  type="button"
-                  onClick={() => setSearchOpen((v) => !v)}
-                  aria-expanded={searchOpen}
-                  className="text-xs font-medium text-zinc-400 transition-colors hover:text-white"
-                >
-                  Search YouTube / Twitch
-                </button>
-              ) : null}
+
   
               <button
                 type="button"
@@ -534,17 +528,7 @@ export function Dashboard({
             </p>
           ) : null}
 
-          {searchOpen ? (
-            <VideoSearch
-              onPick={(url) => {
-                setFile(null);
-                setValue(url);
-                setError('');
-                setSearchOpen(false);
-                inputRef.current?.focus();
-              }}
-            />
-          ) : null}
+
 
           {/* Expandable Recipe Configuration Panel */}
           {recipeOpen ? (

@@ -27,7 +27,7 @@ export const HOW_IT_WORKS_CHIPS: HowChip[] = [
     label: 'Raw clip',
     status: 'Ready',
     title: 'Drop a local MP4/MOV or paste a public URL',
-    detail: 'POST /projects ingests files up to 4 GiB by default (configurable via CLIPPER_MAX_UPLOAD_MB) or downloads public links via SSRF-guarded yt-dlp.',
+    detail: 'POST /projects ingests files up to 4 GiB by default (configurable via CLIPPER_MAX_UPLOAD_MB) or imports direct video-file URLs with validated HTTP(S) downloads.',
     endpoint: 'POST /projects (auto_edit=true)',
     media: VIDEOS.podcast,
     specBadge: 'Ingest · Local 4 GiB',
@@ -113,11 +113,11 @@ export const SOURCE_TABS: SourceTab[] = [
     id: 'url',
     label: 'URL Import',
     status: 'Ready',
-    headline: 'Pull public videos through SSRF-guarded yt-dlp',
-    body: 'Paste a public YouTube or media URL into Studio. ingestion.py validates public HTTP/HTTPS hosts, downloads locally, scores spoken hooks, and builds your first cut.',
+    headline: 'Import authorized direct video-file URLs',
+    body: 'Paste a direct downloadable video-file URL into Studio. Use footage you own or have permission to edit. YouTube and other video watch-page imports are not supported.',
     rawMedia: VIDEOS.solLivestream,
     editedMedia: VIDEOS.vertical,
-    rawSpec: 'Public URL · yt-dlp',
+    rawSpec: 'Direct media file · HTTP(S)',
     editedSpec: '9:16 Captioned · Ready',
   },
   {
@@ -288,7 +288,7 @@ export const AI_PRODUCER_FAQS = [
 ];
 
 export const PIPELINE_STAGES = [
-  { num: '01', name: 'Ingest', status: 'Ready' as const, module: 'ingestion.py', endpoint: 'POST /projects', detail: 'Accepts local MP4/MOV/MKV/WebM (4 GiB default) or SSRF-guarded public URLs via yt-dlp.' },
+  { num: '01', name: 'Ingest', status: 'Ready' as const, module: 'ingestion.py', endpoint: 'POST /projects', detail: 'Accepts local MP4/MOV/MKV/WebM (4 GiB default) or validated direct video-file URLs.' },
   { num: '02', name: 'Faster-Whisper Transcribe', status: 'Ready' as const, module: 'transcribe.py', endpoint: 'Local Whisper', detail: 'Generates word-level timestamps locally for exact caption alignment and transcript search.' },
   { num: '03', name: 'Speaker Detect', status: 'Ready' as const, module: 'vision.py', endpoint: 'OpenCV / InsightFace', detail: 'Detects faces with OpenCV Haar (or optional InsightFace + ONNX) and scores mouth-motion activity.' },
   { num: '04', name: 'Clip Score', status: 'Ready' as const, module: 'scoring.py', endpoint: 'GET /projects/{id}/clips', detail: 'Scores candidate windows lexically and by spoken density.' },

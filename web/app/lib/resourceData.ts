@@ -25,7 +25,7 @@ export const WORKFLOW_BLUEPRINTS: WorkflowBlueprint[] = [
     summary: 'Automate first-pass clip ranking, vertical reframing, and word-timed libass captions on your own workstation.',
     media: VIDEOS.featCooking,
     specBadge: '9:16 · libass Karaoke',
-    inputSpec: 'Local MP4/MOV recording (up to 4 GiB default) or clean public URL via yt-dlp',
+    inputSpec: 'Local MP4/MOV recording (up to 4 GiB default) or an authorized direct video-file URL',
     engineSteps: 'Faster-Whisper timestamps → lexical/Ollama ranking → OpenCV active-speaker crop → karaoke ASS burn-in',
     exportSpec: '1080×1920 H.264 MP4s (NVENC or libx264) + immutable SQLite revisions',
     toolsUsed: ['AI Producer', 'Animated captions', 'AI Reframe'],
@@ -131,7 +131,7 @@ export const BLOG_ARTICLES: BlogArticle[] = [
     sections: [
       {
         heading: '1. Private ingest with SSRF protection',
-        body: 'CLIPEX runs locally via python -m clipper.serve on 127.0.0.1:8000. File uploads accept MP4, MOV, MKV, and WebM up to 4 GiB by default (configurable via CLIPPER_MAX_UPLOAD_MB). Public URL imports go through yt-dlp with an SSRF guard blocking private/internal IP ranges.',
+        body: 'CLIPEX runs locally via python -m clipper.serve on 127.0.0.1:8000. File uploads accept MP4, MOV, MKV, and WebM up to 4 GiB by default (configurable via CLIPPER_MAX_UPLOAD_MB). Direct video-file URL imports use a validated HTTP(S) download. Video watch-page imports, including YouTube, are not supported.',
         code: 'python -m clipper.serve\n# OpenAPI docs: http://127.0.0.1:8000/docs',
       },
       {

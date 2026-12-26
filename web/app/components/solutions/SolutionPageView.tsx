@@ -121,9 +121,9 @@ export function SolutionPageView({ config }: { config: SolutionConfig }) {
         <div className="max-w-5xl mx-auto grid md:grid-cols-3 gap-4">
           <div className="rounded-[20px] border border-white/[0.13] bg-[#0B0B0F] p-5">
             <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-cyan-300">01 · What goes in</p>
-            <h3 className="mt-2 text-[15px] font-semibold text-white">Local masters or public links</h3>
+            <h3 className="mt-2 text-[15px] font-semibold text-white">Local masters or direct video-file URLs</h3>
             <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed">
-              MP4, MOV, MKV, or WebM uploads (4 GiB default via <code className="text-zinc-200">CLIPPER_MAX_UPLOAD_MB</code>) or clean URLs via <code className="text-zinc-200">yt-dlp</code> with SSRF guard.
+              MP4, MOV, MKV, or WebM uploads (4 GiB default via <code className="text-zinc-200">CLIPPER_MAX_UPLOAD_MB</code>) or authorized direct video-file URLs with redirect validation.
             </p>
           </div>
           <div className="rounded-[20px] border border-white/[0.13] bg-[#0B0B0F] p-5">
