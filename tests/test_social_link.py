@@ -278,7 +278,7 @@ def test_link_key_opens_nothing_else(servers, ana):
 def _publish(person: Person, account: str, **extra) -> dict:
     ids = {a['display_name']: a['id'] for a in person.window.get('/api/social/accounts').json()['accounts']}
     r = person.window.post('/api/social/posts', json={
-        'project_id': PROJECT, 'clip_index': 1, 'social_account_id': ids[account], 'title': 'My clip', 'mode': 'immediate', **extra})
+        'project_id': PROJECT, 'clip_index': 1, 'social_account_id': ids[account], 'title': 'My clip', 'mode': 'immediate', **({'platform_options': {'made_for_kids': False}} if account.endswith('Channel') else {}), **extra})
     assert r.status_code == 201, r.text
     for _ in range(100):
         post = person.window.get('/api/social/posts/' + r.json()['post']['id']).json()
