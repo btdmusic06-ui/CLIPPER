@@ -39,32 +39,40 @@ export const CREATIVE_TEMPLATES = [
  {id:'mosaic',name:'Weekend moments',format:'story',category:'Photo',note:'Three-frame photo journal'},
  {id:'cover',name:'Channel cover',format:'landscape',category:'Thumbnail',note:'Wide cover with a hero photo'},
  {id:'story',name:'Little woodland tale',format:'landscape',category:'Story',note:'Three illustrated storytelling pages'},
+ {id:'velvet',name:'Velvet Dusk campaign',format:'story',category:'Product',note:'Three luxurious fragrance campaign scenes'},
 ] as const;
 export function templateDesign(templateId:string):DesignDocument {
  const template=CREATIVE_TEMPLATES.find(t=>t.id===templateId);
  if(!template)throw new Error('Unknown template.');
  const doc=blankDesign(template.format,template.name);
- if(templateId==='product')doc.pages=[page('Launch','#243b30',[
-   shape('Accent',70,70,940,280,'#e7c796'),text('Label','NEW COLLECTION',105,105,850,82,52,'#172315'),
-   image('Product photo',70,200,940,720),text('Product heading','Made for the moment.',75,970,940,185,90),text('Action','Discover the details   >',75,1195,940,85,42,'#c7ff43',false)
+ if(templateId==='product')doc.pages=[page('Launch','#e4d7f0',[
+   image('Product photo',0,0,1080,1100),shape('Footer',0,1050,1080,300,'#e5d7ed'),
+   text('Label','VIOLET / EAU DE PARFUM',65,60,950,78,42,'#ffffff',true,'Arial'),
+   text('Product heading','A scent in motion.',65,1095,950,155,94,'#352346',false,'Georgia'),text('Action','THE NEW COLLECTION   /   DISCOVER',70,1273,950,56,37,'#5d426e')
  ])];
- else if(templateId==='event')doc.pages=[page('Event','#151121',[
-   shape('Glow',630,190,360,360,'#d7adf0','ellipse'),shape('Accent',90,110,110,12,'#c7ff43'),
-   text('Kicker','SAVE THE DATE',85,145,850,90,54,'#c7ff43'),text('Headline','AFTER\nHOURS',76,420,950,500,174,'#ffffff',true,'Arial'),
-   text('Details','Friday  /  9 PM\nMusic  /  Friends  /  Good energy',90,1250,900,225,60,'#dcd5fa',false),
-   shape('Rule',90,1645,900,5,'#c7ff43'),text('Location','YOUR VENUE  /  YOUR CITY',90,1690,900,120,52)
+ else if(templateId==='event')doc.pages=[page('Event','#f07f24',[
+   image('Campaign photo',0,0,1080,1600),shape('Footer',0,1600,1080,320,'#e66c19'),
+   text('Kicker','THE NEW SEASON',70,75,850,105,50,'#ffffff',true,'Arial'),
+   text('Headline','AFTER\nHOURS',62,1080,950,480,166,'#fff8e9',false,'Georgia'),
+   text('Details','Friday  /  9 PM',70,1645,940,116,76,'#ffffff',true,'Arial'),
+   text('Location','YOUR VENUE  /  YOUR CITY',75,1820,930,75,42,'#fff4e6',true,'Arial')
  ])];
- else if(templateId==='carousel')doc.pages=[1,2,3].map((n)=>page('Step '+n,n%2?'#f7f2e7':'#162b26',[
-   shape('Index',80,70,150,150,n%2?'#184c3c':'#c7ff43','ellipse'),
-   text('Number',String(n),106,100,98,94,77,n%2?'#ffffff':'#182b20',true,'Arial','center'),
-   text('Heading',['Start small','Make it clear','Keep going'][n-1]!,80,290,920,240,115,n%2?'#18382f':'#ffffff'),
-   text('Description',['Begin with one useful idea.','Show one clear example.','Finish with a simple next step.'][n-1]!,88,655,880,360,75,n%2?'#415851':'#d0e3db',false,'Georgia'),
-   text('Footer','Swipe for more   /   '+n+'/3',88,1190,880,85,44,n%2?'#184c3c':'#c7ff43')
+ else if(templateId==='carousel')doc.pages=[1,2,3].map((n)=>page('Step '+n,n%2?'#f5eafa':'#e7e1fb',[
+   image('Editorial photo',64,64,952,625),
+   shape('Index',82,710,112,112,'#6948ee','ellipse'),text('Number',String(n),103,734,70,80,62,'#ffffff',true,'Arial','center'),
+   text('Heading',['Start small','Make it clear','Keep going'][n-1]!,75,850,930,130,96,'#221b40',true,'Arial'),
+   text('Description',['Begin with one useful idea.','Show one clear example.','Finish with a simple next step.'][n-1]!,80,1010,920,190,57,'#54456d',false,'Georgia'),
+   text('Footer','Swipe for more  /  '+n+'/3',80,1253,920,57,38,'#5b43c9')
  ]));
- else if(templateId==='before')doc.pages=[page('Compare','#f0ece4',[text('Heading','THE DIFFERENCE',65,55,950,115,74,'#171c20'),image('Before photo',65,220,460,660),image('After photo',555,220,460,660),text('Before','BEFORE',75,908,440,92,55,'#252830'),text('After','AFTER',565,908,440,92,55,'#252830')])];
- else if(templateId==='quote')doc.pages=[page('Quote','#e7ddc9',[shape('Sun',785,-120,410,410,'#bd794f','ellipse'),text('Mark','"',80,90,400,210,210,'#bd794f',true,'Georgia'),text('Quote','Do one thing\nwith care.',100,395,880,375,112,'#34302b',false,'Georgia'),text('Author','- YOUR NAME',105,890,880,92,48,'#715c50',true,'Arial')])];
- else if(templateId==='mosaic')doc.pages=[page('Photo diary','#eee8de',[text('Heading','Weekend\nmoments',75,65,950,240,110,'#232a29',false,'Georgia'),image('Large photo',72,350,936,730),image('Photo 2',72,1105,455,545),image('Photo 3',553,1105,455,545),text('Footer','A FEW THINGS WORTH KEEPING',75,1750,930,90,45,'#232a29')])];
- else if(templateId==='cover')doc.pages=[page('Video cover','#171c29',[image('Cover photo',790,0,1130,1080),shape('Left panel',0,0,890,1080,'#171c29'),shape('Marker',80,115,170,16,'#c7ff43'),text('Topic','THINGS YOU\nNEED TO KNOW',75,235,780,560,130,'#ffffff'),text('Series','THE WEEKLY EDIT',85,915,720,85,54,'#c7ff43')])];
+ else if(templateId==='before')doc.pages=[page('Compare','#f2e7dc',[text('Heading','THE DIFFERENCE',65,55,950,115,74,'#2d2936'),image('Before photo',65,220,460,660),image('After photo',555,220,460,660),text('Before','BEFORE',75,908,440,92,55,'#252830'),text('After','AFTER',565,908,440,92,55,'#252830')])];
+ else if(templateId==='quote')doc.pages=[page('Quote','#f4e3ed',[shape('Sun',785,-120,410,410,'#d39bff','ellipse'),shape('Accent',-150,850,360,360,'#fecb9d','ellipse'),text('Mark','“',80,90,400,210,210,'#6a47eb',true,'Georgia'),text('Quote','Do one thing\nwith care.',100,395,880,375,112,'#2d2448',false,'Georgia'),text('Author','YOUR NAME',105,890,880,92,48,'#6a47eb',true,'Arial')])];
+ else if(templateId==='mosaic')doc.pages=[page('Photo diary','#eee5f5',[text('Heading','Weekend\nmoments',75,65,950,240,110,'#2e2345',false,'Georgia'),image('Large photo',72,350,936,730),image('Photo 2',72,1105,455,545),image('Photo 3',553,1105,455,545),text('Footer','A FEW THINGS WORTH KEEPING',75,1750,930,90,45,'#4e3197')])];
+ else if(templateId==='cover')doc.pages=[page('Video cover','#173d78',[image('Cover photo',790,0,1130,1080),shape('Left panel',0,0,890,1080,'#173d78'),shape('Marker',80,115,170,16,'#f8cb8f'),text('Topic','COASTAL\nJOURNEY',75,235,780,560,130,'#ffffff',false,'Georgia'),text('Series','THE WEEKLY EDIT',85,915,720,85,54,'#f8cb8f')])];
+ else if(templateId==='velvet')doc.pages=[
+ page('Hero','#24151b',[image('Fragrance photo',0,0,1080,1920),makeLayer('shape',{name:'Text contrast',x:0,y:0,width:1080,height:420,color:'#24151b',opacity:.43}),text('Brand','VELVET DUSK',65,72,950,108,76,'#fff2dc',false,'Georgia'),text('Subtitle','EAU DE PARFUM',70,184,950,90,42,'#fff0d6')]),
+ page('Detail','#291c18',[image('Fragrance detail',0,0,1080,1920),makeLayer('shape',{name:'Text contrast',x:0,y:1540,width:1080,height:380,color:'#25160d',opacity:.58}),text('Heading','Depth in every note.',70,1600,940,200,101,'#fff3df',false,'Georgia')]),
+ page('Finale','#271a17',[image('Fragrance finale',0,0,1080,1920),makeLayer('shape',{name:'Text contrast',x:0,y:1510,width:1080,height:410,color:'#271a17',opacity:.52}),text('Headline','Leave an impression.',65,1580,950,210,98,'#fff4de',false,'Georgia'),text('Signature','VELVET DUSK',70,1820,950,71,44,'#e6c19a')])
+ ];
  else doc.pages=[page('Opening','#112f36',[image('Story illustration',0,0,1920,1080),shape('Story strip',0,800,1920,280,'#112f36'),text('Title','A little woodland tale',100,860,1720,150,112,'#fff2be',true,'Georgia','center')]),page('Adventure','#173b39',[image('Story illustration',0,0,1920,1080),shape('Story strip',0,830,1920,250,'#173b39'),text('Narration','A small friend finds a big surprise.',100,880,1720,140,80,'#ffffff',false,'Georgia','center')]),page('Ending','#21395b',[image('Story illustration',0,0,1920,1080),shape('Story strip',0,830,1920,250,'#21395b'),text('Ending','Kindness makes the world shine.',100,880,1720,140,80,'#fff2be',false,'Georgia','center')])];
  return doc;
 }
