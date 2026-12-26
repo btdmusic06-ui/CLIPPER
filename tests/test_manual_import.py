@@ -292,3 +292,40 @@ def test_asr_errors_are_not_mislabeled_as_speechless(env,monkeypatch,tmp_path):
     info=wait(alice,r.json()['id'],expected='failed')
     assert 'Speech model unavailable' in info['error']
     assert not info.get('manual_recovery_available')
+
+
+
+def test_owned_direct_recording_link_runs_real_clipping(env,monkeypatch,tmp_path):
+    """The ordinary authorized file-link entry point must produce actual playable highlights."""
+    from test_ytdlp_finder import Response, transport
+    use_cached_whisper(monkeypatch)
+    if os.name!='nt':
+        pytest.skip('Windows offline voice for fixture not available')
+    wav=tmp_path/'direct-speech.wav'
+    ps="""Add-Type -AssemblyName System.Speech; $s=[System.Speech.Synthesis.SpeechSynthesizer]::new();
+    $s.SelectVoice('Microsoft Zira Desktop'); $s.SetOutputToWaveFile($env:TEST_SPEECH_PATH);
+    $s.Speak('The blue train arrives at seven. Please bring the little red bag tomorrow.'); $s.Dispose()"""
+    subprocess.run([r'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe','-NoProfile','-NonInteractive','-Command',ps],
+                   env=dict(os.environ,TEST_SPEECH_PATH=str(wav)),check=True,timeout=50,capture_output=True)
+    import wave
+    with wave.open(str(wav),'rb') as f: duration=f.getnframes()/f.getframerate()
+    source=tmp_path/'owned.mp4';make_video(source,audio=wav,duration=duration+.2)
+    data=source.read_bytes();url='https://files.example.test/original.mp4'
+    calls=transport(monkeypatch,{url:Response(data,**{'Content-Type':'video/mp4','Content-Length':str(len(data))})})
+    alice,_=register('direct-original@example.com')
+    caps=alice.get('/api/capabilities').json()['features']
+    assert caps['source_import_max_seconds']==14400 and caps['extended_recordings_enabled'] is False
+    r=alice.post('/projects/import-url',json={'url':url,'query':'red bag','language':'en'})
+    assert r.status_code==202,r.text
+    id=r.json()['id'];info=wait(alice,id)
+    assert calls==[url] and (env/id/'source.mp4').read_bytes()==data
+    transcript=alice.get('/projects/'+id+'/transcript').json()['words']
+    words=' '.join(w['text'].strip() for w in transcript).lower()
+    assert 'blue train' in words and 'red bag' in words,words
+    clips=alice.get('/projects/'+id+'/clips').json()
+    assert clips and clips[0]['score'] is not None and clips[0]['words']
+    result=media_env.probe_media(env/id/'clip-1.mp4',local_only=True)
+    assert result['valid'] and result['has_audio']
+    assert abs(result['duration']-(clips[0]['end']-clips[0]['start']))<.35
+    assert alice.get(f'/projects/{id}/clips/1/download').status_code==200
+    assert alice.get('/auth/me').json()['used']==r.json()['billed_minutes']==1
