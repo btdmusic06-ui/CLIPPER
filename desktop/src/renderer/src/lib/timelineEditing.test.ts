@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {DEFAULT_AUDIO,type Clip,type Revision} from './types';
-import {trimVideoEdge,trimAudioEdge,splitAudioRegion,deleteAudioRegion,sourceAudioRegions,sourceAudioPreviewGain,withAudioRegions,validAudioRegions,sourceTimeAtX,playbackPart,nextPlaybackPart} from './timelineEditing';
+import {trimVideoEdge,trimAudioEdge,splitAudioRegion,deleteAudioRegion,sourceAudioRegions,sourceAudioPreviewGain,withAudioRegions,validAudioRegions,sourceTimeAtX,playbackPart,nextPlaybackPart,planDraftPreviewTick,sourcePreviewCanRun} from './timelineEditing';
 import {readSavedEditorDraft} from './timelineRestore';
 const base=[{start:10,end:15},{start:17,end:20}];
 describe('direct source-clock editing',()=>{
@@ -29,5 +29,33 @@ describe('direct source-clock editing',()=>{
  it('restores validated owner revision draft source bounds and audio without altering captions',()=>{
   const c:Clip={start:10,end:20,words:[{start:11,end:12,text:'hello'}]};const revision:Revision={revision:'r',download:'/r',spec:{editor_draft:{segments:base,audio:{...DEFAULT_AUDIO,source_regions:[{start:11,end:13}]},words:['corrected'],caption_cues:[{start:12,end:13,text:'manual'}],caption_mode:'generate',ratio:'9:16'}}};const d=readSavedEditorDraft(revision,c)!;expect(d.segments).toEqual(base);expect(d.audio.source_regions).toEqual([{start:11,end:13}]);expect(d.wordEdits).toEqual(['corrected']);expect(d.captionCues).toEqual([{start:12,end:13,text:'manual'}]);
   expect(readSavedEditorDraft({...revision,spec:{editor_draft:{segments:[{start:9,end:10}]}}},c)).toBeNull();
+ });
+});
+
+describe('source preview safety under throttled frames',()=>{
+ const parts=[{start:17,end:20},{start:10,end:12}];
+ const visible={sourcePreview:true,sourceClockReady:true,visible:true,paused:false,seeking:false};
+ it('requires native focus even if a minimized Electron document reports visible',()=>{
+  expect(sourcePreviewCanRun(true,true,false)).toBe(false);
+  expect(sourcePreviewCanRun(true,true,true)).toBe(true);
+  expect(sourcePreviewCanRun(false,true,true)).toBe(false);
+  expect(sourcePreviewCanRun(true,false,false)).toBe(true);
+ });
+ it('pauses source preview when hidden, including a pending seek, but leaves rendered playback alone',()=>{
+  expect(planDraftPreviewTick(parts,0,20.2,{...visible,visible:false})).toEqual({kind:'pause'});
+  expect(planDraftPreviewTick(parts,0,20.2,{...visible,visible:false,seeking:true})).toEqual({kind:'pause'});
+  expect(planDraftPreviewTick(parts,0,20.2,{...visible,visible:false,sourcePreview:false})).toEqual({kind:'continue'});
+ });
+ it('handles delayed media-event ticks in actual output order, then stops at the last retained boundary',()=>{
+  expect(planDraftPreviewTick(parts,0,19,visible)).toEqual({kind:'continue'});
+  expect(planDraftPreviewTick(parts,0,20.25,visible)).toEqual({kind:'advance',index:1,sourceTime:10});
+  expect(planDraftPreviewTick(parts,1,20.25,{...visible,seeking:true})).toEqual({kind:'wait-seek'});
+  expect(planDraftPreviewTick(parts,1,10.01,visible)).toEqual({kind:'continue'});
+  expect(planDraftPreviewTick(parts,1,12.3,visible)).toEqual({kind:'stop',sourceTime:12});
+ });
+ it('does not retime paused scrubs or duration-mismatched source footage',()=>{
+  expect(planDraftPreviewTick(parts,0,20.25,{...visible,paused:true})).toEqual({kind:'continue'});
+  expect(planDraftPreviewTick(parts,0,20.25,{...visible,sourceClockReady:false})).toEqual({kind:'continue'});
+  expect(planDraftPreviewTick(parts,null,20.25,visible)).toEqual({kind:'continue'});
  });
 });

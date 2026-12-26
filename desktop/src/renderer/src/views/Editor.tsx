@@ -53,7 +53,7 @@ import { OutputSequenceStrip } from '../components/OutputSequenceStrip';
 import { frameSampleTimes } from '../lib/timelineVisuals';
 import './pro-editor.css';
 import { readSavedEditorDraft } from '../lib/timelineRestore';
-import { sourceAudioRegions,withAudioRegions,hasSourceAudioEdits,splitAudioRegion,deleteAudioRegion,trimAudioEdge,trimVideoEdge,sourceAudioPreviewGain,playbackPart,nextPlaybackPart,type TrackKind,type TrimEdge } from '../lib/timelineEditing';
+import { sourceAudioRegions,withAudioRegions,hasSourceAudioEdits,splitAudioRegion,deleteAudioRegion,trimAudioEdge,trimVideoEdge,sourceAudioPreviewGain,playbackPart,nextPlaybackPart,planDraftPreviewTick,sourcePreviewCanRun,type TrackKind,type TrimEdge } from '../lib/timelineEditing';
 import { QuickScheduleModal } from '../components/QuickScheduleModal';
 import { SocialPublishModal } from '../components/SocialPublishModal';
 import { UpgradeResolutionModal } from '../components/UpgradeResolutionModal';
@@ -121,6 +121,7 @@ const INSPECTOR_TABS: Array<{ id: Tool; label: string; short: string; icon: type
 const COLOR_SWATCHES = ['#ff5e1a', '#A855F7', '#F59E0B', '#38BDF8', '#F43F5E', '#FFFFFF'];
 const STOP = new Set(['the', 'and', 'for', 'that', 'with', 'this', 'from', 'your', 'have', 'are', 'was']);
 const RATIOS = ['9:16', '1:1', '4:5', '16:9'] as const;
+const sourcePreviewForeground=()=>sourcePreviewCanRun(document.visibilityState==='visible',Boolean(window.clipper),document.hasFocus());
 
 interface HistorySnapshot {
   brand: Brand;
@@ -606,27 +607,83 @@ export function Editor({
   },[preview,sourceClockReady,editKey]);
 
   const syncPreviewAudio=useCallback((video:HTMLVideoElement)=>{
+    // Never unmute raw footage while hidden or traversing a source seek.
+    if(sourcePreview&&(!sourcePreviewForeground()||video.seeking)){video.muted=true;return;}
     const gain=sourceClockReady&&clip?sourceAudioPreviewGain(audioRegions,clip.start+video.currentTime,audio):sourcePreview&&audio.mute?0:1;
     video.muted=gain<=0;try{video.volume=Math.max(0,Math.min(1,gain));}catch{/* Some mobile browsers limit programmatic volume; mute still auditions removed regions. */}
   },[sourceClockReady,clip,audioRegions,audio,sourcePreview]);
   useEffect(()=>{const video=videoRef.current;if(video)syncPreviewAudio(video);},[syncPreviewAudio,preview]);
+
+  const pauseSourcePreview=useCallback((video:HTMLVideoElement)=>{
+    if(videoRef.current!==video||!sourcePreview)return;
+    const wasPlaying=!video.paused||playSegmentRef.current!==null;
+    video.muted=true;
+    video.pause();
+    playSegmentRef.current=null;
+    setPlaying(false);
+    setCurrent(video.currentTime);
+    if(wasPlaying)setStatus('Source preview paused in the background. Press Play to resume.');
+  },[sourcePreview]);
+  useEffect(()=>{
+    // Rendering a draft uses a source-clock scheduler. An occluded/minimized
+    // renderer can throttle it, so do not let source media run in that state.
+    if(!sourcePreview)return;
+    const pause=()=>{const v=videoRef.current;if(v)pauseSourcePreview(v);};
+    const visibility=()=>{if(!sourcePreviewForeground())pause();else{const v=videoRef.current;if(v)syncPreviewAudio(v);}};
+    document.addEventListener('visibilitychange',visibility);
+    window.addEventListener('blur',pause);
+    window.addEventListener('focus',visibility);
+    window.addEventListener('pagehide',pause);
+    if(!sourcePreviewForeground())pause();
+    return()=>{document.removeEventListener('visibilitychange',visibility);window.removeEventListener('blur',pause);window.removeEventListener('focus',visibility);window.removeEventListener('pagehide',pause);};
+  },[sourcePreview,pauseSourcePreview,syncPreviewAudio,preview]);
+
+  const togglePreviewPlayback=useCallback(()=>{
+    const video=videoRef.current;
+    if(!video)return;
+    if(!video.paused){video.pause();return;}
+    if(sourcePreview&&!sourcePreviewForeground()){pauseSourcePreview(video);return;}
+    void video.play().catch(()=>setPlaying(false));
+  },[sourcePreview,pauseSourcePreview]);
+
   function startDraftPlayback(video:HTMLVideoElement){
-    if(sourceClockReady&&clip&&segments.length){const abs=clip.start+video.currentTime;const i=playbackPart(segments,abs,selectedSegment);const part=segments[i]!;playSegmentRef.current=i;if(abs<part.start||abs>=part.end-.001)video.currentTime=part.start-clip.start;}
+    if(videoRef.current!==video)return;
+    if(sourcePreview&&!sourcePreviewForeground()){pauseSourcePreview(video);return;}
+    if(sourceClockReady&&clip&&segments.length){const abs=clip.start+video.currentTime;const i=playbackPart(segments,abs,playSegmentRef.current??selectedSegment);const part=segments[i]!;playSegmentRef.current=i;if(abs<part.start||abs>=part.end-.001){video.muted=true;video.currentTime=part.start-clip.start;}}
     else playSegmentRef.current=null;
     syncPreviewAudio(video);setPlaying(true);
   }
   function finishDraftPlayback(video:HTMLVideoElement){
-    if(sourceClockReady&&clip&&playSegmentRef.current!==null){const next=nextPlaybackPart(segments,playSegmentRef.current,clip.start+video.currentTime+.02);if(next&&!next.stop){playSegmentRef.current=next.index;video.currentTime=next.sourceTime-clip.start;syncPreviewAudio(video);void video.play().catch(()=>setPlaying(false));return;}}
+    if(videoRef.current!==video)return;
+    if(sourcePreview&&!sourcePreviewForeground()){pauseSourcePreview(video);return;}
+    if(sourceClockReady&&clip&&playSegmentRef.current!==null){const next=nextPlaybackPart(segments,playSegmentRef.current,clip.start+video.currentTime+.02);if(next&&!next.stop){playSegmentRef.current=next.index;video.muted=true;video.currentTime=next.sourceTime-clip.start;syncPreviewAudio(video);void video.play().catch(()=>setPlaying(false));return;}}
     playSegmentRef.current=null;setPlaying(false);
   }
-  // Source-clock playback follows ordered retained video segments and region-gated voice.
+
+  // One shared guard for fast visible rAF ticks and native media events.
+  // Updating the segment ref before seeking means an overlapping event cannot
+  // advance the same segment twice. While seeking, hold audio muted.
+  const advanceDraftPreview=useCallback((video:HTMLVideoElement)=>{
+    if(videoRef.current!==video)return;
+    const action=planDraftPreviewTick(segments,playSegmentRef.current,(clip?.start??0)+video.currentTime,{
+      sourcePreview,sourceClockReady,visible:sourcePreviewForeground(),paused:video.paused,seeking:video.seeking,
+    });
+    if(action.kind==='pause'){pauseSourcePreview(video);return;}
+    if(action.kind==='wait-seek'){video.muted=true;return;}
+    if(clip&&action.kind==='stop'){
+      playSegmentRef.current=null;video.muted=true;video.pause();video.currentTime=Math.max(0,action.sourceTime-clip.start);
+    }else if(clip&&action.kind==='advance'){
+      playSegmentRef.current=action.index;
+      const target=action.sourceTime-clip.start;
+      if(Math.abs(video.currentTime-target)>.025){video.muted=true;video.currentTime=target;}
+    }
+    syncPreviewAudio(video);setCurrent(video.currentTime);
+  },[segments,clip,sourcePreview,sourceClockReady,pauseSourcePreview,syncPreviewAudio]);
   useEffect(()=>{
     if(!playing)return;let raf=0;
-    const tick=()=>{const video=videoRef.current;if(video&&!video.seeking){
-      if(sourceClockReady&&clip&&playSegmentRef.current!==null){const next=nextPlaybackPart(segments,playSegmentRef.current,clip.start+video.currentTime);if(next){playSegmentRef.current=next.index;if(next.stop){video.pause();video.currentTime=Math.max(0,next.sourceTime-clip.start);playSegmentRef.current=null;}else{const target=next.sourceTime-clip.start;if(Math.abs(video.currentTime-target)>.025)video.currentTime=target;}}}
-      syncPreviewAudio(video);setCurrent(video.currentTime);
-    }raf=window.requestAnimationFrame(tick);};raf=window.requestAnimationFrame(tick);return()=>window.cancelAnimationFrame(raf);
-  },[playing,sourceClockReady,clip,segments,syncPreviewAudio]);
+    const tick=()=>{const video=videoRef.current;if(video)advanceDraftPreview(video);raf=window.requestAnimationFrame(tick);};
+    raf=window.requestAnimationFrame(tick);return()=>window.cancelAnimationFrame(raf);
+  },[playing,advanceDraftPreview]);
   const seekSource = useCallback((sourceTime: number) => {
     if (!clip) return;
     const next = Math.max(0, Math.min(clip.end-clip.start,sourceTime - clip.start));
@@ -785,10 +842,7 @@ export function Editor({
       if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='z'){event.preventDefault();if(event.shiftKey)redo();else undo();return;}
       if (event.code === 'Space') {
         event.preventDefault();
-        const video = videoRef.current;
-        if (!video) return;
-        if (video.paused) void video.play();
-        else video.pause();
+        togglePreviewPlayback();
       } else if (event.key === 's' || event.key === 'S') {
         if (!event.metaKey && !event.ctrlKey) {
           event.preventDefault();
@@ -804,7 +858,7 @@ export function Editor({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [duration, splitAtPlayhead,undo,redo]);
+  }, [duration, splitAtPlayhead,undo,redo,togglePreviewPlayback]);
 
   const activeWordIdx = useMemo(() => {
     if (!sourcePreview) return -1;
@@ -2304,17 +2358,14 @@ export function Editor({
                     setLiveCaptionPreview(false);
                     setStatus('Captionless preview could not play. Your caption draft is unchanged.');
                   }}
-                  onTimeUpdate={(e) => {setCurrent(e.currentTarget.currentTime);syncPreviewAudio(e.currentTarget);}}
-                  onSeeked={(e) => {setCurrent(e.currentTarget.currentTime);syncPreviewAudio(e.currentTarget);}}
+                  onTimeUpdate={(e) => advanceDraftPreview(e.currentTarget)}
+                  onSeeking={(e) => advanceDraftPreview(e.currentTarget)}
+                  onSeeked={(e) => advanceDraftPreview(e.currentTarget)}
                   onPlay={(e) => startDraftPlayback(e.currentTarget)}
+                  onPlaying={(e) => advanceDraftPreview(e.currentTarget)}
                   onPause={() => setPlaying(false)}
                   onEnded={(e) => finishDraftPlayback(e.currentTarget)}
-                  onClick={() => {
-                    const v = videoRef.current;
-                    if (!v) return;
-                    if (v.paused) void v.play();
-                    else v.pause();
-                  }}
+                  onClick={togglePreviewPlayback}
                   className="h-full w-full cursor-pointer bg-black object-contain"
                 />
               ) : null}
@@ -2443,12 +2494,7 @@ export function Editor({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  const v = videoRef.current;
-                  if (!v) return;
-                  if (v.paused) void v.play();
-                  else v.pause();
-                }}
+                onClick={togglePreviewPlayback}
                 className="grid h-8 w-8 place-items-center rounded-full bg-white text-black shadow hover:bg-zinc-200"
                 title="Play / Pause (Space)"
               >
