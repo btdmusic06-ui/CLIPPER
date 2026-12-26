@@ -9,7 +9,7 @@ from clipper.branding import Brand, branded_captions, ffmpeg_export_args, logo_o
 from clipper.caption_cues import CaptionCue, MAX_CAPTION_CUES, validated_cues, map_caption_cues, clip_caption_cues, normalize_caption_text
 from clipper.vision import ReframeOptions, build_reframe_filter, analyze_video_tracking
 from clipper.audio_ops import AudioOptions, detect_silence_intervals, compute_keep_segments, build_audio_filter, apply_source_audio
-from clipper import media_env, watermark
+from clipper import media_env, watermark, editor_media
 
 RATIOS = {'9:16': (1080, 1920), '1:1': (1080, 1080), '16:9': (1920, 1080), '4:5': (1080, 1350)}
 RESOLUTION_SCALES = {'720p': 720 / 1080, '1080p': 1.0, '1440p': 1440 / 1080, '4k': 2.0}
@@ -333,13 +333,18 @@ def export(source, clip, out, *, marked: bool | None = None):
 
 
 class Segment(BaseModel):
-    start: float
-    end: float
+    start: float = Field(ge=0, allow_inf_nan=False, strict=True)
+    end: float = Field(gt=0, allow_inf_nan=False, strict=True)
+    asset_id: str | None = Field(default=None, pattern=r'^[a-f0-9]{32}$')
+    speed: float = Field(default=1.0, ge=.5, le=2, allow_inf_nan=False, strict=True)
+    audio_gain_db: float = Field(default=0.0, ge=-24, le=12, allow_inf_nan=False, strict=True)
+    audio_muted: bool = False
 
 
 class Timeline(BaseModel):
     caption_mode: CaptionMode | None = None
     segments: list[Segment] = Field(min_length=1, max_length=20)
+    audio_tracks: list[editor_media.SequenceAudioTrack] = Field(default_factory=list, max_length=8)
     brand: Brand = Field(default_factory=Brand)
     ratio: str = '9:16'
     resolution: Literal['720p', '1080p', '1440p', '4k'] | None = None
@@ -358,7 +363,9 @@ class Timeline(BaseModel):
     use_outro: bool = False
 
 
-def timeline_spec(original, t):
+def timeline_spec(original, t, *, assets=None):
+    if editor_media.requested(t):
+        return editor_media.prepare_sequence(original, t, assets or {})
     parts = [
         prepare(
             original,
@@ -412,7 +419,9 @@ def timeline_spec(original, t):
     return spec
 
 
-def export_timeline(source, spec, out):
+def export_timeline(source, spec, out, *, assets=None):
+    if spec.get('timeline_media'):
+        return editor_media.render_sequence(Path(source), spec, Path(out), assets or {})
     out = Path(out).resolve()
     ff = media_env.ffmpeg_bin()
     marked = watermark.enabled() and not watermark.broll_follows(spec)

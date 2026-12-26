@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from clipper import media_env
-from clipper import ingestion, manual_import
+from clipper import ingestion, manual_import, editor_assets, editor_media
 from clipper import vision
 from clipper import faceless
 from clipper import caption_translate, creative_video, cutout, script_writer, trends, video_tools, voice_studio
@@ -81,6 +81,14 @@ def state(id, status, error=None):
 
 @app.middleware('http')
 async def same_origin(request: Request, call_next):
+    if request.method == 'POST' and re.fullmatch(r'/projects/[a-f0-9]{32}/editor-assets', request.url.path):
+        length = request.headers.get('content-length')
+        if length is not None:
+            try:
+                if int(length) < 0 or int(length) > editor_assets.MAX_VIDEO_BYTES + 1024*1024:
+                    return JSONResponse({'detail': 'Media upload exceeds the size limit'}, status_code=413)
+            except ValueError:
+                return JSONResponse({'detail': 'Invalid Content-Length'}, status_code=400)
     if (os.environ.get('CLIPPER_REQUIRE_GATEWAY_HMAC', '0').strip() in ('1', 'true', 'yes')
             and not request.scope.get('clipper_internal')
             and not social_api.is_public_social_request(request.method, request.url.path)):
@@ -1576,39 +1584,93 @@ def stop_background_workers():
 from clipper.editor import Timeline, timeline_spec, export_timeline
 
 
+@app.get('/projects/{id}/editor-assets')
+def editor_asset_list(id: str, account: dict = Depends(current_account)):
+    job(id, account['id'])
+    return {'assets': editor_assets.list_assets(ROOT / id, id)}
+
+
+@app.post('/projects/{id}/editor-assets', status_code=201)
+async def editor_asset_upload(
+    id: str, file: UploadFile = File(...), kind: Literal['video','audio'] = Form(...),
+    account: dict = Depends(current_account),
+):
+    if job(id, account['id'], require_write=True)['status'] != 'complete':
+        raise HTTPException(409, 'Project must be ready before importing timeline media')
+    try:
+        return await run_in_threadpool(editor_assets.import_asset, ROOT / id, id,
+                                       file.file, file.filename or 'media', kind)
+    finally:
+        await file.close()
+
+
+@app.get('/projects/{id}/editor-assets/{asset_id}/media')
+def editor_asset_media(id: str, asset_id: str, account: dict = Depends(current_account)):
+    job(id, account['id'])
+    item = editor_assets.get_asset(ROOT / id, asset_id)
+    return FileResponse(item['preview_path'], media_type='video/mp4' if item['kind']=='video' else 'audio/mp4',
+                        headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
+
+
 @app.post('/projects/{id}/clips/{index}/timeline')
 def timeline_edit(id: str, index: int, timeline: Timeline, account: dict = Depends(current_account)):
     auth.enforce_resolution(account, timeline.resolution)
     originals = clip_list(id, account['id'], require_write=True)
     if not 1 <= index <= len(originals):
         raise HTTPException(404, 'Clip not found')
-    inspect_source(ROOT / id / 'source.mp4', originals[index - 1])
-    clip_src = originals[index - 1] if timeline.words or timeline.caption_cues is not None else _apply_caption_override(ROOT / id, originals[index - 1], index)
-    spec = timeline_spec(clip_src, timeline)
+    p = ROOT / id
+    enhanced = editor_media.requested(timeline)
+    if enhanced and not editor_assets.ready():
+        raise HTTPException(503, 'Studio media timeline is not available on this engine')
+    assets: dict = {}
+    if enhanced:
+        for segment in timeline.segments:
+            if segment.asset_id:
+                assets[segment.asset_id] = editor_assets.get_asset(p, segment.asset_id, kind='video')
+        for track in timeline.audio_tracks:
+            assets[track.asset_id] = editor_assets.get_asset(p, track.asset_id, kind='audio')
+    inspect_source(p / 'source.mp4', originals[index - 1])
+    clip_src = originals[index - 1] if timeline.words or timeline.caption_cues is not None else _apply_caption_override(p, originals[index - 1], index)
+    spec = timeline_spec(clip_src, timeline, assets=assets)
     _attach_logo(spec, account['id'])
     rev = uuid.uuid4().hex
-    p = ROOT / id
     out = p / f'edit-{rev}.mp4'
+    tmp_out = p / f'.edit-{rev}.tmp.mp4'
+    final_json = p / f'edit-{rev}.json'
+    tmp_json = p / f'.edit-{rev}.tmp.json'
     try:
-        export_timeline(p / 'source.mp4', spec, out)
-        _finish_render(out, spec, account['id'])
+        export_timeline(p / 'source.mp4', spec, tmp_out, assets=assets)
+        _finish_render(tmp_out, spec, account['id'])
+        draft = timeline.model_dump()
+        if not enhanced:
+            # Existing revisions retain the prior source-only editor draft shape.
+            draft.pop('audio_tracks', None)
+            draft['segments'] = [{'start': segment.start, 'end': segment.end} for segment in timeline.segments]
+        stored = dict(spec, index=index, editor_draft=draft)
+        stored.pop('logo_path', None)
+        encoders = [part.get('encoder') for part in stored.get('parts', []) if part.get('encoder')]
+        if encoders:
+            stored['encoder'] = encoders[0]
+        for part in stored.get('parts', []):
+            part.pop('tracking', None)
+            part.pop('logo_path', None)
+        # Revisions are visible only after complete video + metadata are committed.
+        tmp_json.write_text(json.dumps(stored), encoding='utf-8')
+        tmp_out.replace(out)
+        tmp_json.replace(final_json)
     except HTTPException:
-        out.unlink(missing_ok=True)
+        for file in (tmp_out, tmp_json, out, final_json):
+            file.unlink(missing_ok=True)
         raise
     except Exception:
-        out.unlink(missing_ok=True)
+        for file in (tmp_out, tmp_json, out, final_json):
+            file.unlink(missing_ok=True)
         raise HTTPException(500, 'Render failed')
-    stored = dict(spec, index=index, editor_draft=timeline.model_dump())
-    stored.pop('logo_path', None)
-    encoders = [part.get('encoder') for part in stored.get('parts', []) if part.get('encoder')]
-    if encoders:
-        stored['encoder'] = encoders[0]
-    for part in stored.get('parts', []):
-        part.pop('tracking', None)
-    (p / f'edit-{rev}.json').write_text(json.dumps(stored))
     resp = {'revision': rev, 'download': f'/projects/{id}/edits/{rev}/download', **policy_fields(stored)}
     if stored.get('encoder'):
         resp['encoder'] = stored['encoder']
+    if enhanced:
+        resp['duration'] = stored['duration']
     return resp
 
 
@@ -1680,6 +1742,8 @@ def _xml_response(id: str, index: int, account: dict, segments=None, ratio: str 
     width, height = resolve_dimensions(ratio if ratio in ('9:16', '1:1', '16:9', '4:5') else '9:16')
     parts = None
     if segments:
+        if any(s.asset_id or s.speed != 1 or s.audio_gain_db != 0 or s.audio_muted for s in segments):
+            raise HTTPException(422, 'XML export supports only the original source timeline. Export this enhanced sequence as MP4.')
         parts = [(s.start, s.end) for s in segments]
     xml = build_fcpxml(
         source=source,
