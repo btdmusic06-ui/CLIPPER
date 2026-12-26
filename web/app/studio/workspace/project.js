@@ -1,8 +1,8 @@
 import * as api from '@studio/lib/api';
 import { readSavedCaptionCues, seedCaptionCues } from '@studio/lib/manualCaptions';
 import { isResolutionLocked } from '@studio/lib/format';
-import { clip, stock, ratios, aspect, title, phase, sequence, length, finish, clamp } from './model';
-import { readDraft, attachLocal } from './drafts';
+import { clip, stock, ratios, aspect, title, phase, sequence, length, finish, clamp } from './model.js';
+import { readDraft, attachLocal } from './drafts.js';
 
 const wait = (el, event, signal, timeout = 16000) =>
   new Promise((resolve, reject) => {
@@ -264,10 +264,12 @@ export async function makeCaptions(p, session) {
   const s = p.captions,
     { pid, index, cues, source } = session;
   if (!cues.length) throw Error('No timed words available. Add a caption manually.');
-  const translated = s.bilingual
+  // A local draft may have been saved while translation was available.
+  const bilingual = s.bilingual && session.features.caption_translation === true;
+  const translated = bilingual
     ? (await api.translateClipCaptions(pid, index, codes[s.language], cues)).segments
     : null;
-  if (s.bilingual && translated?.length !== cues.length) throw Error('The translation could not be aligned.');
+  if (bilingual && translated?.length !== cues.length) throw Error('The translation could not be aligned.');
   const layers = [];
   for (const c of sequence(p)) {
     if (c.asset !== 'source') continue;

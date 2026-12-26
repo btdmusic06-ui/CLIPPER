@@ -618,7 +618,7 @@ function Adjust({ c }) {
   );
 }
 function AudioControls({ c }) {
-  const { patch, assets, panel, showModal, updateProject, choose, toast } = useStudio();
+  const { patch, assets, panel, showModal, updateProject, choose, toast, session } = useStudio();
   const a = assets[c.asset],
     rate = c.speed;
   const label = panel === 'Audio' ? 'Basic' : panel;
@@ -688,9 +688,11 @@ function AudioControls({ c }) {
               set={(enhance) => patch(c.id, { enhance }, 'enhance')}
             />
             <Toggle label="Reduce noise" value={c.noise || false} set={(noise) => patch(c.id, { noise })} />
-            <Button className="full subtle" icon="Languages" onClick={() => showModal('translation')}>
-              Audio translator
-            </Button>
+            {session.features.caption_translation && session.cues.length > 0 && (
+              <Button className="full subtle" icon="Languages" onClick={() => showModal('translation')}>
+                Translate captions
+              </Button>
+            )}
             {c.kind === 'video' && (
               <Button className="full subtle" icon="Split" onClick={separate} disabled={c.detached}>
                 {c.detached ? 'Audio separated' : 'Separate audio'}

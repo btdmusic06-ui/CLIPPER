@@ -771,8 +771,8 @@ export function Dialogs() {
     );
   if (modal === 'translation')
     return (
-      <Modal title="Audio translator" close={close}>
-        <p>Use Dubbing in the source editor to translate the original clip or create bilingual captions here.</p>
+      <Modal title="Translate captions" close={close}>
+        <p>Choose a second language for the project transcript. The original audio stays unchanged.</p>
         <Button
           className="subtle full"
           icon="Captions"

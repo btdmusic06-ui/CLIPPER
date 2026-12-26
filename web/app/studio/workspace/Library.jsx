@@ -447,10 +447,10 @@ function CaptionSettings() {
         <span>Spoken language</span>
         <strong>Project transcript</strong>
       </div>
-      {session.features.caption_translation && (
+      {session.features.caption_translation && session.cues.length > 0 && (
         <Toggle label="Bilingual captions" value={v.bilingual} set={(bilingual) => put({ bilingual })} />
       )}
-      {v.bilingual && (
+      {session.features.caption_translation && session.cues.length > 0 && v.bilingual && (
         <Select
           label="Translate to"
           options={languages.filter((x) => x !== v.spoken)}

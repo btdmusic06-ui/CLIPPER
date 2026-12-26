@@ -17,6 +17,7 @@ const hook = registerHooks({
   },
 });
 const { nativeParts, checkRevision, renderRevision } = await import('../app/studio/workspace/revision.js');
+const { makeCaptions } = await import('../app/studio/workspace/project.js');
 hook.deregister();
 
 const session = {
@@ -28,6 +29,17 @@ const session = {
   features: { timeline_media: true },
 };
 const source = { id: 'source', kind: 'video', duration: 5 };
+test('a bilingual draft can generate timed captions when translation is offline', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('Unexpected translation request'));
+  const restored = { clips: [clip(source)], layers: [], captions: { bilingual: true, language: 'Spanish' } };
+  const cues = [{ start: 11, end: 13, text: 'Keep my transcript' }];
+  const result = await makeCaptions(restored, { ...session, cues });
+  assert.equal(fetch.mock.callCount(), 0);
+  assert.equal(result.layers[0].text, cues[0].text);
+  assert.equal(result.layers[0].translation, '');
+  assert.equal(result.layers[0].start, 1);
+  assert.equal(result.layers[0].span, 2);
+});
 const music = { id: 'music-track', kind: 'audio', assetId: 'f'.repeat(32), duration: 3 };
 const assets = { source, [music.id]: music };
 const project = { name: 'Test', clips: [clip(source)], ratio: '9:16', hidden: {}, layers: [] };
