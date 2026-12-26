@@ -61,6 +61,10 @@ def test_source_regions_validate_bounds_and_cleanup_without_mutating_legacy_opti
         with pytest.raises(HTTPException) as error:
             editor.prepare(SOURCE, editor.Edit(start=0.6, end=2.4, audio=options, **SETTINGS))
         assert error.value.status_code == 422
+    # Reject oversized text even in a source range excluded from the current picture trim.
+    with pytest.raises(HTTPException) as error:
+        editor.prepare(SOURCE, editor.Edit(start=0.6, end=2.4, words=['Safe', 'x' * 501, 'Safe'], **SETTINGS))
+    assert error.value.status_code == 422
     legacy = editor.prepare(SOURCE, editor.Edit(start=0.6, end=2.4,
                             audio=AudioOptions(source_start=1, source_end=2), **SETTINGS))
     assert legacy['audio']['source_regions'] is None
