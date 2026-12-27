@@ -18,6 +18,7 @@ const bridge: ClipperBridge = {
   pickFile: (kind) => ipcRenderer.invoke('dialog:pick-file', kind),
   readPickedFile: (path) => ipcRenderer.invoke('fs:read-picked', path),
   openExternal: (url) => ipcRenderer.invoke('shell:open-external', url),
+  translate: (texts, target) => ipcRenderer.invoke('i18n:translate', texts, target),
   effects: {
     write: (request, bytes) => ipcRenderer.invoke('effects:write', request, bytes),
     begin: (request) => ipcRenderer.invoke('effects:begin', request),

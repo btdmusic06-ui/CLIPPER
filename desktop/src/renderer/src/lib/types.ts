@@ -504,14 +504,36 @@ export interface TrendStatus {
   max_runs_per_hour: number;
 }
 
+export interface ScriptDraftScene {
+  role: string;
+  narration: string;
+  visual: string;
+}
+
 export interface ScriptDraft {
   id: string;
   description: string;
   seconds: number;
+  story_style?: string;
+  tone?: string;
+  language?: string;
+  mode?: 'generate' | 'rewrite';
   status: 'working' | 'done' | 'error';
   error: string | null;
   model: string | null;
-  result: { title: string; hook: string; script: string; seconds: number; words: number; estimated_seconds: number } | null;
+  result: {
+    title: string;
+    hook: string;
+    script: string;
+    visual_anchor?: string;
+    scenes?: ScriptDraftScene[];
+    story_style?: string;
+    tone?: string;
+    language?: string;
+    seconds: number;
+    words: number;
+    estimated_seconds: number;
+  } | null;
 }
 
 export interface GalleryItem {

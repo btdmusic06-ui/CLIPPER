@@ -25,6 +25,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { CommandSearchModal } from './components/CommandSearchModal';
+import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { QuickTourModal } from './components/QuickTourModal';
 import { SoftAuthCard } from './components/SoftAuthCard';
 import { StudioSidebar, type ProducerTabId, type StudioView } from './components/StudioSidebar';
@@ -710,6 +711,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
               >
                 {theme === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
               </button>
+              <LanguageSwitcher compact />
 
               <button
                 type="button"
@@ -1215,6 +1217,9 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
       {/* Sign In / Create Account Overlay */}
       {!account && !offline ? (
         <div className="studio-overlay fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/70 px-4 py-8 backdrop-blur-md">
+          <div className="fixed right-4 top-4 z-[60]">
+            <LanguageSwitcher compact />
+          </div>
           {signInCard}
         </div>
       ) : null}

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { installUpdater } from './updater';
 import { installEffects } from './effects';
+import { translateTexts } from './translator';
 import type { AppInfo, DesktopPrefs } from '@shared/ipc';
 import { registerAppScheme, installAppProtocol } from './protocol';
 import { EngineSupervisor } from './engine';
@@ -123,6 +124,7 @@ async function main(): Promise<void> {
     if (!/^https?:\/\//i.test(url)) throw new Error('Only http(s) URLs can be opened');
     await shell.openExternal(url);
   });
+  ipcMain.handle('i18n:translate', async (_event, texts: unknown, target: unknown) => translateTexts(texts, target));
 
   installEffects();
 

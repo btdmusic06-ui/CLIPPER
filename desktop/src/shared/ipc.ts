@@ -107,6 +107,8 @@ export interface ClipperBridge {
   pickFile: (kind: 'video' | 'logo' | 'audio' | 'media') => Promise<PickedFile | null>;
   readPickedFile: (path: string) => Promise<FileBytes>;
   openExternal: (url: string) => Promise<void>;
+  /** Translates short UI labels from English into a target language code in the main process. */
+  translate?: (texts: string[], target: string) => Promise<string[]>;
   /** Missing in Windows apps from before Effects. */
   effects?: EffectsBridge;
   on: <K extends IpcEventName>(event: K, listener: (payload: IpcEvents[K]) => void) => () => void;

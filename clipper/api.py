@@ -3284,18 +3284,29 @@ class FacelessJobRequest(BaseModel):
     visual_mode: Literal['ai_scenes', 'ai_motion'] = 'ai_scenes'
     engine: str = Field(default='ffmpeg', max_length=24)
     template: str = Field(default='', max_length=64)
+    scene_visuals: list[str] = Field(default_factory=list, max_length=16)
+    visual_anchor: str = Field(default='', max_length=220)
 
 
 class ScriptDraftRequest(BaseModel):
-    description: str = Field(min_length=1, max_length=1000)
+    description: str = Field(min_length=1, max_length=4000)
     seconds: int | None = Field(default=None, ge=5, le=600)
+    style: str = Field(default='story', max_length=24)
+    tone: str = Field(default='gripping', max_length=24)
+    language: str = Field(default='English', max_length=40)
+    mode: Literal['generate', 'rewrite'] = 'generate'
 
 
 @app.post('/api/faceless/script-drafts', status_code=202)
 def api_script_draft_start(body: ScriptDraftRequest, account: dict = Depends(current_account)):
-    """Have the local AI model write a hook and script from a plain description."""
+    """Write or improve a cohesive scene-by-scene storyline for a faceless video."""
     try:
-        return script_writer.start(account['id'], body.description, body.seconds)
+        opts = script_writer.normalize_options(
+            style=body.style, tone=body.tone, language=body.language, mode=body.mode,
+        )
+        if (opts['style'], opts['tone'], opts['language'], opts['mode']) == ('story', 'gripping', 'English', 'generate'):
+            return script_writer.start(account['id'], body.description, body.seconds)
+        return script_writer.start(account['id'], body.description, body.seconds, **opts)
     except script_writer.Busy as exc:
         raise HTTPException(429, str(exc))
     except ValueError as exc:
@@ -3338,6 +3349,8 @@ def api_faceless_create(body: FacelessJobRequest, account: dict = Depends(curren
             visual_mode=body.visual_mode,
             engine=body.engine,
             template=body.template,
+            scene_visuals=body.scene_visuals,
+            visual_anchor=body.visual_anchor,
             run_async=True,
         )
     except ValueError as exc:

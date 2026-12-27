@@ -663,9 +663,20 @@ export async function applyGalleryTemplate(itemId: string): Promise<Record<strin
   return request(`/api/gallery/${encodeURIComponent(itemId)}/apply-template`, { method: 'POST' });
 }
 
-/** Have the local AI model write a hook and script for a faceless video from a plain description. */
-export async function startScriptDraft(description: string, seconds?: number): Promise<ScriptDraft> {
-  return jsonRequest('/api/faceless/script-drafts', 'POST', { description, ...(seconds ? { seconds } : {}) });
+/** Write or improve a coherent scene-by-scene storyline for a faceless video. */
+export async function startScriptDraft(
+  description: string,
+  seconds?: number,
+  options?: { style?: string; tone?: string; language?: string; mode?: 'generate' | 'rewrite' },
+): Promise<ScriptDraft> {
+  return jsonRequest('/api/faceless/script-drafts', 'POST', {
+    description,
+    ...(seconds ? { seconds } : {}),
+    ...(options?.style ? { style: options.style } : {}),
+    ...(options?.tone ? { tone: options.tone } : {}),
+    ...(options?.language ? { language: options.language } : {}),
+    ...(options?.mode ? { mode: options.mode } : {}),
+  });
 }
 
 export async function getScriptDraft(id: string): Promise<ScriptDraft> {
@@ -873,6 +884,8 @@ export async function createFacelessJob(payload: {
   visual_mode?: 'ai_scenes' | 'ai_motion';
   engine?: RenderEngineId;
   template?: string;
+  scene_visuals?: string[];
+  visual_anchor?: string;
 }): Promise<FacelessJob> {
   return jsonRequest('/api/faceless/jobs', 'POST', payload);
 }

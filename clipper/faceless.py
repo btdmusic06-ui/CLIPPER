@@ -241,6 +241,10 @@ def init_db(db_path: Path | str) -> None:
             c.execute("ALTER TABLE faceless_jobs ADD COLUMN render_engine TEXT NOT NULL DEFAULT 'ffmpeg'")
         if 'render_template' not in cols:
             c.execute("ALTER TABLE faceless_jobs ADD COLUMN render_template TEXT NOT NULL DEFAULT ''")
+        if 'scene_visuals_json' not in cols:
+            c.execute("ALTER TABLE faceless_jobs ADD COLUMN scene_visuals_json TEXT NOT NULL DEFAULT ''")
+        if 'visual_anchor' not in cols:
+            c.execute("ALTER TABLE faceless_jobs ADD COLUMN visual_anchor TEXT NOT NULL DEFAULT ''")
         c.execute(
             'CREATE INDEX IF NOT EXISTS idx_faceless_owner_created ON faceless_jobs (owner, created_at DESC)'
         )
@@ -252,6 +256,13 @@ def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
     d['visual_mode'] = d.get('visual_mode') or 'ai_scenes'
     d['render_engine'] = d.get('render_engine') or 'ffmpeg'
     d['render_template'] = d.get('render_template') or ''
+    d['visual_anchor'] = d.get('visual_anchor') or ''
+    raw_sv = d.pop('scene_visuals_json', '') or ''
+    try:
+        parsed_sv = json.loads(raw_sv) if raw_sv else []
+        d['scene_visuals'] = [str(x).strip() for x in parsed_sv if str(x).strip()] if isinstance(parsed_sv, list) else []
+    except Exception:
+        d['scene_visuals'] = []
     d['has_output'] = bool(d.get('output_rel'))
     d['has_poster'] = bool(d.get('poster_rel'))
     d.pop('output_rel', None)
@@ -640,49 +651,127 @@ def _split_beats(script: str, words: list[dict[str, Any]], total_duration: float
     return beats
 
 
+def _parse_prompt_list(raw: str) -> tuple[str, list[str]] | None:
+    text = str(raw or '').strip()
+    if text.startswith('```'):
+        text = re.sub(r'^```[a-zA-Z]*\s*', '', text)
+        text = re.sub(r'\s*```$', '', text)
+    try:
+        parsed = json.loads(text)
+    except Exception:
+        m = re.search(r'\{.*\}|\[.*\]', text, re.S)
+        if not m:
+            return None
+        try:
+            parsed = json.loads(m.group(0))
+        except Exception:
+            return None
+    anchor = ''
+    items: Any = parsed
+    if isinstance(parsed, dict):
+        anchor = _clean_text(str(parsed.get('visual_anchor') or ''))[:180]
+        for key in ('scenes', 'visuals', 'prompts'):
+            if isinstance(parsed.get(key), list):
+                items = parsed[key]
+                break
+        else:
+            for v in parsed.values():
+                if isinstance(v, list):
+                    items = v
+                    break
+    if isinstance(items, list) and all(isinstance(x, str) and x.strip() for x in items):
+        return anchor, [x.strip()[:260] for x in items]
+    return None
+
+
 def _ollama_enrich_scene_prompts(
     scene_texts: list[str],
     style_prompt: str,
+    full_script: str = '',
 ) -> list[str] | None:
-    """Best-effort fast local Ollama pass to turn narration beats into vivid visual prompts."""
+    """Turn narration beats into cohesive, consistent visual prompts via Ollama or zero-key Pollinations."""
     if not scene_texts or os.environ.get('CLIPPER_FACELESS_NO_OLLAMA') == '1':
         return None
+    numbered = '\n'.join(f'{i + 1}. {t[:220]}' for i, t in enumerate(scene_texts))
+    context = _clean_text(full_script)[:900]
+    prompt = (
+        'You are a storyboard director planning visuals for ONE cohesive faceless short video.\n'
+        f'Full script context: {context}\n'
+        f'Visual style: {style_prompt[:140]}.\n'
+        'First choose ONE consistent "visual_anchor" (8-16 words: recurring setting, era, subject, lighting) '
+        'so every scene belongs to the same film. Then convert each numbered narration line below into one '
+        'concrete, vivid cinematic shot description (12-22 words: visible objects, action, camera framing, lighting; '
+        'NO text, letters, logos, or captions in image).\n'
+        f'Return ONLY strict JSON with exact length {len(scene_texts)} in "scenes": '
+        '{"visual_anchor":"...","scenes":["shot 1","shot 2"]}\n'
+        f'Lines:\n{numbered}'
+    )
+
+    def _apply_anchor(anchor: str, shots: list[str]) -> list[str]:
+        if len(shots) != len(scene_texts):
+            return []
+        if not anchor:
+            return shots
+        low_anchor = anchor.lower()[:20]
+        return [s if low_anchor in s.lower() else f'{s}, {anchor}' for s in shots]
+
+    # 1. Local Ollama (dynamic model selection, never hardcoded)
     try:
-        numbered = '\n'.join(f'{i + 1}. {t[:180]}' for i, t in enumerate(scene_texts))
-        prompt = (
-            'Convert each narration line into a concise, vivid cinematic visual scene description '
-            '(10-22 words each, concrete imagery, lighting, subject, environment; NO text/words in image). '
-            f'Visual style: {style_prompt[:140]}.\n'
-            'Return ONLY a JSON array of strings with the exact same length.\n'
-            f'Lines:\n{numbered}'
-        )
-        body = json.dumps({
-            'model': 'qwen3.5:4b',
-            'prompt': prompt,
-            'stream': False,
-            'think': False,
-            'format': 'json',
-            'options': {'temperature': 0.4, 'num_predict': 512},
-        }).encode('utf-8')
-        req = urllib.request.Request(
-            'http://127.0.0.1:11434/api/generate',
-            data=body,
-            headers={'Content-Type': 'application/json'},
-            method='POST',
-        )
-        with urllib.request.urlopen(req, timeout=8.0) as resp:
-            data = json.loads(resp.read().decode('utf-8'))
-        raw = str(data.get('response') or '').strip()
-        parsed = json.loads(raw)
-        if isinstance(parsed, dict):
-            for v in parsed.values():
-                if isinstance(v, list):
-                    parsed = v
-                    break
-        if isinstance(parsed, list) and len(parsed) == len(scene_texts) and all(isinstance(x, str) and x.strip() for x in parsed):
-            return [x.strip() for x in parsed]
+        from clipper import intelligence, trends
+        model = trends.pick_model(intelligence.ollama_available_models(timeout=1.5))
+        if model:
+            base = os.environ.get('CLIPPER_OLLAMA_URL', 'http://127.0.0.1:11434').rstrip('/')
+            body = json.dumps({
+                'model': model,
+                'prompt': prompt,
+                'stream': False,
+                'think': False,
+                'format': 'json',
+                'options': {'temperature': 0.4, 'num_predict': 900},
+            }).encode('utf-8')
+            req = urllib.request.Request(
+                f'{base}/api/generate',
+                data=body,
+                headers={'Content-Type': 'application/json'},
+                method='POST',
+            )
+            with urllib.request.urlopen(req, timeout=20.0) as resp:
+                data = json.loads(resp.read().decode('utf-8'))
+            parsed = _parse_prompt_list(str(data.get('response') or ''))
+            if parsed:
+                out = _apply_anchor(parsed[0], parsed[1])
+                if out:
+                    return out
     except Exception:
-        return None
+        pass
+
+    # 2. Zero-key Pollinations OpenAI fallback (keeps scenes coherent even without Ollama)
+    if os.environ.get('CLIPPER_NO_REMOTE_AI') != '1':
+        try:
+            body = json.dumps({
+                'model': (os.environ.get('CLIPPER_SCRIPT_MODEL') or 'openai').strip(),
+                'messages': [
+                    {'role': 'system', 'content': 'Return ONLY valid JSON matching the requested schema.'},
+                    {'role': 'user', 'content': prompt},
+                ],
+                'temperature': 0.45,
+            }).encode('utf-8')
+            req = urllib.request.Request(
+                'https://text.pollinations.ai/openai',
+                data=body,
+                headers={'Content-Type': 'application/json', 'User-Agent': 'CLIPEX/1.0'},
+                method='POST',
+            )
+            with urllib.request.urlopen(req, timeout=25.0) as resp:
+                doc = json.loads(resp.read().decode('utf-8'))
+            content = str((((doc.get('choices') or [{}])[0]).get('message') or {}).get('content') or '')
+            parsed = _parse_prompt_list(content)
+            if parsed:
+                out = _apply_anchor(parsed[0], parsed[1])
+                if out:
+                    return out
+        except Exception:
+            pass
     return None
 
 
@@ -754,7 +843,7 @@ def plan_visual_scenes(
             groups.append(grp)
 
     raw_texts = [' '.join(b['text'] for b in g) for g in groups]
-    enriched = _ollama_enrich_scene_prompts(raw_texts, style_prompt)
+    enriched = _ollama_enrich_scene_prompts(raw_texts, style_prompt, full_script=spoken_script)
 
     for idx, grp in enumerate(groups):
         st = 0.0 if idx == 0 else float(grp[0]['start'])
@@ -1360,6 +1449,22 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
         _update_job(db_path, job_id, status='processing', stage='parsing_script', progress=8, message='Parsing narration & visual scene cues…')
         parsed = parse_faceless_input(raw_script, hook=raw_hook, theme_id=theme['id'])
         spoken = parsed['spoken_script']
+        visual_anchor = _clean_text(str(job.get('visual_anchor') or ''))[:220]
+        extra_cues: list[dict[str, Any]] = []
+        raw_sv_json = str(job.get('scene_visuals_json') or '').strip()
+        if raw_sv_json:
+            try:
+                sv_list = json.loads(raw_sv_json)
+                if isinstance(sv_list, list):
+                    for item in sv_list:
+                        desc = _clean_text(str(item or ''))[:280]
+                        if desc:
+                            if visual_anchor and visual_anchor.lower()[:20] not in desc.lower():
+                                desc = f'{desc}, {visual_anchor}'
+                            extra_cues.append({'start_s': None, 'end_s': None, 'visual': desc})
+            except Exception:
+                extra_cues = []
+        effective_cues = extra_cues or parsed['visual_cues']
 
         _update_job(db_path, job_id, stage='voiceover', progress=16, message='Generating neural voiceover…')
         narration_path, words, duration_s, tts_engine = _synthesize_voiceover(spoken, job_dir, voice)
@@ -1379,7 +1484,7 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
             beats=beats,
             duration_s=duration_s,
             style_prompt=parsed['style_prompt'],
-            visual_cues=parsed['visual_cues'],
+            visual_cues=effective_cues,
             visual_mode=visual_mode,
             seed_base=seed_base,
         )
@@ -1561,11 +1666,16 @@ def create_job(
     visual_mode: str = 'ai_scenes',
     engine: str = 'ffmpeg',
     template: str = '',
+    scene_visuals: list[str] | None = None,
+    visual_anchor: str = '',
     run_async: bool = True,
 ) -> dict[str, Any]:
     init_db(db_path)
     clean_hook = _clean_text(hook)[:MAX_HOOK_CHARS]
     clean_script = _normalize_raw_script(script)
+    clean_anchor = _clean_text(visual_anchor)[:220]
+    clean_scene_visuals = [_clean_text(str(v or ''))[:280] for v in (scene_visuals or []) if _clean_text(str(v or ''))][:16]
+    sv_json = json.dumps(clean_scene_visuals, ensure_ascii=False) if clean_scene_visuals else ''
     if not clean_script and clean_hook:
         clean_script = clean_hook
     if len(clean_script) < 8:
@@ -1594,11 +1704,12 @@ def create_job(
             INSERT INTO faceless_jobs (
                 id, owner, status, stage, progress, message, error,
                 hook, script, theme, voice, caption_style, highlight_color,
-                aspect_ratio, ambient_music, visual_mode, render_engine, render_template, created_at, updated_at
+                aspect_ratio, ambient_music, visual_mode, render_engine, render_template,
+                scene_visuals_json, visual_anchor, created_at, updated_at
             ) VALUES (?, ?, 'queued', 'queued', 0, 'Queued for faceless generation', NULL,
-                      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''',
-            (job_id, owner, clean_hook, clean_script, theme_id, voice_id, cap_style, hl, ar, 1 if ambient_music else 0, vmode, eff_engine, eff_template, now, now),
+            (job_id, owner, clean_hook, clean_script, theme_id, voice_id, cap_style, hl, ar, 1 if ambient_music else 0, vmode, eff_engine, eff_template, sv_json, clean_anchor, now, now),
         )
 
     if run_async:
