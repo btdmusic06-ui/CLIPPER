@@ -6,8 +6,9 @@ import { EffectFiles, type ClipSource } from './effectFiles';
 import { enginePaths } from './setup';
 
 function ffmpegPath(): string {
-  const installed = join(enginePaths().ffmpegBin, 'ffmpeg.exe');
-  return existsSync(installed) ? installed : 'ffmpeg';
+  const mac = process.platform === 'darwin';
+  const installed = join(enginePaths().ffmpegBin, mac ? 'ffmpeg' : 'ffmpeg.exe');
+  return mac || existsSync(installed) ? installed : 'ffmpeg';
 }
 
 /** Handles making, dragging and showing effect files for the Effects screen. */

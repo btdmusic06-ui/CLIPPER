@@ -1,14 +1,22 @@
-// Puts uv.exe where electron-builder picks it up. The installer uses it to set
-// up Python on the user's PC.
+// Bundles the pinned host-native uv binary and Studio's referenced sample media.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 
-const source = process.env.UV_EXE
-  || execFileSync('where.exe', ['uv'], { encoding: 'utf8' }).split(/\r?\n/)[0];
+const mac = process.platform === 'darwin';
+if (!mac && process.platform !== 'win32') throw new Error('Use a Windows or native macOS build host.');
+const source = (mac ? process.env.UV_BIN : process.env.UV_EXE)
+  || execFileSync(mac ? '/usr/bin/which' : 'where.exe', ['uv'], { encoding: 'utf8' }).split(/\r?\n/)[0];
+if (mac) {
+  const description = execFileSync('/usr/bin/file', ['-b', realpathSync(source)], { encoding: 'utf8' });
+  const expected = process.arch === 'arm64' ? /\barm64\w*\b/i : /\bx86_64\w*\b/i;
+  if (!/Mach-O/i.test(description) || !expected.test(description)) throw new Error('uv must contain the native build-host architecture.');
+}
 const target = join(import.meta.dirname, '..', 'build', 'bin');
 mkdirSync(target, { recursive: true });
-copyFileSync(source, join(target, 'uv.exe'));
+const binary = join(target, mac ? 'uv' : 'uv.exe');
+copyFileSync(source, binary);
+if (mac) chmodSync(binary, 0o755);
 console.log(`engine: bundled ${source}`);
 
 // The Studio's sample pictures and videos live with the website. Copy the ones

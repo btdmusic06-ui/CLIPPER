@@ -7,6 +7,8 @@ import sys
 
 import uvicorn
 
+from clipper import platform_runtime
+
 DEFAULT_DESKTOP_PORT = 17845
 _ALLOWED_ENV_PREFIXES = (
     "CLIPPER_SOCIAL_",
@@ -171,6 +173,7 @@ def _watch_pid() -> int | None:
 def main() -> None:
     # The distributed native Studio is free; no inherited paid-mode override.
     os.environ["CLIPPER_FREE_MODE"] = "1"
+    platform_runtime.configure_macos_desktop()
     load_desktop_env()
     preferred = preferred_desktop_port()
     # Binding in the actual serving process avoids a check-then-bind race and

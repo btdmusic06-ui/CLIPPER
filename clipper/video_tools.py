@@ -20,7 +20,7 @@ from typing import Any, BinaryIO
 
 import numpy as np
 
-from . import cutout, media_env
+from . import cutout, media_env, platform_runtime
 
 TOOLS = ('stabilize', 'slow_motion', 'resize', 'remove_background')
 TOOL_LABELS = {
@@ -197,6 +197,8 @@ def create_job(owner: str, tool: str, raw_options: Any, filename: str, stream: B
     if not media_env.find_binary('ffmpeg') or not media_env.find_binary('ffprobe'):
         raise RuntimeError('FFmpeg is not installed on this computer, so video tools cannot run.')
     if tool == 'remove_background':
+        if platform_runtime.is_macos() and not cutout.runtime_available():
+            raise RuntimeError('Local ONNX CPU inference is unavailable. Re-run local engine setup.')
         if not cutout.model_path().is_file():
             raise RuntimeError('Background removal needs its one-time model download first. Set it up in Remove background.')
         if options['background'] == 'transparent' and not has_encoder('libvpx-vp9'):

@@ -159,7 +159,7 @@ export function FootagePanel({ effect, params, output, footage, start, projects,
                 <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> <span role="status">{making}</span> <span className="text-zinc-400">Stop</span>
               </button>
             ) : finished ? (
-              <button type="button" className={`${quiet} w-full`} onClick={() => void bridge.reveal(finished)}>Show the finished video</button>
+              <button type="button" className={`${quiet} w-full`} onClick={() => void bridge.reveal(finished)}>{typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform) ? 'Show finished video in Finder' : 'Show the finished video'}</button>
             ) : (
               <button type="button" className={`${quiet} w-full`} onClick={() => void apply()}>Make a video with this effect</button>
             )

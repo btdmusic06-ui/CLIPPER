@@ -1,4 +1,5 @@
 build/bin/
 release/
+release-macos/
 src/renderer/public/media/
 src/renderer/public/workspace.css

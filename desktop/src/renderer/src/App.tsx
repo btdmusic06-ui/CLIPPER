@@ -236,6 +236,8 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [engineLabel, setEngineLabel] = useState('starting');
+  const [engineError, setEngineError] = useState<string | null>(null);
+  const [desktopPlatform, setDesktopPlatform] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastItem | null>(null);
 
   // Auth form
@@ -252,6 +254,11 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
 
   const desktopBridge = typeof window !== 'undefined' ? window.clipper : undefined;
   const desktopApp = Boolean(desktopBridge) || window.location.protocol === 'app:';
+  useEffect(() => {
+    let live = true;
+    void desktopBridge?.info().then(info => { if (live) setDesktopPlatform(info.platform); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [desktopBridge]);
 
   const notify = useCallback((message: string, tone: ToastTone = 'info') => {
     setToast({ id: Date.now(), message, tone });
@@ -490,8 +497,9 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
 
   useEffect(() => {
     if (!window.clipper) return;
-    const update = (status: { state: string }) => {
+    const update = (status: { state: string; error?: string | null }) => {
       setEngineLabel(status.state);
+      setEngineError(status.error ?? null);
       if (status.state === 'ready') void checkConnection(false);
       if (status.state === 'error') setHealth('Local engine offline');
     };
@@ -588,6 +596,8 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
       showProviders={!desktopApp}
       backendStarting={desktopApp && (engineLabel === 'starting' || reconnecting)}
       backendOffline={desktopApp && offline && engineLabel !== 'starting' && !reconnecting}
+      backendOfflineNote={desktopPlatform === 'darwin' ? engineError : null}
+      onOpenOnline={desktopPlatform === 'darwin' && desktopBridge ? () => { void desktopBridge.openExternal('https://clipper.chaseros.eu/studio'); } : undefined}
       onRetryEngine={desktopApp ? () => void checkConnection(true) : undefined}
       onOpenLogs={desktopApp ? () => void window.clipper?.openLogsDir() : undefined}
       onModeChange={(nextMode) => setSignupMode(nextMode === 'join')}

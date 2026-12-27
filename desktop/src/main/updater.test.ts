@@ -44,13 +44,13 @@ afterEach(() => vi.useRealTimers());
 
 describe('in-app updater', () => {
   it('only accepts the main window and returns current version', () => {
-    installUpdater(() => window);
+    installUpdater(() => window, 'win32');
     expect(call('app:update-status')).toEqual({ phase: 'idle', currentVersion: '1.0.9' });
     expect(() => call('app:update-status', { sender: {} as typeof contents, senderFrame: frame })).toThrow();
     expect(() => call('app:update-check', { sender: contents, senderFrame: {} })).toThrow();
   });
   it('coalesces duplicate checks and updates download progress', async () => {
-    installUpdater(() => window);
+    installUpdater(() => window, 'win32');
     await Promise.all([call('app:update-check'), call('app:update-check')]);
     expect(mocks.checkForUpdates).toHaveBeenCalledTimes(1);
     event('update-available', { version: '1.0.10' });
@@ -62,7 +62,7 @@ describe('in-app updater', () => {
     expect(call('app:update-status')).toMatchObject({ phase: 'ready' });
   });
   it('requires explicit native confirmation for restart and installs once', async () => {
-    installUpdater(() => window);
+    installUpdater(() => window, 'win32');
     event('update-downloaded', { version: '1.0.10' });
     await call('app:update-install');
     expect(mocks.prompt).toHaveBeenCalledWith(window, expect.objectContaining({ defaultId: 1, cancelId: 1 }));
@@ -76,13 +76,23 @@ describe('in-app updater', () => {
   });
   it('does not check for updates in unpackaged builds', async () => {
     mocks.app.isPackaged = false;
-    installUpdater(() => window);
+    installUpdater(() => window, 'win32');
     const s = await call('app:update-check');
     expect(s.phase).toBe('unavailable');
     expect(mocks.checkForUpdates).not.toHaveBeenCalled();
   });
+  it('keeps test Mac builds permanently off the Windows and unsigned Mac update channels', async () => {
+    installUpdater(() => window, 'darwin');
+    expect(call('app:update-status')).toMatchObject({ phase: 'unavailable', unavailableReason: expect.stringContaining('Mac test build') });
+    await call('app:update-check');
+    await call('app:update-install');
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(mocks.events.size).toBe(0);
+    expect(mocks.checkForUpdates).not.toHaveBeenCalled();
+    expect(mocks.quitAndInstall).not.toHaveBeenCalled();
+  });
   it('reports an up-to-date release without manual install', () => {
-    installUpdater(() => window);
+    installUpdater(() => window, 'win32');
     event('update-not-available');
     expect(call('app:update-status')).toMatchObject({ phase: 'current' });
   });

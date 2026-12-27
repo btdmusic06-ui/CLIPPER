@@ -31,6 +31,7 @@ export interface UpdateStatus {
   currentVersion: string;
   availableVersion?: string;
   percent?: number;
+  unavailableReason?: string;
 }
 export type IpcEventName = 'engine:status' | 'app:notice' | 'app:update-status';
 
@@ -107,7 +108,7 @@ export interface ClipperBridge {
   pickFile: (kind: 'video' | 'logo' | 'audio' | 'media') => Promise<PickedFile | null>;
   readPickedFile: (path: string) => Promise<FileBytes>;
   openExternal: (url: string) => Promise<void>;
-  /** Missing in Windows apps from before Effects. */
+  /** Missing in older desktop apps from before Effects. */
   effects?: EffectsBridge;
   on: <K extends IpcEventName>(event: K, listener: (payload: IpcEvents[K]) => void) => () => void;
 }

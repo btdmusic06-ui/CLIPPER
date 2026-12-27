@@ -48,7 +48,7 @@ def edge_available() -> bool:
 
 
 def status() -> dict[str, Any]:
-    return {'available': edge_available(), 'engine': 'edge-tts' if edge_available() else None, 'max_text': MAX_TEXT}
+    return {'available': edge_available(), 'engine': 'edge-tts' if edge_available() else None, 'max_text': MAX_TEXT, 'requires_internet': True}
 
 
 def _voice_name(short_name: str, friendly: str) -> str:
