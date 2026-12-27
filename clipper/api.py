@@ -2797,6 +2797,8 @@ async def api_cutout(image: UploadFile = File(...), account: dict = Depends(curr
 # --- Creative Studio deterministic photo-to-video exports ---
 # Added after same_origin so this exact upload route is bounded before body buffering.
 app.add_middleware(creative_video.UploadBodyLimit)
+# Outermost header-only guard covers media, auth, and rejected API requests.
+app.add_middleware(gateway_security.PrivateResponseCacheControl)
 
 @app.get('/api/creative/video/status')
 def api_creative_video_status(account: dict = Depends(current_account)):

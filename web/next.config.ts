@@ -35,28 +35,31 @@ const nextConfig: NextConfig = {
     return config;
   },
   async headers() {
-    const privateNoStore = [
+    const privateApiNoStore = [
       { key: 'Cache-Control', value: 'private, no-store' },
       { key: 'CDN-Cache-Control', value: 'no-store' },
       { key: 'Vercel-CDN-Cache-Control', value: 'no-store' },
-      { key: 'Referrer-Policy', value: 'no-referrer' },
     ];
+    const privateNoStore = [...privateApiNoStore, { key: 'Referrer-Policy', value: 'no-referrer' }];
     return [
       {
         source: '/:path*',
         has: [{ type: 'host', value: 'clipper-wheat.vercel.app' }],
         headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
       },
+      ...['/auth/:path*', '/projects/:path*', '/api/:path*', '/publishing/:path*', '/gpu/:path*', '/mcp'].map(
+        (source) => ({ source, headers: privateApiNoStore }),
+      ),
       { source: '/auth/qr/:path*', headers: privateNoStore },
       { source: '/auth/session', headers: privateNoStore },
       { source: '/pair/:path*', headers: [...privateNoStore, { key: 'X-Frame-Options', value: 'DENY' }, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
-      { source: '/login', headers: [{ key: 'X-Frame-Options', value: 'DENY' }, { key: 'Referrer-Policy', value: 'no-referrer' }, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
-      { source: '/signup', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
-      { source: '/forgot-password', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
-      { source: '/reset-password', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
-      { source: '/account/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
-      { source: '/admin', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
-      { source: '/studio', headers: [{ key: 'X-Robots-Tag', value: 'noindex, follow' }] },
+      { source: '/login', headers: [...privateApiNoStore, { key: 'X-Frame-Options', value: 'DENY' }, { key: 'Referrer-Policy', value: 'no-referrer' }, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+      { source: '/signup', headers: [...privateApiNoStore, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+      { source: '/forgot-password', headers: [...privateApiNoStore, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+      { source: '/reset-password', headers: [...privateApiNoStore, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+      { source: '/account/:path*', headers: [...privateApiNoStore, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+      { source: '/admin', headers: [...privateApiNoStore, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+      { source: '/studio', headers: [...privateApiNoStore, { key: 'X-Robots-Tag', value: 'noindex, follow' }] },
       {
         source: '/media/:path*',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
