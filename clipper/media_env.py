@@ -319,7 +319,14 @@ def _probe_faster_whisper(cuda_info: dict[str, Any]) -> dict[str, Any]:
 
 
 def _probe_yt_dlp() -> dict[str, Any]:
-    exe = yt_dlp_bin()
+    exe = None
+    for var in ('CLIPPER_YTDLP', 'TWISTCLIP_YTDLP'):
+        env_path = os.environ.get(var)
+        if env_path and Path(env_path).is_file():
+            exe = env_path
+            break
+    if not exe:
+        exe = yt_dlp_bin()
     py_ver = None
     try:
         import yt_dlp
@@ -467,10 +474,10 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 },
             },
             'features': {
-                'url_import': bool(fp.get('available')),
-                'youtube_media_import_disabled': True,
-                'direct_media_url_only': True,
-                'scraped_video_search_disabled': True,
+                'url_import': bool(yt.get('available')),
+                'youtube_media_import_disabled': False,
+                'direct_media_url_only': False,
+                'scraped_video_search_disabled': False,
                 'auto_transcription': bool(fw.get('available') and ff.get('available')),
                 'semantic_scoring': True,
                 'ollama_scoring': bool(ol.get('available') and ol.get('models')),

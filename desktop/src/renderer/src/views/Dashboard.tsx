@@ -21,11 +21,10 @@ import {
   X,
 } from 'lucide-react';
 import { CaptionLayerControl } from '../components/CaptionLayerControl';
-import { CreatorSourceGuide } from '../components/CreatorSourceGuide';
 import type { CaptionMode } from '../lib/captionLayer';
 import { CaptionStylePreview } from '../components/CaptionStylePreview';
 import { DemoPreviewModal, type PreviewModalItem } from '../components/DemoPreviewModal';
-import { directMediaImportError, DIRECT_MEDIA_NOTICE, RECORDING_EXPORT_GUIDES, recordingExportGuide } from '../lib/youtubeCompliance';
+import { directMediaImportError, DIRECT_MEDIA_NOTICE } from '../lib/youtubeCompliance';
 import type { ProducerTabId, StudioView } from '../components/StudioSidebar';
 import {
   DESCRIBE_PLACEHOLDERS,
@@ -178,7 +177,6 @@ export function Dashboard({
   const looksLikeUrl = useMemo(() => /^https?:\/\//i.test(value.trim()), [value]);
   const clipMode = mode === 'clip' || mode === 'link';
   const linkError = mode === 'link' && value.trim() ? directMediaImportError(value.trim()) : null;
-  const guide = mode === 'link' ? recordingExportGuide(value.trim()) : null;
   const maxHours = (caps?.features.source_import_max_seconds ?? 14400) / 3600;
   const maxGiB = ((caps?.features.source_import_max_bytes ?? 4294967296) / 1073741824).toFixed(2).replace(/\.?0+$/, '');
   const preview = useMemo(() => routeHomePrompt({ mode, makeAs, text: value, hasFile: Boolean(file) }), [mode, makeAs, value, file]);
@@ -297,7 +295,7 @@ export function Dashboard({
         const importError = directMediaImportError(value.trim());
         if (importError) throw new Error(importError);
         if (!caps?.features.url_import) {
-          throw new Error('Direct video-file URL import is not available on this engine. Upload a local video instead.');
+          throw new Error('URL import is not available until yt-dlp is installed on this engine. Upload a local video instead.');
         }
         const result = await api.importUrl({
           url: value.trim(),
@@ -392,7 +390,7 @@ export function Dashboard({
               </span>
             ) : inputFocused && clipMode ? (
               <span className="rounded-md bg-layer-3 px-2.5 py-0.5 text-[11px] text-zinc-300">
-                Direct video files up to {maxGiB} GiB
+                YouTube, Twitch, TikTok, Vimeo, Drive &amp; direct files up to {maxGiB} GiB
               </span>
             ) : null}
           </div>
@@ -439,7 +437,7 @@ export function Dashboard({
                   aria-label={mode === 'ideas' ? 'Topic to research' : mode === 'link' ? 'Video link' : 'Selected video file or clipping command'}
                   disabled={busy}
                   inputMode={mode === 'link' ? 'url' : 'text'}
-                  placeholder={mode === 'ideas' ? IDEAS_PLACEHOLDER : (mode === 'link' ? 'Paste direct video URL' : 'Choose or drop a video recording')}
+                  placeholder={mode === 'ideas' ? IDEAS_PLACEHOLDER : (mode === 'link' ? 'Paste a YouTube or video link' : 'Choose or drop a video recording')}
                   className="min-w-0 flex-1 bg-transparent py-2 text-[13.5px] text-white placeholder:text-zinc-400 outline-none"
                 />
               )}
@@ -501,23 +499,17 @@ export function Dashboard({
 
           {clipMode ? (
             <>
-          {mode === 'link' && linkError && (guide
-            ? <CreatorSourceGuide guide={guide} onUpload={() => void chooseFile()} disabled={busy} />
-            : <div role="status" className="rounded-xl border border-amber-400/25 bg-amber-400/10 px-3 py-2.5 text-xs leading-relaxed text-amber-100">{linkError}</div>)}
-          {mode === 'link' && !caps?.features.url_import && <p role="status" className="text-xs text-amber-100">Direct link import is unavailable on this engine. Upload your original file instead.</p>}
+          {mode === 'link' && linkError && (
+            <div role="status" className="rounded-xl border border-amber-400/25 bg-amber-400/10 px-3 py-2.5 text-xs leading-relaxed text-amber-100">{linkError}</div>
+          )}
+          {mode === 'link' && !caps?.features.url_import && <p role="status" className="text-xs text-amber-100">URL import is unavailable on this engine because yt-dlp is missing. Upload your video file instead.</p>}
           {caps?.features.source_caption_policy && <CaptionLayerControl mode={captionMode} onChange={setCaptionMode} disabled={busy} />}
           <div className="space-y-2 rounded-xl border border-white/[0.08] bg-layer-2/50 px-3 py-2.5 text-xs leading-relaxed text-zinc-300">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-white">Find highlights in a recording</span>
               <span className="rounded-full bg-sky-400/10 px-2 py-0.5 text-[11px] text-sky-200">Up to {maxHours} hours / {maxGiB} GiB</span>
             </div>
-            <p>{mode === 'link' ? DIRECT_MEDIA_NOTICE : 'Upload an original MP4, MOV, MKV or WebM file that you own or have permission to edit.'} Processing uses minutes for the full recording, subject to your plan. Large high-quality recordings may exceed the file-size limit.</p>
-            {mode === 'link' && <>
-              <p>For YouTube, TikTok, Twitch or KICK, save an original recording from official creator tools first. Connected YouTube and TikTok publishing is unchanged.</p>
-              {!guide && <div className="flex flex-wrap gap-2" aria-label="Official creator export guides">
-                {RECORDING_EXPORT_GUIDES.map(g => <a key={g.provider} href={g.href} target="_blank" rel="noopener noreferrer" className="rounded-full border border-white/10 px-2.5 py-1 text-sky-200 hover:bg-white/10">{g.provider} export guide <span aria-hidden="true">&#8599;</span></a>)}
-              </div>}
-            </>}
+            <p>{mode === 'link' ? DIRECT_MEDIA_NOTICE : 'Upload an original MP4, MOV, MKV or WebM file that you own or have permission to edit.'} Downloads run locally through yt-dlp and the SSRF network guard. Large high-quality recordings may exceed the file-size limit.</p>
           </div>
           {/* Recipe + Sample Row */}
             <div className="flex flex-wrap items-center gap-4 pt-0.5 text-xs">

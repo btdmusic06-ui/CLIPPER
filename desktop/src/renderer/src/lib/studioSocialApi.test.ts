@@ -61,21 +61,24 @@ describe('Studio API client focus',()=>{
       expect(sent.targets[1].platform_options).toBeUndefined();
     }
   });
-  it('blocks YouTube URL imports and legacy YouTube planning before any request', async()=>{
+  it('allows public video URL imports and video search while still blocking legacy YouTube planning', async()=>{
     const mock=fakeFetch();
-    await expect(api.importUrl({url:'https://youtu.be/abc'})).rejects.toThrow('YouTube video downloads');
+    await expect(api.createPlan('p',1,{platform:'youtube'})).rejects.toThrow('connected YouTube channel');
+    expect(mock).not.toHaveBeenCalled();
     for (const url of [
+      'https://youtu.be/abc',
       'https://vm.tiktok.com/short',
       'https://tiktok.com/@creator/video/123',
       'https://v1.tiktokcdn-us.com/video.mp4',
       'https://clips.twitch.tv/ExampleSlug',
       'https://kick.com/channel/videos/123',
-    ]) await expect(api.importUrl({url})).rejects.toThrow();
-    await expect(api.createPlan('p',1,{platform:'youtube'})).rejects.toThrow('connected YouTube channel');
-    await expect(api.searchVideos('test','youtube')).rejects.toThrow('search is unavailable');
-    expect(mock).not.toHaveBeenCalled();
-    await api.importUrl({url:'https://example.test/owned.mp4'});
-    expect(mock.mock.calls.at(-1)?.[0]).toBe('/projects/import-url');
+      'https://example.test/owned.mp4',
+    ]) {
+      await api.importUrl({url});
+      expect(mock.mock.calls.at(-1)?.[0]).toBe('/projects/import-url');
+    }
+    await api.searchVideos('test','youtube');
+    expect(mock.mock.calls.at(-1)?.[0]).toBe('/api/video-search?source=youtube&q=test');
   });
 
   it('filters mixed provider server responses, keeps both active',async()=>{
