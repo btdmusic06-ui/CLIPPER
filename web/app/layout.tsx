@@ -4,6 +4,7 @@ import './marketing.css';
 import { AuthProvider } from './components/AuthProvider';
 import { CookieConsent } from './components/CookieConsent';
 import { PwaRegister } from './components/PwaRegister';
+import { WebLanguageProvider } from './components/WebLanguageProvider';
 import { DEFAULT_DESCRIPTION, DEFAULT_OG_IMAGE, DEFAULT_TITLE, SITE_NAME, SITE_ORIGIN } from '../lib/seo';
 
 export const viewport: Viewport = {
@@ -72,6 +73,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className="dark">
       <body className="bg-[#050505] text-white antialiased selection:bg-cyan-400/25 selection:text-white">
         <AuthProvider>{children}</AuthProvider>
+        <WebLanguageProvider />
         <PwaRegister />
         <CookieConsent />
       </body>

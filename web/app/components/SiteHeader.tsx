@@ -48,6 +48,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { ClipperLogo } from './ClipperLogo';
+import { LanguageSwitcher } from '@studio/components/LanguageSwitcher';
 import { useAuth } from './AuthProvider';
 import { normalizePlan, planLabel } from '../lib/authClient';
 import { CLIPEX_FREE } from '../lib/freeMode';
@@ -290,6 +291,7 @@ export function SiteHeader() {
             </div>
           </nav>
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <LanguageSwitcher compact />
             {loading ? (
               <div
                 aria-hidden="true"
