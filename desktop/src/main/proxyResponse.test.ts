@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { forwardProxyResponse, proxyCancellation } from './proxyResponse';
+import { forwardProxyResponse, privateApiHeaders, privateApiResponse, proxyCancellation } from './proxyResponse';
 
 it('forwards partial media range metadata and cancels the upstream stream when the consumer stops', async () => {
   const renderer = new AbortController();
@@ -31,7 +31,8 @@ it('forwards request cancellation to net.fetch signal and preserves JSON/auth re
     status: 200, headers: { 'Set-Cookie': 'synthetic=only; HttpOnly', 'Cache-Control': 'no-store' },
   }), upstream);
   expect(result.status).toBe(200);
-  expect(result.headers.get('cache-control')).toBe('no-store');
+  expect(result.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+  expect(result.headers.get('vary')).toBe('Cookie, Authorization');
   expect(result.headers.get('set-cookie')).toContain('synthetic=only');
   expect(await result.json()).toEqual({ ok: true });
   const pending = proxyCancellation(renderer.signal);
@@ -43,5 +44,30 @@ it('forwards request cancellation to net.fetch signal and preserves JSON/auth re
 it('preserves empty HEAD/204 response status and headers', () => {
   const controller = new AbortController();
   const response = new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
-  expect(forwardProxyResponse(response, proxyCancellation(controller.signal))).toBe(response);
+  const result = forwardProxyResponse(response, proxyCancellation(controller.signal));
+  expect(result.status).toBe(204);
+  expect(result.body).toBeNull();
+  expect(result.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+});
+
+it('prevents a private partial response from being reused across accounts while preserving range metadata', () => {
+  const source = new Headers({
+    'Cache-Control': 'public, max-age=3600', Vary: 'Origin, cookie',
+    'Accept-Ranges': 'bytes', 'Content-Range': 'bytes 4-7/20', 'Content-Length': '4',
+  });
+  const headers = privateApiHeaders(source);
+  expect(headers.get('cache-control')).toBe('private, no-store, max-age=0');
+  expect(headers.get('vary')).toBe('Origin, cookie, Authorization');
+  expect(headers.get('content-range')).toBe('bytes 4-7/20');
+  expect(headers.get('content-length')).toBe('4');
+  expect(headers.get('accept-ranges')).toBe('bytes');
+  expect(source.get('cache-control')).toBe('public, max-age=3600');
+  expect(privateApiHeaders({ Vary: '*' }).get('vary')).toBe('*');
+});
+
+it('keeps failure responses private and no-store without replacing their status or body', async () => {
+  const result = privateApiResponse(Response.json({ detail: 'Project not found' }, { status: 404 }));
+  expect(result.status).toBe(404);
+  expect(result.headers.get('cache-control')).toBe('private, no-store, max-age=0');
+  expect(await result.json()).toEqual({ detail: 'Project not found' });
 });

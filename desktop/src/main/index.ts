@@ -52,7 +52,7 @@ async function main(): Promise<void> {
   nativeTheme.themeSource = 'dark';
   app.setAppUserModelId('app.clipper.desktop');
 
-  installAppProtocol(join(__dirname, '..', 'renderer'));
+  await installAppProtocol(join(__dirname, '..', 'renderer'));
 
   if (app.isPackaged && !(await ensureEngine())) {
     app.quit();
