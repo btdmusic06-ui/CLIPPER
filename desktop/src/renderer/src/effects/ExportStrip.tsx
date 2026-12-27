@@ -127,9 +127,10 @@ export function ExportStrip({ effect, params, output, busy, onNotify }: { effect
   const ready = Boolean(path) || !rendered;
   const rendering = progress !== null;
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2.5" data-effect-export-strip>
       <div
         draggable={ready}
+        data-effect-export-preview
         onPointerDown={() => {
           // Looks and sounds are ready in a moment, so they are only written once they are picked up.
           if (!rendered) {
@@ -143,7 +144,7 @@ export function ExportStrip({ effect, params, output, busy, onNotify }: { effect
       >
         <div className="relative min-w-0 flex-1 bg-[#15171b]" data-true-color>
           <canvas ref={strip} width={CELLS * CELL} height={HEIGHT} className="h-full w-full" />
-          {ready ? null : <div className="absolute inset-y-0 right-0 bg-black/75" style={{ left: `${(progress ?? 0) * 100}%` }} />}
+          {ready ? null : <div data-effect-export-progress className="absolute inset-y-0 right-0 bg-black/75" style={{ left: `${(progress ?? 0) * 100}%` }} />}
           {rendering ? (
             <span role="status" className="absolute inset-0 grid place-items-center text-sm font-medium tabular-nums text-white [text-shadow:0_1px_3px_#000]">
               {Math.round(progress * 100)}%
@@ -151,7 +152,7 @@ export function ExportStrip({ effect, params, output, busy, onNotify }: { effect
           ) : null}
         </div>
         {ready ? (
-          <div className="grid w-7 place-items-center bg-orange-400 text-black">
+          <div data-effect-export-grip className="grid w-7 place-items-center bg-orange-400 text-black">
             <GripVertical className="h-4 w-4" />
           </div>
         ) : null}

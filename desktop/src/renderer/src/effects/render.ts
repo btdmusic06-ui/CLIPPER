@@ -157,6 +157,47 @@ export class EffectRenderer {
     return out;
   }
 
+  /** Apply the same exported LUT to an existing editor canvas; straight-alpha top-down output. */
+  gradeCanvasPixels(source: HTMLCanvasElement, params: Params): Uint8Array<ArrayBuffer> {
+    const { gl } = this, { width, height } = source;
+    if (gl.isContextLost()) throw new Error('The graphics card reset. Try again.');
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.footageTexture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_3D, this.lutTexture);
+    const key = settingsHash(params);
+    if (key !== this.lutKey) {
+      gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB8, LUT_SIZE, LUT_SIZE, LUT_SIZE, 0, gl.RGB, gl.UNSIGNED_BYTE,
+        Uint8Array.from(buildLut(params), value => Math.round(value * 255)));
+      this.lutKey = key;
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    if (this.size !== `${width}x${height}`) {
+      gl.bindTexture(gl.TEXTURE_2D, this.assetTexture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      this.size = `${width}x${height}`;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.target);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.assetTexture, 0);
+    const { program, uniform } = this.program('editor-grade', `
+      uniform sampler2D uFootage; uniform highp sampler3D uLut;
+      void main(){ vec4 c=texture(uFootage,vUv); float n=float(textureSize(uLut,0).x);
+        outColor=vec4(texture(uLut,c.rgb*(n-1.)/n+.5/n).rgb,c.a); }
+    `);
+    gl.useProgram(program);
+    gl.viewport(0,0,width,height);
+    gl.uniform1f(uniform('uFlip'),0);
+    gl.uniform1i(uniform('uFootage'),1);
+    gl.uniform1i(uniform('uLut'),2);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    const out = new Uint8Array(width*height*4);
+    gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,out);
+    if (gl.getError() !== gl.NO_ERROR) throw new Error('Could not render the editor look.');
+    return out;
+  }
+
   /** The effect over footage, drawn to this renderer's canvas. */
   preview(options: PreviewOptions, width: number, height: number): HTMLCanvasElement {
     const { gl } = this;

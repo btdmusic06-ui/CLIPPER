@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EFFECTS, KINDS, searchEffects } from './catalog';
+import { EFFECTS, KINDS, NEW_EFFECT_IDS, searchEffects } from './catalog';
 import { fileKey } from './exporter';
 import { readLibrary, savedEffects } from './library';
 import { buildLut, cubeFile, gradeColor, LUT_SIZE } from './looks';
@@ -34,6 +34,20 @@ describe('effect catalogue', () => {
         if (param.type === 'choice') expect(param.options, effect.id).toContain(value);
       }
     }
+  });
+
+  it('has a distinct 40-effect original expansion in all five shelves', () => {
+    const expected = { transitions: 45, overlays: 41, looks: 30, sounds: 35, titles: 27 };
+    const newCounts = { transitions: 9, overlays: 7, looks: 8, sounds: 8, titles: 8 };
+    expect(NEW_EFFECT_IDS.size).toBe(40);
+    for (const { id } of KINDS) {
+      expect(EFFECTS.filter(effect => effect.kind === id)).toHaveLength(expected[id]);
+      expect(EFFECTS.filter(effect => effect.kind === id && NEW_EFFECT_IDS.has(effect.id))).toHaveLength(newCounts[id]);
+    }
+    const pack = EFFECTS.filter(effect => NEW_EFFECT_IDS.has(effect.id));
+    expect(new Set(pack.map(effect => effect.id)).size).toBe(pack.length);
+    expect(searchEffects(pack, 'paper').map(effect => effect.name)).toContain('Ripped Paper');
+    expect(searchEffects(pack, 'prism').map(effect => effect.name)).toContain('Prism Reflections');
   });
 
   it('uses every program it ships', () => {

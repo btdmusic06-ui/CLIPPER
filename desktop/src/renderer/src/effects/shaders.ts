@@ -93,6 +93,82 @@ export const TRANSITION_SHADERS: Record<string, string> = {
     return cover(r*.45+q*.55,(1.-r)*.45+q*.55,t); }`,
   spiral: `vec4 asset(vec2 uv,float t){ vec2 p=centered(uv); float r=length(p)/length(vec2(aspect(),1.)*.5); float a=atan(p.y,p.x)/TAU;
     float d=fract(a+r*2.*uScale); return cover(d*.6+(1.-r)*.4,d*.6+r*.4,t); }`,
+  'paper-rip': `vec4 asset(vec2 uv,float t){
+    vec2 p=centered(uv); float q=along(p); float x=across(p)*8.*uScale;
+    float tear=fbm(vec2(x*1.1,uSeed*.23))*.23 + vnoise(vec2(x*9.,7.))*.045;
+    float d=clamp((q+tear-.04)/1.23,0.,1.); vec4 c=cover(d,1.-d,t);
+    float a=smoothstep(0.,.42,t), b=smoothstep(.58,1.,t);
+    float boundary=min(abs(a-d),abs(b-(1.-d))); float edge=exp(-boundary*90.);
+    float fiber=fbm(vec2(x*35.,q*220.)); float crinkle=fbm(p*19.*uScale);
+    c.rgb=mix(c.rgb,uC2,edge*(.5+.5*uAmount)); c.rgb*=.87+.10*crinkle+.07*fiber;
+    return c; }`,
+  'prism-sweep': `vec4 asset(vec2 uv,float t){
+    vec2 p=centered(uv); float q=along(p); float bend=sin(across(p)*3.2*uScale+uSeed*.23)*.12;
+    float d=(q+bend+.12)/1.24; vec4 c=cover(d,1.-d,t);
+    float focus=t<.5?smoothstep(0.,.42,t):1.-smoothstep(.58,1.,t);
+    float edge=exp(-pow((d-focus)*12.,2.));
+    vec3 spectral=.55+.45*cos(TAU*(vec3(.0,.32,.66)+d*4.5+across(p)*uScale));
+    c.rgb=mix(c.rgb,mix(uC2,spectral,.55),edge*(.5+.45*uAmount));
+    c.rgb=mix(c.rgb,vec3(1.),exp(-pow((d-focus)*45.,2.))*.55);
+    return c; }`,
+  'aperture-blade': `vec4 asset(vec2 uv,float t){
+    vec2 p=centered(uv); float sides=clamp(floor(6.*uScale),4.,12.);
+    float angle=atan(p.y,p.x)+radians(uAngle)+uSeed*.035+(t-.5)*.8;
+    float sector=TAU/sides; float facet=fract(angle/sector+.5);
+    float r=length(p)*cos((facet-.5)*sector)/(.5*length(vec2(aspect(),1.)));
+    float d=clamp(1.-r,0.,1.); vec4 c=cover(d,r,t);
+    float metal=.3+.65*abs(sin((facet+.08)*PI)); float seam=1.-smoothstep(.0,.026,min(facet,1.-facet));
+    c.rgb=mix(c.rgb,uC2,(seam*.7+.2*metal)*uAmount);
+    c.rgb*=.52+.48*metal; return c; }`,
+  'frost-growth': `vec4 asset(vec2 uv,float t){
+    vec2 p=centered(uv); vec2 origin=dir()*.28; vec2 r=p-origin;
+    float angle=atan(r.y,r.x); float branch=abs(cos(angle*3.+uSeed*.15));
+    float n=fbm(p*7.*uScale); float fractal=pow(branch,8.)*(.25+.75*vnoise(p*15.*uScale));
+    float d=clamp(length(r)/(.8*length(vec2(aspect(),1.)))-fractal*.25+n*.13,0.,1.);
+    vec4 c=cover(d,1.-d,t); float ice=step(.73,fbm(p*65.*uScale));
+    c.rgb=mix(c.rgb,uC2,clamp(fractal*.65+ice*.35*uAmount,0.,1.)); return c; }`,
+  'silk-fold': `vec4 asset(vec2 uv,float t){
+    vec2 p=centered(uv); float q=along(p); float x=across(p);
+    float fold=sin(x*14.*uScale+.8*sin(q*8.+uSeed*.15)+t*2.);
+    float r=(q+.13*fold+.13)/1.26; vec4 c=cover(r,1.-r,t);
+    float sheen=pow(max(0.,.5+.5*cos(x*14.*uScale+.8*sin(q*8.+uSeed*.15)+t*2.)),4.);
+    float waves=.65+.35*cos(x*14.*uScale+t*2.+q*.7);
+    c.rgb=mix(c.rgb,uC2,sheen*(.3+.65*uAmount)); c.rgb*=waves; return c; }`,
+  'film-splice': `vec4 asset(vec2 uv,float t){
+    vec2 p=centered(uv); float q=along(p); float w=across(p);
+    float cell=fract(w*9.*uScale+uSeed*.17); float hole=step(.25,cell)*(1.-step(.75,cell));
+    float sprocket=(1.-smoothstep(.025,.065,min(q,1.-q)))*hole;
+    float d=clamp(q*.92+.04+sin(w*9.+uSeed)*.03,0.,1.); vec4 c=cover(d,1.-d,t);
+    float glowline=exp(-pow((q-(t<.5?t*2.:2.-t*2.))*14.,2.));
+    float grit=h21(floor(uv*uRes*vec2(.4,.42)))*.1;
+    c.rgb=mix(c.rgb,uC2,clamp((sprocket*.55+glowline*.75)*uAmount,0.,1.)); c.rgb*=.87+grit; return c; }`,
+  'foam-front': `vec4 asset(vec2 uv,float t){
+    vec2 p=centered(uv); float q=along(p); float a=across(p);
+    float swell=.12*sin(a*8.*uScale+uSeed*.31)+.06*fbm(p*14.*uScale);
+    float d=(q+swell+.18)/1.36; vec4 c=cover(d,1.-d,t);
+    float phase=t<.5?smoothstep(0.,.42,t):1.-smoothstep(.58,1.,t);
+    float lace=fbm(p*49.*uScale+uSeed*.11);
+    float foam=exp(-pow((d-phase)*11.,2.))*smoothstep(.25,.68,lace);
+    c.rgb=mix(c.rgb,uC2,clamp(foam*(.45+.7*uAmount),0.,1.));
+    c.rgb*=.88+.12*sin(p.x*11.+p.y*7.+t*4.); return c; }`,
+
+  'defocus-veil': `vec4 asset(vec2 uv,float t){
+    vec2 p=centered(uv); float q=along(p); float softgrain=fbm(p*2.*uScale);
+    float d=clamp(q*.7+softgrain*.3,0.,1.); vec4 c=cover(d,1.-d,t);
+    vec3 col=vec3(0.); float sum=0.;
+    for(int i=0;i<7;i++){float j=float(i);vec2 o=(h22(vec2(j,9.))-.5)*vec2(aspect(),1.);
+      float r=(.13+.10*h11(j))*uScale;float g=exp(-dot(p-o,p-o)/(r*r*(.4+uSoft)));
+      col+=mix(uC1,uC2,h11(j+6.))*g;sum+=g;}
+    c.rgb=mix(c.rgb,col/max(sum,.001),clamp(sum*.55*uAmount,0.,.9));
+    return c; }`,
+  'radial-rush': `vec4 asset(vec2 uv,float t){
+    vec2 p=centered(uv)-dir()*.04;float r=length(p)/(.55*length(vec2(aspect(),1.)));
+    float a=atan(p.y,p.x)/TAU;float angular=floor((a+.5)*max(16.,floor(130.*uScale)));
+    float streak=h11(angular+uSeed);float d=clamp((1.-r)*.65+streak*.35,0.,1.);
+    vec4 c=cover(d,1.-d,t);float streakLong=pow(max(0.,cos(r*11.-t*8.+streak*4.)),3.);
+    c.rgb=mix(c.rgb,uC2,clamp(streakLong*pow(streak,4.)*uAmount,0.,1.));
+    c.rgb*=.72+.28*streak;return c; }`,
+
 };
 
 export const OVERLAY_SHADERS: Record<string, string> = {
@@ -169,6 +245,75 @@ export const OVERLAY_SHADERS: Record<string, string> = {
       n+=.5+.5*sin(a*17.*uScale+sin(ph)*1.3+uSeed); n*=.5+.5*sin(a*29.*uScale-cos(ph)*1.1); n+=.35*(.5+.5*sin(a*7.*uScale+sin(ph+1.)*.8)); float f=exp(-length(q)*1.25); return glow(mix(uC2,uC1,f)*n*f*1.7*uAmount); }`,
   lines: `vec4 asset(vec2 uv,float t){ vec2 p=centered(uv); float k=floor(uFrame/2.); float a=(atan(p.y,p.x)/TAU+.5)*floor(110.*uScale); float id=floor(a); float r=length(p)/length(vec2(aspect(),1.)*.5);
       float on=step(1.-uAmount*.6,h21(vec2(id,k))); float start=.42+.4*h21(vec2(id+5.,k)); float w=smoothstep(start,1.1,r)*.5; return vec4(uC1,on*(1.-smoothstep(w*.75,w+.0001,abs(fract(a)-.5)))*step(start,r)); }`,
+  aurora: `vec4 asset(vec2 uv,float t){
+    vec2 p=centered(uv); vec2 d=dir(); p=mat2(d.x,d.y,-d.y,d.x)*p;
+    float phase=TAU*t*uCycles+uSeed*.13; vec3 c=vec3(0.);
+    for(int i=0;i<4;i++){ float j=float(i);
+      float wave=.16*sin(p.x*(3.+j*.8)+phase+j*1.6)+.05*sin(p.x*8.-phase+j);
+      float band=abs(p.y-.33+j*.065-wave);
+      float width=mix(.018,.072,uSoft)*uScale;
+      float plume=exp(-band/width)*(.45+.55*fbm(vec2(p.x*10.+sin(phase),p.y*2.+j)));
+      c+=mix(uC1,uC2,j/3.)*plume*(.63+.15*sin(phase+j)); }
+    return glow(c*uAmount*1.75); }`,
+  caustics: `vec4 asset(vec2 uv,float t){
+    vec2 p=centered(uv)*9.*uScale; float a=TAU*t*uCycles+uSeed*.19; vec2 f=p+vec2(sin(a),cos(a))*.32;
+    vec2 cell=floor(f); float first=10.,second=10.;
+    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 id=cell+vec2(x,y);
+      vec2 loc=id+.5+.35*sin(a+TAU*h22(id)); float k=length(loc-f);
+      if(k<first){second=first;first=k;}else second=min(second,k);}
+    float ridge=exp(-pow((second-first)/mix(.035,.18,uSoft),2.));
+    float fine=.55+.45*vnoise(p*1.4+sin(a)); return glow(mix(uC1,uC2,fine)*ridge*fine*uAmount*.78); }`,
+  condensation: `vec4 asset(vec2 uv,float t){
+    vec2 p=centered(uv); vec4 c=vec4(uC1,0.);
+    for(int i=0;i<48;i++){ float j=float(i); if(j>48.*uAmount) break;
+      float z=h11(j+14.); float life=fract(h11(j+24.)-t*floor(1.+z*2.)*uCycles);
+      vec2 o=vec2((h11(j+34.)-.5)*aspect()*1.08,life*1.1-.55);
+      float r=(.007+.025*z*z)*uScale; vec2 q=(p-o)/vec2(r,r*1.4); float rr=length(q);
+      float ring=exp(-pow((rr-.83)/mix(.05,.2,uSoft),2.));
+      float glint=exp(-dot(q-vec2(-.35,.42),q-vec2(-.35,.42))*11.);
+      float trail=exp(-abs(q.x)*8.)*smoothstep(.8,2.1,q.y)*(1.-smoothstep(2.2,4.5,q.y));
+      c=over(vec4(mix(uC2,uC1,glint+.2),clamp(ring*.36+glint*.65+trail*.10,0.,1.)*(.45+.55*z)),c);}
+    return c; }`,
+  'prism-reflections': `vec4 asset(vec2 uv,float t){
+    vec2 p=centered(uv); vec2 d=dir(); p=mat2(d.x,d.y,-d.y,d.x)*p;
+    float a=TAU*t*uCycles+uSeed*.19; vec3 col=vec3(0.);
+    for(int i=0;i<6;i++){ float j=float(i); float x=-.27+j*.105+.15*sin(a+j*.6);
+      float w=(.012+j*.006+uSoft*.045)*uScale;
+      float strip=exp(-pow((p.x-x-.15*p.y)/w,2.))*exp(-pow((p.y+.15*sin(a+j))/.62,2.));
+      vec3 spectrum=.55+.45*cos(TAU*(vec3(.02,.35,.68)+j*.16));
+      col+=mix(mix(uC1,uC2,j/5.),spectrum,.4)*strip*(.40+.18*sin(a+j)); }
+    return glow(col*uAmount*.8); }`,
+  fireworks: `vec4 asset(vec2 uv,float t){
+    vec2 p=centered(uv); vec3 total=vec3(0.);
+    for(int i=0;i<4;i++){ float j=float(i); float life=fract(t*uCycles+j*.27+h11(j));
+      vec2 o=vec2((h11(j+9.)-.5)*aspect()*.76,(h11(j+45.)-.5)*.56);
+      vec2 q=p-o; float ring=.015+life*.30*uScale; float angle=atan(q.y,q.x);
+      float rays=abs(cos(angle*(11.+floor(h11(j+3.)*9.))+j));
+      float spokes=pow(rays,18.); float radius=length(q); float glowWidth=mix(.005,.035,uSoft);
+      float m=exp(-pow((radius-ring)/glowWidth,2.))*spokes;
+      float tail=exp(-pow((radius-ring*.7)/(glowWidth*2.),2.))*pow(rays,10.)*.24;
+      float fade=smoothstep(.0,.08,life)*(1.-smoothstep(.42,.95,life));
+      total+=mix(uC1,uC2,h11(j+12.))*(m+tail)*fade;}
+    return glow(total*uAmount); }`,
+  pollen: `vec4 asset(vec2 uv,float t){
+    vec2 p=centered(uv); vec4 c=vec4(uC1,0.);
+    for(int i=0;i<75;i++){ float j=float(i); if(j>75.*uAmount) break;
+      float z=h11(j+3.); float ph=TAU*(t*uCycles+h11(j+7.));
+      vec2 o=vec2((h11(j+2.)-.5)*aspect()*1.17+.08*sin(ph),fract(h11(j+9.)+t*uCycles)*1.3-.65);
+      float r=(.002+.008*z)*uScale; float d=length(p-o)/r;
+      float dotm=1.-smoothstep(mix(.4,.05,uSoft),1.2,d);
+      float halo=exp(-d*d*.16)*uSoft*.28;
+      c=over(vec4(mix(uC2,uC1,z),clamp(dotm*.8+halo,0.,1.)*(.4+.6*z)),c);}
+    return c; }`,
+  'holo-waves': `vec4 asset(vec2 uv,float t){
+    vec2 p=centered(uv); float ph=TAU*t*uCycles+uSeed*.23;
+    float a=sin((p.x*6.+p.y*13.)*uScale+ph)*.08;
+    float b=sin((p.x*10.-p.y*8.)*uScale-ph)*.06;
+    float field=p.y+a+b; float band=abs(sin(field*43.*uScale+ph));
+    float luminous=exp(-pow(band/mix(.045,.3,uSoft),2.));
+    float nodes=.35+.65*pow(.5+.5*sin(p.x*11.+p.y*7.+ph),2.);
+    return glow(mix(uC1,uC2,nodes)*luminous*nodes*uAmount*.65); }`,
+
 };
 
 /** Demo footage and the final preview picture: footage, then the look, then the effect on top. */
