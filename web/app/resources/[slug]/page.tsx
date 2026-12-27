@@ -9,27 +9,28 @@ import {
   HelpCenterView,
   LearningCenterView,
 } from '../../components/resources/ResourceViews';
+import { buildPublicMetadata } from '../../../lib/seo';
 
 const META: Record<string, { title: string; description: string }> = {
   'customer-stories': {
-    title: 'Customer stories & workflow blueprints · CLIPEX',
+    title: 'Customer Stories & Workflow Blueprints',
     description: 'Reproducible local CLIPEX workflows across Creators, Agencies, Podcasters, E-commerce, Real estate, and Church.',
   },
   blog: {
-    title: 'Blog · CLIPEX',
+    title: 'Engineering Blog',
     description: 'Technical guides on Faster-Whisper, libass captions, OpenCV active-speaker reframing, FCPXML 1.9, and local FFmpeg polish.',
   },
   'learning-center': {
-    title: 'Learning center · CLIPEX',
+    title: 'Learning Center',
     description: 'Step-by-step video walkthroughs and quickstart checklists for CLIPEX Studio.',
   },
   'help-center': {
-    title: 'Help center · CLIPEX',
+    title: 'Help Center',
     description: 'Searchable documentation for local setup, Studio Editor, Reframe, Brand Kit, Export to XML, API/MCP readiness, and troubleshooting.',
   },
   changelog: {
-    title: 'Product changelog · CLIPEX',
-    description: 'Transparent timeline of live CLIPEX v7 releases and upcoming roadmap work.',
+    title: 'Product Changelog',
+    description: 'Transparent timeline of live CLIPEX releases and upcoming roadmap work.',
   },
 };
 
@@ -40,8 +41,12 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const info = META[slug];
-  if (!info) return { title: 'Resources · CLIPEX' };
-  return info;
+  if (!info) return { title: 'Resources' };
+  return buildPublicMetadata({
+    title: info.title,
+    description: info.description,
+    path: `/resources/${slug}`,
+  });
 }
 
 export default async function ResourcePage({ params }: { params: Promise<{ slug: string }> }) {

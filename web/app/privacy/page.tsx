@@ -1,9 +1,12 @@
+import type { Metadata } from 'next';
 import { Kicker, PageShell } from '../components/PageShell';
+import { buildPublicMetadata } from '../../lib/seo';
 
-export const metadata = {
-  title: 'Privacy Policy — CLIPEX',
+export const metadata: Metadata = buildPublicMetadata({
+  title: 'Privacy Policy',
   description: 'How CLIPEX collects, protects, retains, exports, and deletes your account and video data.',
-};
+  path: '/privacy',
+});
 
 function PolicyLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (

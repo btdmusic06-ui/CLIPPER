@@ -1,9 +1,12 @@
+import type { Metadata } from 'next';
 import { Kicker, PageShell } from '../components/PageShell';
+import { buildPublicMetadata } from '../../lib/seo';
 
-export const metadata = {
-  title: 'Terms of Service — CLIPEX',
+export const metadata: Metadata = buildPublicMetadata({
+  title: 'Terms of Service',
   description: 'Terms governing use of the CLIPEX AI video clipping and editing platform.',
-};
+  path: '/terms',
+});
 
 export default function TermsPage() {
   return (

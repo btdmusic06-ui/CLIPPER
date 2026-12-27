@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { ActionFeatureStrip } from './components/ActionFeatureStrip';
 import { EditorPreview } from './components/EditorPreview';
 import { FaqList, type FaqItem } from './components/FaqList';
@@ -14,6 +15,26 @@ import { StickyWorkflowSection } from './components/StickyWorkflowSection';
 import { TeamsBentoSection } from './components/TeamsBentoSection';
 import { VideoShowcaseCarousel } from './components/VideoShowcaseCarousel';
 import styles from './components/homepage-motion.module.css';
+import { DEFAULT_DESCRIPTION, DEFAULT_OG_IMAGE, DEFAULT_TITLE, SITE_NAME, SITE_ORIGIN, serializeJsonLd } from '../lib/seo';
+
+export const metadata: Metadata = {
+  alternates: { canonical: '/' },
+  openGraph: {
+    type: 'website',
+    siteName: SITE_NAME,
+    locale: 'en_US',
+    url: '/',
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    images: [DEFAULT_OG_IMAGE],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    images: [DEFAULT_OG_IMAGE.url],
+  },
+};
 
 const HOME_FAQS: FaqItem[] = [
   {
@@ -38,9 +59,46 @@ const HOME_FAQS: FaqItem[] = [
   },
 ];
 
+const HOME_STRUCTURED_DATA = serializeJsonLd({
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      '@id': `${SITE_ORIGIN}/#organization`,
+      name: SITE_NAME,
+      url: SITE_ORIGIN,
+      logo: `${SITE_ORIGIN}/brand/icon-512.png`,
+      sameAs: [
+        'https://github.com/btdmusic06-ui/CLIPPER',
+        'https://github.com/btdmusic06-ui/CLIPPER-download',
+      ],
+    },
+    {
+      '@type': 'WebSite',
+      '@id': `${SITE_ORIGIN}/#website`,
+      name: SITE_NAME,
+      url: SITE_ORIGIN,
+      description: DEFAULT_DESCRIPTION,
+      publisher: { '@id': `${SITE_ORIGIN}/#organization` },
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: HOME_FAQS.map((item) => ({
+        '@type': 'Question',
+        name: item.q,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.a,
+        },
+      })),
+    },
+  ],
+});
+
 export default function HomePage() {
   return (
     <div className="site-ui relative min-h-screen overflow-x-clip bg-[#07080d] text-white">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: HOME_STRUCTURED_DATA }} />
       <link rel="preload" href="/fonts/Archivo-Variable.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       <SiteHeader />
       <main className="marketing-main home-marketing relative z-0">
