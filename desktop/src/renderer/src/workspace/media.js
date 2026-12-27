@@ -127,6 +127,23 @@ export class Mixer {
     if (this.ctx.state !== 'running') this.ctx.resume().catch(() => this.error('Click Play to allow sound.'));
     for (const entry of this.players.values()) this.connect(entry);
   }
+  primeCapture() {
+    // A paused or image-only timeline has no active media input. Keep the
+    // recording audio track clocked with exact zero-valued samples, without
+    // routing sound to the speakers or altering the source mix.
+    this.prime();
+    const silence = this.ctx.createConstantSource();
+    silence.offset.value = 0;
+    silence.connect(this.capture);
+    silence.start();
+    let closed = false;
+    return () => {
+      if (closed) return;
+      closed = true;
+      try { silence.stop(); } catch {}
+      silence.disconnect();
+    };
+  }
   connect(entry) {
     if (entry.source || !this.ctx) return;
     const a = this.ctx,
@@ -188,7 +205,7 @@ export class Mixer {
     for (const c of files) {
       signal.throwIfAborted();
       const asset = assets[c.asset];
-      if (!asset) throw Error('Missing media. Replace it before exporting.');
+      if (!asset || asset.missing) throw Error('Missing media. Relink or remove it before exporting.');
       if (asset.kind === 'image') {
         await prepareImage(asset.src);
         continue;
@@ -213,7 +230,7 @@ export class Mixer {
     if (this.output) this.output.gain.value = muted ? 0 : 1;
     for (const c of [...sequence(p), ...p.layers]) {
       const a = assets[c.asset];
-      if (!a || p.hidden[lane(c)] || t < c.start - 1.6 || t >= finish(c) + 0.3) continue;
+      if (!a || a.missing || p.hidden[lane(c)] || t < c.start - 1.6 || t >= finish(c) + 0.3) continue;
       if (a.kind === 'image') {
         imageFor(a.src);
         continue;

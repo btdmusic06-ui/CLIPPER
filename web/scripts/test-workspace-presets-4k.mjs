@@ -30,7 +30,7 @@ import {
   title,
   applyTemplateStyle,
   ratios,
-} from '../app/studio/workspace/model.js';
+} from '../../desktop/src/renderer/src/workspace/model.js';
 import {
   EXPORT_RESOLUTIONS,
   EXPORT_FPS_OPTIONS,
@@ -48,12 +48,14 @@ import {
   selectExportMimeTypes,
   selectBestExportMime,
   describeCodec,
-} from '../app/studio/workspace/exportConfig.js';
+} from '../../desktop/src/renderer/src/workspace/exportConfig.js';
 
 const library = new URL('../../desktop/src/renderer/src/lib/', import.meta.url);
 const hook = registerHooks({
   resolve(id, context, next) {
     if (id.startsWith('@studio/lib/')) return next(new URL(id.slice(12) + '.ts', library).href);
+    if (context.parentURL?.includes('/workspace/') && id.startsWith('../lib/')) return next(id + '.ts');
+    if (context.parentURL?.includes('/workspace/') && id === '@fix-webm-duration/fix') return next(id, { ...context, parentURL: import.meta.url });
     if (context.parentURL?.startsWith(library.href)) {
       if (id.startsWith('./')) return next(id + '.ts');
       if (id === 'zod') return next(id, { ...context, parentURL: import.meta.url });
@@ -61,8 +63,8 @@ const hook = registerHooks({
     return next(id);
   },
 });
-const { checkRevision, canDirectExport, checkDirectExport, renderRevision } = await import('../app/studio/workspace/revision.js');
-const { makeCaptions } = await import('../app/studio/workspace/project.js');
+const { checkRevision, canDirectExport, checkDirectExport, renderRevision } = await import('../../desktop/src/renderer/src/workspace/revision.js');
+const { makeCaptions } = await import('../../desktop/src/renderer/src/workspace/project.js');
 hook.deregister();
 
 const DANGEROUS_PATTERN = /https?:\/\/|dangerouslySetInnerHTML|<script|javascript:|onerror\s*=|onload\s*=|<iframe|eval\(|new Function/i;

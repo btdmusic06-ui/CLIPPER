@@ -167,6 +167,54 @@ const PROGRAMS: Record<string, Program> = {
     const v = Math.sin(osc(0, 60 * pitch)) * 0.6 + Math.sin(osc(1, 120 * pitch)) * 0.3 + Math.sin(osc(2, 180 * pitch)) * 0.12 * tone;
     return [v + filt(0, noise(), 420, 0.7).low * 0.3, v + filt(1, noise(), 440, 0.7).low * 0.3];
   },
+  'fabric-sweep': ({ x, pitch, tone, noise, filt }) => {
+    const env = Math.sin(Math.PI * x) ** 1.7;
+    const h = (320 + 2100 * tone) * pitch * (1.1 + .6 * env);
+    const l = filt(0, noise(), h, 0.9).band + filt(1, noise(), h * .38, 0.7).low * .32;
+    const r = filt(2, noise(), h * 1.04, 0.9).band + filt(3, noise(), h * .32, .7).low * .32;
+    return [l * env * (1.1 - .3*x), r * env * (.8 + .3*x)];
+  },
+  'metal-latch': ({ t, pitch, tone, noise, osc, filt }) => {
+    const strike = decay(t, 90) + .64 * decay(t - .105, 120);
+    const ring = Math.sin(osc(0, 713*pitch)) * decay(t, 22) + Math.sin(osc(1, 1421*pitch)) * decay(t, 37) * .32;
+    return mono(filt(0, noise(), (1200+6000*tone)*pitch, 2).band * strike + ring * .32);
+  },
+  'air-release': ({ t, x, pitch, tone, noise, filt }) => {
+    const env = attack(t,.025) * (1-x) ** 2.4;
+    const cut = (1300+7000*tone) * pitch * (.25+.75*(1-x));
+    return [filt(0,noise(),cut,.9).band*env,filt(1,noise(),cut*1.14,.9).band*env];
+  },
+  'finger-snap': ({ t, pitch, tone, noise, filt }) => {
+    const snap=attack(t,.0018)*decay(t,140);
+    const slap=decay(t-.006,100)*.3;
+    const n=noise();
+    const dry=filt(0,n,(2200+5000*tone)*pitch,1.3).band;
+    return mono((dry*1.4+filt(1,n,590*pitch,.7).low*.55)*snap+dry*slap);
+  },
+  'glass-tap': ({ t, pitch, tone, noise, osc, filt }) => {
+    const click=filt(0,noise(),(2600+6500*tone)*pitch,1.6).band*decay(t,190)*.4;
+    const ring=Math.sin(osc(0,1873*pitch))*decay(t,13)+Math.sin(osc(1,2527*pitch))*decay(t,20)*.4+
+      Math.sin(osc(2,3979*pitch))*decay(t,42)*.2;
+    return mono((ring*.7+click)*attack(t,.001));
+  },
+  'reel-advance': ({ t, x, pitch, tone, noise, filt }) => {
+    const pulsed=t*(13+5*x); const phase=pulsed-Math.floor(pulsed);
+    const ratchet=Math.exp(-phase*15)*attack(phase,.035)*(1-x)**1.4;
+    const mechanical=filt(0,noise(),(750+3500*tone)*pitch,1.6).band;
+    return [mechanical*ratchet,filt(1,noise(),(850+3800*tone)*pitch,1.4).band*ratchet*.82];
+  },
+  'paper-crumple': ({ t, x, pitch, tone, noise, filt, random }) => {
+    const k=Math.floor(t*22); const local=t-k/22; const p=random[k%random.length]!;
+    const env=Math.sin(Math.PI*x)*(.16+.84*p)*decay(local,25+65*p);
+    const h=(1000+5800*tone)*pitch*(.6+.7*p); const n=noise();
+    return [filt(0,n,h,1.6).band*env,filt(1,noise(),h*.82,1.4).band*env];
+  },
+  'water-drop': ({ t, pitch, tone, noise, osc, filt }) => {
+    const body=Math.sin(osc(0,(810+420*decay(t,25))*pitch))*attack(t,.002)*decay(t,18);
+    const splash=filt(0,noise(),(1600+5400*tone)*pitch,1.3).band*decay(t-.012,75);
+    return [body*.65+splash*.48,body*.65+splash*.37];
+  },
+
 };
 
 export const SOUND_ENGINES = Object.keys(PROGRAMS);

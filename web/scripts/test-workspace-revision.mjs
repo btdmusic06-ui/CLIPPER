@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
-import { clip, audioClip, ratios, title } from '../app/studio/workspace/model.js';
+import { clip, audioClip, ratios, title } from '../../desktop/src/renderer/src/workspace/model.js';
 
 // Match Next's shared renderer aliases and run the actual API adapter against
 // an in-memory fetch stub. No server, account or media files are required.
@@ -9,6 +9,8 @@ const library = new URL('../../desktop/src/renderer/src/lib/', import.meta.url);
 const hook = registerHooks({
   resolve(id, context, next) {
     if (id.startsWith('@studio/lib/')) return next(new URL(id.slice(12) + '.ts', library).href);
+    if (context.parentURL?.includes('/workspace/') && id.startsWith('../lib/')) return next(id + '.ts');
+    if (context.parentURL?.includes('/workspace/') && id === '@fix-webm-duration/fix') return next(id, { ...context, parentURL: import.meta.url });
     if (context.parentURL?.startsWith(library.href)) {
       if (id.startsWith('./')) return next(id + '.ts');
       if (id === 'zod') return next(id, { ...context, parentURL: import.meta.url });
@@ -16,8 +18,8 @@ const hook = registerHooks({
     return next(id);
   },
 });
-const { nativeParts, checkRevision, renderRevision } = await import('../app/studio/workspace/revision.js');
-const { makeCaptions } = await import('../app/studio/workspace/project.js');
+const { nativeParts, checkRevision, renderRevision } = await import('../../desktop/src/renderer/src/workspace/revision.js');
+const { makeCaptions, compatibleRevision } = await import('../../desktop/src/renderer/src/workspace/project.js');
 hook.deregister();
 
 const session = {
@@ -141,4 +143,67 @@ test('a busy renderer can retry the same uploaded mix without consuming another 
   assert.equal((await renderRevision(session, project, 720, null, recorded)).result.revision, revision);
   assert.equal(uploads, 1);
   assert.equal(renders, 2);
+});
+
+test('all supported resolutions map to engine identifiers and enforce capability limits', async (t) => {
+  const full = { ...session, features: {...session.features,resolutions:['720p','1080p','1440p','4k']} };
+  assert.equal(checkRevision(full, project, 2160), '');
+  assert.notEqual(checkRevision({...full,features:{...full.features,resolutions:['720p','1080p']}},project,2160),'');
+  const fetch=t.mock.method(globalThis,'fetch',async (url,req)=>{
+    const payload=JSON.parse(req.body);
+    assert.equal(payload.resolution,'4k');
+    assert.equal(url,'/projects/test/clips/2/timeline');
+    return Response.json({revision,download});
+  });
+  assert.equal((await renderRevision(full,project,2160,nativeParts(full,project,assets))).result.revision,revision);
+  assert.equal(fetch.mock.callCount(),1);
+});
+
+test('effect recipe properties force the actual layered capture route',()=>{
+  for (const key of ['transitionRecipe','overlayRecipe','lookRecipe']) {
+    assert.equal(nativeParts(session,{...project,clips:[{...project.clips[0],[key]:{id:'recipe',params:{}}}]},assets),null);
+  }
+});
+
+test('source-baked captions are preserved unless the user explicitly adds another layer',async()=>{
+  const existing={...session,source:{...session.source,source_has_captions:true},cues:[{start:11,end:13,text:'Actual words'}]};
+  const draft={...project,captions:{keywords:false}};
+  await assert.rejects(makeCaptions(draft,existing),/burned into/);
+  const added=await makeCaptions({...draft,captions:{...draft.captions,addOverBaked:true}},existing);
+  assert.equal(added.layers[0].text,'Actual words');
+});
+
+test('compatible prior source/media revisions reopen with exact source and output clocks',()=>{
+  const base={...session,source:{...session.source,words:[]},initial:{...project,captions:{}}};
+  const item={revision,revisionSpec:{editor_draft:{segments:[{start:11,end:14,speed:1.5,audio_gain_db:-3}],audio_tracks:[{asset_id:music.assetId,start:0,end:1,timeline_start:.5,speed:1,gain_db:-6,fade_in_s:0,fade_out_s:0}],ratio:'9:16',caption_mode:'source',transition:'cut'}}};
+  const media={...assets,['asset-'+music.assetId]:{...music,id:'asset-'+music.assetId}};
+  const restored=compatibleRevision(base,item,media);
+  assert(restored);assert.equal(restored.clips[0].in,1);assert.equal(restored.clips[0].span,3);
+  assert.equal(restored.clips[0].speed,1.5);assert.equal(restored.clips[0].volume,-3);
+  assert.equal(restored.layers[0].start,.5);assert.equal(restored.layers[0].span,1);assert.equal(restored.layers[0].volume,-6);
+  for(const incompatible of [{caption_mode:'generate'},{transition:'fade'},{audio:{source_regions:[]}}]){
+    assert.equal(compatibleRevision(base,{...item,revisionSpec:{editor_draft:{...item.revisionSpec.editor_draft,...incompatible}}},media),null);
+  }
+});
+
+test('incomplete layered capture cannot create a final revision', async(t)=>{
+  const fetch=t.mock.method(globalThis,'fetch',async(url)=>{
+    assert.equal(url,'/projects/test/editor-assets','must not send a timeline render for short capture');
+    return Response.json({id:'c'.repeat(32),kind:'video',name:'test-mix.mp4',width:720,height:1280,bytes:9,has_audio:true,duration:4.85,preview_url:'/projects/test/editor-assets/'+'c'.repeat(32)+'/media'});
+  });
+  await assert.rejects(renderRevision({...session},project,720,null,new Blob(['synthetic'],{type:'video/mp4'})),/incomplete capture/);
+  assert.equal(fetch.mock.callCount(),1);
+});
+test('only modern editor renders and standalone Effects is absent from the main sidebar',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const root=new URL('../../desktop/src/renderer/src/',import.meta.url);
+  const app=readFileSync(new URL('App.tsx',root),'utf8');
+  const sidebar=readFileSync(new URL('components/StudioSidebar.tsx',root),'utf8');
+  const library=readFileSync(new URL('workspace/Library.jsx',root),'utf8');
+  assert.match(app,/import\('\.\/workspace\/Workspace'\)/);
+  assert.doesNotMatch(app,/import\('\.\/views\/(Editor|EffectsView)'\)/);
+  assert.doesNotMatch(sidebar,/targetView:\s*'effects'/);
+  assert.match(app,/Effects in your editor/);
+  assert.match(library,/RecipeLibrary/);
+  assert.match(library,/\['Effects', 'Sparkles'\]/);
 });

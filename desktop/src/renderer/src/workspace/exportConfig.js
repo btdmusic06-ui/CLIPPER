@@ -166,10 +166,11 @@ const HIGH_RES_MIMES = [
 ];
 
 const STANDARD_RES_MIMES = [
-  'video/mp4;codecs=avc1.64002a,mp4a.40.2', // H.264 High L4.2 (1080p60)
-  'video/mp4;codecs=avc1.420028,mp4a.40.2', // H.264 Baseline L4.0
-  'video/webm;codecs=vp9,opus',
   'video/webm;codecs=vp8,opus',
+  'video/webm;codecs=vp9,opus',
+  'video/mp4;codecs=avc1.64002a,mp4a.40.2', // H.264 High L4.2
+  'video/mp4;codecs=avc1.420028,mp4a.40.2', // H.264 Baseline
+
   'video/mp4',
   'video/webm',
 ];

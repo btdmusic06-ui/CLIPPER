@@ -3198,3 +3198,17 @@ kbd {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+/* Native effect-asset export actions live within the editor's shadow root;
+   the standalone application's utility stylesheet cannot cross that boundary. */
+.recipe-asset-export [data-effect-export-strip] {display:grid;gap:8px;min-width:0;}
+.recipe-asset-export [data-effect-export-preview] {display:flex;position:relative;overflow:hidden;height:56px;border:1px solid #49515b;border-radius:8px;background:#15171b;min-width:0;}
+.recipe-asset-export [data-effect-export-preview] [data-true-color] {position:relative;flex:1;min-width:0;overflow:hidden;}
+.recipe-asset-export [data-effect-export-preview] canvas {display:block;width:100%;height:100%;object-fit:cover;}
+.recipe-asset-export [data-effect-export-preview] [role="status"] {position:absolute;inset:0;display:grid;place-items:center;color:#fff;text-shadow:0 1px 3px #000;}
+.recipe-asset-export [data-effect-export-preview] [data-effect-export-progress] {position:absolute;inset-block:0;right:0;background:#000b;}
+.recipe-asset-export [data-effect-export-preview] [data-effect-export-grip] {display:grid;place-items:center;background:#32d9d4;color:#101113;width:27px;}
+.recipe-asset-export [data-effect-export-strip] button {display:flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:7px 10px;border:1px solid #49515b;border-radius:7px;background:#2e3035;color:#f1f3f5;font-size:12px;cursor:pointer;}
+.recipe-asset-export [data-effect-export-strip] button:disabled {opacity:.5;cursor:not-allowed;}
+.recipe-asset-export [data-effect-export-strip] button:hover:not(:disabled) {border-color:#32d9d4;}
+.recipe-asset-export [data-effect-export-strip] p {color:#b4b5bc;font-size:11px;line-height:1.45;}
+.recipe-asset-export select {background:#292c32;color:#f1f3f5;border:1px solid #49515b;border-radius:5px;padding:3px 4px;font-size:11px;}

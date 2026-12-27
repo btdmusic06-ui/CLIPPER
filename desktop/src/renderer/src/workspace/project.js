@@ -1,8 +1,10 @@
-import * as api from '@studio/lib/api';
-import { readSavedCaptionCues, seedCaptionCues } from '@studio/lib/manualCaptions';
-import { isResolutionLocked } from '@studio/lib/format';
-import { clip, stock, ratios, aspect, title, phase, sequence, length, finish, clamp } from './model.js';
-import { readDraft, attachLocal } from './drafts.js';
+import * as api from '../lib/api';
+import { readSavedCaptionCues, seedCaptionCues } from '../lib/manualCaptions';
+import { isResolutionLocked } from '../lib/format';
+import { readSavedEditorDraft } from '../lib/timelineRestore';
+import { DEFAULT_AUDIO, DEFAULT_BRAND, DEFAULT_REFRAME } from '../lib/types';
+import { clip, audioClip, stock, ratios, aspect, title, phase, sequence, length, finish, clamp, retiredAudioPlaceholders } from './model.js';
+import { readDraft, readRevisionDraft, attachLocal } from './drafts.js';
 
 const wait = (el, event, signal, timeout = 16000) =>
   new Promise((resolve, reject) => {
@@ -12,7 +14,7 @@ const wait = (el, event, signal, timeout = 16000) =>
       signal.removeEventListener('abort', fail);
       el.removeEventListener('error', fail);
       el.removeEventListener(event, ready);
-      ok ? resolve() : reject(new Error('Video unavailable. Check your connection or open the source editor.'));
+      ok ? resolve() : reject(new Error('Video unavailable. Check your connection and retry.'));
     };
     const fail = () => complete(false),
       ready = () => complete(true);
@@ -66,15 +68,17 @@ export const revisionAsset = (pid, r) => ({
   src: '/projects/' + pid + '/edits/' + r.revision + '/download',
   duration: Number(r.spec?.duration || r.duration || 0),
   revision: r.revision,
+  revisionSpec: r.spec || null,
   remote: true,
 });
 export async function openProject(props, signal, urls) {
   const { projectId: pid, index, caps, account } = props;
   if (!safeId(pid) || !Number.isInteger(index) || index < 1) throw Error('Unknown project or clip.');
-  const [project, clips, session] = await Promise.all([
+  const [project, clips, session, engine] = await Promise.all([
     api.getProject(pid, signal),
     api.getClips(pid, signal),
     api.getSession(),
+    api.getCapabilities().catch(() => caps),
   ]);
   signal.throwIfAborted();
   // Another tab can switch the signed-in user while Studio is still open.
@@ -95,7 +99,7 @@ export async function openProject(props, signal, urls) {
   }
   const sourceDuration = source.end - source.start;
   const key = /^[a-f0-9]{64}$/.test(owner) ? JSON.stringify([owner, pid, index, source.start, source.end]) : null;
-  const features = caps?.features || {};
+  const features = engine?.features || {};
   const original = '/projects/' + pid + '/clips/' + index + '/download';
   const clean = '/projects/' + pid + '/clips/' + index + '/caption-preview';
   const name = source.title?.trim() || project.title?.trim() || 'Clip ' + index;
@@ -104,9 +108,10 @@ export async function openProject(props, signal, urls) {
     features.timeline_media ? api.listEditorAssets(pid, signal).catch(() => []) : [],
     readDraft(key),
     inspectVideo(original, signal).catch(() => null),
+    api.listClipDubs(pid, index).catch(() => []),
   ]);
   signal.throwIfAborted();
-  const [revisions, imports, prior, preview] = data;
+  const [revisions, imports, prior, preview, dubs] = data;
   let src = original,
     metadata = preview;
   const local = prior?.project;
@@ -128,7 +133,7 @@ export async function openProject(props, signal, urls) {
     }
   }
   signal.throwIfAborted();
-  if (!metadata) throw Error('Unable to load the clip. Retry or open the source editor.');
+  if (!metadata) throw Error('Unable to load the clip. Retry or return to clips.');
   const aligned = Math.abs(metadata.duration - sourceDuration) <= 0.23;
   const main = { id: 'source', name, kind: 'video', src, custom: true, remote: true, ...metadata };
   if (aligned) main.duration = sourceDuration;
@@ -157,6 +162,7 @@ export async function openProject(props, signal, urls) {
     const a = revisionAsset(pid, r);
     assets[a.id] = a;
   }
+  for (const d of dubs) if (/^[a-f0-9]{32}$/.test(d.id)) assets['dub-'+d.id] = { id: 'dub-'+d.id, kind: 'video', custom:true, remote:true, name: 'Dubbed ' + String(d.target_language).toUpperCase(), src: api.dubDownloadUrl(pid,d.id), duration: 0 };
   Object.assign(assets, stock, attachLocal(prior?.files || [], urls));
   const ratio = ratios.reduce((a, b) =>
     Math.abs(aspect(a) - main.width / main.height) < Math.abs(aspect(b) - main.width / main.height) ? a : b,
@@ -185,6 +191,7 @@ export async function openProject(props, signal, urls) {
         seedCaptionCues(source.words || [], source) ??
         [])
       : [];
+  Object.assign(assets, retiredAudioPlaceholders(local, assets));
   if (local && [...local.clips, ...local.layers].some((c) => c.asset && !Object.hasOwn(assets, c.asset))) {
     throw Error(
       'A file in your saved draft could not be loaded. The draft is unchanged. Check project access and retry.',
@@ -202,6 +209,7 @@ export async function openProject(props, signal, urls) {
     key,
     clips,
     features,
+    dubbingReady: engine?.wave_b?.ai_video_dubbing === 'ready',
     source,
     assets,
     initial,
@@ -209,15 +217,86 @@ export async function openProject(props, signal, urls) {
     aligned,
     clean: src === clean,
     project: local || initial,
+    requestedRevision: props.restoreRevision && currentRevs.some((r) => r.revision === props.restoreRevision) ? props.restoreRevision : null,
     blocked: prior?.blocked || !key,
     restored: !!local,
     generation: prior?.generation ?? null,
     favorites: prior?.favorites || [],
     presets: prior?.presets || [],
-    max1080: !isResolutionLocked('1080p', account).locked,
-    allowedResolutions: ['720p', '1080p', '1440p', '4k'].filter((r) => !isResolutionLocked(r, account).locked),
+    allowedResolutions: ['720p', '1080p', '1440p', '4k'].filter((id) =>
+      (!Array.isArray(features.resolutions) || features.resolutions.includes(id)) && !isResolutionLocked(id, account).locked
+    ),
     account,
     revision: prior?.revision || null,
+  };
+}
+
+// A server draft contains its real source clock and audio asset references.
+// Restore only settings that can be represented exactly by this timeline. The
+// immutable saved MP4 is a separately labeled recovery path for other edits.
+export function compatibleRevision(session, a, assets) {
+  const spec = a.revisionSpec;
+  if (!spec || !spec.editor_draft) return null;
+  const media = Object.values(assets).filter((x) => x.assetId).map((x) => ({ ...x, id: x.assetId }));
+  const saved = readSavedEditorDraft({ revision: a.revision, spec }, session.source, media);
+  if (!saved || saved.captionMode !== 'source' || saved.transition !== 'cut' ||
+      saved.useIntro || saved.useOutro || saved.brollOn ||
+      JSON.stringify(saved.brand) !== JSON.stringify(DEFAULT_BRAND) ||
+      JSON.stringify(saved.reframe) !== JSON.stringify(DEFAULT_REFRAME) ||
+      JSON.stringify(saved.audio) !== JSON.stringify(DEFAULT_AUDIO)) return null;
+  const segments = saved.mediaDraft?.segments || saved.segments;
+  const clips = [];
+  for (const part of segments) {
+    const source = !part.asset_id;
+    const asset = assets[source ? 'source' : 'asset-' + part.asset_id];
+    if (!asset || asset.kind !== 'video' || (source && (!session.clean || !session.aligned || saved.ratio !== '9:16')))
+      return null;
+    const offset = source ? session.source.start : 0;
+    clips.push({
+      ...clip(asset, part.end - part.start),
+      in: part.start - offset,
+      speed: part.speed ?? 1,
+      volume: part.audio_gain_db ?? 0,
+      muted: part.audio_muted === true,
+      fit: !source,
+    });
+  }
+  const layers = [];
+  for (const part of saved.mediaDraft?.audio_tracks || []) {
+    const asset = assets['asset-' + part.asset_id];
+    if (!asset || asset.kind !== 'audio') return null;
+    layers.push({
+      ...audioClip(asset, part.timeline_start),
+      in: part.start, span: part.end - part.start, speed: part.speed ?? 1,
+      volume: part.gain_db ?? 0, muted: part.muted === true,
+      fadeIn: part.fade_in_s ?? 0, fadeOut: part.fade_out_s ?? 0,
+    });
+  }
+  return { ...session.initial, ratio: saved.ratio, clips, layers };
+}
+export async function prepareRevisionRestore(session, a, assets, urls, signal) {
+  const current = await api.getSession();
+  if (!current.authenticated || current.account?.creative_owner_id !== session.account?.creative_owner_id)
+    throw Error('Your Studio session changed. Refresh Studio before restoring a revision.');
+  const snapshot = await readRevisionDraft(session.key, a.revision).catch(() => null);
+  signal.throwIfAborted();
+  if (snapshot && snapshot.clean === session.clean) {
+    const files = attachLocal(snapshot.files, urls);
+    const available = { ...assets, ...files };
+    Object.assign(available, retiredAudioPlaceholders(snapshot.project, available));
+    if ([...snapshot.project.clips, ...snapshot.project.layers].every((c) => !c.asset || Object.hasOwn(available, c.asset)))
+      return { project: snapshot.project, assets: available, kind: 'layers' };
+  }
+  const compatible = compatibleRevision(session, a, assets);
+  if (compatible) return { project: compatible, assets, kind: 'layers' };
+  const rendered = { ...a, ...await inspectVideo(a.src, signal) };
+  const ratio = ratios.reduce((best, r) =>
+    Math.abs(aspect(r) - rendered.width / rendered.height) < Math.abs(aspect(best) - rendered.width / rendered.height) ? r : best
+  );
+  return {
+    project: { ...session.initial, ratio, clips: [{ ...clip(rendered), fit: true }], layers: [] },
+    assets: { ...assets, [rendered.id]: rendered },
+    kind: 'rendered',
   };
 }
 
@@ -264,6 +343,7 @@ function position(c, sourceTime) {
 export async function makeCaptions(p, session) {
   const s = p.captions,
     { pid, index, cues, source } = session;
+  if (source.source_has_captions === true && !s.addOverBaked) throw Error('Source subtitles are already burned into the video. Enable new captions explicitly to overlay them.');
   if (!cues.length) throw Error('No timed words available. Add a caption manually.');
   // A local draft may have been saved while translation was available.
   const bilingual = s.bilingual && session.features.caption_translation === true;

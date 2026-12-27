@@ -1,3 +1,4 @@
+import { frameRecipe, gradeRecipe } from './effectRecipes.js';
 import { clamp, local, finish, length, sequence, frameAt, lane, adjustFilter, phase } from './model.js';
 import { gradePixels, needsPixels } from './grade.js';
 import { drawFilterOverlay } from './presets/filters.js';
@@ -209,6 +210,8 @@ function drawVisual(cv, c, t, assets, players) {
   ctx.restore();
   drawFilterOverlay(ctx, w, h, c.filter, c.filterIntensity ?? 100);
   applyEffectOverlay(cv, c.effect, t, c.strength ?? 70, c.effectSpeed ?? 1, buffer);
+  if (c.lookRecipe) gradeRecipe(ctx, c.lookRecipe);
+  if (c.overlayRecipe) frameRecipe(ctx, c.overlayRecipe, 'overlays', ((t-c.start) / (c.overlayRecipe.params.duration || 1)) % 1);
   maskLayer(ctx, w, h, c.grade);
   return true;
 }
@@ -229,7 +232,9 @@ export function render(canvas, p, assets, t, players, icons) {
     const len = after ? Math.min(c.transLength, length(c) * 0.48, length(after) * 0.48) : 0;
     if (c.transition !== 'None' && after && len > 0 && finish(c) - t < len) {
       ready = drawVisual(b, after, after.start, assets, players) && ready;
-      renderTransition(ctx, a, b, c.transition, clamp(1 - (finish(c) - t) / len, 0, 1), buffer);
+      const progress=clamp(1 - (finish(c) - t) / len, 0, 1);
+      if(c.transitionRecipe) { ctx.drawImage(progress<.5?a:b,0,0); frameRecipe(ctx,c.transitionRecipe,'transitions',progress); }
+      else renderTransition(ctx,a,b,c.transition,progress,buffer);
     } else ctx.drawImage(a, 0, 0);
   }
   for (const c of p.layers) {
@@ -238,7 +243,8 @@ export function render(canvas, p, assets, t, players, icons) {
       const ov = buffer('overlay', w, h);
       ready = drawVisual(ov, c, t, assets, players) && ready;
       ctx.drawImage(ov, 0, 0);
-    } else drawRichLabel(ctx, c, t, icons, animate, setTransform);
+    } else if (c.titleRecipe) frameRecipe(ctx,c.titleRecipe,'titles',local(c,t));
+    else drawRichLabel(ctx, c, t, icons, animate, setTransform);
   }
   return ready;
 }

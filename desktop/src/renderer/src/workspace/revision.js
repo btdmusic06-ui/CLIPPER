@@ -1,7 +1,7 @@
 import { fixWebmDuration } from '@fix-webm-duration/fix';
-import * as api from '@studio/lib/api';
-import { isResolutionLocked } from '@studio/lib/format';
-import { validateMediaDraft } from '@studio/lib/mediaTimeline';
+import * as api from '../lib/api';
+import { isResolutionLocked } from '../lib/format';
+import { validateMediaDraft } from '../lib/mediaTimeline';
 import { defaultGrade, filename, duration, lane, ratios, aspect } from './model.js';
 import {
   normalizeResolutionId,
@@ -35,6 +35,7 @@ export function nativeParts(session, p, assets) {
     // Imported media is letterboxed by the server, while the canvas defaults to fill.
     if (!source && !c.fit && !(Math.abs(a.width / a.height - aspect(p.ratio)) < 0.002)) return null;
     if (
+      c.transitionRecipe || c.overlayRecipe || c.lookRecipe ||
       c.frames.length ||
       c.curve !== 'None' ||
       c.transition !== 'None' ||

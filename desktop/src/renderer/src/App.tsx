@@ -40,7 +40,7 @@ import { Dashboard } from './views/Dashboard';
 const BrandKitView = lazy(() => import('./views/BrandKit').then((m) => ({ default: m.BrandKitView })));
 const CalendarView = lazy(() => import('./views/Calendar').then((m) => ({ default: m.CalendarView })));
 const DeveloperApiView = lazy(() => import('./views/DeveloperApiView').then((m) => ({ default: m.DeveloperApiView })));
-const DefaultEditor = lazy(() => import('./views/Editor').then((m) => ({ default: m.Editor })));
+const DefaultEditor = lazy(() => import('./workspace/Workspace'));
 const EnginesView = lazy(() => import('./views/Engines').then((m) => ({ default: m.EnginesView })));
 const CreativeStudioView = lazy(() => import('./views/CreativeStudioView').then((m) => ({ default: m.CreativeStudioView })));
 const GalleryView = lazy(() => import('./views/GalleryView').then((m) => ({ default: m.GalleryView })));
@@ -53,7 +53,6 @@ const SocialAccountsView = lazy(() => import('./views/SocialAccountsView').then(
 const TeamsView = lazy(() => import('./views/TeamsView').then((m) => ({ default: m.TeamsView })));
 const VideoGenView = lazy(() => import('./views/VideoGenView').then((m) => ({ default: m.VideoGenView })));
 const FacelessView = lazy(() => import('./views/FacelessView').then((m) => ({ default: m.FacelessView })));
-const EffectsView = lazy(() => import('./views/EffectsView').then((m) => ({ default: m.EffectsView })));
 const OpenMotionView = lazy(() => import('./views/OpenMotionView').then((m) => ({ default: m.OpenMotionView })));
 const AllToolsView = lazy(() => import('./views/AllToolsView').then((m) => ({ default: m.AllToolsView })));
 const VoiceStudioView = lazy(() => import('./views/VoiceStudioView').then((m) => ({ default: m.VoiceStudioView })));
@@ -68,6 +67,7 @@ const viewFallback = (
 );
 
 const TOOL_VIEW: Record<string, StudioView> = {
+  effects: 'effects',
   'video-gen': 'videogen',
   'ai-video': 'videogen',
   faceless: 'faceless',
@@ -109,6 +109,7 @@ const TOOL_VIEW: Record<string, StudioView> = {
 };
 
 const TOOL_LABEL: Record<string, string> = {
+  effects: 'Effects in editor',
   'video-gen': 'AI Video Gen',
   'ai-video': 'AI Video Gen',
   openmotion: 'OpenMotion Auto-Edit',
@@ -225,6 +226,8 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [lastProjectId, setLastProjectId] = useState<string>('');
   const [editorClipIndex, setEditorClipIndex] = useState<number>(1);
+  const [editorRestoreId, setEditorRestoreId] = useState<string>();
+  const [editorInitialTool, setEditorInitialTool] = useState<'Effects'>();
   const [openMotionProjectId, setOpenMotionProjectId] = useState<string>('');
   const [openMotionClipIndex, setOpenMotionClipIndex] = useState<number>(0);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -309,7 +312,18 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
     const projectParam = params.get('project')?.trim();
     if (projectParam) {
       setActiveProjectId(projectParam);
-      setView('results');
+      const clipParam = params.get('clip') || params.get('clipIndex');
+      const revision = params.get('revision') || params.get('restoreRevision');
+      const editorLink = ['editor', 'source-editor', 'source'].includes(params.get('view') || '') ||
+        ['1', 'true'].includes(params.get('edit') || '') ||
+        ['1', 'true', 'source', 'workspace'].includes(params.get('editor') || '') ||
+        !!(revision && /^[a-f0-9]{32}$/.test(revision));
+      if (editorLink) {
+        const clip = Number(clipParam || '1');
+        setEditorClipIndex(Number.isSafeInteger(clip) && clip > 0 ? clip : 1);
+        setEditorRestoreId(revision && /^[a-f0-9]{32}$/.test(revision) ? revision : undefined);
+        setView('editor');
+      } else setView('results');
     }
 
     try {
@@ -559,10 +573,12 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
     setNotificationsOpen(false);
   }
 
-  function openProjectEditor(projectId: string, clipIndex = 1) {
+  function openProjectEditor(projectId: string, clipIndex = 1, initialTool?: 'Effects') {
     setActiveProjectId(projectId);
     setLastProjectId(projectId);
     setEditorClipIndex(clipIndex);
+    setEditorRestoreId(undefined);
+    setEditorInitialTool(initialTool);
     setView('editor');
     setSearchOpen(false);
     setNotificationsOpen(false);
@@ -955,6 +971,8 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
             <Editor
               projectId={activeProjectId}
               initialClipIndex={editorClipIndex}
+              restoreRevision={editorRestoreId}
+              initialTool={editorInitialTool}
               caps={caps}
               account={account}
               onBack={() => setView('results')}
@@ -967,7 +985,24 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
           {view === 'brand' ? <BrandKitView initialSection="templates" onNotify={notify} /> : null}
           {view === 'assets' ? <BrandKitView initialSection="assets" onNotify={notify} /> : null}
 
-          {view === 'effects' ? <EffectsView projects={projects} onNotify={notify} /> : null}
+          {view === 'effects' ? (
+            <section className="mx-auto max-w-4xl rounded-2xl border border-white/10 bg-layer-1 p-6">
+              <h2 className="text-xl font-semibold text-white">Effects in your editor</h2>
+              <p className="mt-2 text-sm text-zinc-400">Choose a completed project to apply original effects, transitions, filters, sounds and titles directly to its editable timeline.</p>
+              <div className="mt-5 grid gap-2 sm:grid-cols-2">
+                {projects.filter((project) => project.status === 'complete').map((project) => (
+                  <button type="button" key={project.id} onClick={() => openProjectEditor(project.id, 1, 'Effects')}
+                    className="rounded-xl border border-white/10 bg-layer-2 p-4 text-left hover:border-teal-400/50">
+                    <span className="block font-medium text-white">{project.title || project.query || 'Project ' + shortId(project.id)}</span>
+                    <span className="mt-1 block text-xs text-zinc-400">Open editor · Effects</span>
+                  </button>
+                ))}
+              </div>
+              {!projects.some((project) => project.status === 'complete') && (
+                <button type="button" className="mt-5 rounded-xl bg-teal-500 px-4 py-2 text-sm font-semibold text-black" onClick={() => navigate('home')}>Import a video first</button>
+              )}
+            </section>
+          ) : null}
 
           {view === 'calendar' ? (
             <CalendarView

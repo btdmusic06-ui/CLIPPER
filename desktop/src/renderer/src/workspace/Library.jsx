@@ -1,3 +1,4 @@
+import {RecipeLibrary,recipeCategories,recipeTabs} from './RecipeLibrary';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
@@ -202,7 +203,7 @@ function MediaList({ category, query }) {
   const items = Object.values(assets)
     .filter(
       (a) =>
-        a.name.toLowerCase().includes(query) &&
+        !a.missing && a.name.toLowerCase().includes(query) &&
         (category === 'All' ||
           (category === 'Project' && a.remote) ||
           (category === 'Revisions' && a.revision) ||
@@ -323,6 +324,7 @@ function Templates({ category, query }) {
   );
   return arr.length ? (
     <>
+      <p className="note">Templates are silent. Add audio you own in Audio → Import.</p>
       <div className="tile-grid template-grid">
         {arr.map((t) => {
           const liked = favorites.includes(t.name);
@@ -543,6 +545,10 @@ function CaptionSettings({ category, query }) {
           set={(language) => put({ language })}
         />
       )}
+      {session.source.source_has_captions === true && (
+        <><p className="note">This video has subtitles burned into its pixels. They cannot be removed or restyled as editable text.</p>
+          <Toggle label="Add new captions over source subtitles" value={!!v.addOverBaked} set={(addOverBaked) => put({ addOverBaked })} /></>
+      )}
       <hr />
       <Toggle label="Auto highlight keywords" value={v.keywords} set={(keywords) => put({ keywords })} />
       <Toggle label="Context icons" value={v.emoji} set={(emoji) => put({ emoji })} />
@@ -559,7 +565,7 @@ function CaptionSettings({ category, query }) {
           : 'No timed transcript available for this clip. Add a caption at the playhead.'}
       </p>
       {!!session.cues.length && (
-        <Button className="primary full" disabled={!total || busyCaptions} icon="Captions" onClick={captions}>
+        <Button className="primary full" disabled={!total || busyCaptions || (session.source.source_has_captions === true && !v.addOverBaked)} icon="Captions" onClick={captions}>
           {busyCaptions ? 'Generating…' : rows.length ? 'Regenerate captions' : 'Generate captions'}
         </Button>
       )}
@@ -716,22 +722,23 @@ function AudioList({ category, query }) {
   }
   const arr = Object.values(assets).filter(
     (a) =>
-      a.kind === 'audio' &&
+      !a.missing && Boolean(a.src) && a.kind === 'audio' &&
       a.name.toLowerCase().includes(query) &&
       (category === 'All' ||
-        (category === 'Music' && a.id === 'music') ||
-        (category === 'Sound FX' && a.id === 'rain') ||
+        (category === 'Music' && a.custom && !a.effectSound) ||
+        (category === 'Sound FX' && a.effectSound) ||
         (category === 'Imported' && a.custom)),
   );
   return (
     <div className="audio-list">
       <div className="row gap8">
-        <Button className="subtle" icon="Plus" onClick={() => askFiles({ audio: true })}>
+        <Button className="subtle" icon="Plus" onClick={() => askFiles({ audio: true, bus: category === 'Music' ? 'music' : 'voice' })}>
           Import
         </Button>
         <Button icon="Mic" className="subtle" onClick={() => showModal('voice')}>
           Voiceover
         </Button>
+        <Button className="subtle" onClick={() => showModal('dub')}>AI Dub</Button>
       </div>
       {arr.map((a) => (
         <div key={a.id} className="audio-line" draggable onDragStart={(e) => dragData(e, 'media', a.id)}>
@@ -745,7 +752,7 @@ function AudioList({ category, query }) {
             <strong>{a.name}</strong>
             <Wave asset={a} />
             <small>
-              {time(a.duration, false)} · {a.custom ? 'Imported' : a.id === 'music' ? 'Instrumental' : 'Ambience'}
+              {time(a.duration, false)} · {a.effectSound ? 'Original sound effect' : 'Imported'}
             </small>
           </div>
           <Button
@@ -753,12 +760,12 @@ function AudioList({ category, query }) {
             label={'Add ' + a.name}
             onClick={() => {
               stop();
-              addMedia(a);
+              addMedia(a, undefined, { audio: true, bus: category === 'Music' ? 'music' : a.effectSound ? 'sound' : 'voice' });
             }}
           />
         </div>
       ))}
-      {!arr.length && <Empty>No audio in this category.</Empty>}
+      {!arr.length && <Empty>{category === 'Sound FX' ? 'Choose original sound effects in CLIPEX Library.' : 'Import audio you own or have permission to use.'}</Empty>}
     </div>
   );
 }
@@ -778,7 +785,10 @@ export function Library() {
     Filters: [...Object.keys(filterCats), 'My presets'],
     Effects: Object.keys(effectCats),
   };
-  const cats = categories[tab] || [];
+  const builtIn = categories[tab] || (tab === 'Text' ? ['Basic text'] : []);
+  // Keep the user's ordinary audio import/voiceover and text entry one tap
+  // away. Recipe sounds and animated titles are neighboring categories.
+  const cats = recipeTabs[tab] ? (tab === 'Audio' || tab === 'Text' ? [...builtIn, ...recipeCategories] : [...recipeCategories, ...builtIn]) : builtIn;
   const value = cats.includes(filter) ? filter : cats[0];
   useEffect(() => {
     category('');
@@ -813,11 +823,12 @@ export function Library() {
           <div className="scroll-area lib-scroll" ref={body}>
             {tab === 'Media' && <MediaList {...props} />}
             {tab === 'Templates' && <Templates {...props} />}
-            {['Transitions', 'Effects', 'Filters'].includes(tab) && <Looks {...props} />}
+            {recipeTabs[tab] && recipeCategories.includes(value) && <RecipeLibrary {...props}/>}
+            {['Transitions', 'Effects', 'Filters'].includes(tab) && !recipeCategories.includes(value) && <Looks {...props} />}
             {tab === 'Captions' && <CaptionSettings {...props} />}
-            {tab === 'Text' && <TextList {...props} />}
+            {tab === 'Text' && !recipeCategories.includes(value) && <TextList {...props} />}
             {tab === 'Stickers' && <StickerList {...props} />}
-            {tab === 'Audio' && <AudioList {...props} />}
+            {tab === 'Audio' && !recipeCategories.includes(value) && <AudioList {...props} />}
           </div>
         </div>
       </div>

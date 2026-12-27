@@ -2,10 +2,10 @@
 // Store files, never object URLs, access tokens or authenticated network responses.
 function database() {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open('clipex.workspace', 1);
+    const open = indexedDB.open('clipex.workspace', 2);
     open.onupgradeneeded = () => {
-      open.result.createObjectStore('drafts');
-      open.result.createObjectStore('imports');
+      for (const name of ['drafts', 'imports', 'revisions'])
+        if (!open.result.objectStoreNames.contains(name)) open.result.createObjectStore(name);
     };
     open.onblocked = () => reject(new Error('Close other editor tabs to enable local drafts.'));
     open.onerror = () => reject(open.error);
@@ -18,37 +18,64 @@ function value(request) {
     request.onerror = () => reject(request.error);
   });
 }
+async function readRecord(db, storeName, recordKey, key) {
+  const tx = db.transaction([storeName, 'imports']);
+  const draft = await value(tx.objectStore(storeName).get(recordKey));
+  if (draft === undefined) return null;
+  if (
+    draft?.schema !== 1 ||
+    !Array.isArray(draft.project?.clips) ||
+    !Array.isArray(draft.project?.layers) ||
+    !Array.isArray(draft.files) ||
+    !Number.isSafeInteger(draft.generation ?? 0)
+  ) throw Error('Unsupported draft format.');
+  const store = tx.objectStore('imports');
+  const files = await Promise.all(draft.files.map((id) => value(store.get([key, id]))));
+  if (files.some((f, i) => !(f?.blob instanceof Blob) || f.id !== draft.files[i] || !/^file-[a-z0-9]+$/.test(f.id)))
+    throw Error('A local file is unavailable.');
+  return { ...draft, files, generation: draft.generation ?? 0 };
+}
 export async function readDraft(key) {
   if (!key) return null;
-  // Storage disabled is distinct from a saved draft we cannot safely open.
   const db = await database().catch(() => null);
   if (!db) return { blocked: true };
+  try { return await readRecord(db, 'drafts', key, key); }
+  catch {
+    throw Error('This device could not open the saved draft or one of its files. The draft is unchanged. Retry or return to clips.');
+  } finally { db.close(); }
+}
+export async function readRevisionDraft(key, revision) {
+  if (!key || !/^[a-f0-9]{32}$/.test(revision)) return null;
+  const db = await database();
+  try { return await readRecord(db, 'revisions', [key, revision], key); }
+  finally { db.close(); }
+}
+// Match immutable server revision IDs. Never overwrite another revision or
+// alter the owner’s current autosave generation. File records are shared.
+export async function storeRevisionDraft(key, revision, project, assets, clean) {
+  if (!key || !/^[a-f0-9]{32}$/.test(revision)) throw Error('No local revision storage.');
+  const db = await database();
   try {
-    const tx = db.transaction(['drafts', 'imports']);
-    const draft = await value(tx.objectStore('drafts').get(key));
-    if (draft === undefined) return null;
-    if (
-      draft?.schema !== 1 ||
-      !Array.isArray(draft.project?.clips) ||
-      !Array.isArray(draft.project?.layers) ||
-      !Array.isArray(draft.files) ||
-      !Number.isSafeInteger(draft.generation ?? 0)
-    )
-      throw Error('Unsupported draft format.');
-    const store = tx.objectStore('imports');
-    const files = await Promise.all(draft.files.map((id) => value(store.get([key, id]))));
-    if (
-      files.some((f, i) => !(f?.blob instanceof Blob) || f.id !== draft.files[i] || !/^file-[a-z0-9]+$/.test(f.id))
-    )
-      throw Error('A local file is unavailable.');
-    return { ...draft, files, generation: draft.generation ?? 0 };
-  } catch {
-    throw Error(
-      'This device could not open the saved draft or one of its files. The draft is unchanged. Retry or open the source editor.',
-    );
-  } finally {
-    db.close();
-  }
+    const tx = db.transaction(['revisions', 'imports'], 'readwrite');
+    const imports = tx.objectStore('imports');
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error || Error('Revision snapshot was not saved.'));
+      const files = [];
+      const used = new Set([...project.clips, ...project.layers].map((c) => c.asset).filter(Boolean));
+      for (const a of Object.values(assets)) {
+        if (!a.blob || !used.has(a.id)) continue;
+        files.push(a.id);
+        const id = [key, a.id], check = imports.getKey(id);
+        check.onsuccess = () => {
+          if (check.result !== undefined) return;
+          const { src, frames, thumb, ...fields } = a;
+          imports.put({ ...fields, thumb: a.kind === 'video' ? thumb : undefined }, id);
+        };
+      }
+      tx.objectStore('revisions').add({ schema: 1, project, files, clean, revision }, [key, revision]);
+    });
+  } finally { db.close(); }
 }
 export class DraftConflict extends Error {}
 export async function storeDraft(key, project, assets, preferences, expected) {

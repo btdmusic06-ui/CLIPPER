@@ -29,7 +29,8 @@ import {
   probeEncoderCapability,
 } from './exportConfig';
 import { createPortal } from 'react-dom';
-import { SocialPublishModal } from '@studio/components/SocialPublishModal';
+import { SocialPublishModal } from '../components/SocialPublishModal';
+import * as api from '../lib/api';
 import { placement } from './engine';
 export function Player() {
   const s = useStudio(),
@@ -418,7 +419,7 @@ function TemplateModal({ name, close }) {
   );
 }
 function AssetModal({ id, close }) {
-  const { assets, addMedia, project, host, leave } = useStudio();
+  const { assets, addMedia, project, restoreRevision, restoringRevision } = useStudio();
   const a = assets[id];
   const media = useRef(null);
   useEffect(() => {
@@ -452,14 +453,15 @@ function AssetModal({ id, close }) {
       {a.revision && (
         <>
           <p className="note">
-            To recover this revision’s settings, open the source editor and choose Restore saved edit.
+            Restore the editable layers saved on this device or a compatible server edit. If layers are unavailable, you may choose to edit the saved video without altering the original revision.
           </p>
           <Button
             icon="History"
             className="subtle full"
-            onClick={() => leave(() => host.restoreSource(a.revision))}
+            disabled={restoringRevision}
+            onClick={() => restoreRevision(a)}
           >
-            Open in source editor
+            Restore saved edit
           </Button>
         </>
       )}
@@ -482,9 +484,9 @@ function RevisionActions({ close }) {
     <>
       <p>
         Saved to project revisions.{' '}
-        {saveState === 'Saved locally'
-          ? 'The editable draft is saved on this device.'
-          : 'Check your local draft before leaving.'}
+        {completed.editableSaved
+          ? 'This revision’s editable layers are saved on this device.'
+          : 'The MP4 is saved. Check local draft storage before leaving.'}
       </p>
       <a className="button primary full" href={completed.download} download>
         Download MP4
@@ -569,14 +571,11 @@ function Export({ close, srt }) {
     }
   }, [frameReady, capturing, completed, localExport, timeNow]);
 
-  const allowedRes = session.allowedResolutions?.length
-    ? session.allowedResolutions
-    : session.max1080
-      ? ['720p', '1080p', '1440p', '4k']
-      : ['720p'];
+  const allowedRes = session.allowedResolutions || ['720p'];
+  const allowedFps = EXPORT_FPS_OPTIONS.filter(f=>!Array.isArray(session.features.fps_options) || session.features.fps_options.includes(f));
   const defaultRes = allowedRes.includes('1080p') ? '1080p' : '720p';
   const [resId, setResId] = useState(defaultRes),
-    [fps, setFps] = useState('30'),
+    [fps, setFps] = useState(String(allowedFps.includes(30) ? 30 : allowedFps[0] || 30)),
     [quality, setQuality] = useState('high'),
     [mode, setMode] = useState('revision'),
     [type, set] = useState(srt ? 'Captions' : 'Video'),
@@ -718,14 +717,14 @@ function Export({ close, srt }) {
                 label="Frame rate"
                 value={fps}
                 set={setFps}
-                options={EXPORT_FPS_OPTIONS.map((f) => [String(f), f + ' fps'])}
+                options={allowedFps.map((f) => [String(f), f + ' fps'])}
               />
-              <Select
+              {!native ? <Select
                 label="Quality"
                 value={quality}
                 set={setQuality}
                 options={EXPORT_QUALITIES.map((q) => [q.id, q.label + ' · ' + q.description])}
-              />
+              /> : <div className="pair"><span>Quality</span><strong>Engine managed</strong></div>}
               {!native && directAllowed && (
                 <Select
                   label="Destination"
@@ -746,18 +745,23 @@ function Export({ close, srt }) {
                 </div>
                 <div>
                   <span>Est. file</span>
-                  <strong>~{formatBytes(estBytes)}</strong>
+                  <strong>{native ? 'Engine managed' : '~' + formatBytes(estBytes)}</strong>
                 </div>
                 <div>
                   <span>Bitrate</span>
-                  <strong>{bitrateMbps} Mbps</strong>
+                  <strong>{native ? 'Engine managed' : bitrateMbps + ' Mbps'}</strong>
                 </div>
                 <div>
                   <span>Encoder</span>
                   <strong>{native && selectedMode === 'revision' ? 'MP4 · Engine' : probe?.codecLabel || describeCodec(container)}</strong>
                 </div>
               </div>
-              {warnings.map((w, idx) => (
+              <p className="note">
+                {native
+                  ? 'CLIPEX will render these cuts from project media and save a new revision.'
+                  : 'Keep this tab visible during playback. CLIPEX uploads the finished mix as one project asset and saves a new MP4 revision, unless permitted direct download is explicitly selected.'}
+              </p>
+              {(native ? warnings.filter((w) => /120s/.test(w)) : warnings).map((w, idx) => (
                 <p key={idx} className="export-warning">
                   {w}
                 </p>
@@ -809,6 +813,41 @@ function Export({ close, srt }) {
       )}
     </Modal>
   );
+}
+function Dubbing({ close }) {
+  const { session, addDub } = useStudio();
+  const [lang, setLang] = useState('es'), [script, setScript] = useState('');
+  const [items, setItems] = useState([]), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const valid = useRef(true);
+  useEffect(() => {
+    valid.current = true;
+    api.listClipDubs(session.pid,session.index).then((d) => { if(valid.current) setItems(d); })
+      .catch(() => {});
+    return () => { valid.current = false; };
+  }, []);
+  const generate = async () => {
+    if (!session.dubbingReady || busy) return;
+    setBusy(true); setError('');
+    try {
+      await api.dubClip(session.pid, session.index, {
+        target_language: lang, translated_text: script.trim() || null, burn_captions: false,
+      });
+      const d = await api.listClipDubs(session.pid, session.index);
+      if (valid.current) setItems(d);
+    } catch(e) { if(valid.current) setError(e.message || 'Dubbing could not finish.'); }
+    finally { if(valid.current) setBusy(false); }
+  };
+  return <Modal title="AI video dubbing" close={close} block={busy}>
+    <p className="note">Generate a dubbed copy of the original project clip, then add it to this timeline. Your existing edit stays unchanged.</p>
+    <Select label="Target language" options={[[ 'es','Spanish' ],['fr','French'],['de','German'],['pt','Portuguese'],['it','Italian']]} value={lang} set={setLang} />
+    <label className="choice"><span>Translated script (optional)</span><textarea rows={3} value={script} maxLength={5000} onChange={(e)=>setScript(e.target.value)} placeholder="Enter your translation, or use the engine's translation if available."/></label>
+    {!session.dubbingReady && <p className="note">The dubbing engine is unavailable. Saved dubs can still be reused.</p>}
+    {error && <p role="alert">{error}</p>}
+    <Button className="primary full" disabled={!session.dubbingReady || busy} onClick={generate}>{busy ? 'Generating dub…' : 'Generate dubbed MP4'}</Button>
+    {items.map((d)=><div className="row gap8" key={d.id}><strong>{String(d.target_language).toUpperCase()}</strong>
+      <a className="button subtle" href={api.dubDownloadUrl(session.pid,d.id)} download>Download MP4</a>
+      <Button className="subtle" onClick={()=>addDub(d)}>Add dubbed clip</Button></div>)}
+  </Modal>;
 }
 function Voice({ close }) {
   const { importFiles, timeNow } = useStudio();
@@ -910,6 +949,7 @@ export function Dialogs() {
   if (modal.type === 'asset') return <AssetModal id={modal.id} close={close} />;
   if (modal === 'export' || modal === 'srt') return <Export close={close} srt={modal === 'srt'} />;
   if (modal === 'voice') return <Voice close={close} />;
+  if (modal === 'dub') return <Dubbing close={close} />;
   if (modal === 'ratio')
     return (
       <Modal title="Aspect ratio" close={close}>

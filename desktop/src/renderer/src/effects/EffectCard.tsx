@@ -3,6 +3,7 @@ import { Heart, Trash2 } from 'lucide-react';
 import { drawWave, previewTime, soundFor } from './drawing';
 import type { EffectRenderer } from './render';
 import { num, type Effect } from './types';
+import { NEW_EFFECT_IDS } from './catalog';
 
 const WIDTH = 320;
 const HEIGHT = 180;
@@ -113,6 +114,7 @@ export const EffectCard = memo(function EffectCard({ effect, renderer, selected,
           {effect.kind === 'looks' ? null : <span className="shrink-0 text-xs tabular-nums text-zinc-500">{num(effect.defaults, 'duration')}s</span>}
         </span>
       </button>
+      {NEW_EFFECT_IDS.has(effect.id) ? <span className="pointer-events-none absolute left-2 top-2 rounded-md border border-white/10 bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-orange-200">NEW</span> : null}
       <div className="absolute right-1.5 top-1.5 flex gap-1" data-true-color>
         {onDelete ? (
           <button

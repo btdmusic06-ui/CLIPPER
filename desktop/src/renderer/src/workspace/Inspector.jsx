@@ -1,3 +1,4 @@
+import {RecipeInspector} from './RecipeLibrary';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Button,
@@ -490,7 +491,7 @@ function Adjust({ c }) {
           <div className="look-name">
             <Icon name="Blend" />
             {c.filter}
-            <Button icon="X" label="Remove filter" onClick={() => patch(c.id, { filter: 'Original' })} />
+            <Button icon="X" label="Remove filter" onClick={() => patch(c.id, { filter: 'Original', lookRecipe: null })} />
           </div>
           <Slider
             label="Filter strength"
@@ -641,10 +642,15 @@ function Adjust({ c }) {
   );
 }
 function AudioControls({ c }) {
-  const { patch, assets, panel, showModal, updateProject, choose, toast, session } = useStudio();
+  const { patch, assets, panel, showModal, updateProject, choose, toast, session, askFiles, discard } = useStudio();
   const a = assets[c.asset],
     rate = c.speed;
   const label = panel === 'Audio' ? 'Basic' : panel;
+  if (a?.missing) return <Group name="Missing audio">
+    <p role="alert" className="note">Bundled audio is unavailable. Relink an audio file you own or have permission to use, or remove this clip. Your timeline and imported files are unchanged.</p>
+    <Button className="subtle full" icon="Plus" onClick={() => askFiles({ audio: true, relink: c.id })}>Relink your audio</Button>
+    <Button className="subtle full" icon="Trash2" onClick={() => discard(c.id)}>Remove missing audio</Button>
+  </Group>;
   const separate = () => {
     if (a.kind !== 'video' || !a.custom) {
       toast('Choose an imported video that contains audio');
@@ -1126,7 +1132,7 @@ function Template({ c }) {
             />
           </div>
         ))}
-        <p className="note">Replace any slot to keep its cut, motion and soundtrack.</p>
+        <p className="note">Replace any slot to keep its cut and motion. Add your own audio separately.</p>
       </Group>
       <Button
         className="subtle full"
@@ -1181,7 +1187,7 @@ function CutInspector({ c, transition }) {
           icon="Trash2"
           label={'Remove ' + name}
           onClick={() => {
-            patch(c.id, transition ? { transition: 'None' } : { effect: 'None' });
+            patch(c.id, transition ? { transition: 'None', transitionRecipe: null } : { effect: 'None', overlayRecipe: null });
             choose(c.id, 'Video', true);
           }}
         />
@@ -1293,6 +1299,8 @@ export function Inspector() {
     : ['Details'];
   if (isTrack && c.group) tabs = ['Template', ...tabs];
   if (isTrack && ['Transition', 'Effect'].includes(panel)) tabs = [panel, 'Video', 'Speed', 'Adjust'];
+  const hasRecipe = c && ['transitionRecipe','overlayRecipe','lookRecipe','titleRecipe'].some(k=>c[k]);
+  if(hasRecipe) tabs = c.titleRecipe ? ['Recipe'] : ['Recipe',...tabs];
   const view = tabs.includes(panel) ? panel : tabs[0];
   return (
     <section className="panel inspector" aria-label="Inspector">
@@ -1307,6 +1315,7 @@ export function Inspector() {
         {mobile && <Button icon="Check" label="Done" onClick={() => sheet(null)} />}
       </div>
       <div className="scroll-area inspector-body" ref={body}>
+        {view === 'Recipe' && <RecipeInspector c={c}/>}
         {view === 'Details' && <Details />}
         {view === 'Template' && <Template c={c} />}
         {view === 'Video' && <Transform c={c} />}

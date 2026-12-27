@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useId, useState } from 'react';
 import * as Icons from './icons';
 import { clamp, rampAt } from './model';
-import rawPeaks from './peaks.json';
 export const Editor = React.createContext(null);
 export const useStudio = () => React.useContext(Editor);
 export function Icon({ name, size = 16, filled = false, ...props }) {
@@ -289,7 +288,7 @@ export const useSize = (ref) => {
 export const Wave = React.memo(function Wave({ asset, c, color = '#79cfff' }) {
   const cv = useRef(),
     box = useSize(cv),
-    data = asset.peaks || rawPeaks[asset.id];
+    data = asset.peaks;
   useEffect(() => {
     if (!data || !box.w || !box.h) return;
     const w = box.w,

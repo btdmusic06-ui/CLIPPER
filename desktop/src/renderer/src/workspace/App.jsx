@@ -68,9 +68,6 @@ function Header() {
             >
               Save draft on this device
             </Button>
-            <Button icon="SlidersHorizontal" onClick={() => s.leave(s.host.openSource)}>
-              Source editor
-            </Button>
             <Button
               icon="History"
               onClick={() => {
@@ -174,14 +171,6 @@ function Header() {
       <div className="bar-end">
         {!mobile && (
           <>
-            <Button
-              icon="SlidersHorizontal"
-              className="device-btn"
-              label="Source editor"
-              onClick={() => s.leave(s.host.openSource)}
-            >
-              Source editor
-            </Button>
             <Button icon="Smartphone" label="Mobile view" onClick={() => setMobile(true)} />
             <i className="sep" />
             <Button icon="Keyboard" label="Keyboard shortcuts" size={17} onClick={() => showModal('shortcuts')} />

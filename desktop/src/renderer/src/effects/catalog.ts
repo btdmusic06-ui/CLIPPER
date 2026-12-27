@@ -52,6 +52,17 @@ const TRANSITIONS: Row[] = [
   ['Gold Diamonds', 'diamonds', { color1: '#c9a227', color2: '#fff3b0', angle: 0, scale: 0.6 }, 'pattern luxury geometric'],
   ['Hypno Spiral', 'spiral', { color1: '#101010', color2: '#f25f5c', duration: 1.2 }, 'retro swirl fun'],
   ['Vortex', 'spiral', { color1: '#240046', color2: '#c77dff', soft: 0.4, scale: 1.8 }, 'swirl dream'],
+  ['Ripped Paper', 'paper-rip', { color1: '#e5d7b8', color2: '#fef8e7', angle: 12, amount: 0.65, soft: 0.09, duration: 0.95 }, 'paper tear scrapbook collage tactile'],
+  ['Prismatic Sweep', 'prism-sweep', { color1: '#683bdf', color2: '#7de8e6', angle: 28, soft: 0.45, amount: 0.7 }, 'lens prism cinematic light iridescent'],
+  ['Aperture Blades', 'aperture-blade', { color1: '#111820', color2: '#869cb5', amount: 0.48, soft: 0.12, duration: 0.8 }, 'camera aperture lens optical shutter'],
+  ['Frost Bloom', 'frost-growth', { color1: '#b7d7e9', color2: '#f5ffff', amount: 0.72, soft: 0.25, duration: 1.4 }, 'ice crystal winter organic'],
+  ['Silk Fold', 'silk-fold', { color1: '#2c183d', color2: '#e3b4c6', amount: 0.72, soft: 0.3, duration: 1.25, angle: 100 }, 'fashion silk curtain organic luxury'],
+  ['Photographic Splice', 'film-splice', { color1: '#101114', color2: '#ffcb82', angle: 90, amount: 0.8, duration: 0.85, soft: 0.12 }, 'analog film reel cinema vintage'],
+  ['Ocean Foam', 'foam-front', { color1: '#116a82', color2: '#e5ffeb', angle: 5, amount: 0.75, soft: 0.32, duration: 1.4 }, 'water surfing foamy ripple summer'],
+
+  ['Defocus Veil', 'defocus-veil', { color1: '#e6e5f4', color2: '#ab90af', angle: 45, soft: 0.9, amount: 0.72, duration: 0.85 }, 'blur optical lens focus glow fade'],
+  ['Radial Rush', 'radial-rush', { color1: '#111d30', color2: '#8ff4ff', scale: 1.4, soft: 0.27, amount: 0.75, duration: 0.64 }, 'zoom style radial speed whip cinematic mask'],
+
 ];
 
 const OVERLAYS: Row[] = [
@@ -89,6 +100,14 @@ const OVERLAYS: Row[] = [
   ['Super 8 Frame', 'gate', { color1: '#050505', color2: '#d98a4a', amount: 0.8 }, 'film border vintage frame'],
   ['Window Light', 'rays', { color1: '#ffe9bd', color2: '#ffb45e', angle: 125, amount: 0.65 }, 'sun beams warm'],
   ['Speed Lines', 'lines', { color1: '#ffffff', amount: 0.75 }, 'anime manga action fast'],
+  ['Northern Lights', 'aurora', { color1: '#62e8bd', color2: '#7865ff', amount: 0.64, scale: 1.1, soft: 0.72, angle: 12, duration: 6 }, 'nature aurora dreamy night glow'],
+  ['Sunlit Caustics', 'caustics', { color1: '#c4f6ff', color2: '#e9e9a2', amount: 0.52, soft: 0.65, duration: 6 }, 'water pool underwater sunlight shimmer'],
+  ['Glass Condensation', 'condensation', { color1: '#d9f9ff', color2: '#738da1', amount: 0.58, scale: 1.3, soft: 0.4, duration: 8 }, 'water droplets lens rain window'],
+  ['Prism Reflections', 'prism-reflections', { color1: '#ffa15e', color2: '#a27aff', angle: 30, amount: 0.65, soft: 0.75, duration: 5 }, 'lens optical cinematic prism romantic'],
+  ['Celebration Bursts', 'fireworks', { color1: '#ffc978', color2: '#9b8cff', amount: 0.8, duration: 6 }, 'celebration party sparks festive'],
+  ['Floating Pollen', 'pollen', { color1: '#ffe9b0', color2: '#c7de95', amount: 0.65, scale: 1.1, soft: 0.6, duration: 7 }, 'nature spring sunlight particles dreamy'],
+  ['Hologram Waves', 'holo-waves', { color1: '#5ce6fc', color2: '#ae8dff', amount: 0.65, scale: 1.1, soft: 0.45, duration: 4 }, 'tech hologram scanner interference digital'],
+
 ];
 
 const LOOKS: Row[] = [
@@ -114,6 +133,15 @@ const LOOKS: Row[] = [
   ['Clear Sky', '', { warmth: -0.15, saturation: 0.25, contrast: 0.2, exposure: 0.08 }, 'vivid travel drone blue'],
   ['Coffee', '', { saturation: -0.5, warmth: 0.45, contrast: 0.15, split: 0.6, shadows: '#4a3020', highlights: '#f0d8b8' }, 'brown sepia cozy'],
   ['Flat Soft', '', { contrast: -0.45, saturation: -0.1, fade: 0.2 }, 'low contrast gentle'],
+  ['Velvet Night', '', { exposure: -0.22, contrast: 0.48, saturation: -0.12, warmth: -0.18, split: 0.42, shadows: '#261b42', highlights: '#efc3ab' }, 'night violet editorial cinematic'],
+  ['Silver Portrait', '', { exposure: 0.16, contrast: 0.22, saturation: -0.82, warmth: -0.1, fade: 0.1, split: 0.22, shadows: '#60758a', highlights: '#fff2de' }, 'portrait monochrome silver editorial'],
+  ['Honey Kitchen', '', { exposure: 0.12, contrast: 0.12, saturation: 0.2, warmth: 0.38, split: 0.18, shadows: '#765139', highlights: '#ffe0a6' }, 'food warm honey golden'],
+  ['Coastal Linen', '', { exposure: 0.2, contrast: -0.2, saturation: -0.16, warmth: 0.12, fade: 0.2, split: 0.3, shadows: '#7497a0', highlights: '#fff2d6' }, 'travel beach linen soft lifestyle'],
+  ['Neon Afterhours', '', { exposure: -0.13, contrast: 0.46, saturation: 0.28, tint: 0.12, split: 0.42, shadows: '#233f81', highlights: '#fdbcc0' }, 'night city neon nightlife cyber'],
+  ['Autumn Copper', '', { exposure: -0.05, contrast: 0.3, saturation: -0.16, warmth: 0.4, split: 0.42, shadows: '#4d3023', highlights: '#ffcd91' }, 'season forest autumn film brown'],
+  ['Morning Porcelain', '', { exposure: 0.26, contrast: -0.22, saturation: -0.14, tint: 0.06, fade: 0.13, split: 0.25, shadows: '#9daab2', highlights: '#f6f2eb' }, 'beauty clean editorial soft bright'],
+  ['Chrome Industrial', '', { exposure: -0.08, contrast: 0.42, saturation: -0.48, warmth: -0.28, fade: 0.03, split: 0.38, shadows: '#243c45', highlights: '#d6e5e9' }, 'product metallic industrial desaturated'],
+
 ];
 
 const SOUNDS: Row[] = [
@@ -144,6 +172,15 @@ const SOUNDS: Row[] = [
   ['Wind Bed', 'wind', { duration: 8, tone: 0.35 }, 'ambience weather background'],
   ['Vinyl Crackle', 'vinyl', { duration: 8, tone: 0.5, level: 0.5 }, 'ambience retro lofi record'],
   ['Electric Hum', 'hum', { duration: 6, tone: 0.5, level: 0.6 }, 'ambience room machine'],
+  ['Fabric Sweep', 'fabric-sweep', { duration: 0.66, tone: 0.42 }, 'cloth fabric swipe soft transition'],
+  ['Metal Latch', 'metal-latch', { duration: 0.48, tone: 0.68 }, 'metal mechanical clack lock'],
+  ['Air Release', 'air-release', { duration: 1.1, tone: 0.45 }, 'steam hiss air pressure'],
+  ['Finger Snap', 'finger-snap', { duration: 0.19, tone: 0.72 }, 'snap click tactile'],
+  ['Glass Tap', 'glass-tap', { duration: 0.68, tone: 0.7 }, 'glass tap brittle contact'],
+  ['Reel Advance', 'reel-advance', { duration: 0.96, tone: 0.48 }, 'film mechanical reel winding'],
+  ['Paper Crumple', 'paper-crumple', { duration: 1.3, tone: 0.48 }, 'paper crinkle tactile collage'],
+  ['Water Droplet', 'water-drop', { duration: 0.42, tone: 0.53 }, 'water drop splash liquid'],
+
 ];
 
 const TITLES: Row[] = [
@@ -166,6 +203,15 @@ const TITLES: Row[] = [
   ['Social Handle', 'handle', { line1: '@yourname', line2: '@', color2: '#ff3d7f' }, 'follow subscribe social'],
   ['Count Up', 'counter', { line1: '10,000+', line2: 'orders shipped', color2: '#8ec5ff' }, 'number statistic business'],
   ['Progress Bar', 'progress', { line1: '', line2: '', duration: 10, color2: '#ff5d3a' }, 'timer retention short'],
+  ['Editorial Strap', 'editorial-strap', { line1: 'THE WEEKEND ISSUE', line2: 'CITY GUIDE  /  VOL. 08', color1: '#f5f0e2', color2: '#26384b', font: 'Georgia' }, 'magazine fashion editorial headline'],
+  ['Marker Highlight', 'marker-highlight', { line1: 'Make it count.', line2: 'Small steps, real progress', color1: '#151923', color2: '#eaff6a', font: 'Trebuchet MS' }, 'marker emphasis tutorial social text'],
+  ['Location Stamp', 'location-stamp', { line1: 'ZARAGOZA', line2: 'SPAIN  /  41.65° N', color1: '#fff9ee', color2: '#f49d72' }, 'travel location timestamp documentary'],
+  ['Marquee Neon', 'marquee-neon', { line1: 'AFTER HOURS', line2: 'THE NIGHT STARTS HERE', color1: '#fff2f7', color2: '#fa73ba', font: 'Arial Black' }, 'neon night event urban title'],
+  ['News Bulletin', 'news-bulletin', { line1: 'City lights return', line2: 'UPDATE   •   18:30', color1: '#f7f8fa', color2: '#c42a46' }, 'news broadcast lower third'],
+  ['Postcard Label', 'postcard-label', { line1: 'Hello, summer', line2: 'A little trip away', color1: '#30383a', color2: '#e9dfc6', font: 'Georgia' }, 'scrapbook travel postcard nostalgia'],
+  ['Stacked Manifesto', 'stacked-manifesto', { line1: 'BUILT FOR MORE', line2: 'CREATE WITHOUT LIMITS', color1: '#f8f5ed', color2: '#a7e9d4', font: 'Arial Black' }, 'bold motion graphics opening creator'],
+  ['Cinema Credit', 'cinema-credit', { line1: 'A quiet moment', line2: 'A SHORT FILM BY THE STUDIO', color1: '#f5f0dd', color2: '#d3a26b', font: 'Georgia' }, 'film opening credit elegant cinematic'],
+
 ];
 
 /** Settings each program actually uses, so no control in the panel does nothing. */
@@ -217,6 +263,14 @@ const OVERLAY_PARAMS: Record<string, ParamDef[]> = {
   gate: [PERCENT('amount', 'Wobble'), range('scale', 'Border', 0.3, 3)],
   rays: [PERCENT('amount', 'Brightness'), range('scale', 'Detail', 0.5, 2), range('angle', 'From', 0, 360, 1, '°')],
   lines: [PERCENT('amount', 'Amount'), range('scale', 'Detail', 0.5, 2)],
+  aurora: [PERCENT('amount', 'Brightness'), range('scale', 'Ribbon width', 0.5, 2), PERCENT('soft', 'Softness'), range('angle', 'Direction', 0, 360, 1, '°')],
+  caustics: [PERCENT('amount', 'Brightness'), range('scale', 'Ripple scale', 0.5, 2.5), PERCENT('soft', 'Softness')],
+  condensation: [PERCENT('amount', 'Density'), range('scale', 'Droplet size', 0.5, 2), PERCENT('soft', 'Softness')],
+  'prism-reflections': [PERCENT('amount', 'Brightness'), range('scale', 'Spread', 0.5, 2), PERCENT('soft', 'Blur'), range('angle', 'Angle', 0, 360, 1, '°')],
+  fireworks: [PERCENT('amount', 'Brightness'), range('scale', 'Burst size', 0.5, 2), PERCENT('soft', 'Glow')],
+  pollen: [PERCENT('amount', 'Density'), range('scale', 'Particle size', 0.5, 2), PERCENT('soft', 'Blur')],
+  'holo-waves': [PERCENT('amount', 'Brightness'), range('scale', 'Wave frequency', 0.5, 2), PERCENT('soft', 'Softness')],
+
 };
 const STILL_OVERLAYS = new Set(['grain', 'dust', 'scratches', 'bars', 'gate', 'lines']);
 
@@ -288,6 +342,50 @@ export const EFFECTS: readonly Effect[] = [
     poster: 0.5,
   })),
 ];
+
+/** The latest original recipe pack, with stable IDs for the New shelf. */
+export const NEW_EFFECT_IDS: ReadonlySet<string> = new Set([
+  'transitions/ripped-paper',
+  'transitions/prismatic-sweep',
+  'transitions/aperture-blades',
+  'transitions/frost-bloom',
+  'transitions/silk-fold',
+  'transitions/photographic-splice',
+  'transitions/ocean-foam',
+  'transitions/defocus-veil',
+  'transitions/radial-rush',
+  'overlays/northern-lights',
+  'overlays/sunlit-caustics',
+  'overlays/glass-condensation',
+  'overlays/prism-reflections',
+  'overlays/celebration-bursts',
+  'overlays/floating-pollen',
+  'overlays/hologram-waves',
+  'looks/velvet-night',
+  'looks/silver-portrait',
+  'looks/honey-kitchen',
+  'looks/coastal-linen',
+  'looks/neon-afterhours',
+  'looks/autumn-copper',
+  'looks/morning-porcelain',
+  'looks/chrome-industrial',
+  'sounds/fabric-sweep',
+  'sounds/metal-latch',
+  'sounds/air-release',
+  'sounds/finger-snap',
+  'sounds/glass-tap',
+  'sounds/reel-advance',
+  'sounds/paper-crumple',
+  'sounds/water-droplet',
+  'titles/editorial-strap',
+  'titles/marker-highlight',
+  'titles/location-stamp',
+  'titles/marquee-neon',
+  'titles/news-bulletin',
+  'titles/postcard-label',
+  'titles/stacked-manifesto',
+  'titles/cinema-credit',
+]);
 
 export const effectById = (id: string): Effect | undefined => EFFECTS.find((effect) => effect.id === id);
 

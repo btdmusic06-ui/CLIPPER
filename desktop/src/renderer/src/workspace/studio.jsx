@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDraft } from './useDraft';
-import { makeCaptions, inspectVideo, revisionAsset } from './project';
+import { makeCaptions, inspectVideo, revisionAsset, prepareRevisionRestore } from './project';
+import { storeRevisionDraft } from './drafts';
 import { nativeParts, checkRevision, checkDirectExport, verifyDirectCapture, renderRevision, prepareLocalDownloadBlob } from './revision';
-import * as api from '@studio/lib/api';
+import * as api from '../lib/api';
 import {
   uid,
   templates,
   stock,
+  hasMissingBundledAudio, missingBundledAudioMessage, relinkRetiredAudio,
   clip,
   audioClip,
   overlay,
@@ -51,10 +53,39 @@ import {
   describeCodec,
 } from './exportConfig';
 
+function releaseCapture(ex) {
+  clearTimeout(ex.releaseTimer);
+  ex.releaseAudio?.();
+  ex.stream?.getVideoTracks().forEach((track) => track.stop());
+}
 function stopCapture(ex) {
   ex.controller.abort();
-  if (ex.rec && ex.rec.state !== 'inactive') ex.rec.stop();
-  ex.stream?.getVideoTracks().forEach((t) => t.stop());
+  if (ex.rec && ex.rec.state !== 'inactive') {
+    // Recorder stop is asynchronous. Let it flush final encoded data before
+    // ending its video track; stopping track first can yield an empty clip.
+    try { ex.rec.requestData(); } catch {}
+    try { ex.rec.stop(); } catch {}
+    ex.releaseTimer = setTimeout(() => releaseCapture(ex), 2000);
+  } else releaseCapture(ex);
+}
+function recorderStarted(rec, signal) {
+  return new Promise((resolve, reject) => {
+    const finish = (error) => {
+      clearTimeout(timer);
+      rec.removeEventListener('start', ready);
+      rec.removeEventListener('error', fail);
+      signal.removeEventListener('abort', canceled);
+      error ? reject(error) : resolve();
+    };
+    const ready = () => finish();
+    const fail = () => finish(Error('The browser could not start recording.'));
+    const canceled = () => finish(Error('Recording canceled.'));
+    const timer = setTimeout(() => finish(Error('The video recorder did not start. Retry with a supported browser.')), 8000);
+    rec.addEventListener('start', ready, { once: true });
+    rec.addEventListener('error', fail, { once: true });
+    signal.addEventListener('abort', canceled, { once: true });
+    if (signal.aborted) canceled();
+  });
 }
 export function useStudioState(narrow, session, host) {
   const [project, setProject] = useState(session.project),
@@ -63,11 +94,11 @@ export function useStudioState(narrow, session, host) {
     [playing, run] = useState(false),
     [muted, mute] = useState(false);
   const [selected, select] = useState(narrow ? null : session.project.clips[0]?.id),
-    [tab, setTab] = useState('Media'),
+    [tab, setTab] = useState(host.initialTool || 'Media'),
     [panel, setPanel] = useState('Video');
   const [phone, phoneMode] = useState(false),
     [drawer, sheet] = useState(null),
-    [modal, dialog] = useState(null),
+    [modal, dialog] = useState(session.requestedRevision ? { type: 'asset', id: 'revision-' + session.requestedRevision } : null),
     [message, notify] = useState(''),
     [view, setView] = useState('Fit');
   const [zoom, setZoom] = useState(1),
@@ -116,6 +147,7 @@ export function useStudioState(narrow, session, host) {
   const [busyCaptions, captionBusy] = useState(false),
     [exportError, setExportError] = useState(''),
     [completed, complete] = useState(null),
+    [restoringRevision, setRestoringRevision] = useState(false),
     [localExport, setLocalExport] = useState(null);
   const localExportUrlRef = useRef('');
   const clearLocalExport = useCallback(() => {
@@ -127,10 +159,12 @@ export function useStudioState(narrow, session, host) {
   }, []);
   const native = useMemo(() => nativeParts(session, project, assets), [project, assets]);
   const active = useRef(true);
+  const restoreController = useRef(null);
   useEffect(() => {
     active.current = true;
     return () => {
       active.current = false;
+      restoreController.current?.abort();
       running.current = false;
       const ex = exporter.current;
       if (ex) {
@@ -495,10 +529,20 @@ export function useStudioState(narrow, session, host) {
     toast(hasCaptions ? 'Caption style: ' + styleId : 'Default caption style set to ' + styleId);
   }
   function addMedia(a, at, mode) {
-    if (!a) return;
+    if (!a || a.missing) return;
     if (!a.duration) return toast('This media is still loading. Try again shortly.');
     const target = at ?? timeRef.current,
       when = Math.max(0, Math.min(target, total - 0.25));
+    if (mode?.relink) {
+      const old = find(proj.current, mode.relink);
+      if (!old || !assets[old.asset]?.missing || proj.current.locked[lane(old)]) return toast('Select an unlocked missing audio clip.');
+      const relink = relinkRetiredAudio(old, a);
+      if (!relink) return toast('Choose owned audio at least ' + Number(old.span.toFixed(2)) + 's long, or trim this clip first.');
+      patch(old.id, relink);
+      choose(old.id, 'Basic', true, false);
+      toast('Audio relinked from your file. Timing kept.');
+      return;
+    }
     if (mode?.replace) {
       const old = find(proj.current, mode.replace);
       if (!old || a.kind === 'audio') return toast('Select a picture or video to fill this slot');
@@ -508,8 +552,10 @@ export function useStudioState(narrow, session, host) {
       return;
     }
     if (a.kind === 'audio' || mode?.audio) {
-      const bus = mode?.bus || (a.id === 'rain' ? 'sound' : a.id === 'music' ? 'music' : 'voice');
-      addLayer(audioClip(a, when, bus), 'Basic', false);
+      const bus = mode?.bus || (a.effectSound ? 'sound' : 'voice');
+      const item = audioClip(a, when, bus);
+      if (mode?.effectSound) { item.fadeIn = 0; item.fadeOut = 0; }
+      addLayer(item, 'Basic', false);
       return;
     }
     if (mode?.overlay) {
@@ -556,7 +602,7 @@ export function useStudioState(narrow, session, host) {
     if (seq.length < 2) return toast('Add a second clip to place a transition');
     if (!target || target.index === seq.length - 1) target = seq.at(-2);
     if (project.locked.video) return toast('Unlock video first');
-    patch(target.id, { transition: name });
+    patch(target.id, { transition: name, transitionRecipe: null });
     choose(target.id, 'Transition', true, false);
     seek(finish(target) - Math.min(length(target) * 0.24, target.transLength / 2));
   }
@@ -564,7 +610,7 @@ export function useStudioState(narrow, session, host) {
     if (!target) return toast('Select a clip first');
     const fx = category === 'Effects';
     if (project.locked.video) return toast('Unlock video first');
-    patch(target.id, fx ? { effect: name } : { filter: name });
+    patch(target.id, fx ? { effect: name, overlayRecipe: null } : { filter: name, lookRecipe: null });
     choose(target.id, fx ? 'Effect' : 'Adjust', true);
     preview(null);
   }
@@ -667,6 +713,7 @@ export function useStudioState(narrow, session, host) {
           return;
         }
         a.blob = f;
+        if (mode?.effectSound) a.effectSound = true;
         registry.current.add(a.src);
         setAssets((old) => ({ ...old, [a.id]: a }));
         if (a.kind === 'audio')
@@ -677,7 +724,7 @@ export function useStudioState(narrow, session, host) {
             .catch(() => {});
         if (auto || mode || !proj.current.clips.length || mobile) addMedia(a, at, mode);
         ok++;
-        if (mode?.replace) break;
+        if (mode?.replace || mode?.relink) break;
       } catch {
         bad++;
       }
@@ -702,6 +749,44 @@ export function useStudioState(narrow, session, host) {
     dialog(null);
     sheet(null);
     toast('Source restored. Undo to return to the last edit.');
+  }
+  async function addDub(d) {
+    if (!/^[a-f0-9]{32}$/.test(d.id)) return toast('Invalid dubbed clip.');
+    const controller = new AbortController();
+    try {
+      const a = { id: 'dub-' + d.id, kind: 'video', custom: true, remote: true,
+        name: 'Dubbed ' + d.target_language.toUpperCase(), src: api.dubDownloadUrl(session.pid, d.id) };
+      Object.assign(a, await inspectVideo(a.src, controller.signal));
+      if (!active.current) return;
+      setAssets((prev) => ({ ...prev, [a.id]: a }));
+      addMedia(a);
+      dialog(null);
+      toast('Dubbed source clip added to the timeline.');
+    } catch (e) { if (active.current) toast(e.message || 'The dubbed clip is unavailable.'); }
+  }
+  async function restoreRevision(a, renderedOnly = false) {
+    if (restoringRevision || !a.revision) return;
+    pause();
+    const before = proj.current;
+    const controller = new AbortController();
+    restoreController.current?.abort();
+    restoreController.current = controller;
+    setRestoringRevision(true);
+    try {
+      const restored = await prepareRevisionRestore(session, a, assets, registry.current, controller.signal);
+      if (controller.signal.aborted || !active.current || before !== proj.current) return;
+      if (restored.kind === 'rendered' && !renderedOnly &&
+          !window.confirm('This revision’s original editing layers are not available in this device’s editor. Open its saved MP4 as one editable video clip? The original revision stays unchanged; its old captions and effects remain baked in.')) return;
+      setAssets(restored.assets);
+      updateProject(restored.project);
+      seek(0);
+      choose(mobile ? null : restored.project.clips[0].id, 'Video', false, false);
+      draft.setRevision(a.revision);
+      dialog(null);
+      toast(restored.kind === 'layers' ? 'Saved editing layers restored. Undo to return.' : 'Rendered copy opened. Original revision unchanged.');
+    } catch (e) {
+      if (!controller.signal.aborted && active.current) toast(e.message || 'Revision could not be opened.');
+    } finally { if (active.current) setRestoringRevision(false); }
   }
   async function verifyDirectSession(p, resId, fps) {
     const current = await api.getSession();
@@ -756,8 +841,16 @@ export function useStudioState(narrow, session, host) {
       if (!active.current) return;
       const a = revisionAsset(session.pid, { ...result, duration: duration(p) });
       setAssets((old) => ({ ...old, ...(segmentAsset ? { [segmentAsset.id]: segmentAsset } : {}), [a.id]: a }));
+      let editableSaved = false;
+      if (!session.blocked) {
+        try {
+          await storeRevisionDraft(session.key, result.revision, p, assets, session.clean);
+          editableSaved = true;
+        } catch { toast('MP4 saved. The separate editable revision could not be stored on this device.'); }
+      }
+      if (!active.current) return;
       draft.setRevision(result.revision);
-      complete(result);
+      complete({ ...result, editableSaved });
       const controller = new AbortController();
       inspectVideo(a.src, controller.signal)
         .then((data) => {
@@ -795,6 +888,7 @@ export function useStudioState(narrow, session, host) {
     clearLocalExport();
     complete(null);
     setExportError('');
+    if (hasMissingBundledAudio(p, assets)) return setExportError(missingBundledAudioMessage);
 
     if (mode === 'revision') {
       const issue = checkRevision(session, p, resId, fps);
@@ -824,6 +918,7 @@ export function useStudioState(narrow, session, host) {
     exporter.current = state;
     try {
       mix.current.prime();
+      state.width = dims.width; state.height = dims.height; state.resId = resId;
       recording({ width: dims.width, height: dims.height, fps, resId, quality, mode });
       tick(0);
       seek(0);
@@ -835,6 +930,7 @@ export function useStudioState(narrow, session, host) {
       if (signal.aborted) return;
       if (document.hidden || !draw.current())
         throw Error('Keep this tab visible and wait for the first frame to load.');
+      state.releaseAudio = mix.current.primeCapture();
       const stream = (state.stream = canvas.current.captureStream(fps));
       for (const audio of mix.current.capture.stream.getAudioTracks()) stream.addTrack(audio);
 
@@ -842,7 +938,7 @@ export function useStudioState(narrow, session, host) {
       const chunks = [];
       let rec = null;
       let chosenMime = candidates[0];
-      let lastErr = null;
+      let lastErr = null, started = null;
       // Probe candidate encoders with graceful fallback if a high-profile codec fails at 2K/4K.
       for (const mime of candidates) {
         try {
@@ -854,7 +950,9 @@ export function useStudioState(narrow, session, host) {
           attempt.ondataavailable = (ev) => {
             if (ev.data.size) chunks.push(ev.data);
           };
-          attempt.start(500);
+          started = recorderStarted(attempt, signal);
+          started.catch(() => {});
+          attempt.start(250);
           rec = attempt;
           chosenMime = attempt.mimeType || mime;
           break;
@@ -889,12 +987,14 @@ export function useStudioState(narrow, session, host) {
         );
       };
       rec.onstop = () => {
+        releaseCapture(state);
         if (exporter.current === state) {
           endExport(false);
           setExportError('Recording ended early. Retry the export.');
           return;
         }
         if (!state.ready || !active.current) return;
+        seek(state.previous);
         if (!chunks.length) {
           releaseScratch();
           recording(null);
@@ -903,6 +1003,21 @@ export function useStudioState(narrow, session, host) {
         }
         void finishRevision(p, resId, fps, null, new Blob(chunks, { type: chosenMime }), meta);
       };
+      // A canvas stream may not start until a fresh frame is painted.
+      // Keep presenting the genuine first timeline frame until the recorder
+      // starts, before starting the output clock and audio. No synthetic frames.
+      let warmupFrame;
+      const captureTrack = stream.getVideoTracks()[0];
+      const warmup = () => {
+        if (signal.aborted) return;
+        draw.current();
+        captureTrack?.requestFrame?.();
+        warmupFrame = requestAnimationFrame(warmup);
+      };
+      warmup();
+      try { await started; }
+      finally { cancelAnimationFrame(warmupFrame); }
+      if (signal.aborted) return;
       togglePlay();
     } catch (err) {
       if (signal.aborted) return;
@@ -917,13 +1032,15 @@ export function useStudioState(narrow, session, host) {
     pause();
     exporter.current = null;
     stopCapture(ex);
-    if (save) recording({ saving: true });
-    else {
+    if (save) {
+      // Keep the capture dimensions/last frame stable until onstop has flushed.
+      recording({ saving: true, width: ex.width, height: ex.height });
+    } else {
       releaseScratch();
       recording(null);
+      seek(ex.previous);
+      toast('Export canceled');
     }
-    seek(ex.previous);
-    if (!save) toast('Export canceled');
   }
   function showModal(name) {
     pause();
@@ -1062,6 +1179,9 @@ export function useStudioState(narrow, session, host) {
     progress,
     startExport,
     endExport,
+    restoreRevision,
+    restoringRevision,
+    addDub,
     frameReady,
     undo,
     redo,

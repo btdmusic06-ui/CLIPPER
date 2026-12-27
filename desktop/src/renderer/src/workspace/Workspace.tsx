@@ -2,30 +2,35 @@
 
 import {
   Component,
-  lazy,
-  Suspense,
   useEffect,
   useRef,
   useState,
-  type ComponentProps,
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, LoaderCircle, RefreshCw, SlidersHorizontal } from 'lucide-react';
-import type { Editor } from '@studio/views/Editor';
+import { ChevronLeft, LoaderCircle, RefreshCw } from 'lucide-react';
+import type { Account, Capabilities } from '../lib/types';
 import { App } from './App';
 
-export type EditorProps = ComponentProps<typeof Editor>;
-const SourceEditor = lazy(() => import('@studio/views/Editor').then((m) => ({ default: m.Editor })));
+export type EditorProps = {
+  projectId: string;
+  initialClipIndex?: number;
+  restoreRevision?: string;
+  initialTool?: 'Effects';
+  caps: Capabilities | null;
+  account?: Account | null;
+  onBack: () => void;
+  onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
+  onRefreshPlans?: () => Promise<void>;
+  onOpenSocials?: () => void;
+};
 
 function Status({
   back,
-  source,
   retry,
   error,
 }: {
   back: () => void;
-  source: () => void;
   retry?: () => void;
   error?: string;
 }) {
@@ -56,10 +61,6 @@ function Status({
               Retry
             </button>
           )}
-          <button type="button" className="flex items-center gap-1 text-teal-300" onClick={source}>
-            <SlidersHorizontal size={16} />
-            Source editor
-          </button>
         </div>
       </div>
     </div>
@@ -67,11 +68,11 @@ function Status({
 }
 
 class Guard extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
+  override state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
   }
-  render() {
+  override render() {
     return this.state.failed ? this.props.fallback : this.props.children;
   }
 }
@@ -115,31 +116,17 @@ function Surface({ children, pending, failure }: { children: ReactNode; pending:
 }
 
 export default function Workspace(props: EditorProps) {
-  const [source, setSource] = useState(false);
-  const [restoreId, setRestoreId] = useState<string>();
   const [attempt, retry] = useState(0);
   const [index, setIndex] = useState(props.initialClipIndex || 1);
-  const legacy = () => setSource(true);
-  const restore = (revision: string) => {
-    setRestoreId(revision);
-    setSource(true);
-  };
-  const pending = <Status back={props.onBack} source={legacy} />;
+  const pending = <Status back={props.onBack} />;
   const fallback = (
     <Status
       back={props.onBack}
-      source={legacy}
       retry={() => retry((i) => i + 1)}
-      error="The workspace couldn’t open. Your saved revisions are available in the source editor."
+      error="The editor couldn’t open. Your clips and saved revisions are unchanged. Retry or return to clips."
     />
   );
-  if (source)
-    return (
-      <Suspense fallback={pending}>
-        <SourceEditor {...props} initialClipIndex={index} restoreRevision={restoreId} />
-      </Suspense>
-    );
-  const key = [props.account?.creative_owner_id || props.account?.email, props.projectId, index, attempt].join(
+  const key = [props.account?.creative_owner_id || props.account?.email, props.projectId, index, props.restoreRevision || '', props.initialTool || '', attempt].join(
     '/',
   );
   return (
@@ -149,11 +136,9 @@ export default function Workspace(props: EditorProps) {
           {...props}
           index={index}
           changeClip={setIndex}
-          openSource={legacy}
-          restoreSource={restore}
           pending={pending}
           onError={(error: string) => (
-            <Status back={props.onBack} source={legacy} retry={() => retry((i) => i + 1)} error={error} />
+            <Status back={props.onBack} retry={() => retry((i) => i + 1)} error={error} />
           )}
         />
       </Surface>
