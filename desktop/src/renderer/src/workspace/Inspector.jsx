@@ -642,10 +642,15 @@ function Adjust({ c }) {
   );
 }
 function AudioControls({ c }) {
-  const { patch, assets, panel, showModal, updateProject, choose, toast, session } = useStudio();
+  const { patch, assets, panel, showModal, updateProject, choose, toast, session, askFiles, discard } = useStudio();
   const a = assets[c.asset],
     rate = c.speed;
   const label = panel === 'Audio' ? 'Basic' : panel;
+  if (a?.missing) return <Group name="Missing audio">
+    <p role="alert" className="note">Bundled audio is unavailable. Relink an audio file you own or have permission to use, or remove this clip. Your timeline and imported files are unchanged.</p>
+    <Button className="subtle full" icon="Plus" onClick={() => askFiles({ audio: true, relink: c.id })}>Relink your audio</Button>
+    <Button className="subtle full" icon="Trash2" onClick={() => discard(c.id)}>Remove missing audio</Button>
+  </Group>;
   const separate = () => {
     if (a.kind !== 'video' || !a.custom) {
       toast('Choose an imported video that contains audio');
@@ -1127,7 +1132,7 @@ function Template({ c }) {
             />
           </div>
         ))}
-        <p className="note">Replace any slot to keep its cut, motion and soundtrack.</p>
+        <p className="note">Replace any slot to keep its cut and motion. Add your own audio separately.</p>
       </Group>
       <Button
         className="subtle full"

@@ -205,7 +205,7 @@ export class Mixer {
     for (const c of files) {
       signal.throwIfAborted();
       const asset = assets[c.asset];
-      if (!asset) throw Error('Missing media. Replace it before exporting.');
+      if (!asset || asset.missing) throw Error('Missing media. Relink or remove it before exporting.');
       if (asset.kind === 'image') {
         await prepareImage(asset.src);
         continue;
@@ -230,7 +230,7 @@ export class Mixer {
     if (this.output) this.output.gain.value = muted ? 0 : 1;
     for (const c of [...sequence(p), ...p.layers]) {
       const a = assets[c.asset];
-      if (!a || p.hidden[lane(c)] || t < c.start - 1.6 || t >= finish(c) + 0.3) continue;
+      if (!a || a.missing || p.hidden[lane(c)] || t < c.start - 1.6 || t >= finish(c) + 0.3) continue;
       if (a.kind === 'image') {
         imageFor(a.src);
         continue;

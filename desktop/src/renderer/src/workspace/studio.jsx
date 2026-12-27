@@ -8,6 +8,7 @@ import {
   uid,
   templates,
   stock,
+  hasMissingBundledAudio, missingBundledAudioMessage, relinkRetiredAudio,
   clip,
   audioClip,
   overlay,
@@ -528,10 +529,20 @@ export function useStudioState(narrow, session, host) {
     toast(hasCaptions ? 'Caption style: ' + styleId : 'Default caption style set to ' + styleId);
   }
   function addMedia(a, at, mode) {
-    if (!a) return;
+    if (!a || a.missing) return;
     if (!a.duration) return toast('This media is still loading. Try again shortly.');
     const target = at ?? timeRef.current,
       when = Math.max(0, Math.min(target, total - 0.25));
+    if (mode?.relink) {
+      const old = find(proj.current, mode.relink);
+      if (!old || !assets[old.asset]?.missing || proj.current.locked[lane(old)]) return toast('Select an unlocked missing audio clip.');
+      const relink = relinkRetiredAudio(old, a);
+      if (!relink) return toast('Choose owned audio at least ' + Number(old.span.toFixed(2)) + 's long, or trim this clip first.');
+      patch(old.id, relink);
+      choose(old.id, 'Basic', true, false);
+      toast('Audio relinked from your file. Timing kept.');
+      return;
+    }
     if (mode?.replace) {
       const old = find(proj.current, mode.replace);
       if (!old || a.kind === 'audio') return toast('Select a picture or video to fill this slot');
@@ -541,7 +552,7 @@ export function useStudioState(narrow, session, host) {
       return;
     }
     if (a.kind === 'audio' || mode?.audio) {
-      const bus = mode?.bus || (a.id === 'rain' ? 'sound' : a.id === 'music' ? 'music' : 'voice');
+      const bus = mode?.bus || (a.effectSound ? 'sound' : 'voice');
       const item = audioClip(a, when, bus);
       if (mode?.effectSound) { item.fadeIn = 0; item.fadeOut = 0; }
       addLayer(item, 'Basic', false);
@@ -702,6 +713,7 @@ export function useStudioState(narrow, session, host) {
           return;
         }
         a.blob = f;
+        if (mode?.effectSound) a.effectSound = true;
         registry.current.add(a.src);
         setAssets((old) => ({ ...old, [a.id]: a }));
         if (a.kind === 'audio')
@@ -712,7 +724,7 @@ export function useStudioState(narrow, session, host) {
             .catch(() => {});
         if (auto || mode || !proj.current.clips.length || mobile) addMedia(a, at, mode);
         ok++;
-        if (mode?.replace) break;
+        if (mode?.replace || mode?.relink) break;
       } catch {
         bad++;
       }
@@ -876,6 +888,7 @@ export function useStudioState(narrow, session, host) {
     clearLocalExport();
     complete(null);
     setExportError('');
+    if (hasMissingBundledAudio(p, assets)) return setExportError(missingBundledAudioMessage);
 
     if (mode === 'revision') {
       const issue = checkRevision(session, p, resId, fps);

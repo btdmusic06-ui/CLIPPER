@@ -203,7 +203,7 @@ function MediaList({ category, query }) {
   const items = Object.values(assets)
     .filter(
       (a) =>
-        a.name.toLowerCase().includes(query) &&
+        !a.missing && a.name.toLowerCase().includes(query) &&
         (category === 'All' ||
           (category === 'Project' && a.remote) ||
           (category === 'Revisions' && a.revision) ||
@@ -324,6 +324,7 @@ function Templates({ category, query }) {
   );
   return arr.length ? (
     <>
+      <p className="note">Templates are silent. Add audio you own in Audio → Import.</p>
       <div className="tile-grid template-grid">
         {arr.map((t) => {
           const liked = favorites.includes(t.name);
@@ -721,17 +722,17 @@ function AudioList({ category, query }) {
   }
   const arr = Object.values(assets).filter(
     (a) =>
-      a.kind === 'audio' &&
+      !a.missing && Boolean(a.src) && a.kind === 'audio' &&
       a.name.toLowerCase().includes(query) &&
       (category === 'All' ||
-        (category === 'Music' && a.id === 'music') ||
-        (category === 'Sound FX' && a.id === 'rain') ||
+        (category === 'Music' && a.custom && !a.effectSound) ||
+        (category === 'Sound FX' && a.effectSound) ||
         (category === 'Imported' && a.custom)),
   );
   return (
     <div className="audio-list">
       <div className="row gap8">
-        <Button className="subtle" icon="Plus" onClick={() => askFiles({ audio: true })}>
+        <Button className="subtle" icon="Plus" onClick={() => askFiles({ audio: true, bus: category === 'Music' ? 'music' : 'voice' })}>
           Import
         </Button>
         <Button icon="Mic" className="subtle" onClick={() => showModal('voice')}>
@@ -751,7 +752,7 @@ function AudioList({ category, query }) {
             <strong>{a.name}</strong>
             <Wave asset={a} />
             <small>
-              {time(a.duration, false)} · {a.custom ? 'Imported' : a.id === 'music' ? 'Instrumental' : 'Ambience'}
+              {time(a.duration, false)} · {a.effectSound ? 'Original sound effect' : 'Imported'}
             </small>
           </div>
           <Button
@@ -759,12 +760,12 @@ function AudioList({ category, query }) {
             label={'Add ' + a.name}
             onClick={() => {
               stop();
-              addMedia(a);
+              addMedia(a, undefined, { audio: true, bus: category === 'Music' ? 'music' : a.effectSound ? 'sound' : 'voice' });
             }}
           />
         </div>
       ))}
-      {!arr.length && <Empty>No audio in this category.</Empty>}
+      {!arr.length && <Empty>{category === 'Sound FX' ? 'Choose original sound effects in CLIPEX Library.' : 'Import audio you own or have permission to use.'}</Empty>}
     </div>
   );
 }

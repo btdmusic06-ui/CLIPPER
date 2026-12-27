@@ -120,20 +120,30 @@ for (const [id, name] of Object.entries({
     duration: 5,
   };
 }
-stock.music = {
-  id: 'music',
-  name: 'Neon Hours',
-  src: mediaFile('workspace/neon-hours.mp3'),
-  kind: 'audio',
-  duration: 24,
-};
-stock.rain = {
-  id: 'rain',
-  name: 'Tokyo Rain',
-  src: mediaFile('workspace/tokyo-rain.mp3'),
-  kind: 'audio',
-  duration: 24,
-};
+// Keep only the two retired stock IDs for draft recovery, never a playable source.
+const retiredAudioIds = new Set(['music', 'rain']);
+export const missingBundledAudioMessage = 'Bundled audio is unavailable. Select the missing audio clip to relink a file you own or remove it before exporting.';
+export function retiredAudioPlaceholders(project, assets = {}) {
+  const missing = {};
+  for (const layer of project?.layers || []) {
+    if (layer.kind !== 'audio' || !retiredAudioIds.has(layer.asset) || !Number.isFinite(layer.span) || layer.span <= 0) continue;
+    if (Object.hasOwn(assets, layer.asset) && !assets[layer.asset]?.missing) continue;
+    const duration = Math.max(0, layer.in || 0) + layer.span;
+    missing[layer.asset] = { id: layer.asset, name: 'Unavailable bundled audio', kind: 'audio', missing: true,
+      duration: Math.max(duration, missing[layer.asset]?.duration || 0, assets[layer.asset]?.duration || 0) };
+  }
+  return missing;
+}
+export function hasMissingBundledAudio(project, assets) {
+  return (project?.layers || []).some(layer => layer.kind === 'audio' && retiredAudioIds.has(layer.asset) &&
+    (!assets[layer.asset] || assets[layer.asset].missing));
+}
+export function relinkRetiredAudio(layer, replacement) {
+  if (layer?.kind !== 'audio' || !retiredAudioIds.has(layer.asset) || replacement?.kind !== 'audio' ||
+      !replacement.src || replacement.missing || !Number.isFinite(layer.span) || layer.span <= 0 || !Number.isFinite(replacement.duration) || replacement.duration + .001 < layer.span)
+    return null;
+  return { asset: replacement.id, in: 0, loop: false };
+}
 export const motions = ['None', 'Push in', 'Pull out', 'Pan left', 'Pan right', 'Drift up', 'Pulse', 'Sway'];
 export const entrances = ['None', 'Fade', 'Pop', 'Rise', 'Slide', 'Spin', 'Zoom', 'Blur'];
 export const defaultGrade = () => ({
@@ -483,7 +493,8 @@ export function addTemplate(p, tpl, at) {
     }
     return [shift(c)];
   });
-  layers.push(label, { ...audioClip(stock.music, start), group, volume: -3, span: tpl.seconds });
+  // Templates apply picture, text and motion only. Add your own audio explicitly.
+  layers.push(label);
   if (tpl.sticker && STICKER_BY_ID[tpl.sticker]) {
     layers.push({
       ...title(STICKER_BY_ID[tpl.sticker].name, start + 0.3, Math.min(3, tpl.seconds - 0.3)),

@@ -3,7 +3,7 @@ import { readSavedCaptionCues, seedCaptionCues } from '../lib/manualCaptions';
 import { isResolutionLocked } from '../lib/format';
 import { readSavedEditorDraft } from '../lib/timelineRestore';
 import { DEFAULT_AUDIO, DEFAULT_BRAND, DEFAULT_REFRAME } from '../lib/types';
-import { clip, audioClip, stock, ratios, aspect, title, phase, sequence, length, finish, clamp } from './model.js';
+import { clip, audioClip, stock, ratios, aspect, title, phase, sequence, length, finish, clamp, retiredAudioPlaceholders } from './model.js';
 import { readDraft, readRevisionDraft, attachLocal } from './drafts.js';
 
 const wait = (el, event, signal, timeout = 16000) =>
@@ -191,6 +191,7 @@ export async function openProject(props, signal, urls) {
         seedCaptionCues(source.words || [], source) ??
         [])
       : [];
+  Object.assign(assets, retiredAudioPlaceholders(local, assets));
   if (local && [...local.clips, ...local.layers].some((c) => c.asset && !Object.hasOwn(assets, c.asset))) {
     throw Error(
       'A file in your saved draft could not be loaded. The draft is unchanged. Check project access and retry.',
@@ -282,6 +283,7 @@ export async function prepareRevisionRestore(session, a, assets, urls, signal) {
   if (snapshot && snapshot.clean === session.clean) {
     const files = attachLocal(snapshot.files, urls);
     const available = { ...assets, ...files };
+    Object.assign(available, retiredAudioPlaceholders(snapshot.project, available));
     if ([...snapshot.project.clips, ...snapshot.project.layers].every((c) => !c.asset || Object.hasOwn(available, c.asset)))
       return { project: snapshot.project, assets: available, kind: 'layers' };
   }
