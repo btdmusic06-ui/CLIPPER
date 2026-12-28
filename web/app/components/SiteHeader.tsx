@@ -278,6 +278,9 @@ export function SiteHeader() {
                 <ChevronDown className={'w-3.5 h-3.5 transition-transform ' + (open === 'business' ? 'rotate-180' : '')} />
               </button>
             </div>
+            <Link href="/create" onMouseEnter={() => setOpen(null)} className="hover:text-white py-2">
+              AI Creator
+            </Link>
             <div className="inline-flex items-center gap-0.5" onPointerEnter={(e) => e.pointerType === 'mouse' && openMenu('ai-producer', e.currentTarget)}>
               <Link href="/ai-producer" onClick={() => setOpen(null)} className="inline-flex items-center gap-1.5 hover:text-white py-2">
                 AI Producer

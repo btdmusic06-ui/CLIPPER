@@ -51,12 +51,10 @@ def chunk_sizes(count: int) -> list[int]:
     return sizes
 
 
-def compile_chunks(words: list[WordBoundary]) -> list[CaptionChunk]:
-    """Build non-overlapping 2–3 word chunks in the original word order."""
+def _chunk_run(words: list[WordBoundary], previous_end: float) -> tuple[list[CaptionChunk], float]:
     sizes = chunk_sizes(len(words))
     chunks: list[CaptionChunk] = []
     cursor = 0
-    previous_end = 0.0
     for size in sizes:
         group = tuple(words[cursor:cursor + size])
         cursor += size
@@ -68,7 +66,29 @@ def compile_chunks(words: list[WordBoundary]) -> list[CaptionChunk]:
             end = start + 0.05
         chunks.append(CaptionChunk(group, round(start, 4), round(end, 4)))
         previous_end = end
-    if cursor != len(words):
+    return chunks, previous_end
+
+
+def compile_chunks(words: list[WordBoundary]) -> list[CaptionChunk]:
+    """Build non-overlapping 2–3 word chunks in the original word order.
+
+    A pause longer than 0.35s starts a new run so one caption cannot swallow
+    the silence between shots and push the next beat off its window.
+    """
+    if not words:
+        return []
+    runs: list[list[WordBoundary]] = [[words[0]]]
+    for word in words[1:]:
+        if float(word.start) - float(runs[-1][-1].end) > 0.35:
+            runs.append([word])
+        else:
+            runs[-1].append(word)
+    chunks: list[CaptionChunk] = []
+    previous_end = 0.0
+    for run in runs:
+        made, previous_end = _chunk_run(run, previous_end)
+        chunks.extend(made)
+    if sum(len(chunk.words) for chunk in chunks) != len(words):
         raise RuntimeError('caption chunker dropped or repeated words')
     return chunks
 

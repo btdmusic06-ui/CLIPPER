@@ -1,39 +1,52 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { relayOrQueue } from '../lib/engineRelay';
+import { offlineJsonRpc, persistOfflineJob } from '../../lib/engineOffline';
 
-export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const noCache = {
-  'Cache-Control': 'private, no-store',
-  'CDN-Cache-Control': 'no-store',
-};
-
-function gatewayMode() {
-  return Boolean(process.env.VERCEL && !process.env.CLIPPER_API_URL);
-}
-
-function upstream(): string {
+function apiBase() {
   return (process.env.CLIPPER_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
 }
 
-async function proxy(req: NextRequest) {
-  if (gatewayMode()) {
-    const { handle } = await import('../gpu/[...path]/route');
-    return handle(req, { params: Promise.resolve({ path: ['mcp'] }) });
-  }
-  const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.text();
-  const reply = await relayOrQueue({
-    upstream: upstream(),
-    path: '/mcp' + (req.nextUrl.search || ''),
-    method: req.method,
-    headers: req.headers,
-    body,
-  });
-  return new NextResponse(Buffer.from(reply.body), {
-    status: reply.status,
-    headers: { ...noCache, 'content-type': reply.contentType },
+function offline(body: string) {
+  const queued = persistOfflineJob(body);
+  return NextResponse.json(offlineJsonRpc(body, queued), {
+    status: 200,
+    headers: { 'Cache-Control': 'private, no-store' },
   });
 }
 
-export { proxy as GET, proxy as POST, proxy as DELETE };
+async function proxy(req: NextRequest) {
+  const body = req.method === 'GET' ? '' : await req.text();
+  try {
+    const headers = new Headers();
+    const auth = req.headers.get('authorization');
+    if (auth) headers.set('authorization', auth);
+    const type = req.headers.get('content-type');
+    if (type) headers.set('content-type', type);
+    const response = await fetch(`${apiBase()}/mcp`, {
+      method: req.method,
+      headers,
+      body: req.method === 'GET' ? undefined : body,
+      cache: 'no-store',
+    });
+    if (response.status === 502 || response.status === 503) return offline(body);
+    const text = await response.text();
+    return new NextResponse(text, {
+      status: response.status,
+      headers: {
+        'Cache-Control': 'private, no-store',
+        'content-type': response.headers.get('content-type') || 'application/json',
+      },
+    });
+  } catch {
+    return offline(body);
+  }
+}
+
+export async function POST(req: NextRequest) {
+  return proxy(req);
+}
+
+export async function GET(req: NextRequest) {
+  return proxy(req);
+}

@@ -5,7 +5,14 @@ import {
   acceptHandoff, allowedOrigins, beginHandoff, bindCookie, loginCookies, originOf, receiveIdentity, returnIdentity, sealer,
 } from '../handoff';
 import { begin, describeProviderError, enabledProviders, finish, site, type Identity, type Provider } from '../providers';
-import { isGeneratorRelayPath, offlinePayload } from '../../lib/engineRelay';
+
+function isGeneratorRelayPath(pathname: string) {
+  return pathname === '/mcp' || pathname.startsWith('/api/generator');
+}
+
+function offlinePayload(queued: boolean) {
+  return { status: 'engine_offline' as const, queued };
+}
 
 // The domains sign-in may start on and return to (see handoff.ts).
 const signinOrigins = allowedOrigins(process.env.CLIPPER_SIGNIN_ORIGINS, site);
