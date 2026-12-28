@@ -71,7 +71,7 @@ export default async function DownloadPage() {
           Download CLIPEX on every device.
         </h1>
         <p className="mt-4 text-zinc-400 leading-relaxed max-w-2xl">
-          Download the free local Windows PC desktop studio, install CLIPEX on your iPhone or Android home screen, or open Web Studio on macOS and Linux.
+          Download the free Windows desktop app to edit and export on your own PC after first-time setup, without relying on Web Studio. The iPhone and Android home-screen app and Web Studio on macOS or Linux need a reachable browser processing server.
         </p>
 
         <section className="mt-8 rounded-3xl border border-white/[0.13] bg-[#141417] p-6 sm:p-8">
@@ -136,7 +136,7 @@ export default async function DownloadPage() {
 
           <ul className="mt-5 space-y-2 text-sm text-zinc-400 list-disc pl-5">
             <li>Windows 10 or 11, 64-bit, with about 6 GB of free disk space.</li>
-            <li>The first start downloads Python, the AI libraries and FFmpeg (about 2 GB).</li>
+            <li>The first start needs internet to download Python, AI libraries and FFmpeg (about 2 GB). Automatic captions may need an additional model download.</li>
             <li>
               <strong className="font-medium text-zinc-200">Windows SmartScreen note:</strong> The installer is not code-signed yet, so Windows may say the publisher is unknown. Click <span className="text-zinc-200">More info</span>, then <span className="text-zinc-200">Run anyway</span>.
             </li>

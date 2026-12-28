@@ -167,6 +167,7 @@ export function HomeHero() {
           </p>
           <div className={styles.heroActions}>
             <HeroImport compact align="left" />
+            <p className="mt-3 max-w-[31rem] text-sm leading-relaxed text-slate-300">Desktop Studio edits and exports on your own Windows PC after first-time setup, even when Web Studio is unavailable. Web Studio needs a reachable processing server.</p>
             <figure id="hero-phone-qr" aria-labelledby="hero-phone-qr-title" className="mt-5 flex w-full max-w-[25rem] items-center gap-3 rounded-xl border border-sky-200/20 bg-[#111724] p-3 sm:gap-4">
               <img src="/brand/clipex-site-qr.png" alt="QR code for https://clipper.chaseros.eu/" width={330} height={330} className="block h-[132px] w-[132px] shrink-0 bg-white [image-rendering:pixelated]" decoding="async" />
               <figcaption className="min-w-0">

@@ -47,7 +47,7 @@ const nextConfig: NextConfig = {
         has: [{ type: 'host', value: 'clipper-wheat.vercel.app' }],
         headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
       },
-      ...['/auth/:path*', '/projects/:path*', '/api/:path*', '/publishing/:path*', '/gpu/:path*', '/mcp'].map(
+      ...['/health', '/auth/:path*', '/projects/:path*', '/api/:path*', '/publishing/:path*', '/gpu/:path*', '/mcp'].map(
         (source) => ({ source, headers: privateApiNoStore }),
       ),
       { source: '/auth/qr/:path*', headers: privateNoStore },

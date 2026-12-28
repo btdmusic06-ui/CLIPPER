@@ -39,7 +39,7 @@ export const metadata: Metadata = {
 const HOME_FAQS: FaqItem[] = [
   {
     q: 'Where does CLIPEX process my footage?',
-    a: 'The desktop studio processes footage on your Windows PC. The web Studio connects to a configured processing engine.',
+    a: 'The desktop studio processes footage on your own Windows PC. After the first internet setup, local editing and exports work independently of Web Studio. Browser processing, online features, and initial model downloads require a connection.',
   },
   {
     q: 'Can I change the clips after AI picks them?',
