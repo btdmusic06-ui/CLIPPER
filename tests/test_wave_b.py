@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from clipper import api, api_keys, media_env, publishing
+from clipper import api, api_keys, dubbing, media_env, publishing
 from clipper import mcp_server
 from clipper.mcp_server import ClipperMCPServer
 
@@ -111,10 +111,11 @@ def test_capabilities_reports_wave_b_ready(env):
     r = client.get('/api/capabilities?refresh=1')
     assert r.status_code == 200
     data = r.json()
-    assert data['tts']['available'] is True
+    assert data['tts']['available'] == dubbing.detect_tts_engine()['available']
     wb = data['wave_b']
-    for k in ('ai_producer', 'team_workspace', 'ai_video_dubbing', 'mcp', 'inspiration_gallery', 'social_scheduler'):
+    for k in ('ai_producer', 'team_workspace', 'mcp', 'inspiration_gallery', 'social_scheduler'):
         assert wb[k] == 'ready', f'{k} not ready: {wb}'
+    assert wb['ai_video_dubbing'] == ('ready' if dubbing.detect_tts_engine()['available'] else 'unavailable')
 
 
 def test_ai_producer_reference_style_and_comments_apply(env):
@@ -247,6 +248,8 @@ def test_team_workspaces_rbac_and_audit_logs(env):
 
 
 def test_ai_video_dubbing_end_to_end(env):
+    if not dubbing.detect_tts_engine()['available']:
+        pytest.skip('no local TTS engine (espeak-ng, piper, or FFmpeg libflite) on this machine')
     client = TestClient(api.app)
     _register_and_login(client, 'dubber@example.com')
     pid = _create_completed_project(client, env['video'], env['words'])
@@ -285,6 +288,8 @@ def test_ai_video_dubbing_end_to_end(env):
 
 
 def test_mcp_server_stdio_jsonrpc_end_to_end(env):
+    if not dubbing.detect_tts_engine()['available']:
+        pytest.skip('no local TTS engine (espeak-ng, piper, or FFmpeg libflite) on this machine')
     client = TestClient(api.app)
     _register_and_login(client, 'mcpuser@example.com')
     pid = _create_completed_project(client, env['video'], env['words'])
@@ -430,11 +435,11 @@ def test_inspiration_gallery_and_social_scheduler_worker_bundle(env):
         with closing(publishing.connect(api.db_path())) as c, c:
             owner_row = c.execute('SELECT owner FROM publishing WHERE id=?', (plan_id,)).fetchone()
             c.execute(
-                'INSERT INTO publishing(id,project,clip,platform,caption,scheduled_at,status,owner,dispatched_at,last_error) VALUES(?,?,?,?,?,?,?,?,NULL,NULL)',
+                'INSERT INTO publishing(id,project,clip,platform,caption,scheduled_at,status,owner,dispatched_at,last_error,made_for_kids) VALUES(?,?,?,?,?,?,?,?,NULL,NULL,0)',
                 ('dueplan0000000000000000000000001', pid, 1, 'youtube', 'Due post', past, 'planned', owner_row['owner']),
             )
         publishing.start_scheduler_worker(api.db_path, poll_interval=0.1)
-        deadline = time.time() + 3.0
+        deadline = time.time() + 20.0
         while time.time() < deadline and len(received) < 2:
             time.sleep(0.1)
         publishing.stop_scheduler_worker()

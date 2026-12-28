@@ -6,7 +6,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 _BASE=tempfile.TemporaryDirectory()
 os.environ['CLIPPER_DATA']=_BASE.name
-from clipper import api, accounts
+from unittest.mock import patch
+
+from clipper import api, accounts, media_env
 from fastapi.testclient import TestClient
 
 EMAIL='alice@example.com'; PASSWORD='long-password-123'
@@ -17,6 +19,7 @@ class AuthTests(unittest.TestCase):
     def setUp(self):
         self._old_ent = os.environ.get('CLIPPER_ENFORCE_ENTITLEMENTS')
         os.environ['CLIPPER_ENFORCE_ENTITLEMENTS'] = '0'
+        self._old_root = api.ROOT
         self._root=tempfile.TemporaryDirectory()
         self.root=Path(self._root.name)
         api.ROOT=self.root
@@ -24,7 +27,13 @@ class AuthTests(unittest.TestCase):
     def tearDown(self):
         if self._old_ent is None: os.environ.pop('CLIPPER_ENFORCE_ENTITLEMENTS', None)
         else: os.environ['CLIPPER_ENFORCE_ENTITLEMENTS'] = self._old_ent
-        self._root.cleanup()
+        api.ROOT = self._old_root
+        for _attempt in range(20):
+            try:
+                self._root.cleanup()
+                break
+            except PermissionError:
+                time.sleep(0.25)
     def register(self,c,email=EMAIL,password=PASSWORD):
         r=c.post('/auth/register',json={'email':email,'password':password})
         self.assertEqual(r.status_code,201,r.text)
@@ -118,7 +127,7 @@ class AuthTests(unittest.TestCase):
             ('post',f'/projects/{pid}/clips/1/timeline',{'json':{'segments':[{'start':0,'end':2}]}}),
             ('get',f'/projects/{pid}/revisions',{}),
             ('get',f'/projects/{pid}/clips/1/social-copy',{}),
-            ('post',f'/projects/{pid}/clips/1/publishing',{'json':{'platform':'youtube','caption':'x','scheduled_at':FUTURE}}),
+            ('post',f'/projects/{pid}/clips/1/publishing',{'json':{'platform':'youtube','caption':'x','scheduled_at':FUTURE,'made_for_kids':False}}),
             ('get','/publishing',{}),('delete','/publishing/'+plan,{})
         ]
         anon=TestClient(api.app)
@@ -154,14 +163,14 @@ class AuthTests(unittest.TestCase):
             ('post',f'/projects/{pid}/clips/1/timeline',{'json':{'segments':[{'start':0,'end':2}]}}),
             ('get',f'/projects/{pid}/revisions',{}),
             ('get',f'/projects/{pid}/clips/1/social-copy',{}),
-            ('post',f'/projects/{pid}/clips/1/publishing',{'json':{'platform':'youtube','caption':'x','scheduled_at':FUTURE}}),
+            ('post',f'/projects/{pid}/clips/1/publishing',{'json':{'platform':'youtube','caption':'x','scheduled_at':FUTURE,'made_for_kids':False}}),
         ]:
             with self.subTest(method=method,path=path):
                 self.assertEqual(getattr(b,method)(path,**kwargs).status_code,404)
         self.assertEqual(b.get('/projects').json(),[])
         self.assertEqual(b.get('/projects/not-a-valid-id').status_code,404)
         self.assertEqual(b.get(f'/projects/{pid}/edits/not-a-revision/download').status_code,404)
-        r=a.post(f'/projects/{pid}/clips/1/publishing',json={'platform':'youtube','caption':'hi','scheduled_at':FUTURE})
+        r=a.post(f'/projects/{pid}/clips/1/publishing',json={'platform':'youtube','caption':'hi','scheduled_at':FUTURE,'made_for_kids':False})
         self.assertEqual(r.status_code,201,r.text); plan=r.json()['id']
         self.assertEqual([x['id'] for x in a.get('/publishing').json()],[plan])
         self.assertEqual(b.get('/publishing').json(),[])
@@ -170,7 +179,8 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(a.delete('/publishing/'+plan).status_code,200)
         self.assertEqual(a.get('/publishing').json()[0]['status'],'cancelled')
 
-    def test_quota_enforcement_before_creation(self):
+    @patch.object(media_env, 'probe_media', return_value={'valid': True, 'width': 640, 'height': 360, 'duration': None})
+    def test_quota_enforcement_before_creation(self, _probe):
         self.register(self.c); self.login(self.c)
         aid=self.account_id()
         long_words=json.dumps([{'start':0,'end':7260,'text':'Long.'}])

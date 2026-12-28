@@ -43,6 +43,20 @@ function createWindow(): BrowserWindow {
   } else {
     void window.loadURL('app://clipper/index.html');
   }
+
+  // The window only ever shows the bundled renderer. Anything trying to
+  // navigate away (or open a child window) goes to the system browser instead.
+  const isInside = (url: string) =>
+    url.startsWith('app://clipper/') || url === 'app://clipper' || (devUrl !== undefined && url.startsWith(devUrl));
+  window.webContents.on('will-navigate', (event, url) => {
+    if (isInside(url)) return;
+    event.preventDefault();
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+  });
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
   return window;
 }
 
@@ -133,7 +147,10 @@ async function main(): Promise<void> {
     logger.error('engine failed to start', error);
   });
 
-  autoUpdater.autoDownload = true;
+  // Default-update prompt instead of silently downloading+installing: the
+  // user decides when an update lands (electron-updater shows its own dialog
+  // when checkForUpdatesAndNotify is used with autoDownload off).
+  autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.logger = logger;
 
@@ -149,7 +166,7 @@ async function main(): Promise<void> {
     });
     setTimeout(() => {
       try {
-        void autoUpdater.checkForUpdates().catch((error: unknown) => {
+        void autoUpdater.checkForUpdatesAndNotify().catch((error: unknown) => {
           logger.warn('auto-update check failed', error);
         });
       } catch (error: unknown) {

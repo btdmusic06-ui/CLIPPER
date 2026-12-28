@@ -23,6 +23,7 @@ SITE = 'https://clip.test'
 @pytest.fixture()
 def client(env, monkeypatch):  # noqa: F811
     monkeypatch.setenv('CLIPPER_PUBLIC_URL', SITE)
+    monkeypatch.setenv('CLIPPER_COOKIE_SECURE', '0')  # TestClient serves plain http
     return TestClient(api.app, follow_redirects=False)
 
 
@@ -122,9 +123,9 @@ def test_sign_in_then_use_the_tools(client, env, monkeypatch):  # noqa: F811
     downloaded = client.get(urlsplit(edit['download']).path, headers={'Authorization': f'Bearer {token}'})
     assert downloaded.status_code == 200 and downloaded.headers['content-type'].startswith('video/mp4')
 
-    monkeypatch.setattr(ingestion, 'search_videos', lambda q, source: [{'title': q, 'url': 'https://youtu.be/x'}])
-    found, failed = _tool(client, token, 'search_videos', q='moon')
-    assert not failed and found['results'][0]['title'] == 'moon'
+    # Scraped search is disabled by policy: the tool explains how to supply a file.
+    found, failed = _tool(client, token, 'search_videos', query='moon')
+    assert failed and 'disabled' in found['error']
 
     names = {p['name'] for p in _rpc(client, token, 'prompts/list')['prompts']}
     assert names == {'clip-long-video', 'clean-cut-captions', 'motion-graphics-broll', 'hooks-and-thumbnails'}

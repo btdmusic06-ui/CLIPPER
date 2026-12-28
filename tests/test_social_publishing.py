@@ -63,6 +63,7 @@ def social_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv('CLIPPER_FREE_MODE', '0')
     monkeypatch.setenv('CLIPPER_SOCIAL_FAST_POLL', '1')
     monkeypatch.setenv('CLIPPER_PUBLIC_URL', 'https://app.clipex.test')
+    monkeypatch.setenv('CLIPPER_COOKIE_SECURE', '0')  # TestClient serves plain http
     monkeypatch.setenv('CLIPPER_SOCIAL_MEDIA_BASE_URL', '')
     monkeypatch.setenv('CLIPPER_TOKEN_ENCRYPTION_KEY', Fernet.generate_key().decode('ascii'))
     for var in (
@@ -353,7 +354,7 @@ def test_all_six_platforms_oauth_encryption_publish_refresh_analytics_and_revoke
     published_posts: dict[str, dict] = {}
     for pid in social_providers.PLATFORMS:
         acct = connected_by_platform[pid][0]
-        opts = {'tiktok_mode': 'direct_post'} if pid == 'tiktok' else ({'facebook_format': 'reel'} if pid == 'facebook' else {})
+        opts = {'tiktok_mode': 'direct_post'} if pid == 'tiktok' else ({'facebook_format': 'reel'} if pid == 'facebook' else ({'made_for_kids': False} if pid == 'youtube' else {}))
         post = social.create_post(
             db_path,
             root,
@@ -379,6 +380,7 @@ def test_all_six_platforms_oauth_encryption_publish_refresh_analytics_and_revoke
             project_id=TEST_PROJECT_ID,
             clip_index=1,
             mode='immediate',
+            platform_options=opts,
             idempotency_key=f'idem-{pid}',
         )
         assert dup['id'] == post['id'] and dup.get('duplicate') is True
@@ -413,7 +415,8 @@ def test_all_six_platforms_oauth_encryption_publish_refresh_analytics_and_revoke
         assert synced['analytics']['views'] == expected_views
     summary = owner_client.get('/api/social/analytics').json()
     assert summary['totals']['published'] == 6
-    assert summary['totals']['views'] == 1200 + 840 + 410 + 2400
+    # YouTube raw counts are reported per-video only and excluded from totals.
+    assert summary['totals']['views'] == 840 + 410 + 2400
 
     # Token refresh (YouTube + Instagram) and upstream revoke on disconnect.
     yt_id = connected_by_platform['youtube'][0]['id']
@@ -495,7 +498,7 @@ def test_retry_backoff_stale_lock_recovery_and_instagram_https_guard(social_env,
     # YouTube transient 503 -> scheduled retry with backoff -> stale lock recovery -> success.
     yt_st = social.start_oauth(db_path, owner=owner_id, platform='youtube', base_url='http://127.0.0.1:8000')
     yt_acct = social.complete_oauth(db_path, platform='youtube', state=parse_qs(urlsplit(yt_st['authorize_url']).query)['state'][0], code='c', http_client=http)['connections'][0]
-    yt_post = social.create_post(db_path, root, owner=owner_id, social_account_id=yt_acct['id'], project_id=TEST_PROJECT_ID, clip_index=1, mode='immediate')
+    yt_post = social.create_post(db_path, root, owner=owner_id, social_account_id=yt_acct['id'], project_id=TEST_PROJECT_ID, clip_index=1, mode='immediate', platform_options={'made_for_kids': False})
     res1 = social.sweep_due_posts(db_path, root, http_client=http)
     assert len(res1) == 1 and res1[0]['status'] == 'scheduled' and res1[0]['next_retry_at'] is not None
     assert res1[0]['attempts'] == 1
@@ -556,6 +559,7 @@ def test_gateway_hmac_exemptions_thumb_cap_async_dispatch_and_streaming(social_e
         'project_id': TEST_PROJECT_ID,
         'clip_index': 1,
         'mode': 'immediate',
+        'platform_options': {'made_for_kids': False},
         'idempotency_key': 'stable-modal-key-1',
         'targets': [
             {'social_account_id': yt_acct['id'], 'title': 'YT', 'caption': 'cap'},
@@ -573,6 +577,7 @@ def test_gateway_hmac_exemptions_thumb_cap_async_dispatch_and_streaming(social_e
         'project_id': TEST_PROJECT_ID,
         'clip_index': 1,
         'mode': 'immediate',
+        'platform_options': {'made_for_kids': False},
         'idempotency_key': 'stable-modal-key-1',
         'targets': [
             {'social_account_id': yt_acct['id'], 'title': 'YT', 'caption': 'cap'},
@@ -590,6 +595,7 @@ def test_gateway_hmac_exemptions_thumb_cap_async_dispatch_and_streaming(social_e
         'mode': 'draft',
         'social_account_id': yt_acct['id'],
         'caption': 'draft cap',
+        'platform_options': {'made_for_kids': False},
     }).json()['post']
     assert draft['status'] == 'draft'
     pn1 = owner_client.post(f"/api/social/posts/{draft['id']}/publish-now")

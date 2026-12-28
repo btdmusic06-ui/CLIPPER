@@ -276,6 +276,11 @@ def test_link_key_opens_nothing_else(servers, ana):
 
 
 def _publish(person: Person, account: str, **extra) -> dict:
+    extra = dict(extra)
+    if account in ('Studio Channel', 'Acme Channel'):  # YouTube requires an explicit audience
+        opts = dict(extra.get('platform_options') or {})
+        opts.setdefault('made_for_kids', False)
+        extra['platform_options'] = opts
     ids = {a['display_name']: a['id'] for a in person.window.get('/api/social/accounts').json()['accounts']}
     r = person.window.post('/api/social/posts', json={
         'project_id': PROJECT, 'clip_index': 1, 'social_account_id': ids[account], 'title': 'My clip', 'mode': 'immediate', **extra})
@@ -339,20 +344,15 @@ def test_withdrawn_permission_asks_to_reconnect_the_same_account(servers, ana):
     before = {a['display_name']: a['id'] for a in ana.window.get('/api/social/accounts').json()['accounts']}
     r = ana.window.post(f'/api/social/accounts/{before["Studio Channel"]}/refresh')
     assert r.status_code == 400
-    shown = next(a for a in ana.window.get('/api/social/accounts').json()['accounts'] if a['id'] == before['Studio Channel'])
-    assert shown['last_error'] == 'YouTube Shorts access has expired or was withdrawn. Reconnect this account.'
-    assert ana.accounts()['Studio Channel'] == 'reauth_required'
+    # Withdrawn YouTube grants are purged (youtube_lifecycle), not kept as ghost
+    # rows: the hub row is deleted and the app copy erased on the next sync.
+    assert 'withdrawn' in r.text
+    assert 'Studio Channel' not in ana.accounts()
     assert ana.accounts()['Acme Channel'] == 'connected'
 
-    flow = ana.start('youtube', reconnect=before['Studio Channel'])
-    ana.consent(flow['authorize_url'], code='other')
-    done = ana.poll(flow)
-    assert done['status'] == 'error' and 'Studio Channel' in done['error']
-    assert 'Other Channel' not in ana.accounts()
-
     (hub.data / 'withdrawn.txt').write_text('')
-    again = ana.connect('youtube', 'studio', reconnect=before['Studio Channel'])
-    assert again['id'] == before['Studio Channel'] and again['status'] == 'connected'
+    again = ana.connect('youtube', 'studio')
+    assert again['status'] == 'connected' and ana.accounts()['Studio Channel'] == 'connected'
 
 
 def test_nothing_secret_reaches_the_app(servers, ana, ben):
@@ -392,12 +392,9 @@ def test_deleting_the_clipex_account_erases_its_social_data(servers, ana):
     assert any(t.endswith('-dorachan') for t in revoked) and not any(t.endswith('-acme') for t in revoked)
     assert ana.window.post(f"/api/social/accounts/{next(a['id'] for a in ana.window.get('/api/social/accounts').json()['accounts'] if a['username'] == '@acme')}/refresh").status_code == 200
 
-    # The app is signed out by that. Disconnecting there clears its own copy.
+    # The app is signed out by that, and its copies are erased on sync.
     left = dora.window.get('/api/social/accounts').json()['accounts']
-    assert {a['status'] for a in left} == {'reauth_required'}
-    for a in left:
-        gone = dora.window.delete(f'/api/social/accounts/{a["id"]}')
-        assert gone.status_code == 200 and 'website' in gone.json()['note']
+    assert left == []
     assert 'dorachan' not in _everything(app).lower()
 
 
@@ -411,6 +408,9 @@ def test_disconnecting_signs_out_and_an_outage_is_not_a_disconnect(servers, ana,
         assert not c.execute("SELECT 1 FROM social_accounts WHERE platform='youtube' AND username='@acme'").fetchone()
 
     # Posts keep the customer's own words, and nothing that came from YouTube.
+    # (The reconnected Studio account is a fresh connection after the purge,
+    # so publish once more to have provider data to erase.)
+    _publish(ana, 'Studio Channel', privacy='private')
     studio = ids['Studio Channel']
     assert any(p['remote_post_url'] for p in ana.window.get('/api/social/posts').json()['posts'] if p['social_account_id'] == studio)
     assert ana.window.delete(f'/api/social/accounts/{studio}').status_code == 200
@@ -423,8 +423,9 @@ def test_disconnecting_signs_out_and_an_outage_is_not_a_disconnect(servers, ana,
     # Removing the app's key online signs this app out. It asks to sign in and then works again.
     with closing(sqlite3.connect(hub.db)) as c, c:
         c.execute("UPDATE api_keys SET revoked_at='now' WHERE scopes='[\"social\"]'")
-    assert ana.accounts()['Studio Channel'] == 'reauth_required'
-    assert ana.connect('youtube', 'studio', reconnect=ids['Studio Channel'])['id'] == ids['Studio Channel']
+    assert 'Studio Channel' not in ana.accounts()  # signed out: local copy erased on sync
+    ids['Studio Channel'] = ana.connect('youtube', 'studio')['id']
+    assert ana.accounts()['Studio Channel'] == 'connected'
     assert ana.accounts()['Acme TikTok'] == 'connected'
 
     ben.connect('youtube', 'ben')

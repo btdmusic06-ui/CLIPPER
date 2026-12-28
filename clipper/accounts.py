@@ -290,6 +290,8 @@ def charge(path, id, minutes):
         r = c.execute('SELECT email,role,plan,used,extra_credits,usage_date FROM accounts WHERE id=?', (id,)).fetchone()
         if not r:
             return False
+        # Free mode still enforces the business-plan allowance (entitlement_plan),
+        # so usage is recorded monthly instead of being unlimited.
         if is_admin_account(r):
             c.execute('UPDATE accounts SET used=used+?, last_active_at=? WHERE id=?', (minutes, _utc_now(), id))
             return True

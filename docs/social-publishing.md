@@ -34,7 +34,7 @@ The app's side is `clipper/social_relay.py`. Instagram, Facebook, LinkedIn and X
 3. In the hosted backend's `.env`, set `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` and `CLIPPER_TOKEN_ENCRYPTION_KEY`. Leave `CLIPPER_SOCIAL_HUB_URL` empty there.
 4. Deploy the hosted backend, then ship a desktop build that contains this change.
 
-## Redirect URI Pattern
+## Redirect URI Pattern & Packaged Desktop Engine
 
 Register these exact redirect URIs in each developer portal (replace `{BASE}` with `CLIPPER_SOCIAL_REDIRECT_BASE` or `CLIPPER_PUBLIC_URL`):
 
@@ -44,6 +44,10 @@ Register these exact redirect URIs in each developer portal (replace `{BASE}` wi
 - Facebook: `{BASE}/api/social/oauth/facebook/callback`
 - LinkedIn: `{BASE}/api/social/oauth/linkedin/callback`
 - X: `{BASE}/api/social/oauth/x/callback`
+
+In the packaged Windows desktop app (`clipper/desktop_serve.py`):
+- The engine binds the stable loopback port **`17845`** (overridable via `CLIPPER_DESKTOP_PORT`) and only falls back to an OS-assigned port if `17845` is already occupied or Windows-reserved (`redirect_uri_ephemeral: true`).
+- Before starting, it loads an allowlisted set of keys (`CLIPPER_SOCIAL_*`, `CLIPPER_PUBLIC_URL`, `CLIPPER_DESKTOP_PORT`, `CLIPPER_TOKEN_ENCRYPTION_KEY`, `YOUTUBE_*`, `TIKTOK_*`, `INSTAGRAM_*`, `FACEBOOK_*`, `LINKEDIN_*`, `X_*`, `R2_*`) with `override=False` from `%LOCALAPPDATA%\CLIPPER\data\.env` (and `%LOCALAPPDATA%\CLIPPER\.env`), which persists across app upgrades. Security/runtime keys like `CLIPPER_ENFORCE_ENTITLEMENTS`, `CLIPPER_FREE_MODE`, and `PYTHONPATH` are never loaded from that file.
 
 ## Required Developer Credentials, Approvals & Paid API Notes
 

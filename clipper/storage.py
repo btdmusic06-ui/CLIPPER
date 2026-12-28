@@ -24,7 +24,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from clipper import accounts
+from clipper import accounts, media_env
 
 DEFAULT_QUOTAS_GB = {
     'free': 2,
@@ -92,13 +92,47 @@ def _s3_client():
     )
 
 
+def _signing_master() -> bytes:
+    """Operator secret for token signing, stable across restarts and workers.
+
+    Preference: CLIPPER_STORAGE_SIGNING_SECRET, then CLIPPER_GATEWAY_SECRET,
+    then a generated key file in the data directory (same pattern as the
+    social-token key file). The previous per-process random fallback made
+    signed URLs fail whenever the engine restarted or a second worker ran.
+    """
+    raw = (os.environ.get('CLIPPER_STORAGE_SIGNING_SECRET') or '').strip()
+    if not raw:
+        raw = (os.environ.get('CLIPPER_GATEWAY_SECRET') or '').strip()
+    if raw:
+        return raw.encode('utf-8')
+    try:
+        path = media_env.default_data_dir() / '.storage_signing.key'
+        if path.is_file():
+            existing = path.read_text(encoding='utf-8').strip()
+            if existing:
+                return existing.encode('utf-8')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        generated = secrets.token_hex(32)
+        tmp = path.with_suffix('.key.tmp')
+        tmp.write_text(generated + '\n', encoding='utf-8')
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp, path)
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+        return generated.encode('utf-8')
+    except Exception:
+        return _LOCAL_SECRET_FALLBACK.encode('utf-8')
+
+
 def _signing_secret() -> bytes:
-    raw = (
-        os.environ.get('CLIPPER_STORAGE_SIGNING_SECRET')
-        or os.environ.get('CLIPPER_GATEWAY_SECRET')
-        or _LOCAL_SECRET_FALLBACK
-    )
-    return raw.encode('utf-8')
+    # Derive a storage-only subkey so the gateway HMAC secret (or the env
+    # secret above) is never literally the storage token signing key.
+    return hmac.new(_signing_master(), b'clipper-storage-token-v1', hashlib.sha256).digest()
 
 
 def connect(path: Path | str) -> sqlite3.Connection:
@@ -174,7 +208,7 @@ def _local_path(root: Path, key: str) -> Path:
 
 
 def _quota_gb_for_plan(db_path: Path | str, plan: str | None) -> int:
-    canonical = accounts.normalize_plan(plan)
+    canonical = accounts.entitlement_plan(plan)
     try:
         with closing(connect(db_path)) as c:
             has_cfg = c.execute(
@@ -217,6 +251,8 @@ def check_quota(db_path: Path | str, owner_id: str, plan: str | None, additional
         return
     usage = user_storage_usage(db_path, owner_id, plan)
     if usage['used_bytes'] + additional_bytes > usage['quota_bytes']:
+        if accounts.free_mode():
+            raise HTTPException(507, f"Storage capacity ({usage['quota_gb']} GB) reached. Delete older files and retry.")
         raise HTTPException(
             402,
             detail={
@@ -227,6 +263,23 @@ def check_quota(db_path: Path | str, owner_id: str, plan: str | None, additional
                 'required_bytes': additional_bytes,
             },
         )
+
+
+def _owner_plan(db_path: Path | str, owner_id: str) -> str:
+    try:
+        acct = accounts.account(db_path, owner_id)
+        return str(acct.get('plan') or 'free') if acct else 'free'
+    except Exception:
+        return 'free'
+
+
+def max_part_bytes() -> int:
+    """Hard cap for one multipart part / one signed local upload (CLIPPER_MAX_UPLOAD_MB)."""
+    try:
+        mb = int(os.environ.get('CLIPPER_MAX_UPLOAD_MB') or 4096)
+    except ValueError:
+        mb = 4096
+    return max(1, mb) * 1024 * 1024
 
 
 def _sign_token(payload: dict[str, Any]) -> str:
@@ -271,14 +324,22 @@ def create_signed_upload(
     expires_in = max(60, min(3600, int(expires_in)))
     if is_r2_configured():
         client = _s3_client()
+        params: dict[str, Any] = {'Bucket': _r2_bucket(), 'Key': key, 'ContentType': content_type}
+        if size_bytes > 0:
+            # Binding Content-Length into the signature stops a client from
+            # uploading more than the size its quota was checked against.
+            params['ContentLength'] = int(size_bytes)
         url = client.generate_presigned_url(
             'put_object',
-            Params={'Bucket': _r2_bucket(), 'Key': key, 'ContentType': content_type},
+            Params=params,
             ExpiresIn=expires_in,
         )
         backend = 'r2'
     else:
-        token = _sign_token({'op': 'put', 'key': key, 'owner': owner_id, 'exp': int(time.time()) + expires_in})
+        payload: dict[str, Any] = {'op': 'put', 'key': key, 'owner': owner_id, 'exp': int(time.time()) + expires_in}
+        if size_bytes > 0:
+            payload['size'] = int(size_bytes)
+        token = _sign_token(payload)
         url = f'/api/storage/upload/{token}'
         backend = 'local-private'
     return {
@@ -361,6 +422,7 @@ def put_bytes_private(
     expires_at: int | None = None,
 ) -> dict[str, Any]:
     assert_owner(key, owner_id)
+    check_quota(db_path, owner_id, _owner_plan(db_path, owner_id), len(data))
     if is_r2_configured():
         client = _s3_client()
         client.put_object(Bucket=_r2_bucket(), Key=key, Body=data, ContentType=content_type)
@@ -402,6 +464,7 @@ def store_file_private(
     if not src.is_file():
         raise FileNotFoundError(f'Source file missing: {src}')
     size_bytes = int(src.stat().st_size)
+    check_quota(db_path, owner_id, _owner_plan(db_path, owner_id), size_bytes)
     if is_r2_configured():
         client = _s3_client()
         client.upload_file(
@@ -496,6 +559,17 @@ def upload_part(
         raise HTTPException(403, 'Access denied to upload session')
     if row['status'] != 'open':
         raise HTTPException(409, f"Upload session is {row['status']}")
+    if len(data) > max_part_bytes():
+        raise HTTPException(413, 'Upload part exceeds the maximum allowed size')
+    declared = int(row['total_size'] or 0)
+    if declared > 0:
+        already = sum(
+            int(p.get('size_bytes') or 0)
+            for p in json.loads(row['parts_json'] or '[]')
+            if int(p.get('part_number') or 0) != part_number
+        )
+        if already + len(data) > declared:
+            raise HTTPException(422, 'Upload parts exceed the declared total size')
 
     parts: list[dict[str, Any]] = json.loads(row['parts_json'] or '[]')
     if row['r2_upload_id'] and is_r2_configured():

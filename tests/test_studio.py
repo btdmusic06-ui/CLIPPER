@@ -19,8 +19,13 @@ class StudioTests(unittest.TestCase):
         os.environ['CLIPPER_ENFORCE_ENTITLEMENTS'] = '0'
         api.ROOT = self.root
         self.c = TestClient(api.app)
+        # These tests fake the render output bytes; finishing (watermark/audio
+        # post-processing) would run FFmpeg on them, so stub it like export.
+        self._finish = patch.object(api, '_finish_render', lambda *args, **kwargs: None)
+        self._finish.start()
 
     def tearDown(self):
+        self._finish.stop()
         self._root.cleanup()
 
     def sign_in(self):
@@ -171,7 +176,7 @@ class StudioTests(unittest.TestCase):
         self.assertTrue(stored['audio']['remove_silence'])
         self.assertTrue(stored['audio']['remove_fillers'])
 
-        def fake_timeline(source, spec, out):
+        def fake_timeline(source, spec, out, **kwargs):
             for part in spec['parts']:
                 part['encoder'] = 'h264_nvenc'
             Path(out).write_bytes(b'timeline')
@@ -232,7 +237,7 @@ class StudioTests(unittest.TestCase):
         owner = self.sign_in()
         pid = self.seed_project(owner)
 
-        def fake_timeline(source, spec, out):
+        def fake_timeline(source, spec, out, **kwargs):
             Path(out).write_bytes(b'timeline')
 
         with patch.object(api, 'export_timeline', side_effect=fake_timeline) as mocked:

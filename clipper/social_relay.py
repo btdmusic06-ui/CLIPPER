@@ -39,7 +39,7 @@ UNREACHABLE = 'CLIPEX could not be reached. Check your internet connection and t
 SIGN_IN_AGAIN = 'Your CLIPEX sign-in has expired. Reconnect this account to sign in again.'
 
 _availability: dict[str, tuple[float, dict[str, bool]]] = {}
-_sync_lock = threading.Lock()
+_sync_lock = threading.RLock()
 
 
 class SignInRequired(SocialProviderError):
@@ -149,6 +149,10 @@ def _forget_key(db_path: Path | str, owner: str) -> None:
 def _signed_out(db_path: Path | str, owner: str) -> None:
     _forget_key(db_path, owner)
     with closing(_connect(db_path)) as c, c:
+        # An inaccessible hosted link cannot authorize retention of the local
+        # YouTube profile/remote metadata. Preserve unrelated provider state.
+        for row in c.execute("SELECT id FROM social_accounts WHERE owner=? AND platform='youtube' AND hub_connection_id IS NOT NULL",(owner,)).fetchall():
+            social.erase_connection(c,owner,row['id'])
         c.execute(
             '''UPDATE social_accounts SET status='reauth_required', last_error=?, updated_at=?
                WHERE owner=? AND hub_connection_id IS NOT NULL AND status<>'disconnected' ''',
@@ -374,22 +378,27 @@ def _save(c: sqlite3.Connection, owner: str, hub: dict[str, Any]) -> None:
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
             (*shown, uuid.uuid4().hex, owner, hub['platform'], hub.get('connected_at') or now),
         )
+    if hub['platform']=='youtube':
+        # A sync is not verification by Google. Keep the actual value from the hub.
+        stamp=hub.get('youtube_validated_at') or hub.get('connected_at')
+        c.execute("UPDATE social_accounts SET youtube_validated_at=?,youtube_next_check_at=? WHERE owner=? AND platform='youtube' AND hub_connection_id=?",
+                  (stamp,social._utc_iso(social._utc_now()+timedelta(days=1)),owner,hub['id']))
 
 
 def sync(db_path: Path | str, owner: str) -> None:
     """Copy the names and states of this customer's hosted connections. Raises when it cannot ask."""
-    found = _linked_call(db_path, owner, 'GET', '/api/social/link/accounts', timeout=10.0).get('accounts')
-    if not isinstance(found, list):  # accounts missing from a real answer are erased here, so be sure it is one
-        raise SocialProviderError(UNREACHABLE, status_code=503, transient=True)
-    found = [a for a in found if a.get('platform') in PLATFORMS and a.get('status') != 'disconnected']
-    with _sync_lock, closing(_connect(db_path)) as c, c:
-        for hub in found:
-            _save(c, owner, hub)
-        seen = {a['id'] for a in found}
-        for row in c.execute('SELECT id, hub_connection_id FROM social_accounts WHERE owner=? '
-                             'AND hub_connection_id IS NOT NULL', (owner,)).fetchall():
-            if row['hub_connection_id'] not in seen:
-                social.erase_connection(c, owner, row['id'])
+    with _sync_lock:
+        found = _linked_call(db_path, owner, 'GET', '/api/social/link/accounts', timeout=10.0).get('accounts')
+        if not isinstance(found,list) or any(not isinstance(a,dict) or not a.get('id') or not a.get('platform') for a in found):
+            raise SocialProviderError(UNREACHABLE,status_code=503,transient=True)
+        found=[a for a in found if a.get('platform') in PLATFORMS and a.get('status')!='disconnected']
+        with closing(_connect(db_path)) as c,c:
+            for hub in found:
+                _save(c,owner,hub)
+            seen={a['id'] for a in found}
+            for row in c.execute('SELECT id,hub_connection_id FROM social_accounts WHERE owner=? AND hub_connection_id IS NOT NULL',(owner,)).fetchall():
+                if row['hub_connection_id'] not in seen:
+                    social.erase_connection(c,owner,row['id'])
 
 
 def sync_quietly(db_path: Path | str, owner: str) -> None:
@@ -423,21 +432,22 @@ def refresh(db_path: Path | str, owner: str, row: Any) -> None:
         sync_quietly(db_path, owner)
 
 
-def disconnect(db_path: Path | str, owner: str, row: Any) -> bool:
+def disconnect(db_path: Path | str, owner: str, row: Any) -> bool | dict[str, Any]:
     """Remove the hosted connection. An unreachable backend raises: saying it is gone while the
     tokens still exist would be wrong. False means this app was already signed out, so it can
     only forget the account here."""
-    try:
-        _account_call(db_path, owner, row, 'DELETE')
-    except SignInRequired:
-        return False
-    with closing(_connect(db_path)) as c:
-        others = c.execute("SELECT 1 FROM social_accounts WHERE owner=? AND hub_connection_id IS NOT NULL "
-                           "AND id<>? AND status<>'disconnected'", (owner, row['id'])).fetchone()
-    if not others:
-        # Nothing left to look after: sign this app out, so the next Connect can use another CLIPEX account.
-        _sign_out(db_path, owner)
-    return True
+    with _sync_lock:
+        try:
+            result=_account_call(db_path,owner,row,'DELETE')
+        except SignInRequired:
+            return False
+        with closing(_connect(db_path)) as c,c:
+            others=c.execute("SELECT 1 FROM social_accounts WHERE owner=? AND hub_connection_id IS NOT NULL AND id<>? AND status<>'disconnected'",(owner,row['id'])).fetchone()
+            if row['platform']=='youtube':
+                social.erase_connection(c,owner,row['id'])
+        if not others:
+            _sign_out(db_path,owner)
+        return result if row['platform']=='youtube' else True
 
 
 def _sign_out(db_path: Path | str, owner: str) -> None:

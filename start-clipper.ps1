@@ -8,7 +8,7 @@
   Do not open the browser.
 #>
 [CmdletBinding()]
-param([switch]$NoBrowser, [switch]$BackendOnly)
+param([switch]$NoBrowser, [switch]$BackendOnly, [switch]$DisableQr)
 
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
@@ -72,7 +72,18 @@ try {
             if ($BackendOnly) {
                 $logs = Join-Path $env:LOCALAPPDATA 'ClipperGpu'
                 New-Item -ItemType Directory -Force -Path $logs | Out-Null
-                Start-Process -FilePath $venvPy -ArgumentList @('-m', 'clipper.serve') -WorkingDirectory $Root -WindowStyle Hidden -RedirectStandardOutput "$logs\backend.log" -RedirectStandardError "$logs\backend.err.log"
+                # Hosted website only. Set after .env loading and before the Python child.
+                # The desktop app uses its separate launcher; do not change its session flags.
+                $priorSecure = [Environment]::GetEnvironmentVariable('CLIPPER_COOKIE_SECURE', 'Process')
+                $priorQr = [Environment]::GetEnvironmentVariable('CLIPPER_QR_SIGN_IN', 'Process')
+                try {
+                    $env:CLIPPER_COOKIE_SECURE = '1'
+                    $env:CLIPPER_QR_SIGN_IN = if ($DisableQr) { '0' } else { '1' }
+                    Start-Process -FilePath $venvPy -ArgumentList @('-m', 'clipper.serve') -WorkingDirectory $Root -WindowStyle Hidden -RedirectStandardOutput "$logs\backend.log" -RedirectStandardError "$logs\backend.err.log"
+                } finally {
+                    [Environment]::SetEnvironmentVariable('CLIPPER_COOKIE_SECURE', $priorSecure, 'Process')
+                    [Environment]::SetEnvironmentVariable('CLIPPER_QR_SIGN_IN', $priorQr, 'Process')
+                }
                 return
             }
             $backend = Start-Process -FilePath $venvPy -ArgumentList @('-m', 'clipper.serve') -WorkingDirectory $Root -NoNewWindow -PassThru

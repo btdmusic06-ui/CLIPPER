@@ -1,6 +1,6 @@
 import functools, ipaddress, logging
 import io, json, os, time, re, sqlite3, shutil, uuid, math, subprocess, tempfile, threading, zipfile
-from contextlib import closing
+from contextlib import asynccontextmanager, closing
 from pathlib import Path
 from typing import Literal
 from concurrent.futures import ThreadPoolExecutor
@@ -8,19 +8,33 @@ from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request, Res
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from clipper import media_env
-from clipper import ingestion
+from clipper import media_env, qr_sign_in
+from clipper import ingestion, manual_import, editor_assets, editor_media
 from clipper import vision
 from clipper import faceless
-from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, social, social_api, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
+from clipper import creative_video
+from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, mailer, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, social, social_api, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
 from clipper.engine import candidates
+from clipper.caption_policy import CaptionMode, cached_source, inspect_source, policy_fields
 from clipper.advanced import rank, render
 from clipper.intelligence import ollama_embed, score_candidate
 from clipper.moments import pick_moments, suggest_titles
 
 ROOT = media_env.default_data_dir()
 ROOT.mkdir(parents=True, exist_ok=True)
-app = FastAPI(title='CLIPPER local API')
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    # Startup recovery + background workers (defined below; resolved at runtime).
+    recover_interrupted()
+    try:
+        yield
+    finally:
+        stop_background_workers()
+
+
+app = FastAPI(title='CLIPPER local API', lifespan=lifespan)
 from fastapi.middleware.cors import CORSMiddleware
 _CORS_ORIGINS = [
     'http://127.0.0.1:8000',
@@ -78,6 +92,14 @@ def state(id, status, error=None):
 
 @app.middleware('http')
 async def same_origin(request: Request, call_next):
+    if request.method == 'POST' and re.fullmatch(r'/projects/[a-f0-9]{32}/editor-assets', request.url.path):
+        length = request.headers.get('content-length')
+        if length is not None:
+            try:
+                if int(length) < 0 or int(length) > editor_assets.MAX_VIDEO_BYTES + 1024*1024:
+                    return JSONResponse({'detail': 'Media upload exceeds the size limit'}, status_code=413)
+            except ValueError:
+                return JSONResponse({'detail': 'Invalid Content-Length'}, status_code=400)
     if (os.environ.get('CLIPPER_REQUIRE_GATEWAY_HMAC', '0').strip() in ('1', 'true', 'yes')
             and not request.scope.get('clipper_internal')
             and not social_api.is_public_social_request(request.method, request.url.path)):
@@ -108,6 +130,8 @@ async def same_origin(request: Request, call_next):
                 item = item.strip()
                 if item:
                     allowed.add(item)
+            if request.url.path.startswith(qr_sign_in.PREFIX):
+                allowed.add(qr_sign_in.ORIGIN)
             if origin not in allowed:
                 return JSONResponse(status_code=403, content={'detail': 'Cross-origin request rejected'})
     response = await call_next(request)
@@ -135,6 +159,7 @@ class CheckoutRequest(BaseModel):
 
 
 class UrlImportRequest(BaseModel):
+    caption_mode: CaptionMode = 'auto'
     url: str = Field(min_length=8, max_length=2048)
     query: str = Field(default='', max_length=1000)
     language: str | None = Field(default=None, max_length=16)
@@ -160,9 +185,10 @@ def _authenticate_upload_token(request: Request) -> dict | None:
     upload_token = (request.headers.get('x-clipper-upload-token') or '').strip()
     if not upload_token:
         return None
-    if request.method != 'POST' or not any(
-        request.url.path == prefix or request.url.path.startswith(prefix)
-        for prefix in _DIRECT_UPLOAD_PATH_PREFIXES
+    if request.method != 'POST' or not (
+        request.url.path == '/api/creative/video/projects'
+        or any(request.url.path == prefix or request.url.path.startswith(prefix)
+               for prefix in _DIRECT_UPLOAD_PATH_PREFIXES)
     ):
         raise HTTPException(403, 'Upload token is only valid for direct upload POST endpoints')
     try:
@@ -252,6 +278,17 @@ def _client_ip(request: Request) -> str:
     return hops[0] if hops else peer
 
 
+def _cookie_secure() -> bool:
+    # Explicit CLIPPER_COOKIE_SECURE wins; when unset, default to Secure for
+    # https public URLs so an https deployment never silently ships a plain cookie.
+    raw = (os.environ.get('CLIPPER_COOKIE_SECURE') or '').strip().lower()
+    if raw in ('1', 'true', 'yes', 'on'):
+        return True
+    if raw in ('0', 'false', 'no', 'off'):
+        return False
+    return (os.environ.get('CLIPPER_PUBLIC_URL') or '').strip().lower().startswith('https://')
+
+
 def _set_session_cookie(response: Response, token: str) -> None:
     response.set_cookie(
         COOKIE,
@@ -260,7 +297,7 @@ def _set_session_cookie(response: Response, token: str) -> None:
         httponly=True,
         samesite='lax',
         path='/',
-        secure=os.environ.get('CLIPPER_COOKIE_SECURE') == '1',
+        secure=_cookie_secure(),
     )
 
 
@@ -270,7 +307,7 @@ def _clear_session_cookie(response: Response) -> None:
         path='/',
         httponly=True,
         samesite='lax',
-        secure=os.environ.get('CLIPPER_COOKIE_SECURE') == '1',
+        secure=_cookie_secure(),
     )
 
 
@@ -282,6 +319,8 @@ def require_admin(account: dict = Depends(current_account)):
 
 def public_account(info):
     out = {k: info[k] for k in ('email', 'plan', 'used', 'allowance', 'remaining')}
+    if info.get('id'):
+        out['creative_owner_id'] = creative_video.workspace_owner_id(info['id'])
     out['display_name'] = info.get('display_name', '')
     out['role'] = info.get('role', 'user')
     out['extra_credits'] = info.get('extra_credits', 0)
@@ -320,6 +359,10 @@ def auth_register(body: Credentials, request: Request):
         raise HTTPException(422, str(e))
     except sqlite3.IntegrityError:
         raise HTTPException(409, 'Email already registered')
+    try:
+        teams.accept_pending_invites(db_path(), id, body.email)
+    except Exception:
+        pass
     return public_account(accounts.account(db_path(), id))
 
 
@@ -349,6 +392,11 @@ def auth_login(body: Credentials, request: Request, response: Response):
                 auth.auth_rate_limiter.record(key)
         raise HTTPException(401, 'Invalid email or password')
     auth.auth_rate_limiter.clear_key(ip_key)
+    auth.auth_rate_limiter.clear_key(account_key)
+    try:
+        teams.accept_pending_invites(db_path(), id, email)
+    except Exception:
+        pass
     token = accounts.create_session(db_path(), id)
     _set_session_cookie(response, token)
     return public_account(accounts.account(db_path(), id))
@@ -388,7 +436,12 @@ def auth_me(account: dict = Depends(current_account)):
 
 
 @app.get('/auth/session')
-def auth_session(request: Request):
+def auth_session(request: Request, response: Response):
+    # Authenticated and signed-out session state must never be cached by a rewriting proxy.
+    response.headers['Cache-Control'] = 'private, no-store'
+    response.headers['CDN-Cache-Control'] = 'no-store'
+    response.headers['Vercel-CDN-Cache-Control'] = 'no-store'
+    response.headers['Referrer-Policy'] = 'no-referrer'
     token = request.cookies.get(COOKIE)
     info = accounts.session_account(db_path(), token) if token else None
     if not info:
@@ -473,9 +526,13 @@ def _validate_transcript(transcript: str):
         raise HTTPException(422, 'Invalid transcript')
 
 
-def _enqueue_project(media_file: Path | None, *, account: dict, words, query: str, language: str | None = None, target_length: str = 'auto', source_meta: dict | None = None, auto_edit: bool = False, team_id: str | None = None, source_url: str | None = None):
-    probe = media_env.probe_media(media_file) if media_file else {'duration': (source_meta or {}).get('duration')}
+def _enqueue_project(media_file: Path | None, *, account: dict, words, query: str, language: str | None = None, target_length: str = 'auto', source_meta: dict | None = None, auto_edit: bool = False, team_id: str | None = None, source_url: str | None = None, caption_mode: CaptionMode = 'auto'):
+    probe = (source_meta or {}).get('probe') if (source_meta or {}).get('import_kind') == ingestion.DIRECT_IMPORT_KIND else None
+    if not isinstance(probe, dict):
+        probe = media_env.probe_media(media_file) if media_file else {'duration': (source_meta or {}).get('duration')}
     w, h = probe.get('width') or 0, probe.get('height') or 0
+    if media_file is not None and probe.get('valid') is False:
+        raise HTTPException(422, 'Unable to read a valid video stream. Upload a playable video file.')
     if w > ingestion.MAX_VIDEO_DIMENSION or h > ingestion.MAX_VIDEO_DIMENSION:
         raise HTTPException(422, f'Video dimensions ({w}x{h}) exceed {ingestion.MAX_VIDEO_DIMENSION}px limit')
     duration = probe.get('duration')
@@ -484,7 +541,14 @@ def _enqueue_project(media_file: Path | None, *, account: dict, words, query: st
     if duration is None and words:
         duration = max(w['end'] for w in words)
     minutes = billable_minutes(duration)
+    free = accounts.free_mode()
+    billed = 0 if free else minutes
     path = db_path()
+    if free:
+        # A finite local disk reserve applies independently of any saved credits.
+        source_bytes = media_file.stat().st_size if media_file else 0
+        if shutil.disk_usage(ROOT).free < 512 * 1024 * 1024 + source_bytes * 2:
+            raise HTTPException(507, 'Not enough processing disk space. Free some space and try again.')
     if not accounts.charge(path, account['id'], minutes):
         info = accounts.account(path, account['id']) or account
         raise HTTPException(
@@ -515,37 +579,50 @@ def _enqueue_project(media_file: Path | None, *, account: dict, words, query: st
             'source_meta': source_meta or {},
             'auto_edit': bool(auto_edit),
             'source_url': source_url,
+            'caption_mode': caption_mode,
         }
         (p / 'request.json').write_text(json.dumps(req_payload))
         with closing(db()) as c, c:
+            if free:
+                # Atomically reserve a bounded slot before submitting work. Never use
+                # a credit balance as a technical admission control.
+                c.execute('BEGIN IMMEDIATE')
+                queue_worker.require_free_clip_slot(c, account['id'])
             c.execute('INSERT INTO jobs(id,status,error,owner,team_id) VALUES(?,?,NULL,?,?)', (id, 'queued', account['id'], team_id))
-    except Exception:
+    except Exception as exc:
         shutil.rmtree(p, ignore_errors=True)
+        if billed:
+            try:
+                accounts.refund(path, account['id'], billed)
+                billing.record_usage(path, account['id'], -billed, 'project.refund', project_id=id)
+            except Exception:
+                pass
+        if isinstance(exc, queue_worker.QueueCapacityError):
+            raise HTTPException(429, str(exc)) from exc
+        if isinstance(exc, HTTPException):
+            raise
+        raise HTTPException(500, 'Could not create project')
+    if billed:
         try:
-            accounts.refund(path, account['id'], minutes)
-            billing.record_usage(path, account['id'], -minutes, 'project.refund', project_id=id)
+            billing.record_usage(path, account['id'], billed, 'project.charge', project_id=id)
         except Exception:
             pass
-        raise HTTPException(500, 'Could not create project')
     try:
-        billing.record_usage(path, account['id'], minutes, 'project.charge', project_id=id)
+        teams.log_audit(db_path(), account['id'], 'project.created', 'project', id, {'query': query, 'billed_minutes': billed}, team_id=team_id)
     except Exception:
         pass
-    try:
-        teams.log_audit(db_path(), account['id'], 'project.created', 'project', id, {'query': query, 'billed_minutes': minutes}, team_id=team_id)
-    except Exception:
-        pass
-    try:
-        billing.record_credit_tx(path, account['id'], -minutes, 'project_charge', f'Video processing ({minutes} min)', project_id=id)
-    except Exception:
-        pass
+    if billed:
+        try:
+            billing.record_credit_tx(path, account['id'], -billed, 'project_charge', f'Video processing ({billed} min)', project_id=id)
+        except Exception:
+            pass
     try:
         queue_worker.enqueue_job(
             path,
             owner=account['id'],
             project_id=id,
             job_type='clip_project',
-            plan=account.get('plan'),
+            plan=accounts.entitlement_plan(account.get('plan')),
             gpu_required=True,
             payload={'query': query, 'language': language, 'target_length': target_length, 'auto_edit': bool(auto_edit)},
             job_id=id,
@@ -553,7 +630,7 @@ def _enqueue_project(media_file: Path | None, *, account: dict, words, query: st
     except Exception:
         pass
     pool.submit(process, id, words, query, language, target_length, auto_edit, id)
-    out = {'id': id, 'job_id': id, 'status': 'queued', 'billed_minutes': minutes}
+    out = {'id': id, 'job_id': id, 'status': 'queued', 'billed_minutes': billed}
     if team_id:
         out['team_id'] = team_id
     return out
@@ -587,6 +664,21 @@ def _finish_render(out, spec, account_id):
     from clipper import compose
     try:
         spec['finishing'] = compose.apply_finishing(out, spec, ROOT, account_id)
+        if 'caption_output' in spec:
+            intro = spec['finishing'].get('intro_duration', 0.0)
+            if spec.get('use_intro') and not intro:
+                # No inaccurate subtitle file if actual intro timing is unavailable.
+                spec.pop('caption_output', None)
+            else:
+                duration = probe_duration(out)
+                shifted = []
+                for cue in spec['caption_output']:
+                    start, end = float(cue['start']) + float(intro), float(cue['end']) + float(intro)
+                    if duration is not None:
+                        end = min(end, duration)
+                    if end > start:
+                        shifted.append({'start': start, 'end': end, 'text': cue['text']})
+                spec['caption_output'] = shifted
     except ValueError as exc:
         raise HTTPException(422, str(exc))
     except HTTPException:
@@ -651,6 +743,64 @@ def _enrich_clip_metadata(clip: dict, index: int) -> dict:
     return clip
 
 
+def _complete_project(id, qid, clips, *, manual=False):
+    qdb = db_path()
+    state(id, 'complete')
+    message = 'Video ready for manual editing (no automatic captions or score)' if manual else f'Generated {len(clips)} clip(s)'
+    queue_worker.mark_complete(qdb, qid, message)
+    owner_id = _owner_of(id)
+    if owner_id:
+        try:
+            catalog.index_project(qdb, ROOT, id, owner_id)
+        except Exception:
+            pass
+        try:
+            billing.create_notification(
+                qdb, owner_id, 'project_complete',
+                'Video ready to edit' if manual else 'Clips ready',
+                'Your original video is available for manual editing without speech-based highlights.'
+                if manual else f'Your project finished processing with {len(clips)} clip(s).',
+                project_id=id,
+            )
+        except Exception:
+            pass
+        try:
+            api_keys.dispatch_event(qdb, owner_id, 'project.completed', {'project_id': id, 'clip_count': len(clips)})
+        except Exception:
+            pass
+
+
+def _complete_manual_import(id, qid, source_probe, transcription_meta, req_data, timings, started):
+    p = ROOT / id
+    qdb = db_path()
+    if queue_worker.is_canceled(qdb, qid):
+        state(id, 'canceled', 'Canceled by user')
+        return
+    reason = 'no_audio' if source_probe.get('has_audio') is False else 'no_speech'
+    queue_worker.update_progress(qdb, qid, progress_pct=55, step='manual_editing',
+                                 message='Preparing original footage for manual editing without automatic captions')
+    t0 = time.perf_counter()
+    clip, manual_info = manual_import.prepare(p, source_probe, reason, req_data.get('caption_mode', 'auto'))
+    if queue_worker.is_canceled(qdb, qid):
+        state(id, 'canceled', 'Canceled by user')
+        return
+    timings['manual_preview_s'] = round(time.perf_counter() - t0, 3)
+    timings['total_s'] = round(time.perf_counter() - started, 3)
+    transcription_meta = {**transcription_meta, 'word_count': 0, 'speech_detected': False,
+                          'reason': reason}
+    if req_data.get('auto_edit'):
+        manual_info['auto_edit_skipped'] = True
+    if req_data.get('manual_no_speech_recovery'):
+        manual_info['recovered_existing_source'] = True
+    (p / 'transcript.json').write_text(json.dumps({'words': [], 'meta': transcription_meta}))
+    (p / 'meta.json').write_text(json.dumps({
+        'transcription': transcription_meta, 'source': source_probe, 'clip_count': 1,
+        'origin': manual_import.SCORING_MODE, 'manual_import': manual_info, 'timings': timings,
+    }))
+    (p / 'manifest.json').write_text(json.dumps([clip]))
+    _complete_project(id, qid, [clip], manual=True)
+
+
 def process(id, words, query, language=None, target_length='auto', auto_edit=False, job_id=None):
     p = ROOT / id
     qid = job_id or id
@@ -658,31 +808,54 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
     if queue_worker.is_canceled(qdb, qid):
         state(id, 'canceled', 'Canceled before start')
         return
-    state(id, 'processing')
-    queue_worker.mark_running(qdb, qid, 'Starting video clipping pipeline')
     timings: dict[str, float] = {}
     t_pipeline_start = time.perf_counter()
     try:
+        req_file = p / 'request.json'
+        req_data = json.loads(req_file.read_text()) if req_file.is_file() else {}
+        ingestion.validate_saved_source(req_data)
+        state(id, 'processing')
+        queue_worker.mark_running(qdb, qid, 'Starting video clipping pipeline')
         if not (p / 'source.mp4').is_file():
-            req_data = json.loads((p / 'request.json').read_text())
             url = req_data.get('source_url')
             source_meta = req_data.get('source_meta') if isinstance(req_data.get('source_meta'), dict) else None
             if url:
                 queue_worker.update_progress(qdb, qid, progress_pct=6, step='downloading', message='Downloading source video')
                 t_dl = time.perf_counter()
+                last_dl = {'pct': 6, 'ts': 0.0}
+
+                def _dl_progress(frac: float, message: str = 'Downloading source video') -> None:
+                    now = time.monotonic()
+                    pct = 6 + int(max(0.0, min(1.0, float(frac))) * 8)
+                    if pct > last_dl['pct'] or now - last_dl['ts'] >= 0.5:
+                        last_dl['pct'] = pct
+                        last_dl['ts'] = now
+                        queue_worker.update_progress(qdb, qid, progress_pct=pct, step='downloading', message=message)
+
                 with tempfile.TemporaryDirectory(dir=p) as tmp:
-                    downloaded, _ = ingestion.download_remote_media(url, Path(tmp), meta=source_meta)
+                    downloaded, _ = ingestion.download_remote_media(url, Path(tmp), meta=source_meta, on_progress=_dl_progress)
                     shutil.move(str(downloaded), str(p / 'source.mp4'))
                 timings['download_s'] = round(time.perf_counter() - t_dl, 3)
+        source_probe = manual_import.valid_source(p / 'source.mp4')
         transcription_meta = {'engine': 'provided'}
         if words is None:
-            queue_worker.update_progress(qdb, qid, progress_pct=15, step='transcribing', message='Transcribing speech with Faster-Whisper')
-            t_tr = time.perf_counter()
-            words, transcription_meta = ingestion.transcribe_video(p / 'source.mp4', language=language)
-            timings['transcribe_s'] = round(time.perf_counter() - t_tr, 3)
-            if not words:
-                raise ValueError('No speech detected in video')
-            (p / 'transcript.json').write_text(json.dumps({'words': words, 'meta': transcription_meta}))
+            if req_data.get('manual_no_speech_recovery'):
+                # Existing failed project was explicitly retried from its saved, valid source.
+                words, transcription_meta = [], {'engine': 'manual_recovery'}
+            elif source_probe.get('has_audio') is False:
+                # A valid silent video needs no speech model or audio decode at all.
+                words, transcription_meta = [], {'engine': 'none'}
+            else:
+                queue_worker.update_progress(qdb, qid, progress_pct=15, step='transcribing', message='Transcribing speech with Faster-Whisper')
+                t_tr = time.perf_counter()
+                words, transcription_meta = ingestion.transcribe_video(p / 'source.mp4', language=language)
+                timings['transcribe_s'] = round(time.perf_counter() - t_tr, 3)
+        if not words:
+            # Empty actual transcription is a successful media import, not an
+            # invalid video; no fabricated speech, scoring or arbitrary highlights.
+            _complete_manual_import(id, qid, source_probe, transcription_meta, req_data, timings, t_pipeline_start)
+            return
+        (p / 'transcript.json').write_text(json.dumps({'words': words, 'meta': transcription_meta}))
         if queue_worker.is_canceled(qdb, qid):
             state(id, 'canceled', 'Canceled by user')
             return
@@ -749,6 +922,7 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         # Engine 3: Real face & active-speaker tracking when OpenCV is available
         caps = media_env.capabilities()
         run_vision = bool(caps['opencv']['available']) and os.environ.get('CLIPPER_FACE_CROP', '1') != '0'
+        caption_checks = {}
         for i, c in enumerate(clips, 1):
             if queue_worker.is_canceled(qdb, qid):
                 state(id, 'canceled', 'Canceled by user')
@@ -781,6 +955,13 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
                 except Exception:
                     tracking = None
 
+            c['caption_mode'] = req_data.get('caption_mode', 'auto')
+            interval = (c['start'], c['end'])
+            if interval not in caption_checks:
+                inspect_source(p / 'source.mp4', c)
+                caption_checks[interval] = c['source_has_captions']
+            else:
+                c['source_has_captions'] = caption_checks[interval]
             _enrich_clip_metadata(c, i)
             with queue_worker.gpu_slot():
                 render(p / 'source.mp4', c, p / f'clip-{i}.mp4', tracking=tracking)
@@ -799,27 +980,10 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         if auto_edit and clips:
             queue_worker.update_progress(qdb, qid, progress_pct=92, step='auto_editing', message='Applying auto-edit pass')
             _auto_edit_first_clip(id, clips[0])
-        state(id, 'complete')
-        queue_worker.mark_complete(qdb, qid, f'Generated {len(clips)} clip(s)')
-        owner_id = _owner_of(id)
-        if owner_id:
-            try:
-                catalog.index_project(qdb, ROOT, id, owner_id)
-            except Exception:
-                pass
-            try:
-                billing.create_notification(
-                    qdb, owner_id, 'project_complete',
-                    'Clips ready',
-                    f'Your project finished processing with {len(clips)} clip(s).',
-                    project_id=id,
-                )
-            except Exception:
-                pass
-            try:
-                api_keys.dispatch_event(qdb, owner_id, 'project.completed', {'project_id': id, 'clip_count': len(clips)})
-            except Exception:
-                pass
+        _complete_project(id, qid, clips)
+    except ingestion.UnsafeURLError as exc:
+        state(id, 'needs_source', str(exc))
+        queue_worker.mark_needs_source(qdb, qid, str(exc))
     except Exception as exc:
         msg = _public_error_message(exc, context='project_processing')
         state(id, 'failed', msg)
@@ -977,6 +1141,11 @@ def _sanitize_capabilities_for_public(caps: dict) -> dict:
 @app.get('/api/capabilities')
 def api_capabilities(request: Request, refresh: int = 0):
     caps = media_env.capabilities(refresh=bool(refresh))
+    caps = {**caps, 'features': {**caps.get('features', {}),
+        'source_import_max_seconds': ingestion.MAX_DURATION_SECONDS,
+        'source_import_max_bytes': ingestion.max_upload_bytes(),
+        'extended_recordings_enabled': False,
+    }}
     acct = _optional_account(request)
     if acct and accounts.is_admin_account(acct):
         return caps
@@ -992,6 +1161,7 @@ def create(
     language: str = Form(''),
     target_length: str = Form('auto'),
     auto_edit: str = Form(''),
+    caption_mode: CaptionMode = Form('auto'),
     team_id: str = Form(''),
     account: dict = Depends(current_account),
 ):
@@ -1011,21 +1181,22 @@ def create(
             raise HTTPException(403, 'Viewer role cannot create team projects')
 
     if url and url.strip():
+        clean_url = url.strip()
         try:
-            ingestion.validate_public_url(url.strip(), resolve_dns=True)
+            ingestion.validate_public_url(clean_url, resolve_dns=True)
+            meta = ingestion.inspect_remote_media(clean_url)
         except ingestion.UnsafeURLError as exc:
             raise HTTPException(422, str(exc))
-        with tempfile.TemporaryDirectory() as tmp:
-            try:
-                downloaded, meta = ingestion.download_remote_media(url.strip(), Path(tmp))
-            except ingestion.UnsafeURLError as exc:
-                raise HTTPException(422, str(exc))
-            except ValueError as exc:
-                raise HTTPException(422, str(exc))
-            return _enqueue_project(
-                downloaded, account=account, words=words, query=query,
-                language=clean_lang, target_length=target_length, source_meta=meta, auto_edit=run_auto_edit,
-            )
+        except (ValueError, subprocess.TimeoutExpired) as exc:
+            raise HTTPException(422, _public_error_message(
+                exc, context='url_import', default='Could not read that link. Check it opens in a browser.'))
+        if meta.get('is_live') or not meta.get('duration'):
+            raise HTTPException(422, 'This link has no known length. Live streams can be clipped after they end.')
+        return _enqueue_project(
+            None, account=account, words=words, query=query,
+            language=clean_lang, target_length=target_length, source_meta=meta,
+            auto_edit=run_auto_edit, team_id=clean_team_id, source_url=meta['url'], caption_mode=caption_mode,
+        )
 
     if video is None:
         raise HTTPException(422, 'Either video file or URL is required')
@@ -1050,7 +1221,7 @@ def create(
             raise HTTPException(400, 'Invalid upload')
         return _enqueue_project(
             upload, account=account, words=words, query=query,
-            language=clean_lang, target_length=target_length, auto_edit=run_auto_edit, team_id=clean_team_id,
+            language=clean_lang, target_length=target_length, auto_edit=run_auto_edit, team_id=clean_team_id, caption_mode=caption_mode,
         )
 
 
@@ -1060,31 +1231,28 @@ def import_url(body: UrlImportRequest, account: dict = Depends(current_account))
         ingestion.validate_public_url(body.url, resolve_dns=True)
     except ingestion.UnsafeURLError as exc:
         raise HTTPException(422, str(exc))
-    # Only read the metadata here. Downloading can take many minutes, longer than
-    # the hosted site's proxy waits, so the job does it.
+    # Only read metadata here; downloading can take minutes, so the job fetches it.
     try:
         meta = ingestion.inspect_remote_media(body.url)
     except (ValueError, subprocess.TimeoutExpired) as exc:
         raise HTTPException(422, _public_error_message(
             exc, context='url_import', default='Could not read that link. Check it opens in a browser.'))
-    if not meta.get('duration'):
+    if meta.get('is_live') or not meta.get('duration'):
         raise HTTPException(422, 'This link has no known length. Live streams can be clipped after they end.')
     return _enqueue_project(
         None, account=account, words=None, query=body.query,
         language=body.language, target_length=body.target_length, source_meta=meta,
-        auto_edit=body.auto_edit, source_url=meta['url'],
+        auto_edit=body.auto_edit, source_url=meta['url'], caption_mode=body.caption_mode,
     )
 
 
 @app.get('/api/video-search')
 def video_search(q: str, source: Literal['youtube', 'twitch', 'twitch_clips'] = 'youtube', account: dict = Depends(current_account)):
-    ok, _ = auth.auth_rate_limiter.check(f"search:{account['id']}", limit=20, window=60.0)
-    if not ok:
-        raise HTTPException(429, 'Too many searches. Wait a minute.')
     try:
         return {'results': ingestion.search_videos(q, source)}
     except (ValueError, subprocess.TimeoutExpired) as exc:
-        raise HTTPException(422, str(exc) if isinstance(exc, ValueError) else 'Search timed out. Try again.')
+        raise HTTPException(422, _public_error_message(
+            exc, context='video_search', default='Search failed. Check the spelling and try again.'))
 
 
 @app.get('/projects/{id}')
@@ -1106,6 +1274,11 @@ def status(id: str, account: dict = Depends(current_account)):
         logs = pj.get('logs') or []
         if logs and isinstance(logs[-1], dict) and logs[-1].get('message'):
             info['status_message'] = str(logs[-1]['message'])
+    if (info.get('status') == 'failed' and pj and pj.get('status') == 'failed'
+            and pj.get('job_type') == 'clip_project'
+            and (pj.get('owner') == account['id'] or accounts.is_admin_account(account))
+            and manual_import.recovery_eligible(ROOT / id, info.get('error'))):
+        info['manual_recovery_available'] = True
     if info.get('error'):
         info['error'] = _sanitize_error_text(info['error'], is_admin=accounts.is_admin_account(account))
     return info
@@ -1113,7 +1286,10 @@ def status(id: str, account: dict = Depends(current_account)):
 
 @app.get('/projects/{id}/clips')
 def clips(id: str, account: dict = Depends(current_account)):
-    return clip_list(id, account['id'])
+    items = clip_list(id, account['id'])
+    for item in items:
+        cached_source(ROOT / id / 'source.mp4', item)
+    return items
 
 
 @app.get('/projects/{id}/transcript')
@@ -1181,9 +1357,9 @@ def download(
     ed = Edit(
         start=float(clip_src['start']),
         end=float(clip_src['end']),
-        ratio='9:16',
+        ratio=clip_src.get('recommended_ratio', '9:16') if clip_src.get('scoring_mode') == manual_import.SCORING_MODE else '9:16',
         resolution=resolution,
-        reframe=vision.ReframeOptions(mode='auto'),
+        reframe=vision.ReframeOptions(mode='fit' if clip_src.get('scoring_mode') == manual_import.SCORING_MODE else 'auto'),
     )
     spec = prepare(clip_src, ed)
     tmp_out = pdir / f'clip-{index}-{resolution}.{uuid.uuid4().hex}.tmp.mp4'
@@ -1324,7 +1500,8 @@ def edit_clip(id: str, index: int, edit: Edit, account: dict = Depends(current_a
     original = clip_list(id, account['id'], require_write=True)
     if not 1 <= index <= len(original):
         raise HTTPException(404, 'Clip not found')
-    clip_src = _apply_caption_override(ROOT / id, original[index - 1], index) if not edit.words else original[index - 1]
+    inspect_source(ROOT / id / 'source.mp4', original[index - 1])
+    clip_src = original[index - 1] if edit.words or edit.caption_cues is not None else _apply_caption_override(ROOT / id, original[index - 1], index)
     spec = prepare(clip_src, edit)
     _attach_logo(spec, account['id'])
     rev = uuid.uuid4().hex
@@ -1339,11 +1516,11 @@ def edit_clip(id: str, index: int, edit: Edit, account: dict = Depends(current_a
     except Exception:
         out.unlink(missing_ok=True)
         raise HTTPException(500, 'Render failed')
-    stored = dict(spec, index=index)
+    stored = dict(spec, index=index, editor_draft=edit.model_dump())
     stored.pop('tracking', None)
     stored.pop('logo_path', None)
     (p / f'edit-{rev}.json').write_text(json.dumps(stored))
-    resp = {'revision': rev, 'download': f'/projects/{id}/edits/{rev}/download'}
+    resp = {'revision': rev, 'download': f'/projects/{id}/edits/{rev}/download', **policy_fields(stored)}
     if spec.get('encoder'):
         resp['encoder'] = spec['encoder']
     if spec.get('audio_stats'):
@@ -1412,7 +1589,6 @@ def cleanup_expired_projects(db_file: Path | str | None = None, root_dir: Path |
     return deleted
 
 
-@app.on_event('startup')
 def recover_interrupted():
     if accounts.legacy_admin_emails_set():
         logging.getLogger('uvicorn.error').warning(
@@ -1427,6 +1603,10 @@ def recover_interrupted():
         pass
     try:
         cleanup_expired_projects(qdb, ROOT)
+    except Exception:
+        pass
+    try:
+        creative_video.cleanup_expired(qdb, ROOT, default_days=max(1, int(os.environ.get('CLIPPER_RETENTION_DAYS') or 90)))
     except Exception:
         pass
     recovered_set: set[str] = set()
@@ -1466,7 +1646,6 @@ def recover_interrupted():
     social.start_social_worker(db_path, lambda: ROOT, poll_interval=10.0)
 
 
-@app.on_event('shutdown')
 def stop_background_workers():
     publishing.stop_scheduler_worker()
     social.stop_social_worker()
@@ -1475,38 +1654,93 @@ def stop_background_workers():
 from clipper.editor import Timeline, timeline_spec, export_timeline
 
 
+@app.get('/projects/{id}/editor-assets')
+def editor_asset_list(id: str, account: dict = Depends(current_account)):
+    job(id, account['id'])
+    return {'assets': editor_assets.list_assets(ROOT / id, id)}
+
+
+@app.post('/projects/{id}/editor-assets', status_code=201)
+async def editor_asset_upload(
+    id: str, file: UploadFile = File(...), kind: Literal['video','audio'] = Form(...),
+    account: dict = Depends(current_account),
+):
+    if job(id, account['id'], require_write=True)['status'] != 'complete':
+        raise HTTPException(409, 'Project must be ready before importing timeline media')
+    try:
+        return await run_in_threadpool(editor_assets.import_asset, ROOT / id, id,
+                                       file.file, file.filename or 'media', kind)
+    finally:
+        await file.close()
+
+
+@app.get('/projects/{id}/editor-assets/{asset_id}/media')
+def editor_asset_media(id: str, asset_id: str, account: dict = Depends(current_account)):
+    job(id, account['id'])
+    item = editor_assets.get_asset(ROOT / id, asset_id)
+    return FileResponse(item['preview_path'], media_type='video/mp4' if item['kind']=='video' else 'audio/mp4',
+                        headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
+
+
 @app.post('/projects/{id}/clips/{index}/timeline')
 def timeline_edit(id: str, index: int, timeline: Timeline, account: dict = Depends(current_account)):
     auth.enforce_resolution(account, timeline.resolution)
     originals = clip_list(id, account['id'], require_write=True)
     if not 1 <= index <= len(originals):
         raise HTTPException(404, 'Clip not found')
-    clip_src = _apply_caption_override(ROOT / id, originals[index - 1], index) if not timeline.words else originals[index - 1]
-    spec = timeline_spec(clip_src, timeline)
+    p = ROOT / id
+    enhanced = editor_media.requested(timeline)
+    if enhanced and not editor_assets.ready():
+        raise HTTPException(503, 'Studio media timeline is not available on this engine')
+    assets: dict = {}
+    if enhanced:
+        for segment in timeline.segments:
+            if segment.asset_id:
+                assets[segment.asset_id] = editor_assets.get_asset(p, segment.asset_id, kind='video')
+        for track in timeline.audio_tracks:
+            assets[track.asset_id] = editor_assets.get_asset(p, track.asset_id, kind='audio')
+    inspect_source(p / 'source.mp4', originals[index - 1])
+    clip_src = originals[index - 1] if timeline.words or timeline.caption_cues is not None else _apply_caption_override(p, originals[index - 1], index)
+    spec = timeline_spec(clip_src, timeline, assets=assets)
     _attach_logo(spec, account['id'])
     rev = uuid.uuid4().hex
-    p = ROOT / id
     out = p / f'edit-{rev}.mp4'
+    tmp_out = p / f'.edit-{rev}.tmp.mp4'
+    final_json = p / f'edit-{rev}.json'
+    tmp_json = p / f'.edit-{rev}.tmp.json'
     try:
-        export_timeline(p / 'source.mp4', spec, out)
-        _finish_render(out, spec, account['id'])
+        export_timeline(p / 'source.mp4', spec, tmp_out, assets=assets)
+        _finish_render(tmp_out, spec, account['id'])
+        draft = timeline.model_dump()
+        if not enhanced:
+            # Existing revisions retain the prior source-only editor draft shape.
+            draft.pop('audio_tracks', None)
+            draft['segments'] = [{'start': segment.start, 'end': segment.end} for segment in timeline.segments]
+        stored = dict(spec, index=index, editor_draft=draft)
+        stored.pop('logo_path', None)
+        encoders = [part.get('encoder') for part in stored.get('parts', []) if part.get('encoder')]
+        if encoders:
+            stored['encoder'] = encoders[0]
+        for part in stored.get('parts', []):
+            part.pop('tracking', None)
+            part.pop('logo_path', None)
+        # Revisions are visible only after complete video + metadata are committed.
+        tmp_json.write_text(json.dumps(stored), encoding='utf-8')
+        tmp_out.replace(out)
+        tmp_json.replace(final_json)
     except HTTPException:
-        out.unlink(missing_ok=True)
+        for file in (tmp_out, tmp_json, out, final_json):
+            file.unlink(missing_ok=True)
         raise
     except Exception:
-        out.unlink(missing_ok=True)
+        for file in (tmp_out, tmp_json, out, final_json):
+            file.unlink(missing_ok=True)
         raise HTTPException(500, 'Render failed')
-    stored = dict(spec, index=index)
-    stored.pop('logo_path', None)
-    encoders = [part.get('encoder') for part in stored.get('parts', []) if part.get('encoder')]
-    if encoders:
-        stored['encoder'] = encoders[0]
-    for part in stored.get('parts', []):
-        part.pop('tracking', None)
-    (p / f'edit-{rev}.json').write_text(json.dumps(stored))
-    resp = {'revision': rev, 'download': f'/projects/{id}/edits/{rev}/download'}
+    resp = {'revision': rev, 'download': f'/projects/{id}/edits/{rev}/download', **policy_fields(stored)}
     if stored.get('encoder'):
         resp['encoder'] = stored['encoder']
+    if enhanced:
+        resp['duration'] = stored['duration']
     return resp
 
 
@@ -1578,6 +1812,8 @@ def _xml_response(id: str, index: int, account: dict, segments=None, ratio: str 
     width, height = resolve_dimensions(ratio if ratio in ('9:16', '1:1', '16:9', '4:5') else '9:16')
     parts = None
     if segments:
+        if any(s.asset_id or s.speed != 1 or s.audio_gain_db != 0 or s.audio_muted for s in segments):
+            raise HTTPException(422, 'XML export supports only the original source timeline. Export this enhanced sequence as MP4.')
         parts = [(s.start, s.end) for s in segments]
     xml = build_fcpxml(
         source=source,
@@ -1641,7 +1877,12 @@ def brand_kit_put(payload: dict, account: dict = Depends(current_account)):
 
 @app.post('/api/brand-kit/assets/{kind}')
 async def brand_kit_upload(kind: str, file: UploadFile = File(...), account: dict = Depends(current_account)):
-    data = await file.read()
+    cap = brandkit.MAX_ASSET_BYTES.get(kind)
+    if cap is None:
+        raise HTTPException(422, f'Unknown brand asset kind: {kind}')
+    data = await file.read(cap + 1)
+    if len(data) > cap:
+        raise HTTPException(413, f'Brand asset exceeds the {cap // (1024 * 1024)} MiB limit')
     try:
         return brandkit.store_asset(ROOT, account['id'], kind, file.filename or f'{kind}.bin', data)
     except ValueError as exc:
@@ -1735,6 +1976,7 @@ def _clip_caption_segments(project_dir: Path, clip: dict, index: int) -> list[di
 
 
 def _apply_caption_override(project_dir: Path, clip: dict, index: int) -> dict:
+    inspect_source(project_dir / 'source.mp4', clip)  # Legacy projects: use original, not edited words.
     override = project_dir / f'captions-{index}.json'
     if not override.is_file():
         return clip
@@ -1766,6 +2008,7 @@ def _apply_caption_override(project_dir: Path, clip: dict, index: int) -> dict:
 # --- 1. API Keys & Webhooks ---
 
 remote_mcp.install(app, db_path=db_path, cookie=COOKIE, client_ip=_client_ip)
+qr_sign_in.install(app, db_path=db_path, cookie=COOKIE, client_ip=_client_ip)
 social_api.install(app, db_path=db_path, root_dir=lambda: ROOT, current_account=current_account, clip_list=clip_list)
 
 
@@ -1917,7 +2160,10 @@ async def broll_library_upload(
     account: dict = Depends(current_account),
 ):
     auth.enforce_feature(account, 'broll')
-    data = await file.read()
+    cap = brandkit.MAX_ASSET_BYTES['broll']
+    data = await file.read(cap + 1)
+    if len(data) > cap:
+        raise HTTPException(413, f'B-roll asset exceeds the {cap // (1024 * 1024)} MiB limit')
     try:
         return brandkit.add_broll_asset(ROOT, account['id'], file.filename or 'broll.mp4', data, tags=tags)
     except ValueError as exc:
@@ -1943,6 +2189,76 @@ def clip_broll_suggestions(id: str, index: int, account: dict = Depends(current_
 
 
 # --- 4. Animated Captions (SRT, VTT, Override) ---
+
+
+@app.post('/projects/{id}/clips/{index}/caption-preview')
+def prepare_clip_caption_preview(id: str, index: int, account: dict = Depends(current_account)):
+    from clipper import caption_preview
+    items = clip_list(id, account['id'], require_write=True)
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    try:
+        caption_preview.prepare_preview(ROOT / id, items[index - 1], index)
+    except FileNotFoundError:
+        raise HTTPException(404, 'Source video unavailable')
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except subprocess.TimeoutExpired:
+        raise HTTPException(503, 'Caption preview timed out. Retry or use the caption draft list.')
+    except RuntimeError as exc:
+        if str(exc).startswith('Another caption preview'):
+            raise HTTPException(409, 'Another caption preview is being prepared. Try again shortly.')
+        raise HTTPException(503, 'Caption preview unavailable. Retry or use the caption draft list.')
+    except Exception:
+        raise HTTPException(503, 'Caption preview unavailable. Retry or use the caption draft list.')
+    return {'download': f'/projects/{id}/clips/{index}/caption-preview'}
+
+
+@app.get('/projects/{id}/clips/{index}/caption-preview')
+def download_clip_caption_preview(id: str, index: int, account: dict = Depends(current_account)):
+    from clipper import caption_preview
+    items = clip_list(id, account['id'])
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    try:
+        path = caption_preview.preview_path(ROOT / id, items[index - 1], index)
+    except (ValueError, FileNotFoundError, OSError):
+        raise HTTPException(404, 'Caption preview unavailable')
+    if not path.is_file():
+        raise HTTPException(404, 'Prepare the caption preview first')
+    return FileResponse(path, media_type='video/mp4', headers={'Cache-Control': 'private, no-store'})
+
+
+def _revision_caption_segments(id: str, rev: str, owner: str) -> list[dict]:
+    from clipper.caption_cues import subtitle_caption_text
+    job(id, owner)
+    if not re.fullmatch(r'[a-f0-9]{32}', rev):
+        raise HTTPException(404, 'Revision not found')
+    path = ROOT / id / f'edit-{rev}.json'
+    if not path.is_file() or not path.with_suffix('.mp4').is_file():
+        raise HTTPException(404, 'Revision not found')
+    try:
+        segments = json.loads(path.read_text(encoding='utf-8')).get('caption_output')
+        if not isinstance(segments, list):
+            raise HTTPException(404, 'Render this revision again to export its edited captions')
+        return [dict(start=seg['start'], end=seg['end'], text=subtitle_caption_text(seg['text'])) for seg in segments]
+    except HTTPException:
+        raise
+    except (ValueError, KeyError, TypeError, OSError):
+        raise HTTPException(404, 'Revision caption file unavailable')
+
+
+@app.get('/projects/{id}/edits/{rev}/captions.srt')
+def export_revision_captions_srt(id: str, rev: str, account: dict = Depends(current_account)):
+    content = branding.format_srt(_revision_caption_segments(id, rev, account['id']))
+    return Response(content=content, media_type='application/x-subrip', headers={'Cache-Control': 'private, no-store'})
+
+
+@app.get('/projects/{id}/edits/{rev}/captions.vtt')
+def export_revision_captions_vtt(id: str, rev: str, account: dict = Depends(current_account)):
+    content = branding.format_vtt(_revision_caption_segments(id, rev, account['id']))
+    return Response(content=content, media_type='text/vtt', headers={'Cache-Control': 'private, no-store'})
+
 
 @app.get('/projects/{id}/clips/{index}/captions.srt')
 def export_captions_srt(id: str, index: int, account: dict = Depends(current_account)):
@@ -2370,6 +2686,16 @@ def api_teams_create(body: TeamCreateRequest, account: dict = Depends(current_ac
         raise HTTPException(422, str(exc))
 
 
+@app.post('/api/teams/invites/accept')
+def api_team_invite_accept(account: dict = Depends(current_account)):
+    """Join every team that invited this account's email (also done automatically on sign-in)."""
+    try:
+        accepted = teams.accept_pending_invites(db_path(), account['id'], account.get('email') or '')
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return {'accepted': accepted, 'teams': teams.list_teams(db_path(), account['id'])}
+
+
 @app.get('/api/teams/{team_id}/members')
 def api_team_members_list(team_id: str, account: dict = Depends(current_account)):
     role = teams.get_member_role(db_path(), team_id, account['id'])
@@ -2387,7 +2713,15 @@ def api_team_members_add(team_id: str, body: TeamMemberAddRequest, account: dict
     if auth.entitlements_enforced() and not accounts.is_admin_account(account):
         max_seats = auth.entitlements_for_plan(account.get('plan'))['max_team_seats']
         current_m = teams.list_members(db_path(), team_id)
-        if len(current_m['members']) + len(current_m['invites']) >= max_seats:
+        target_email = (body.email or '').strip().lower()
+        already = any(
+            (m.get('email') or '').strip().lower() == target_email for m in current_m['members']
+        ) or any(
+            (i.get('email') or '').strip().lower() == target_email for i in current_m['invites']
+        )
+        if not already and len(current_m['members']) + len(current_m['invites']) >= max_seats:
+            if accounts.free_mode():
+                raise HTTPException(403, f'Team capacity ({max_seats} seats) reached.')
             raise HTTPException(
                 403,
                 detail={
@@ -2476,6 +2810,75 @@ def download_project_dub(id: str, dub_id: str, account: dict = Depends(current_a
     if p is None:
         raise HTTPException(404, 'Dubbed clip not found')
     return FileResponse(p, media_type='video/mp4', filename=f'dub-{dub_id[:8]}.mp4')
+
+
+# --- Creative Studio deterministic photo-to-video exports ---
+# Added after same_origin so this exact upload route is bounded before body buffering.
+app.add_middleware(creative_video.UploadBodyLimit)
+# Outermost header-only guard covers media, auth, and rejected API requests.
+app.add_middleware(gateway_security.PrivateResponseCacheControl)
+
+@app.get('/api/creative/video/status')
+def api_creative_video_status(account: dict = Depends(current_account)):
+    return creative_video.options()
+
+
+@app.get('/api/creative/video/projects')
+def api_creative_video_list(account: dict = Depends(current_account)):
+    return {'projects': creative_video.list_projects(db_path(), account['id'])}
+
+
+@app.post('/api/creative/video/projects', status_code=202)
+def api_creative_video_create(
+    files: list[UploadFile] = File(...),
+    aspect_ratio: str = Form('9:16'),
+    motion: str = Form('zoom_in'),
+    transition: str = Form('crossfade'),
+    fit: str = Form('cover'),
+    seconds_per_photo: float = Form(3.0),
+    account: dict = Depends(current_account),
+):
+    return creative_video.create_project(
+        db_path(), ROOT, account['id'], [file.file for file in files],
+        aspect_ratio=aspect_ratio, motion=motion, transition=transition,
+        fit=fit, seconds_per_photo=seconds_per_photo,
+    )
+
+
+@app.get('/api/creative/video/projects/{job_id}')
+def api_creative_video_project(job_id: str, account: dict = Depends(current_account)):
+    return creative_video.get_project(db_path(), job_id, account['id'])
+
+
+@app.get('/api/creative/video/projects/{job_id}/media')
+def api_creative_video_media(
+    job_id: str,
+    variant: Literal['output', 'poster'] = 'output',
+    download: int = 0,
+    account: dict = Depends(current_account),
+):
+    target = creative_video.resolve_media(db_path(), ROOT, job_id, account['id'], variant)
+    mime = 'video/mp4' if variant == 'output' else 'image/jpeg'
+    name = f'clipex-photo-video-{job_id[:8]}{target.suffix}'
+    return FileResponse(
+        target, media_type=mime,
+        headers={
+            'Content-Disposition': f'{"attachment" if download else "inline"}; filename="{name}"',
+            'Cache-Control': 'private, no-store',
+            'CDN-Cache-Control': 'no-store',
+            'Vercel-CDN-Cache-Control': 'no-store',
+        },
+    )
+
+
+@app.post('/api/creative/video/projects/{job_id}/open-in-editor')
+def api_creative_video_open_in_editor(job_id: str, account: dict = Depends(current_account)):
+    return creative_video.promote_to_editor(db_path(), ROOT, job_id, account['id'])
+
+
+@app.delete('/api/creative/video/projects/{job_id}')
+def api_creative_video_delete(job_id: str, account: dict = Depends(current_account)):
+    return creative_video.delete_project(db_path(), ROOT, job_id, account['id'])
 
 
 # --- 4. Inspiration Gallery ---
@@ -2739,6 +3142,8 @@ class FacelessJobRequest(BaseModel):
     visual_mode: Literal['ai_scenes', 'ai_motion'] = 'ai_scenes'
     engine: str = Field(default='ffmpeg', max_length=24)
     template: str = Field(default='', max_length=64)
+    scene_visuals: list[str] = Field(default_factory=list, max_length=16)
+    visual_anchor: str = Field(default='', max_length=220)
 
 
 @app.get('/api/faceless/options')
@@ -2769,6 +3174,8 @@ def api_faceless_create(body: FacelessJobRequest, account: dict = Depends(curren
             visual_mode=body.visual_mode,
             engine=body.engine,
             template=body.template,
+            scene_visuals=body.scene_visuals,
+            visual_anchor=body.visual_anchor,
             run_async=True,
         )
     except ValueError as exc:
@@ -2834,10 +3241,11 @@ def auth_forgot_password(body: ForgotPasswordRequest):
     email = body.email.strip().lower()
     raw_token = accounts.create_password_reset(db_path(), email)
     supa_sent = supabase_store.send_password_reset(email) if raw_token else False
+    mailed = mailer.send_password_reset(email, raw_token) if raw_token and not supa_sent else False
     out: dict = {
         'status': 'ok',
-        'message': 'If an account matches that email, a password reset link has been issued.',
-        'email_dispatched': bool(supa_sent),
+        'message': 'If an account matches that email, a password reset has been requested.',
+        'email_dispatched': bool(supa_sent or mailed),
     }
     if raw_token and os.environ.get('CLIPPER_EXPOSE_RESET_TOKEN', '0') == '1':
         out['reset_token'] = raw_token
@@ -2902,6 +3310,7 @@ def api_account_export(account: dict = Depends(current_account)):
         'exported_at': accounts._utc_now(),
         'account': public_account(account),
         'projects': projects,
+        'creative_photo_videos': creative_video.list_projects(qdb, aid),
         'exports': billing.list_exports(qdb, aid, limit=100),
         'jobs': queue_worker.list_jobs(qdb, owner=aid, limit=100),
         'usage_ledger': billing.list_usage_ledger(qdb, aid, limit=100),
@@ -2923,28 +3332,29 @@ def api_delete_account(body: DeleteAccountRequest, response: Response, account: 
     if not accounts.verify_by_id(db_path(), aid, body.password):
         raise HTTPException(401, 'Password confirmation failed')
     qdb = db_path()
-    social.forget_owner(qdb, aid)
-    with closing(db()) as c:
-        pids = [r[0] for r in c.execute('SELECT id FROM jobs WHERE owner=?', (aid,))]
-    for pid in pids:
-        shutil.rmtree(ROOT / pid, ignore_errors=True)
-        queue_worker.delete_project_jobs(qdb, pid)
-    storage.delete_user_objects(qdb, ROOT, aid)
-    with closing(db()) as c, c:
-        c.execute('DELETE FROM jobs WHERE owner=?', (aid,))
-        for tbl in ('subscriptions', 'usage_ledger', 'credit_transactions', 'invoices', 'notifications', 'exports', 'editing_templates', 'support_tickets'):
-            try:
-                c.execute(f'DELETE FROM {tbl} WHERE account_id=?', (aid,))
-            except Exception:
-                pass
-        # Webhook records hold links to published videos.
-        for tbl in ('api_keys', 'webhook_deliveries', 'webhooks'):
-            try:
-                c.execute(f'DELETE FROM {tbl} WHERE owner=?', (aid,))
-            except sqlite3.OperationalError:  # never used here, so the table does not exist
-                pass
-    admin.log_admin_action(qdb, aid, 'gdpr.account_deleted', target_user_id=aid, resource_type='account', resource_id=aid)
-    accounts.delete_account(qdb, aid)
+    with creative_video.account_deletion(qdb, ROOT, aid):
+        social.forget_owner(qdb, aid)
+        with closing(db()) as c:
+            pids = [r[0] for r in c.execute('SELECT id FROM jobs WHERE owner=?', (aid,))]
+        for pid in pids:
+            shutil.rmtree(ROOT / pid, ignore_errors=True)
+            queue_worker.delete_project_jobs(qdb, pid)
+        storage.delete_user_objects(qdb, ROOT, aid)
+        with closing(db()) as c, c:
+            c.execute('DELETE FROM jobs WHERE owner=?', (aid,))
+            for tbl in ('subscriptions', 'usage_ledger', 'credit_transactions', 'invoices', 'notifications', 'exports', 'editing_templates', 'support_tickets'):
+                try:
+                    c.execute(f'DELETE FROM {tbl} WHERE account_id=?', (aid,))
+                except Exception:
+                    pass
+            # Webhook records hold links to published videos.
+            for tbl in ('api_keys', 'webhook_deliveries', 'webhooks'):
+                try:
+                    c.execute(f'DELETE FROM {tbl} WHERE owner=?', (aid,))
+                except sqlite3.OperationalError:  # never used here, so the table does not exist
+                    pass
+        admin.log_admin_action(qdb, aid, 'gdpr.account_deleted', target_user_id=aid, resource_type='account', resource_id=aid)
+        accounts.delete_account(qdb, aid)
     _clear_session_cookie(response)
     return {'deleted': True}
 
@@ -2997,11 +3407,37 @@ async def api_storage_local_put(token: str, request: Request):
     payload = storage.verify_token(token)
     if payload.get('op') != 'put':
         raise HTTPException(403, 'Invalid upload token')
-    data = await request.body()
-    ctype = request.headers.get('content-type') or 'application/octet-stream'
-    return storage.put_bytes_private(
-        db_path(), ROOT, payload['owner'], payload['key'], data, content_type=ctype
-    )
+    declared = int(payload.get('size') or 0)
+    cap = declared or storage.max_part_bytes()
+    length = request.headers.get('content-length')
+    if length is not None:
+        try:
+            if int(length) < 0 or int(length) > cap:
+                raise HTTPException(413, 'Upload exceeds the size limit for this token')
+        except ValueError:
+            raise HTTPException(400, 'Invalid Content-Length')
+    tmp_dir = ROOT / '_storage' / '_tmp_uploads'
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    tmp = tempfile.NamedTemporaryFile(dir=tmp_dir, delete=False)
+    written = 0
+    try:
+        with tmp:
+            async for chunk in request.stream():
+                written += len(chunk)
+                if written > cap:
+                    raise HTTPException(413, 'Upload exceeds the size limit for this token')
+                tmp.write(chunk)
+        if declared and written != declared:
+            raise HTTPException(422, 'Uploaded size does not match the signed size')
+        ctype = request.headers.get('content-type') or 'application/octet-stream'
+        return storage.store_file_private(
+            db_path(), ROOT, payload['owner'], payload['key'], tmp.name, content_type=ctype
+        )
+    finally:
+        try:
+            os.unlink(tmp.name)
+        except OSError:
+            pass
 
 
 @app.get('/api/storage/download/{token}')
@@ -3023,8 +3459,15 @@ def api_storage_multipart_init(body: InitMultipartRequest, account: dict = Depen
 
 @app.put('/api/storage/uploads/{upload_id}/parts/{part_number}')
 async def api_storage_multipart_part(upload_id: str, part_number: int, request: Request, account: dict = Depends(current_account)):
-    data = await request.body()
-    return storage.upload_part(db_path(), ROOT, account['id'], upload_id, part_number, data)
+    cap = storage.max_part_bytes()
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > cap:
+            raise HTTPException(413, 'Upload part exceeds the maximum allowed size')
+        chunks.append(chunk)
+    return storage.upload_part(db_path(), ROOT, account['id'], upload_id, part_number, b''.join(chunks))
 
 
 @app.post('/api/storage/uploads/{upload_id}/complete')
@@ -3076,8 +3519,33 @@ def api_cancel_job(job_id: str, account: dict = Depends(current_account)):
 
 @app.post('/api/jobs/{job_id}/retry')
 def api_retry_job(job_id: str, account: dict = Depends(current_account)):
+    existing = queue_worker.get_job(db_path(), job_id)
+    if existing is None:
+        raise HTTPException(404, 'Job not found')
+    if existing['owner'] != account['id'] and not accounts.is_admin_account(account):
+        raise HTTPException(403, 'Access denied')
+    if existing.get('job_type') == 'clip_project' and existing.get('status') in ('failed','canceled','needs_source','queued','running'):
+        pid = existing.get('project_id')
+        req_file = ROOT / pid / 'request.json' if pid else None
+        try:
+            if existing.get('status') == 'needs_source':
+                raise ingestion.MediaPolicyError(existing.get('error') or ingestion.DIRECT_MEDIA_ONLY)
+            if req_file and req_file.is_file():
+                ingestion.validate_saved_source(json.loads(req_file.read_text()))
+        except ingestion.MediaPolicyError as exc:
+            if pid:
+                state(pid, 'needs_source', str(exc))
+            queue_worker.mark_needs_source(db_path(), job_id, str(exc))
+            raise HTTPException(422, str(exc))
+    manual_recovery = bool(
+        existing.get('job_type') == 'clip_project' and existing.get('status') == 'failed'
+        and existing.get('project_id')
+        and manual_import.recovery_eligible(ROOT / existing['project_id'], existing.get('error'))
+    )
     try:
         item = queue_worker.retry_job(db_path(), job_id, owner=account['id'], is_admin=accounts.is_admin_account(account))
+    except queue_worker.QueueCapacityError as exc:
+        raise HTTPException(429, str(exc)) from exc
     except PermissionError:
         raise HTTPException(403, 'Access denied')
     if not item:
@@ -3092,7 +3560,22 @@ def api_retry_job(job_id: str, account: dict = Depends(current_account)):
             queue_worker.mark_failed(db_path(), job_id, f'Retry failed: {str(exc)[:180]}')
             raise HTTPException(422, 'OpenMotion recovery information unavailable.')
     elif pid and (ROOT / pid / 'request.json').is_file():
-        req = json.loads((ROOT / pid / 'request.json').read_text())
+        req_path = ROOT / pid / 'request.json'
+        req = json.loads(req_path.read_text())
+        if manual_recovery:
+            # Retain this explicit recovery choice across a restart. No other request
+            # fields or source media are changed and no new upload/charge occurs.
+            req['manual_no_speech_recovery'] = True
+            tmp_req = req_path.with_name(f'.manual-recovery-{uuid.uuid4().hex}.json')
+            try:
+                tmp_req.write_text(json.dumps(req), encoding='utf-8')
+                tmp_req.replace(req_path)
+            except OSError as exc:
+                tmp_req.unlink(missing_ok=True)
+                message = 'Unable to queue the saved video for manual editing. Try again.'
+                state(pid, 'failed', message)
+                queue_worker.mark_failed(db_path(), job_id, message)
+                raise HTTPException(503, message) from exc
         state(pid, 'queued', None)
         pool.submit(
             process, pid, req.get('words'), req.get('query', ''),
@@ -3426,7 +3909,10 @@ def api_admin_queue(status: str | None = None, limit: int = 100, account: dict =
 
 @app.post('/api/admin/jobs/{job_id}/retry')
 def api_admin_retry_job(job_id: str, request: Request, account: dict = Depends(require_admin)):
-    item = queue_worker.retry_job(db_path(), job_id, is_admin=True)
+    try:
+        item = queue_worker.retry_job(db_path(), job_id, is_admin=True)
+    except queue_worker.QueueCapacityError as exc:
+        raise HTTPException(429, str(exc)) from exc
     if not item:
         raise HTTPException(404, 'Job not found')
     if not item.pop('_retry_queued', False):
@@ -4114,7 +4600,10 @@ def api_openmotion_media(job_id: str, download: int = 0, account: dict = Depends
     meta = _om_job_result(pid, job_id, item['owner'])
     if not meta or not meta.get('media_file'):
         raise HTTPException(404, 'Rendered OpenMotion video is not ready yet')
-    target = (ROOT / pid / str(meta['media_file'])).resolve()
+    project_root = (ROOT / pid).resolve()
+    target = (project_root / str(meta['media_file'])).resolve()
+    if project_root not in target.parents:
+        raise HTTPException(404, 'Rendered OpenMotion file missing')
     if not target.is_file():
         raise HTTPException(404, 'Rendered OpenMotion file missing')
     style_slug = re.sub(r'[^a-z0-9_-]+', '-', str(meta.get('style_id') or 'video'))
@@ -4244,3 +4733,249 @@ def api_render_engine_clip_media(clip_id: str, account: dict = Depends(current_a
     if not target.is_file():
         raise HTTPException(404, 'Rendered clip not found')
     return FileResponse(target, media_type='video/mp4', filename=f'clipex-{clip_id[:8]}.mp4')
+
+
+# --- Voice Studio and background removal (the same endpoints as on main; the website reaches them through gpu_bridge) ---
+
+from starlette.concurrency import run_in_threadpool
+from clipper import cutout, voice_studio
+
+
+class VoiceSpeakRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=voice_studio.MAX_TEXT)
+    voice: str = Field(min_length=6, max_length=80)
+    rate: int = Field(default=0, ge=-50, le=100)
+    pitch: int = Field(default=0, ge=-50, le=50)
+
+
+@app.get('/api/voice-studio/voices')
+def api_voice_studio_voices(refresh: bool = False, account: dict = Depends(current_account)):
+    try:
+        voices = voice_studio.list_voices(refresh=refresh)
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc))
+    return {'engine': 'edge-tts', 'voices': voices, 'max_text': voice_studio.MAX_TEXT}
+
+
+@app.post('/api/voice-studio/speak')
+def api_voice_studio_speak(body: VoiceSpeakRequest, account: dict = Depends(current_account)):
+    try:
+        audio = voice_studio.synthesize(body.text, body.voice, rate=body.rate, pitch=body.pitch)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except (RuntimeError, subprocess.SubprocessError) as exc:
+        raise HTTPException(503, str(exc)[:220])
+    return Response(content=audio, media_type='audio/mpeg', headers={'Content-Disposition': 'attachment; filename="clipex-voice.mp3"'})
+
+
+@app.get('/api/cutout/status')
+def api_cutout_status(account: dict = Depends(current_account)):
+    return cutout.status()
+
+
+@app.post('/api/cutout/prepare')
+def api_cutout_prepare(account: dict = Depends(current_account)):
+    return cutout.prepare()
+
+
+@app.post('/api/cutout')
+async def api_cutout(image: UploadFile = File(...), account: dict = Depends(current_account)):
+    data = await image.read(cutout.MAX_UPLOAD + 1)
+    try:
+        png = await run_in_threadpool(cutout.remove_background, data)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+    return Response(content=png, media_type='image/png', headers={'Content-Disposition': 'attachment; filename="clipex-cutout.png"'})
+
+
+# --- Caption translation (the same endpoint as on main; the website asks again until it is ready) ---
+from clipper import caption_translate
+
+
+class CaptionTranslateRequest(BaseModel):
+    language: str = Field(min_length=2, max_length=8)
+    segments: list[CaptionSegment] = Field(min_length=1, max_length=caption_translate.MAX_SEGMENTS)
+
+
+@app.post('/projects/{id}/clips/{index}/captions/translate')
+def translate_clip_captions(id: str, index: int, body: CaptionTranslateRequest, poll: int = 0, account: dict = Depends(current_account)):
+    items = clip_list(id, account['id'])
+    if not 1 <= index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    segments = [{'start': seg.start, 'end': seg.end, 'text': seg.text} for seg in body.segments]
+    try:
+        if poll:
+            # Answer within caption_translate.POLL_WAIT seconds; the Studio asks again until it is ready.
+            state, result = caption_translate.translate_job(account['id'], f'{id}:{index}', segments, body.language)
+            if result is None:
+                return JSONResponse(status_code=202, content={'status': state, 'language': body.language})
+            translated, engine = result
+        else:
+            translated, engine = caption_translate.translate_segments(segments, body.language)
+    except caption_translate.Busy as exc:
+        raise HTTPException(429, str(exc))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)[:220])
+    return {'language': body.language, 'engine': engine, 'segments': translated}
+
+
+# --- Video quick tools, clip templates on a clip, trend research and the script writer
+# --- (the same endpoints as on main) ---
+from clipper import script_writer, trends, video_tools
+
+_DIRECT_UPLOAD_PATH_PREFIXES = _DIRECT_UPLOAD_PATH_PREFIXES + ('/api/video-tools/jobs',)
+
+
+# --- Video quick tools (stabilize, slow motion, resize, remove background) ---
+
+@app.get('/api/video-tools/status')
+def api_video_tools_status(account: dict = Depends(current_account)):
+    return video_tools.status()
+
+
+@app.get('/api/video-tools/jobs')
+def api_video_tools_jobs(account: dict = Depends(current_account)):
+    return {'jobs': video_tools.list_jobs(account['id'])}
+
+
+@app.post('/api/video-tools/jobs', status_code=202)
+def api_video_tools_create(
+    tool: str = Form(...),
+    options: str = Form('{}'),
+    video: UploadFile = File(...),
+    account: dict = Depends(current_account),
+):
+    try:
+        return video_tools.create_job(account['id'], tool, options, video.filename or '', video.file)
+    except video_tools.Busy as exc:
+        raise HTTPException(429, str(exc))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+
+
+def _video_tool_call(fn, job_id: str, account: dict):
+    try:
+        return fn(job_id, account['id'], is_admin=accounts.is_admin_account(account))
+    except KeyError:
+        raise HTTPException(404, 'That video job was not found. Finished videos are deleted after an hour.')
+    except PermissionError:
+        raise HTTPException(403, 'Access denied')
+    except FileNotFoundError:
+        raise HTTPException(404, 'The video is not ready yet')
+
+
+@app.get('/api/video-tools/jobs/{job_id}')
+def api_video_tools_job(job_id: str, account: dict = Depends(current_account)):
+    return _video_tool_call(video_tools.get_job, job_id, account)
+
+
+@app.get('/api/video-tools/jobs/{job_id}/media')
+def api_video_tools_media(job_id: str, download: int = 0, account: dict = Depends(current_account)):
+    path, filename, media_type = _video_tool_call(video_tools.media, job_id, account)
+    return FileResponse(
+        path,
+        media_type=media_type,
+        headers={'Content-Disposition': f'{"attachment" if download else "inline"}; filename="{filename}"'},
+    )
+
+
+@app.delete('/api/video-tools/jobs/{job_id}')
+def api_video_tools_cancel(job_id: str, account: dict = Depends(current_account)):
+    _video_tool_call(video_tools.cancel, job_id, account)
+    return {'ok': True}
+
+
+# --- Trend research ---
+
+class TrendResearchRequest(BaseModel):
+    topic: str = Field(min_length=1, max_length=200)
+    focus: Literal['any', 'shorts', 'long'] = 'any'
+
+
+@app.get('/api/trends/status')
+def api_trends_status(account: dict = Depends(current_account)):
+    return trends.status()
+
+
+@app.get('/api/trends/research')
+def api_trends_list(account: dict = Depends(current_account)):
+    return {'jobs': trends.list_jobs(account['id'])}
+
+
+@app.post('/api/trends/research', status_code=202)
+def api_trends_start(body: TrendResearchRequest, account: dict = Depends(current_account)):
+    raise HTTPException(422, ingestion.YOUTUBE_MEDIA_DISABLED)
+
+
+@app.get('/api/trends/research/{job_id}')
+def api_trends_get(job_id: str, account: dict = Depends(current_account)):
+    try:
+        return trends.get_job(account['id'], job_id)
+    except KeyError:
+        raise HTTPException(404, 'That research was not found. Results are kept for six hours.')
+
+
+class GalleryApplyToClipRequest(BaseModel):
+    project_id: str = Field(pattern=r'^[a-f0-9]{32}$')
+    clip_index: int = Field(ge=1, le=500)
+    resolution: Literal['720p', '1080p', '1440p', '4k'] | None = None
+
+
+@app.post('/api/gallery/{item_id}/apply-to-clip')
+def api_gallery_apply_to_clip(item_id: str, body: GalleryApplyToClipRequest, account: dict = Depends(current_account)):
+    """Render one clip again in a template's caption look and shape, as a new version of the clip."""
+    item = gallery.get_item(db_path(), account['id'], item_id)
+    if item is None:
+        raise HTTPException(404, 'Template not found')
+    items = clip_list(body.project_id, account['id'], require_write=True)
+    if not 1 <= body.clip_index <= len(items):
+        raise HTTPException(404, 'Clip not found')
+    kit = brandkit.load_kit(ROOT, account['id'])
+    request = gallery.clip_edit_for_template(item, kit, items[body.clip_index - 1])
+    if body.resolution:
+        request['resolution'] = body.resolution
+    try:
+        edit = Edit(**request)
+    except ValueError as exc:
+        raise HTTPException(422, f'This template cannot be applied: {exc}'[:300])
+    result = edit_clip(body.project_id, body.clip_index, edit, account)
+    return {**result, 'applied_item_id': item['id'], 'applied_title': item['title'], 'ratio': request['ratio']}
+
+
+class ScriptDraftRequest(BaseModel):
+    description: str = Field(min_length=1, max_length=4000)
+    seconds: int | None = Field(default=None, ge=5, le=600)
+    style: str = Field(default='story', max_length=24)
+    tone: str = Field(default='gripping', max_length=24)
+    language: str = Field(default='English', max_length=40)
+    mode: Literal['generate', 'rewrite'] = 'generate'
+
+
+@app.post('/api/faceless/script-drafts', status_code=202)
+def api_script_draft_start(body: ScriptDraftRequest, account: dict = Depends(current_account)):
+    """Write or improve a cohesive scene-by-scene storyline for a faceless video."""
+    try:
+        opts = script_writer.normalize_options(
+            style=body.style, tone=body.tone, language=body.language, mode=body.mode,
+        )
+        if (opts['style'], opts['tone'], opts['language'], opts['mode']) == ('story', 'gripping', 'English', 'generate'):
+            return script_writer.start(account['id'], body.description, body.seconds)
+        return script_writer.start(account['id'], body.description, body.seconds, **opts)
+    except script_writer.Busy as exc:
+        raise HTTPException(429, str(exc))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@app.get('/api/faceless/script-drafts/{job_id}')
+def api_script_draft_get(job_id: str, account: dict = Depends(current_account)):
+    try:
+        return script_writer.get_job(account['id'], job_id)
+    except KeyError:
+        raise HTTPException(404, 'That script was not found. Drafts are kept for an hour.')

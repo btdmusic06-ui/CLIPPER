@@ -71,6 +71,7 @@ def billing_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setenv('CLIPPER_ENFORCE_ENTITLEMENTS', '1')
     monkeypatch.setenv('CLIPPER_PUBLIC_URL', 'https://clipper-wheat.vercel.app')
+    monkeypatch.setenv('CLIPPER_COOKIE_SECURE', '0')  # TestClient serves plain http
     monkeypatch.delenv('CLIPPER_FREE_MODE', raising=False)
 
     try:

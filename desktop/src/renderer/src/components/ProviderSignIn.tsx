@@ -13,7 +13,11 @@ export function providerLabel(name: string | null) {
 export function ProviderSignIn({ theme = 'dark' }: { theme?: 'dark' | 'light' } = {}) {
   const [providers, setProviders] = useState<string[]>([]);
   useEffect(() => {
-    if (location.hostname !== 'clipper-wheat.vercel.app') return;
+    let configuredHost = '';
+    try {
+      configuredHost = new URL(process.env.NEXT_PUBLIC_CLIPPER_PUBLIC_URL || '').hostname;
+    } catch { /* unset or invalid: fall back to the legacy host below */ }
+    if (location.hostname !== 'clipper-wheat.vercel.app' && location.hostname !== configuredHost) return;
     const controller = new AbortController();
     fetch('/gpu/providers', { cache: 'no-store', signal: controller.signal })
       .then(r => r.ok ? r.json() : [])

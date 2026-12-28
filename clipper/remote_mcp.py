@@ -315,7 +315,9 @@ and clips, import videos and render edits as <b>{html.escape(str(account.get("em
         code_hash = _sha(str(form.get('code') or ''))
         with closing(_connect(db_path())) as c, c:
             row = c.execute('SELECT * FROM oauth_codes WHERE code_hash=?', (code_hash,)).fetchone()
-            # A code works once: whoever deletes the row owns it.
+            # A code works once: whoever deletes the row owns it. Any exchange
+            # attempt (even a failed PKCE check) spends the code, so a stolen
+            # code cannot be brute-forced across multiple guesses.
             used = c.execute('DELETE FROM oauth_codes WHERE code_hash=?', (code_hash,)).rowcount if row else 0
         verifier = str(form.get('code_verifier') or '')
         proof = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b'=').decode()

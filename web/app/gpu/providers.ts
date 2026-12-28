@@ -1,6 +1,8 @@
 import * as oidc from 'openid-client';
 
-export const site = 'https://clipper-wheat.vercel.app';
+// Public origin of the web app (OAuth redirect base). Configured deployments
+// set CLIPPER_PUBLIC_URL; the legacy Vercel hostname is only the fallback.
+export const site = (process.env.CLIPPER_PUBLIC_URL || 'https://clipper-wheat.vercel.app').trim().replace(/\/+$/, '');
 const providers = {
   google: {
     issuer: 'https://accounts.google.com',

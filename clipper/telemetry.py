@@ -109,7 +109,7 @@ def collect_system_telemetry(root: Path, db_path: Path | str) -> dict[str, Any]:
             'ffmpeg': caps.get('ffmpeg'),
             'nvenc': caps.get('nvenc'),
             'cuda': caps.get('cuda'),
-            'whisper': caps.get('whisper'),
+            'whisper': caps.get('faster_whisper'),
             'opencv': caps.get('opencv'),
             'diarization': caps.get('diarization'),
             'ollama': _ollama_status(),

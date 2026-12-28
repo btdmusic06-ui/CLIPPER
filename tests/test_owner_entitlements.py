@@ -29,6 +29,7 @@ def owner_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     api_keys.rate_limiter.reset()
     monkeypatch.setenv('CLIPPER_ENFORCE_ENTITLEMENTS', '1')
     monkeypatch.setenv('CLIPPER_PUBLIC_URL', SITE)
+    monkeypatch.setenv('CLIPPER_COOKIE_SECURE', '0')  # TestClient serves plain http
     monkeypatch.setenv('CLIPPER_ALLOW_LOCAL_WEBHOOKS', '1')
     monkeypatch.delenv('CLIPPER_FREE_MODE', raising=False)
     monkeypatch.delenv('CLIPPER_RATE_LIMIT', raising=False)

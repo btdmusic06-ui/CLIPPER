@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Iterable
 
 from fastapi import HTTPException, Request, Response
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 ALLOWED_MEDIA_EXTS = {
     '.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v', '.ts',
@@ -35,6 +37,50 @@ SECURITY_HEADERS = {
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
 }
+
+
+_PRIVATE_RESPONSE_ROOTS = ('/auth', '/projects', '/api', '/publishing', '/mcp')
+_PRIVATE_RESPONSE_CACHE_HEADERS = {
+    'Cache-Control': 'private, no-store',
+    'CDN-Cache-Control': 'no-store',
+    'Vercel-CDN-Cache-Control': 'no-store',
+}
+
+
+class PrivateResponseCacheControl:
+    """Never reuse a previous user's authenticated API response or media bytes.
+
+    This is a streaming ASGI header-only layer: it never reads, buffers, or
+    transforms the request/response body, Range status, or authentication.
+    Public landing/static routes retain their existing cache behavior.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        path = scope.get('path', '')
+        if scope['type'] != 'http' or not any(
+            path == root or path.startswith(root + '/') for root in _PRIVATE_RESPONSE_ROOTS
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        async def send_private(message: Message) -> None:
+            if message['type'] == 'http.response.start':
+                headers = MutableHeaders(scope=message)
+                for name, value in _PRIVATE_RESPONSE_CACHE_HEADERS.items():
+                    headers[name] = value
+                vary = [part.strip() for value in headers.getlist('vary') for part in value.split(',') if part.strip()]
+                known = {part.lower() for part in vary}
+                if '*' not in known:
+                    for required in ('Cookie', 'Authorization'):
+                        if required.lower() not in known:
+                            vary.append(required)
+                    headers['Vary'] = ', '.join(vary)
+            await send(message)
+
+        await self.app(scope, receive, send_private)
 
 
 def max_upload_bytes() -> int:
@@ -66,7 +112,7 @@ def verify_gateway_hmac(request: Request, body: bytes) -> None:
         raise HTTPException(401, 'Missing or invalid gateway timestamp')
     if abs(int(time.time()) - ts) > 300:
         raise HTTPException(401, 'Expired gateway signature')
-    signed = f'{ts}.{request.method.upper()}.{request.url.path}.'.encode('utf-8') + body
+    signed = f'{ts}.{request.method.upper()}.{request.url.path}?{request.url.query}.'.encode('utf-8') + body
     expected = hmac.new(secret.encode('utf-8'), signed, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected, sig.strip().lower()):
         raise HTTPException(401, 'Invalid gateway signature')

@@ -176,10 +176,12 @@ def add_or_invite_member(
         acct = c.execute('SELECT id, email FROM accounts WHERE email=?', (clean_email,)).fetchone()
         if acct:
             existing = c.execute(
-                'SELECT id FROM team_members WHERE team_id=? AND account_id=?',
+                'SELECT id, role FROM team_members WHERE team_id=? AND account_id=?',
                 (team_id, acct['id']),
             ).fetchone()
             if existing:
+                if existing['role'] == 'owner':
+                    raise ValueError('The team owner role cannot be changed')
                 c.execute('UPDATE team_members SET role=? WHERE id=?', (role, existing['id']))
                 mid = existing['id']
             else:
@@ -187,6 +189,11 @@ def add_or_invite_member(
                 c.execute(
                     'INSERT INTO team_members (id, team_id, account_id, role, created_at) VALUES (?,?,?,?,?)',
                     (mid, team_id, acct['id'], role, now),
+                )
+                # Adding directly fulfils any pending invite for this email.
+                c.execute(
+                    "UPDATE team_invites SET status='accepted' WHERE team_id=? AND email=? AND status='pending'",
+                    (team_id, acct['email'].strip().lower()),
                 )
             res = {
                 'id': mid,
@@ -199,11 +206,20 @@ def add_or_invite_member(
             }
             action = 'team.member_added'
         else:
-            iid = uuid.uuid4().hex
-            c.execute(
-                'INSERT INTO team_invites (id, team_id, email, role, invited_by, status, created_at) VALUES (?,?,?,?,?,?,?)',
-                (iid, team_id, clean_email, role, actor_id, 'pending', now),
-            )
+            pending_invite = c.execute(
+                "SELECT id FROM team_invites WHERE team_id=? AND email=? AND status='pending'",
+                (team_id, clean_email),
+            ).fetchone()
+            if pending_invite:
+                # Re-inviting someone already invited just updates their role.
+                c.execute('UPDATE team_invites SET role=? WHERE id=?', (role, pending_invite['id']))
+                iid = pending_invite['id']
+            else:
+                iid = uuid.uuid4().hex
+                c.execute(
+                    'INSERT INTO team_invites (id, team_id, email, role, invited_by, status, created_at) VALUES (?,?,?,?,?,?,?)',
+                    (iid, team_id, clean_email, role, actor_id, 'pending', now),
+                )
             res = {
                 'id': iid,
                 'team_id': team_id,
@@ -226,6 +242,12 @@ def remove_member(path: Path | str, team_id: str, actor_id: str, member_id: str)
         ).fetchone()
         if m:
             if m['role'] == 'owner':
+                actor = c.execute(
+                    'SELECT role FROM team_members WHERE team_id=? AND account_id=?',
+                    (team_id, actor_id),
+                ).fetchone()
+                if not actor or actor['role'] != 'owner':
+                    raise ValueError('Only the team owner can remove an owner')
                 owners = c.execute("SELECT COUNT(*) FROM team_members WHERE team_id=? AND role='owner'", (team_id,)).fetchone()[0]
                 if owners <= 1:
                     raise ValueError('Cannot remove the sole team owner')
@@ -240,6 +262,43 @@ def remove_member(path: Path | str, team_id: str, actor_id: str, member_id: str)
         log_audit(path, actor_id, audit_event[0], audit_event[1], member_id, audit_event[2], team_id=team_id)
         return True
     return False
+
+
+def accept_pending_invites(path: Path | str, account_id: str, email: str) -> list[str]:
+    """Turn every pending invite for ``email`` into a membership for ``account_id``.
+
+    Called on sign-in/registration (and via POST /api/teams/invites/accept) so
+    invites actually join the team instead of sitting pending forever.
+    """
+    clean_email = (email or '').strip().lower()
+    if not clean_email or '@' not in clean_email:
+        raise ValueError('Valid email required')
+    accepted: list[str] = []
+    audit: list[tuple[str, str]] = []
+    now = _utc_now()
+    with closing(connect(path)) as c, c:
+        rows = c.execute(
+            "SELECT id, team_id, role FROM team_invites WHERE email=? AND status='pending'",
+            (clean_email,),
+        ).fetchall()
+        for inv in rows:
+            existing = c.execute(
+                'SELECT id FROM team_members WHERE team_id=? AND account_id=?',
+                (inv['team_id'], account_id),
+            ).fetchone()
+            if not existing:
+                mid = uuid.uuid4().hex
+                c.execute(
+                    'INSERT INTO team_members (id, team_id, account_id, role, created_at) VALUES (?,?,?,?,?)',
+                    (mid, inv['team_id'], account_id, inv['role'], now),
+                )
+                audit.append((inv['team_id'], mid))
+            c.execute("UPDATE team_invites SET status='accepted' WHERE id=?", (inv['id'],))
+            accepted.append(inv['team_id'])
+    for team_id, mid in audit:
+        log_audit(path, account_id, 'team.member_accepted', 'team_member', mid,
+                  {'email': clean_email}, team_id=team_id)
+    return accepted
 
 
 def list_audit_logs(path: Path | str, team_id: str, limit: int = 100) -> list[dict[str, Any]]:

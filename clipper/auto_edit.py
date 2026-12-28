@@ -20,6 +20,7 @@ import httpx
 
 from clipper import brandkit, compose, editor, media_env, watermark
 from clipper.audio_ops import AudioOptions, build_audio_filter, compute_keep_segments, detect_silence_intervals
+from clipper.caption_policy import inspect_source, policy_fields, preserve_source
 from clipper.branding import Brand, CAPTION_PRESETS, branded_captions, resolve_logo_asset, logo_overlay_geom
 
 SOCIAL_FORMATS: dict[str, dict[str, Any]] = {
@@ -402,6 +403,7 @@ def render_auto_edit(
 
     out_dur = max(0.5, sum(e - s for s, e in keep_segments))
 
+    inspect_source(source, clip)
     # Build ASS captions when enabled
     ass_path = out.with_suffix('.ass')
     brand = Brand(
@@ -412,15 +414,17 @@ def render_auto_edit(
         position='bottom',
         font_size=64,
     )
-    if plan.get('captions_enabled', True) and (remapped_words or brand.hook_text):
-        cap_clip = {'start': 0.0, 'end': out_dur, 'words': remapped_words, 'brand': brand.model_dump()}
+    add_captions = bool(remapped_words) and not preserve_source(clip)
+    if plan.get('captions_enabled', True) and (add_captions or brand.hook_text):
+        cap_clip = {**policy_fields(clip), 'start': 0.0, 'end': out_dur, 'words': remapped_words, 'brand': brand.model_dump()}
         ass_text = (
             branded_captions(cap_clip, brand)
             .replace('PlayResX: 1080', f'PlayResX: {bw}')
             .replace('PlayResY: 1920', f'PlayResY: {bh}')
         )
         ass_path.write_text(ass_text, encoding='utf8')
-        effects_applied.append(f"animated_captions({brand.style})")
+        if add_captions:
+            effects_applied.append(f"animated_captions({brand.style})")
     else:
         ass_path = None
 

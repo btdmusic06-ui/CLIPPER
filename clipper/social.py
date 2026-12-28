@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 
-from clipper import api_keys, social_crypto, social_providers, storage, teams
+from clipper import api_keys, social_crypto, social_providers, storage, teams, youtube_lifecycle
 from clipper.social_providers import SocialProviderError
 
 STATE_TTL_SECONDS = 600
@@ -196,6 +196,7 @@ def connect(path: Path | str) -> sqlite3.Connection:
         )'''
     )
     c.execute('CREATE INDEX IF NOT EXISTS idx_social_attempts_post ON social_publish_attempts(post_id)')
+    youtube_lifecycle.schema(c)
     c.commit()
     return c
 
@@ -204,13 +205,33 @@ def connect(path: Path | str) -> sqlite3.Connection:
 # Public DTO helpers (strictly exclude encrypted tokens and internal hashes)
 # ---------------------------------------------------------------------------
 
-def redirect_uri_for(platform: str, base_url: str) -> str:
+def redirect_base_info(base_url: str = '') -> tuple[str, str, bool]:
+    """Return ``(base_url, source, is_ephemeral)`` for OAuth callback URIs."""
     override = (os.environ.get('CLIPPER_SOCIAL_REDIRECT_BASE') or '').strip().rstrip('/')
-    base = override or base_url.strip().rstrip('/')
+    if override:
+        return override, 'env', False
+    pub = (os.environ.get('CLIPPER_PUBLIC_URL') or '').strip().rstrip('/')
+    if pub:
+        return pub, 'public_url', False
+    clean_base = base_url.strip().rstrip('/')
+    fallback_flag = os.environ.get('CLIPEX_ENGINE_PORT_FALLBACK')
+    if fallback_flag == '1':
+        return clean_base, 'ephemeral_desktop_port', True
+    if fallback_flag == '0':
+        return clean_base, 'stable_desktop_port', False
+    return clean_base, 'request_origin', False
+
+
+def redirect_uri_for(platform: str, base_url: str) -> str:
+    base, _, _ = redirect_base_info(base_url)
     return f'{base}/api/social/oauth/{platform}/callback'
 
 
 def platform_statuses(db_path: Path | str, base_url: str = '') -> dict[str, Any]:
+    _, redirect_source, redirect_ephemeral = redirect_base_info(base_url)
+    loaded_raw = (os.environ.get('CLIPEX_LOADED_ENV_FILES') or '').strip()
+    loaded_files = [p for p in loaded_raw.split(os.pathsep) if p] if loaded_raw else []
+    desktop_env_path = str(Path(db_path).resolve().parent / '.env') if str(db_path) != ':memory:' else ''
     items = []
     for pid in social_providers.PLATFORMS:
         spec = social_providers.get_spec(pid)
@@ -246,6 +267,10 @@ def platform_statuses(db_path: Path | str, base_url: str = '') -> dict[str, Any]
         'platforms': items,
         'encryption': social_crypto.key_status(db_path),
         'public_media_ready': bool(_public_media_base_ready()),
+        'redirect_base_source': redirect_source,
+        'redirect_uri_ephemeral': redirect_ephemeral,
+        'desktop_env_path': desktop_env_path,
+        'desktop_env_loaded': loaded_files,
     }
 
 
@@ -285,9 +310,39 @@ def _safe_account(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
         'metadata': metadata,
         'last_error': d.get('last_error'),
         'last_refreshed_at': d.get('last_refreshed_at'),
+        **({'youtube_validated_at': d.get('youtube_validated_at') or d.get('connected_at')} if d['platform'] == 'youtube' else {}),
         'connected_at': d.get('connected_at'),
         'updated_at': d.get('updated_at'),
     }
+
+
+def _post_options(raw: Any) -> dict[str, Any]:
+    try:
+        opts = json.loads(raw or '{}')
+        return opts if isinstance(opts, dict) else {}
+    except (ValueError, TypeError):
+        return {}
+
+
+def _needs_youtube_audience(row) -> bool:
+    return row['platform'] == 'youtube' and not social_providers.has_youtube_audience(
+        _post_options(row['platform_options_json']))
+
+
+def _validate_post_audience(platform: str, options: Any) -> None:
+    try:
+        social_providers.require_youtube_audience(platform, options)
+    except SocialProviderError as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def _pause_audience(c, post_id: str) -> None:
+    c.execute(
+        "UPDATE social_posts SET status='needs_audience', next_retry_at=NULL, locked_by=NULL,"
+        "locked_at=NULL, last_error=?, updated_at=? WHERE id=? AND remote_post_id IS NULL"
+        " AND status IN ('draft','scheduled','failed','publishing','needs_audience')",
+        (social_providers.YOUTUBE_AUDIENCE_REQUIRED, _utc_iso(), post_id),
+    )
 
 
 def _safe_post(row: sqlite3.Row | dict[str, Any], account_row: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -296,10 +351,7 @@ def _safe_post(row: sqlite3.Row | dict[str, Any], account_row: dict[str, Any] | 
         hashtags = json.loads(d.get('hashtags_json') or '[]')
     except ValueError:
         hashtags = []
-    try:
-        opts = json.loads(d.get('platform_options_json') or '{}')
-    except ValueError:
-        opts = {}
+    opts = _post_options(d.get('platform_options_json'))
     analytics = None
     if d.get('analytics_json'):
         try:
@@ -339,6 +391,11 @@ def _safe_post(row: sqlite3.Row | dict[str, Any], account_row: dict[str, Any] | 
         'created_at': d.get('created_at'),
         'updated_at': d.get('updated_at'),
     }
+    if d.get('platform') == 'youtube' and not d.get('remote_post_id') and out['status'] in (
+        'draft', 'scheduled', 'failed', 'needs_audience', 'publishing'
+    ) and not social_providers.has_youtube_audience(opts):
+        out['status'] = 'needs_audience'
+        out['last_error'] = social_providers.YOUTUBE_AUDIENCE_REQUIRED
     if account_row:
         out['account'] = {
             'id': account_row['id'],
@@ -517,7 +574,10 @@ def _connection_problem(spec: social_providers.PlatformSpec, exc: Exception) -> 
     """What the customer sees. Raw provider answers can name our app's setup, so they only go to the log."""
     if isinstance(exc, SocialProviderError) and exc.status_code is None and not exc.transient:
         return exc  # written by us, for people
-    LOG.warning('%s connection failed: %s', spec.id, str(exc)[:400])
+    if spec.id=='youtube':
+        LOG.warning('YouTube connection failed; provider response withheld.')
+    else:
+        LOG.warning('%s connection failed: %s', spec.id, str(exc)[:400])
     return SocialProviderError(
         f'{spec.label} could not complete the connection. Please try again.',
         platform=spec.id,
@@ -569,7 +629,10 @@ def complete_oauth(
         if cancelled:
             msg = f'{spec.label} was not connected because access was not allowed. You can try again any time.'
         else:
-            LOG.warning('%s returned an authorization error: %s %s', spec.id, error[:80], (error_description or '')[:200])
+            if spec.id=='youtube':
+                LOG.warning('YouTube returned an authorization error; provider details withheld.')
+            else:
+                LOG.warning('%s returned an authorization error: %s %s', spec.id, error[:80], (error_description or '')[:200])
             msg = f'{spec.label} could not complete the connection. Please try again.'
         _update_desktop_flow(db_path, flow_id, status='cancelled' if cancelled else 'error', error=msg)
         return {
@@ -608,6 +671,8 @@ def complete_oauth(
     pending_audits: list[tuple[str, str, dict[str, Any]]] = []
     with closing(connect(db_path)) as c, c:
         for acct in results:
+            if spec.id == 'youtube' and youtube_lifecycle.pending_token(c, acct.refresh_token or acct.access_token):
+                raise SocialProviderError('A previous YouTube disconnect is still awaiting Google revocation. Try later or remove access in Google security settings.', platform='youtube', status_code=409)
             access_enc = social_crypto.encrypt_secret(acct.access_token, db_path)
             refresh_enc = social_crypto.encrypt_secret(acct.refresh_token, db_path) if acct.refresh_token else None
             expires_at = _utc_iso(now + timedelta(seconds=int(acct.expires_in))) if acct.expires_in else None
@@ -685,6 +750,9 @@ def complete_oauth(
                 pending_audits.append(('social.account.connected', conn_id, {
                     'platform': spec.id, 'username': acct.username, 'account_type': acct.account_type,
                 }))
+            if spec.id == 'youtube':
+                c.execute('UPDATE social_accounts SET youtube_validated_at=?,youtube_next_check_at=? WHERE id=? AND owner=?',
+                          (now_iso,_utc_iso(now+youtube_lifecycle.VALIDATION_INTERVAL),conn_id,owner))
             saved_ids.append(conn_id)
 
     for action, conn_id, meta in pending_audits:
@@ -704,6 +772,8 @@ def complete_oauth(
 
 
 def list_connections(db_path: Path | str, owner: str, platform: str | None = None) -> list[dict[str, Any]]:
+    if platform is None or platform.lower() == 'youtube':
+        youtube_lifecycle.expire_data(db_path, owner=owner)
     with closing(connect(db_path)) as c:
         if platform:
             rows = c.execute(
@@ -721,6 +791,8 @@ def list_connections(db_path: Path | str, owner: str, platform: str | None = Non
 def get_connection(db_path: Path | str, owner: str, connection_id: str) -> dict[str, Any] | None:
     with closing(connect(db_path)) as c:
         row = c.execute('SELECT * FROM social_accounts WHERE id=? AND owner=?', (connection_id, owner)).fetchone()
+    if row and row['platform']=='youtube' and youtube_lifecycle.stale(row,_utc_now()):
+        return None  # do not expose expired API profile while worker validates or erases it
     return _safe_account(row) if row else None
 
 
@@ -742,13 +814,21 @@ def disconnect_connection(
     if row['hub_connection_id']:
         from clipper import social_relay
         removed = social_relay.disconnect(db_path, owner, row)
+        if row['platform']=='youtube' and isinstance(removed,dict):
+            updated=_finish_disconnect(db_path,owner,connection_id,'youtube',bool(removed.get('revoked_upstream')))
+            if updated:
+                updated['revocation_pending']=bool(removed.get('revocation_pending'))
+                updated['note']=removed.get('note') or ''
+            return updated
         updated = _finish_disconnect(db_path, owner, connection_id, row['platform'], removed)
         if updated and not removed:
             updated['note'] = ('Removed from this app. To remove it from your CLIPEX account as well, '
                                'open Social accounts on the CLIPEX website.')
         return updated
+    if row['platform'] == 'youtube':
+        return youtube_lifecycle.disconnect(db_path,row,http_client=http_client)
     with closing(connect(db_path)) as c:
-        # Revoking upstream ends the grant for everyone who connected this same channel here.
+        # Preserve the existing other provider behavior.
         shared = c.execute(
             '''SELECT 1 FROM social_accounts WHERE platform=? AND platform_account_id=? AND id<>?
                AND access_token_enc IS NOT NULL''',
@@ -788,6 +868,10 @@ def _erase_remote_data(c: sqlite3.Connection, owner: str, connection_id: str) ->
 
 
 def erase_connection(c: sqlite3.Connection, owner: str, connection_id: str) -> None:
+    row=c.execute('SELECT platform FROM social_accounts WHERE owner=? AND id=?',(owner,connection_id)).fetchone()
+    if row and row['platform']=='youtube':
+        youtube_lifecycle.purge_connection(c,owner,connection_id)
+        return
     c.execute(
         '''UPDATE social_posts SET status='cancelled', last_error='Connected social account was disconnected.',
                next_retry_at=NULL, updated_at=?
@@ -898,7 +982,11 @@ def refresh_connection_token(
             raise
         new_status = 'reauth_required' if exc.auth_required else 'error'
         # The provider's own words can describe our setup, so they go to the log.
-        LOG.warning('Renewing access failed for %s: %s', row['platform'], exc)
+        if row['platform'] != 'youtube':
+            LOG.warning('Renewing access failed for %s: %s', row['platform'], exc)
+        if row['platform']=='youtube' and exc.auth_required and exc.error_code != 'invalid_client':
+            youtube_lifecycle.purge_if_same_credential(db_path,row)
+            raise SocialProviderError('YouTube access has expired or was withdrawn. Your stored YouTube connection data was removed. Connect again if desired.', platform='youtube', status_code=exc.status_code, auth_required=True, error_code=exc.error_code) from exc
         label = social_providers.get_spec(row['platform']).label
         message = (f'{label} access has expired or was withdrawn. Reconnect this account.' if exc.auth_required
                    else f'{label} access could not be renewed. Try reconnecting this account.')
@@ -915,13 +1003,15 @@ def refresh_connection_token(
     new_refresh_enc = social_crypto.encrypt_secret(refreshed['refresh_token'], db_path) if refreshed.get('refresh_token') else row['refresh_token_enc']
     new_exp = _utc_iso(now + timedelta(seconds=int(refreshed.get('expires_in') or 3600)))
     with closing(connect(db_path)) as c, c:
-        c.execute(
-            '''UPDATE social_accounts
-               SET access_token_enc=?, refresh_token_enc=?, token_expires_at=?,
-                   status='connected', last_error=NULL, last_refreshed_at=?, updated_at=?
-               WHERE id=? AND owner=?''',
-            (new_access_enc, new_refresh_enc, new_exp, _utc_iso(now), _utc_iso(now), connection_id, owner),
-        )
+        sql='''UPDATE social_accounts SET access_token_enc=?, refresh_token_enc=?, token_expires_at=?,
+                   status='connected', last_error=NULL, last_refreshed_at=?, updated_at=? WHERE id=? AND owner=?'''
+        args=(new_access_enc,new_refresh_enc,new_exp,_utc_iso(now),_utc_iso(now),connection_id,owner)
+        if row['platform']=='youtube':
+            sql += ' AND access_token_enc IS ? AND refresh_token_enc IS ?'
+            args += (row['access_token_enc'],row['refresh_token_enc'])
+        updated=c.execute(sql,args).rowcount
+        if row['platform']=='youtube' and not updated:
+            raise SocialProviderError('Connection changed during token refresh.', platform=row['platform'], auth_required=True)
     return get_connection(db_path, owner, connection_id) or {}
 
 
@@ -935,6 +1025,13 @@ def ensure_valid_access_token(
     row = _get_connection_row(db_path, owner, connection_id)
     if not row:
         raise SocialProviderError('Connected social account was removed', auth_required=True)
+    if row['platform']=='youtube' and (youtube_lifecycle.due(row,_utc_now()) or row['status'] in ('reauth_required','error')):
+        if not youtube_lifecycle.validate(db_path,row,http_client=http_client):
+            remaining=_get_connection_row(db_path,owner,connection_id)
+            raise SocialProviderError('YouTube authorization could not be verified. Reconnect or try again.', platform='youtube', status_code=503 if remaining else 409, transient=bool(remaining), auth_required=not bool(remaining))
+        row=_get_connection_row(db_path,owner,connection_id)
+        if not row or youtube_lifecycle.stale(row,_utc_now()):
+            raise SocialProviderError('YouTube authorization is no longer available.', platform='youtube', auth_required=True)
     if row['hub_connection_id'] and row['status'] != 'disconnected':
         from clipper import social_relay
         return social_relay.access_token(db_path, owner, row), row
@@ -948,6 +1045,9 @@ def ensure_valid_access_token(
         if not row:
             raise SocialProviderError('Social account disappeared after refresh', auth_required=True)
     elif needs_refresh and not row['refresh_token_enc']:
+        if row['platform']=='youtube':
+            youtube_lifecycle.purge_if_same_credential(db_path,row)
+            raise SocialProviderError('YouTube access expired. Stored connection data was removed; connect again.',platform='youtube',auth_required=True)
         with closing(connect(db_path)) as c, c:
             c.execute(
                 "UPDATE social_accounts SET status='reauth_required', last_error=?, updated_at=? WHERE id=? AND owner=?",
@@ -1099,19 +1199,6 @@ def create_post(
     if clean_mode not in ('draft', 'scheduled', 'immediate'):
         raise ValueError('Mode must be draft, scheduled, or immediate')
 
-    clean_idem = (idempotency_key or '').strip()[:120] or None
-    if clean_idem:
-        with closing(connect(db_path)) as c:
-            dup = c.execute(
-                'SELECT * FROM social_posts WHERE owner=? AND idempotency_key=?',
-                (owner, clean_idem),
-            ).fetchone()
-        if dup:
-            acct = get_connection(db_path, owner, dup['social_account_id'])
-            out = _safe_post(dup, acct)
-            out['duplicate'] = True
-            return out
-
     acct = get_connection(db_path, owner, social_account_id)
     if not acct:
         raise ValueError('Connected social account not found')
@@ -1121,6 +1208,21 @@ def create_post(
         social_providers.check_post_mode(acct['platform'], platform_options, acct['scopes'])
     except SocialProviderError as exc:
         raise ValueError(str(exc)) from exc
+
+    clean_idem = (idempotency_key or '').strip()[:120] or None
+    if clean_idem:
+        with closing(connect(db_path)) as c:
+            dup = c.execute(
+                'SELECT * FROM social_posts WHERE owner=? AND idempotency_key=?',
+                (owner, clean_idem),
+            ).fetchone()
+        if dup:
+            if dup['social_account_id'] != social_account_id:
+                raise ValueError('Idempotency key belongs to a different social account')
+            _validate_post_audience(dup['platform'], _post_options(dup['platform_options_json']))
+            out = _safe_post(dup, acct)
+            out['duplicate'] = True
+            return out
 
     spec = social_providers.get_spec(acct['platform'])
     clean_tz = _normalize_tz(tz_name)
@@ -1196,6 +1298,7 @@ def create_post(
 
 
 def get_post(db_path: Path | str, owner: str, post_id: str) -> dict[str, Any] | None:
+    youtube_lifecycle.expire_data(db_path,owner=owner)
     with closing(connect(db_path)) as c:
         row = c.execute('SELECT * FROM social_posts WHERE id=? AND owner=?', (post_id, owner)).fetchone()
         if not row:
@@ -1221,6 +1324,8 @@ def list_posts(
     status: str | None = None,
     project_id: str | None = None,
 ) -> list[dict[str, Any]]:
+    if platform is None or platform.lower()=='youtube':
+        youtube_lifecycle.expire_data(db_path,owner=owner)
     clauses = ['owner=?']
     params: list[Any] = [owner]
     if platform:
@@ -1259,6 +1364,16 @@ def update_post(
     fields: list[str] = []
     params: list[Any] = []
     spec = social_providers.get_spec(row['platform'])
+    needs_audience = _needs_youtube_audience(row) or row['status'] == 'needs_audience'
+    old_opts = _post_options(row['platform_options_json'])
+    if row['platform'] == 'youtube':
+        if updates.get('status') != 'cancelled':
+            _validate_post_audience('youtube', updates.get('platform_options', old_opts))
+        elif 'platform_options' in updates:
+            _validate_post_audience('youtube', updates['platform_options'])
+        if needs_audience and updates.get('status') != 'cancelled':
+            fields.extend(["status='draft'", "mode='draft'", "scheduled_at=NULL", "next_retry_at=NULL", "last_error=NULL"])
+
     if 'title' in updates and updates['title'] is not None:
         fields.append('title=?')
         params.append(str(updates['title']).strip()[: max(spec.max_title_length, 200)])
@@ -1293,12 +1408,12 @@ def update_post(
                 raise ValueError('scheduled_at must be a future timezone-aware timestamp')
             fields.append('scheduled_at=?')
             params.append(_utc_iso(dt))
-            if row['status'] == 'draft':
+            if row['status'] == 'draft' or needs_audience:
                 fields.append("status='scheduled'")
                 fields.append("mode='scheduled'")
     if 'status' in updates and updates['status'] in ('draft', 'scheduled', 'cancelled'):
         target_st = updates['status']
-        if target_st == 'scheduled' and not (row['scheduled_at'] or updates.get('scheduled_at')):
+        if target_st == 'scheduled' and not (updates.get('scheduled_at') if needs_audience else (row['scheduled_at'] or updates.get('scheduled_at'))):
             raise ValueError('A scheduled_at timestamp is required to schedule a draft')
         fields.append('status=?')
         params.append(target_st)
@@ -1309,14 +1424,19 @@ def update_post(
     params.append(_utc_iso())
     params.extend([post_id, owner])
     with closing(connect(db_path)) as c, c:
-        c.execute(f"UPDATE social_posts SET {', '.join(fields)} WHERE id=? AND owner=?", params)
+        cur = c.execute(
+            f"UPDATE social_posts SET {', '.join(fields)} WHERE id=? AND owner=? AND status NOT IN ('publishing','published')",
+            params,
+        )
+        if cur.rowcount != 1:
+            raise ValueError('Post changed while editing; refresh and try again.')
     return get_post(db_path, owner, post_id)
 
 
 def cancel_post(db_path: Path | str, owner: str, post_id: str) -> bool:
     with closing(connect(db_path)) as c, c:
         cur = c.execute(
-            "UPDATE social_posts SET status='cancelled', next_retry_at=NULL, updated_at=? WHERE id=? AND owner=? AND status IN ('draft','scheduled','failed')",
+            "UPDATE social_posts SET status='cancelled', next_retry_at=NULL, updated_at=? WHERE id=? AND owner=? AND status IN ('draft','scheduled','failed','needs_audience')",
             (_utc_iso(), post_id, owner),
         )
         ok = cur.rowcount == 1
@@ -1328,11 +1448,12 @@ def cancel_post(db_path: Path | str, owner: str, post_id: str) -> bool:
 def retry_post(db_path: Path | str, owner: str, post_id: str) -> dict[str, Any] | None:
     now_iso = _utc_iso()
     with closing(connect(db_path)) as c, c:
-        row = c.execute('SELECT status, remote_post_id FROM social_posts WHERE id=? AND owner=?', (post_id, owner)).fetchone()
+        row = c.execute('SELECT status, remote_post_id, platform, platform_options_json FROM social_posts WHERE id=? AND owner=?', (post_id, owner)).fetchone()
         if not row:
             return None
         if row['remote_post_id'] or row['status'] == 'published':
             raise ValueError('Post was already published; refusing duplicate publish')
+        _validate_post_audience(row['platform'], _post_options(row['platform_options_json']))
         if row['status'] not in ('failed', 'cancelled', 'draft'):
             raise ValueError(f"Cannot retry post in status {row['status']}")
         c.execute(
@@ -1358,9 +1479,11 @@ def _dispatch_social_webhook(db_path: Path | str, owner: str, event: str, post: 
             'project_id': post['project_id'],
             'clip_index': post['clip_index'],
             'status': post['status'],
-            'remote_post_id': post.get('remote_post_id'),
-            'remote_post_url': post.get('remote_post_url'),
-            'last_error': post.get('last_error'),
+            # Never forward YouTube API data to a third-party webhook. Local
+            # publication state remains a useful independent automation signal.
+            'remote_post_id': None if post['platform']=='youtube' else post.get('remote_post_id'),
+            'remote_post_url': None if post['platform']=='youtube' else post.get('remote_post_url'),
+            'last_error': None if post['platform']=='youtube' else post.get('last_error'),
         })
     except Exception:
         pass
@@ -1373,6 +1496,16 @@ def claim_due_posts(db_path: Path | str, *, worker_id: str | None = None, limit:
     stale_iso = _utc_iso(now - timedelta(seconds=STALE_LOCK_SECONDS))
     claimed: list[str] = []
     with closing(connect(db_path)) as c, c:
+        c.execute('BEGIN IMMEDIATE')
+        legacy = c.execute(
+            "SELECT id,platform,platform_options_json FROM social_posts WHERE platform='youtube' "
+            "AND remote_post_id IS NULL AND (status IN ('draft','scheduled','failed') OR "
+            "(status='publishing' AND locked_at IS NOT NULL AND locked_at <= ?))",
+            (stale_iso,),
+        ).fetchall()
+        for row in legacy:
+            if _needs_youtube_audience(row):
+                _pause_audience(c, row['id'])
         rows = c.execute(
             '''SELECT id, status, attempts, max_attempts FROM social_posts
                WHERE remote_post_id IS NULL AND (
@@ -1425,6 +1558,11 @@ def execute_claimed_post(
             )
         return get_post(db_path, owner, post_id) or {}
 
+    if _needs_youtube_audience(row):
+        with closing(connect(db_path)) as c, c:
+            _pause_audience(c, post_id)
+        return get_post(db_path, owner, post_id) or {}
+
     try:
         access_token, acct_row = ensure_valid_access_token(
             db_path, owner, row['social_account_id'], http_client=http_client
@@ -1442,6 +1580,10 @@ def execute_claimed_post(
         hashtags = json.loads(row['hashtags_json'] or '[]')
 
         social_providers.check_post_mode(row['platform'], opts, json.loads(acct_row['scopes_json'] or '[]'))
+        if row['platform']=='youtube':
+            current=_get_connection_row(db_path,owner,row['social_account_id'])
+            if not current or current['access_token_enc']!=acct_row['access_token_enc'] or current['hub_connection_id']!=acct_row['hub_connection_id']:
+                raise SocialProviderError('YouTube authorization changed before upload.',platform='youtube',auth_required=True)
         result = social_providers.publish_video(
             row['platform'],
             access_token=access_token,
@@ -1460,6 +1602,14 @@ def execute_claimed_post(
         )
         finished_at = _utc_iso()
         with closing(connect(db_path)) as c, c:
+            if row['platform']=='youtube':
+                # Record independent delivery outcome if the transfer was already
+                # in progress, but never reintroduce API data after disconnect.
+                exists=c.execute('SELECT 1 FROM social_accounts WHERE id=? AND owner=?',(row['social_account_id'],owner)).fetchone()
+                if not exists:
+                    c.execute("UPDATE social_posts SET status='published',published_at=?,updated_at=?,locked_by=NULL,locked_at=NULL WHERE id=? AND owner=?",(finished_at,finished_at,post_id,owner))
+                    youtube_lifecycle.purge_post(c,owner,post_id)
+                    return {'post_id':post_id,'status':'published'}
             c.execute(
                 '''UPDATE social_posts
                    SET status='published', remote_post_id=?, remote_post_url=?, remote_container_id=?,
@@ -1482,6 +1632,8 @@ def execute_claimed_post(
                    VALUES (?,?,?,?,?,?,NULL,?,?)''',
                 (uuid.uuid4().hex, post_id, owner, attempt_num, 'published', result.remote_post_id, started_at, finished_at),
             )
+            if row['platform']=='youtube':
+                c.execute('UPDATE social_posts SET youtube_api_fetched_at=? WHERE id=? AND owner=?',(finished_at,post_id,owner))
             if row['platform'] in ERASE_ON_DISCONNECT_PLATFORMS and not c.execute(
                 'SELECT 1 FROM social_accounts WHERE id=?', (row['social_account_id'],),
             ).fetchone():
@@ -1496,10 +1648,15 @@ def execute_claimed_post(
 
     except Exception as exc:
         finished_at = _utc_iso()
-        err_msg = str(exc)[:400]
+        err_msg = (('Your plan does not currently allow YouTube publishing.' if 'plan' in str(exc).lower() else 'YouTube publishing could not complete. Check your connection and YouTube Studio.') if row['platform']=='youtube' else str(exc)[:400])
         transient = isinstance(exc, SocialProviderError) and exc.transient
         auth_req = isinstance(exc, SocialProviderError) and exc.auth_required
-        if auth_req:
+        if auth_req and row['platform']=='youtube' and isinstance(exc,SocialProviderError) and exc.error_code != 'invalid_client':
+            # The request captured a grant before publishing; do not purge a
+            # different newly reconnected grant, or turn a network outage into revocation.
+            if 'acct_row' in locals():
+                youtube_lifecycle.purge_if_same_credential(db_path,acct_row)
+        elif auth_req:
             with closing(connect(db_path)) as c, c:
                 c.execute(
                     "UPDATE social_accounts SET status='reauth_required', last_error=?, updated_at=? WHERE id=? AND owner=?",
@@ -1515,6 +1672,8 @@ def execute_claimed_post(
             next_status = 'failed'
 
         with closing(connect(db_path)) as c, c:
+            if row['platform']=='youtube' and not c.execute('SELECT 1 FROM social_accounts WHERE id=? AND owner=?',(row['social_account_id'],owner)).fetchone():
+                return {'post_id':post_id,'status':'cancelled'}
             c.execute(
                 '''UPDATE social_posts
                    SET status=?, next_retry_at=?, last_error=?, locked_by=NULL, locked_at=NULL, updated_at=?
@@ -1546,13 +1705,14 @@ def publish_post_now(
 ) -> dict[str, Any] | None:
     now_iso = _utc_iso()
     with closing(connect(db_path)) as c, c:
-        row = c.execute('SELECT status, remote_post_id FROM social_posts WHERE id=? AND owner=?', (post_id, owner)).fetchone()
+        row = c.execute('SELECT status, remote_post_id, platform, platform_options_json FROM social_posts WHERE id=? AND owner=?', (post_id, owner)).fetchone()
         if not row:
             return None
         if row['remote_post_id'] or row['status'] == 'published':
             return get_post(db_path, owner, post_id)
         if row['status'] == 'cancelled':
             raise ValueError('Cannot publish a cancelled post')
+        _validate_post_audience(row['platform'], _post_options(row['platform_options_json']))
         cur = c.execute(
             '''UPDATE social_posts
                SET status='publishing', locked_by='direct', locked_at=?, attempts=attempts+1, next_retry_at=NULL, updated_at=?
@@ -1582,25 +1742,33 @@ def sync_post_analytics(
     *,
     http_client: httpx.Client | None = None,
 ) -> dict[str, Any] | None:
+    youtube_lifecycle.expire_data(db_path,owner=owner)
     with closing(connect(db_path)) as c:
         row = c.execute('SELECT * FROM social_posts WHERE id=? AND owner=?', (post_id, owner)).fetchone()
     if not row:
         return None
     if row['status'] != 'published' or not row['remote_post_id']:
         raise ValueError('Analytics are only available for published posts')
-    access_token, _ = ensure_valid_access_token(db_path, owner, row['social_account_id'], http_client=http_client)
-    metrics = social_providers.fetch_post_analytics(
-        row['platform'],
-        access_token=access_token,
-        remote_post_id=row['remote_post_id'],
-        http_client=http_client,
-    )
+    access_token, acct_row = ensure_valid_access_token(db_path, owner, row['social_account_id'], http_client=http_client)
+    try:
+        metrics = social_providers.fetch_post_analytics(row['platform'],access_token=access_token,remote_post_id=row['remote_post_id'],http_client=http_client)
+    except SocialProviderError as exc:
+        if row['platform']=='youtube' and exc.auth_required and not exc.transient and exc.error_code!='invalid_client':
+            youtube_lifecycle.purge_if_same_credential(db_path,acct_row)
+        raise
     now_iso = _utc_iso()
     with closing(connect(db_path)) as c, c:
-        c.execute(
-            'UPDATE social_posts SET analytics_json=?, analytics_fetched_at=?, updated_at=? WHERE id=? AND owner=?',
-            (json.dumps(metrics), now_iso, now_iso, post_id, owner),
-        )
+        if row['platform']=='youtube':
+            # The user may disconnect or a retention purge may run during fetch.
+            current=c.execute('SELECT remote_post_id FROM social_posts WHERE id=? AND owner=?',(post_id,owner)).fetchone()
+            if not current or current['remote_post_id'] != row['remote_post_id'] or not c.execute('SELECT 1 FROM social_accounts WHERE id=? AND owner=?',(row['social_account_id'],owner)).fetchone():
+                return None
+            if metrics.get('gone'):
+                youtube_lifecycle.purge_post(c,owner,post_id)
+            else:
+                c.execute('UPDATE social_posts SET analytics_json=?,analytics_fetched_at=?,youtube_api_fetched_at=?,updated_at=? WHERE id=? AND owner=?',(json.dumps(metrics),now_iso,now_iso,now_iso,post_id,owner))
+        else:
+            c.execute('UPDATE social_posts SET analytics_json=?, analytics_fetched_at=?, updated_at=? WHERE id=? AND owner=?',(json.dumps(metrics),now_iso,now_iso,post_id,owner))
     return get_post(db_path, owner, post_id)
 
 
@@ -1616,7 +1784,9 @@ def analytics_summary(db_path: Path | str, owner: str) -> dict[str, Any]:
         if st == 'published':
             entry['published'] += 1
         a = p.get('analytics') or {}
-        if a.get('supported'):
+        # YouTube exposes raw per-video counts only: do not aggregate into
+        # cross-platform or independently computed performance metrics.
+        if a.get('supported') and p['platform']!='youtube':
             for k in ('views', 'likes', 'comments', 'shares', 'saves', 'reach'):
                 totals[k] += int(a.get(k) or 0)
             for k in ('views', 'likes', 'comments', 'shares'):
@@ -1632,6 +1802,7 @@ _WORKER_LOCK = threading.Lock()
 _WORKER_STOP: threading.Event | None = None
 _WORKER_WAKE = threading.Event()
 _WORKER_THREAD: threading.Thread | None = None
+_LIFECYCLE_THREAD: threading.Thread | None = None
 _DISPATCH_LOCK = threading.Lock()
 _DISPATCH_QUEUE: queue.Queue[tuple[Path, Path, str]] = queue.Queue()
 _DISPATCH_THREADS: list[threading.Thread] = []
@@ -1649,7 +1820,7 @@ def claim_post_for_immediate_publish(
     """
     now_iso = _utc_iso()
     with closing(connect(db_path)) as c, c:
-        row = c.execute('SELECT status, remote_post_id FROM social_posts WHERE id=? AND owner=?', (post_id, owner)).fetchone()
+        row = c.execute('SELECT status, remote_post_id, platform, platform_options_json FROM social_posts WHERE id=? AND owner=?', (post_id, owner)).fetchone()
         if not row:
             return False, None
         if row['remote_post_id'] or row['status'] == 'published' or row['status'] == 'publishing':
@@ -1657,6 +1828,7 @@ def claim_post_for_immediate_publish(
         elif row['status'] == 'cancelled':
             raise ValueError('Cannot publish a cancelled post')
         else:
+            _validate_post_audience(row['platform'], _post_options(row['platform_options_json']))
             cur = c.execute(
                 '''UPDATE social_posts
                    SET status='publishing', locked_by='async-direct', locked_at=?, attempts=attempts+1, next_retry_at=NULL, updated_at=?
@@ -1700,7 +1872,7 @@ def start_social_worker(
     *,
     poll_interval: float = 10.0,
 ) -> None:
-    global _WORKER_STOP, _WORKER_THREAD
+    global _WORKER_STOP, _WORKER_THREAD, _LIFECYCLE_THREAD
     with _WORKER_LOCK:
         if _WORKER_THREAD is not None and _WORKER_THREAD.is_alive():
             return
@@ -1725,10 +1897,26 @@ def start_social_worker(
         _WORKER_THREAD = th
         th.start()
 
+        def _lifecycle_loop():
+            # Separate lightweight worker: network validation cannot stall publishing.
+            while not stop.is_set():
+                try:
+                    p=Path(db_path_fn())
+                    if p.is_file():
+                        youtube_lifecycle.sweep(p)
+                except Exception:
+                    LOG.warning('YouTube lifecycle sweep failed; will retry.')
+                stop.wait(60.0)
+        lifecycle=threading.Thread(target=_lifecycle_loop,name='clipper-youtube-lifecycle',daemon=True)
+        _LIFECYCLE_THREAD=lifecycle
+        lifecycle.start()
+
 
 def stop_social_worker(timeout: float = 2.0) -> None:
-    global _WORKER_STOP, _WORKER_THREAD
+    global _WORKER_STOP, _WORKER_THREAD, _LIFECYCLE_THREAD
     with _WORKER_LOCK:
+        lifecycle=_LIFECYCLE_THREAD
+        _LIFECYCLE_THREAD=None
         stop = _WORKER_STOP
         th = _WORKER_THREAD
         _WORKER_STOP = None
@@ -1738,3 +1926,5 @@ def stop_social_worker(timeout: float = 2.0) -> None:
         _WORKER_WAKE.set()
     if th is not None and th.is_alive():
         th.join(timeout=timeout)
+    if lifecycle is not None and lifecycle.is_alive():
+        lifecycle.join(timeout=timeout)

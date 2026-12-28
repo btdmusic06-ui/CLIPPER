@@ -1,10 +1,112 @@
-"""Launch the packaged desktop engine on an OS-assigned, private loopback port."""
+"""Launch the packaged desktop engine on a stable loopback port (falling back to port 0)."""
 import asyncio
 import os
+from pathlib import Path
 import socket
 import sys
 
 import uvicorn
+
+DEFAULT_DESKTOP_PORT = 17845
+_ALLOWED_ENV_PREFIXES = (
+    "CLIPPER_SOCIAL_",
+    "YOUTUBE_",
+    "TIKTOK_",
+    "INSTAGRAM_",
+    "FACEBOOK_",
+    "LINKEDIN_",
+    "X_",
+    "R2_",
+)
+_ALLOWED_ENV_KEYS = frozenset({
+    "CLIPPER_PUBLIC_URL",
+    "CLIPPER_DESKTOP_PORT",
+    "CLIPPER_TOKEN_ENCRYPTION_KEY",
+})
+
+
+def _is_allowed_desktop_env_key(key: str) -> bool:
+    return key in _ALLOWED_ENV_KEYS or key.startswith(_ALLOWED_ENV_PREFIXES)
+
+
+def _read_env_file(path: Path) -> dict[str, str]:
+    try:
+        from dotenv import dotenv_values
+        return {str(k): str(v) for k, v in dotenv_values(path).items() if k and v is not None}
+    except ImportError:
+        values: dict[str, str] = {}
+        for raw_line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            key = key.strip()
+            val = val.strip().strip('"').strip("'")
+            if key:
+                values[key] = val
+        return values
+
+
+def load_desktop_env() -> list[str]:
+    """Load allowlisted OAuth/storage config from user data .env files without overriding process env."""
+    candidates: list[Path] = []
+    data_dir = (os.environ.get("CLIPPER_DATA") or "").strip()
+    if data_dir:
+        d = Path(data_dir)
+        candidates.extend([d / ".env", d.parent / ".env"])
+    home_dir = (os.environ.get("CLIPPER_HOME") or "").strip()
+    if home_dir:
+        candidates.append(Path(home_dir).parent / ".env")
+
+    seen: set[str] = set()
+    loaded: list[str] = []
+    for path in candidates:
+        try:
+            resolved = str(path.resolve())
+        except OSError:
+            resolved = str(path)
+        if resolved in seen or not path.is_file():
+            continue
+        seen.add(resolved)
+        for key, value in _read_env_file(path).items():
+            if _is_allowed_desktop_env_key(key) and key not in os.environ and value != "":
+                os.environ[key] = value
+        loaded.append(resolved)
+    os.environ["CLIPEX_LOADED_ENV_FILES"] = os.pathsep.join(loaded)
+    return loaded
+
+
+def preferred_desktop_port() -> int:
+    raw = (os.environ.get("CLIPPER_DESKTOP_PORT") or "").strip()
+    if raw:
+        try:
+            parsed = int(raw)
+            if 1 <= parsed <= 65535:
+                return parsed
+        except ValueError:
+            pass
+    return DEFAULT_DESKTOP_PORT
+
+
+def bind_desktop_listener(preferred_port: int | None = None) -> tuple[socket.socket, int, bool]:
+    """Bind loopback listener on preferred_port, falling back to OS-assigned port 0 if unavailable."""
+    target = preferred_desktop_port() if preferred_port is None else preferred_port
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    used_fallback = False
+    try:
+        listener.bind(("127.0.0.1", target))
+    except OSError:
+        used_fallback = True
+        listener.close()
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        listener.bind(("127.0.0.1", 0))
+    listener.listen(socket.SOMAXCONN)
+    port = int(listener.getsockname()[1])
+    return listener, port, used_fallback
 
 
 def _pid_alive(pid: int) -> bool:
@@ -67,15 +169,16 @@ def _watch_pid() -> int | None:
 
 
 def main() -> None:
+    load_desktop_env()
+    preferred = preferred_desktop_port()
     # Binding in the actual serving process avoids a check-then-bind race and
-    # works around reserved Windows ports (e.g. WinError 10013 on port 8765).
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
-            listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        listener.bind(("127.0.0.1", 0))
-        listener.listen(socket.SOMAXCONN)
-        port = listener.getsockname()[1]
+    # falls back to port 0 if the preferred port is occupied or Windows-reserved.
+    listener, port, used_fallback = bind_desktop_listener(preferred)
+    os.environ["CLIPEX_ENGINE_PORT_PREFERRED"] = str(preferred)
+    os.environ["CLIPEX_ENGINE_PORT_FALLBACK"] = "1" if used_fallback else "0"
+    with listener:
         print(f"CLIPEX_ENGINE_PORT={port}", flush=True)
+        print(f"CLIPEX_ENGINE_PORT_FALLBACK={'1' if used_fallback else '0'}", flush=True)
         config = uvicorn.Config("clipper.api:app", host="127.0.0.1", port=port, workers=1)
         DesktopServer(config, _watch_pid()).run(sockets=[listener])
 

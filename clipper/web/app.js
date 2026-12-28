@@ -383,7 +383,7 @@ function applyCapabilitiesToUi() {
       capItem(!!feat.url_import, feat.url_import ? 'Imports public http/https URLs via SSRF-safe yt-dlp (POST /projects/import-url)' : 'URL import disabled (yt-dlp not installed)'),
       capItem(!!feat.auto_transcription, feat.auto_transcription ? `Auto-transcribes speech locally via Faster-Whisper (${fw.default_device || 'cpu'}) — no transcript JSON required` : 'Faster-Whisper unavailable; provide optional timed transcript JSON'),
       capItem(true, 'Target clip length (auto/short/medium/long), language, and focus topic sent to backend'),
-      capItem(true, 'Usage is billed in whole minutes at acceptance (quota checked before job creation)')
+      capItem(true, 'Processing is subject to available engine capacity')
     );
   }
 
@@ -401,7 +401,7 @@ function applyCapabilitiesToUi() {
   if (urlNote && caps) {
     if (feat.url_import) {
       urlNote.className = 'muted small';
-      urlNote.textContent = `SSRF-safe download via yt-dlp (${caps.yt_dlp && caps.yt_dlp.version ? caps.yt_dlp.version : 'local'}). Public http/https URLs only; private/loopback hosts are blocked.`;
+      urlNote.textContent = `SSRF-safe download via yt-dlp (${caps.yt_dlp && caps.yt_dlp.version ? caps.yt_dlp.version : 'local'}). Paste YouTube, Twitch, TikTok, Instagram, X, Vimeo, Facebook, Drive, Kick, or direct video links; private/loopback hosts are blocked.`;
     } else {
       urlNote.className = 'unavailable-note';
       urlNote.textContent = 'Unavailable: yt-dlp is not installed on this machine. Upload a local video file instead.';
@@ -468,15 +468,16 @@ function usagePercent(user) {
 function renderAccountUi() {
   const user = app.user;
   const chip = $('accountChip');
-  if (chip) chip.textContent = user ? `${user.email} · ${user.plan} plan` : '';
+  if (chip) chip.textContent = user ? `${user.email} · ${user.free_mode !== false ? 'Free Studio' : user.plan + ' plan'}` : '';
   const side = $('sideAccount');
   if (side) {
     clear(side);
     if (user) {
       side.append(
         h('strong', { text: user.email }),
-        h('span', { class: 'muted', text: `${user.plan} plan · ${user.used}/${user.allowance} min used` }),
-        h('span', { class: 'muted mono small', text: `${user.remaining} min remaining` })
+        ...(user.free_mode !== false ? [h('span', { class: 'muted', text: 'Free Studio' })] : [
+          h('span', { class: 'muted', text: `${user.plan} plan · ${user.used}/${user.allowance} min used` }),
+          h('span', { class: 'muted mono small', text: `${user.remaining} min remaining` })])
       );
     }
   }
@@ -486,8 +487,9 @@ function renderAccountUi() {
     if (user) {
       drawer.append(
         h('strong', { text: user.email }),
-        h('span', { class: 'muted', text: `${user.plan} plan · ${user.used}/${user.allowance} min used` }),
-        h('span', { class: 'muted mono small', text: `${user.remaining} min remaining` })
+        ...(user.free_mode !== false ? [h('span', { class: 'muted', text: 'Free Studio' })] : [
+          h('span', { class: 'muted', text: `${user.plan} plan · ${user.used}/${user.allowance} min used` }),
+          h('span', { class: 'muted mono small', text: `${user.remaining} min remaining` })])
       );
     }
   }
@@ -1292,7 +1294,7 @@ let lastScrollY = 0;
 /* ==========================================================================
    Dashboard views: Home, Projects, Create, Search, Profile
    ========================================================================== */
-const STATUS_LABELS = { queued: 'Queued', processing: 'Processing', complete: 'Complete', failed: 'Failed', planned: 'Planned', ready_manual: 'Ready (manual)', cancelled: 'Cancelled' };
+const STATUS_LABELS = { queued: 'Queued', processing: 'Processing', complete: 'Complete', failed: 'Failed', needs_source: 'Needs source file', needs_audience: 'Needs audience', planned: 'Planned', ready_manual: 'Ready (manual)', cancelled: 'Cancelled' };
 function statusPill(status) {
   return h('span', { class: 'status-pill', 'data-status': status, text: STATUS_LABELS[status] || String(status) });
 }
@@ -1305,7 +1307,7 @@ function projectCounts() {
   const counts = { total: app.projects.length, complete: 0, active: 0, failed: 0 };
   for (const p of app.projects) {
     if (p.status === 'complete') counts.complete++;
-    else if (p.status === 'failed') counts.failed++;
+    else if (p.status === 'failed' || p.status === 'needs_source') counts.failed++;
     else counts.active++;
   }
   return counts;
@@ -1324,17 +1326,17 @@ function renderHome() {
   const user = app.user;
   const counts = projectCounts();
   $('homeWelcome').textContent = user
-    ? `Signed in as ${user.email} on the ${user.plan} plan. ${counts.total} project${counts.total === 1 ? '' : 's'} stored locally${app.lastRefreshError ? ' · last refresh failed' : ''}.`
+    ? `Signed in as ${user.email} ${user.free_mode !== false ? 'in Free Studio' : 'on the ' + user.plan + ' plan'}. ${counts.total} project${counts.total === 1 ? '' : 's'} stored locally${app.lastRefreshError ? ' · last refresh failed' : ''}.`
     : 'Loading workspace…';
   const stats = $('homeStats');
   clear(stats);
-  if (user) {
+  if (user && user.free_mode === false) {
     const pct = usagePercent(user);
     stats.append(statCard('Monthly usage', `${user.used} / ${user.allowance} min`, `${user.remaining} min remaining · ${user.plan} plan`,
       h('div', { class: `progress${user.remaining <= user.allowance * 0.1 ? ' warn' : ''}`, role: 'progressbar', 'aria-label': 'Monthly usage', 'aria-valuemin': '0', 'aria-valuemax': String(user.allowance), 'aria-valuenow': String(user.used) }, h('span', { style: { width: `${pct}%` } }))
     ));
   } else {
-    stats.append(statCard('Monthly usage', '—', 'Loading account…'));
+    stats.append(statCard('Studio access', 'Free', 'Subject to engine capacity'));
   }
   stats.append(statCard('Projects', String(counts.total), `${counts.complete} complete · ${counts.active} active · ${counts.failed} failed`));
   const planCount = app.plans.filter(p => p.status === 'planned' || p.status === 'ready_manual').length;
@@ -1407,6 +1409,8 @@ function makeProjectCard(project, opts = {}) {
       { label: 'Copy project ID', icon: 'share', action: async () => { const ok = await copyText(project.id); announce(ok ? 'Project ID copied.' : 'Could not copy project ID.', ok ? 'ok' : 'error'); } }
     ]);
     actions.appendChild(open);
+  } else if (project.status === 'needs_source') {
+    actions.appendChild(h('span', { class: 'small muted', text: project.error || 'Upload a video file you own or are authorized to edit.' }));
   } else if (project.status === 'failed') {
     actions.appendChild(h('span', { class: 'small muted', text: 'Processing failed. Review the error above and retry with valid local dependencies/input.' }));
   } else {
@@ -1460,7 +1464,7 @@ function renderPlansList() {
       ),
       plan.caption ? h('p', { class: 'small muted', text: plan.caption }) : null
     );
-    if (plan.status === 'planned' || plan.status === 'ready_manual') {
+    if ((plan.status === 'planned' || plan.status === 'needs_audience') || plan.status === 'ready_manual') {
       const cancelBtn = h('button', { class: 'btn btn-secondary btn-sm', type: 'button', text: 'Cancel plan' });
       const msg = h('p', { class: 'small form-message' });
       cancelBtn.addEventListener('click', async () => {
@@ -1691,15 +1695,15 @@ function renderProfile() {
     h('div', { class: 'panel-head' }, h('h3', { text: 'Account' }), h('span', { class: 'badge', text: 'GET /auth/me' })),
     h('dl', { class: 'detail-list' },
       h('div', {}, h('dt', { text: 'Email' }), h('dd', { text: user.email })),
-      h('div', {}, h('dt', { text: 'Plan' }), h('dd', { text: user.plan })),
+      ...(user.free_mode !== false ? [h('div', {}, h('dt', { text: 'Access' }), h('dd', { text: 'Free Studio' }))] : [h('div', {}, h('dt', { text: 'Plan' }), h('dd', { text: user.plan })),
       h('div', {}, h('dt', { text: 'Used minutes' }), h('dd', { class: 'mono', text: String(user.used) })),
       h('div', {}, h('dt', { text: 'Plan allowance' }), h('dd', { class: 'mono', text: `${user.allowance} min` })),
-      h('div', {}, h('dt', { text: 'Remaining' }), h('dd', { class: 'mono', text: `${user.remaining} min` }))
+      h('div', {}, h('dt', { text: 'Remaining' }), h('dd', { class: 'mono', text: `${user.remaining} min` }))])
     ),
-    h('div', { style: { marginTop: '14px', display: 'grid', gap: '6px' } },
+    user.free_mode === false ? h('div', { style: { marginTop: '14px', display: 'grid', gap: '6px' } },
       h('div', { class: `progress${user.remaining <= user.allowance * 0.1 ? ' warn' : ''}`, role: 'progressbar', 'aria-label': 'Monthly usage', 'aria-valuemin': '0', 'aria-valuemax': String(user.allowance), 'aria-valuenow': String(user.used) }, h('span', { style: { width: `${pct}%` } })),
       h('span', { class: 'small muted', text: `${pct}% of monthly allowance used` })
-    )
+    ) : null
   );
 
   const workspace = h('section', { class: 'panel' },
@@ -4383,7 +4387,7 @@ async function submitImport() {
     }
     submit.disabled = true;
     submit.textContent = 'Importing URL…';
-    setMessage(msg, 'Validating URL and downloading media via local yt-dlp…', '');
+    setMessage(msg, 'Validating URL and reading video info via local yt-dlp…', '');
     if (transcriptText) {
       const fd = new FormData();
       fd.append('url', urlVal);
@@ -4481,7 +4485,7 @@ function renderExportPlans() {
       ),
       plan.caption ? h('p', { class: 'small muted', text: plan.caption }) : null
     );
-    if (plan.status === 'planned' || plan.status === 'ready_manual') {
+    if ((plan.status === 'planned' || plan.status === 'needs_audience') || plan.status === 'ready_manual') {
       const cancelBtn = h('button', { type: 'button', class: 'btn btn-secondary btn-sm', text: 'Cancel plan' });
       cancelBtn.addEventListener('click', async () => {
         if (!app.editor) return;
@@ -4700,6 +4704,12 @@ async function submitPublishPlan(event) {
     setMessage(msg, 'Select a supported manual publishing platform.', 'error');
     return;
   }
+  const audience = $('publishAudience').value;
+  if (platform === 'youtube' && !['yes', 'no'].includes(audience)) {
+    setMessage(msg, 'Choose whether this YouTube video is made for kids or not made for kids.', 'error');
+    $('publishAudience').focus();
+    return;
+  }
   const localValue = $('publishDate').value;
   if (!localValue) {
     setMessage(msg, 'Choose a scheduled date and time.', 'error');
@@ -4724,9 +4734,11 @@ async function submitPublishPlan(event) {
   setMessage(msg, 'Saving manual publishing plan…', '');
   try {
     await jsonRequest(`/projects/${ed.projectId}/clips/${ed.clipIndex}/publishing`, 'POST', {
-      platform, caption, scheduled_at: when.toISOString()
+      platform, caption, scheduled_at: when.toISOString(),
+      ...(platform === 'youtube' ? { made_for_kids: audience === 'yes' } : {})
     });
     if (app.editor !== ed) return;
+    $('publishAudience').value = '';
     setMessage(msg, `Manual publishing plan saved for ${PLATFORM_LABELS[platform]}. Nothing was posted to any external service.`, 'ok');
     await refreshData({ silent: true });
     if (app.editor === ed) renderExportPlans();

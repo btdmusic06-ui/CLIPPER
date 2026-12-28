@@ -132,7 +132,7 @@ def configure_model_cache_env() -> Path:
     return mdir
 
 
-def probe_media(path: str | Path) -> dict[str, Any]:
+def probe_media(path: str | Path, *, local_only: bool = False) -> dict[str, Any]:
     """Run ffprobe to extract duration, video/audio stream presence, dimensions, and fps."""
     exe = find_binary('ffprobe')
     if not exe:
@@ -141,7 +141,8 @@ def probe_media(path: str | Path) -> dict[str, Any]:
         proc = subprocess.run(
             [
                 exe, '-v', 'error', '-print_format', 'json',
-                '-show_format', '-show_streams', str(path),
+                '-show_format', '-show_streams',
+                *(['-protocol_whitelist', 'file,pipe'] if local_only else []), str(path),
             ],
             capture_output=True, text=True, timeout=20, check=True,
         )
@@ -318,7 +319,14 @@ def _probe_faster_whisper(cuda_info: dict[str, Any]) -> dict[str, Any]:
 
 
 def _probe_yt_dlp() -> dict[str, Any]:
-    exe = yt_dlp_bin()
+    exe = None
+    for var in ('CLIPPER_YTDLP', 'TWISTCLIP_YTDLP'):
+        env_path = os.environ.get(var)
+        if env_path and Path(env_path).is_file():
+            exe = env_path
+            break
+    if not exe:
+        exe = yt_dlp_bin()
     py_ver = None
     try:
         import yt_dlp
@@ -378,6 +386,14 @@ def _probe_sqlite_fts5() -> dict[str, Any]:
         return {'available': True}
     except Exception:
         return {'available': False}
+
+
+def _timeline_media_ready() -> bool:
+    try:
+        from clipper import editor_assets
+        return editor_assets.ready()
+    except Exception:
+        return False
 
 
 def capabilities(refresh: bool = False) -> dict[str, Any]:
@@ -459,6 +475,9 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
             },
             'features': {
                 'url_import': bool(yt.get('available')),
+                'youtube_media_import_disabled': False,
+                'direct_media_url_only': False,
+                'scraped_video_search_disabled': False,
                 'auto_transcription': bool(fw.get('available') and ff.get('available')),
                 'semantic_scoring': True,
                 'ollama_scoring': bool(ol.get('available') and ol.get('models')),
@@ -469,6 +488,9 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'audio_cleanup': bool(ff.get('available') and ff.get('afftdn') and ff.get('loudnorm')),
                 'gpu_rendering': bool(ff.get('nvenc_verified')),
                 'libass_captions': bool(ff.get('libass')),
+                'source_caption_policy': True,
+                'source_audio_regions': bool(ff.get('available') and fp.get('available') and ff.get('libass')),
+                'timeline_media': bool(ff.get('available') and fp.get('available') and ff.get('libass') and _timeline_media_ready()),
                 'batch_zip_export': True,
                 'aspect_ratios': ['9:16', '1:1', '4:5', '16:9'],
                 'resolutions': ['720p', '1080p', '1440p', '4k'],
@@ -483,10 +505,17 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'thumbnail_generator': bool(ff.get('available') and cv.get('available') and pil.get('available')),
                 'broll_library': bool(ff.get('available') and fp.get('available')),
                 'animated_captions': bool(ff.get('available') and ff.get('libass')),
+                'manual_caption_cues': bool(ff.get('available') and ff.get('libass')),
                 'enhance_speech': bool(ff.get('available') and ff.get('afftdn') and ff.get('loudnorm')),
                 'clipanything_search': bool(cv.get('available')),
                 'catalog_search': bool(fts5.get('available')),
                 'ai_video_gen': bool(vgen.get('ready')),
+                'voice_studio': True,
+                'background_removal': True,
+                'caption_translation': bool(ol.get('available') and ol.get('models')),
+                'video_tools': bool(ff.get('available') and fp.get('available')),
+                'trend_research': False,
+                'script_writer': bool(ol.get('available') and ol.get('models')),
             },
             'wave_a': {
                 'api': 'ready',

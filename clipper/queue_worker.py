@@ -342,6 +342,28 @@ def mark_failed(path: Path | str, job_id: str, error_msg: str) -> None:
     _publish_event(job_id, {'status': 'failed', 'error': str(error_msg)[:500]})
 
 
+def mark_needs_source(path: Path | str, job_id: str, message: str) -> None:
+    """Pause an old blocked link import without deleting source or project data."""
+    now_iso = _utc_now()
+    with closing(connect(path)) as c, c:
+        row = c.execute('SELECT status,logs_json FROM processing_jobs WHERE id=?', (job_id,)).fetchone()
+        if not row or row['status'] in ('complete', 'canceled'):
+            return
+        logs = _append_log(row['logs_json'], str(message)[:500], 'needs_source')
+        c.execute(
+            "UPDATE processing_jobs SET status='needs_source', current_step='needs_source', eta_seconds=NULL,"
+            "error=?, logs_json=?, updated_at=? WHERE id=?",
+            (str(message)[:500], logs, now_iso, job_id),
+        )
+    client = _redis_client()
+    if client is not None:
+        try:
+            client.zrem('clipper:jobs:queue', job_id)
+        except Exception:
+            pass
+    _publish_event(job_id, {'status': 'needs_source', 'error': str(message)[:500]})
+
+
 def is_canceled(path: Path | str, job_id: str | None) -> bool:
     if not job_id:
         return False
@@ -378,6 +400,17 @@ def cancel_job(path: Path | str, job_id: str, *, owner: str | None = None, is_ad
     return get_job(path, job_id)
 
 
+class QueueCapacityError(RuntimeError):
+    """The processing queue is full, independently of billing state."""
+
+
+def require_free_clip_slot(c: sqlite3.Connection, owner: str) -> None:
+    # The caller holds BEGIN IMMEDIATE; both imports and requeues use this table.
+    total, owned = c.execute("SELECT COUNT(*), COALESCE(SUM(owner=?),0) FROM jobs WHERE status IN ('queued','processing')", (owner,)).fetchone()
+    if total >= 16 or owned >= 2:
+        raise QueueCapacityError('Processing queue is busy. Wait for a current project to finish or cancel it.')
+
+
 def retry_job(path: Path | str, job_id: str, *, owner: str | None = None, is_admin: bool = False) -> dict[str, Any] | None:
     now_iso = _utc_now()
     with closing(connect(path)) as c, c:
@@ -392,6 +425,13 @@ def retry_job(path: Path | str, job_id: str, *, owner: str | None = None, is_adm
             result = _format_job(row)
             result['_retry_queued'] = False
             return result
+        from clipper import accounts
+        if accounts.free_mode() and row['job_type'] == 'clip_project' and row['project_id']:
+            if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='jobs'").fetchone():
+                project = c.execute('SELECT status,owner FROM jobs WHERE id=?', (row['project_id'],)).fetchone()
+                if project and project['owner'] == row['owner'] and project['status'] not in ('queued','processing'):
+                    require_free_clip_slot(c, row['owner'])
+                    c.execute("UPDATE jobs SET status='queued', error=NULL WHERE id=?", (row['project_id'],))
         logs = _append_log(row['logs_json'], 'Job manually queued for retry', 'queued')
         c.execute(
             '''UPDATE processing_jobs

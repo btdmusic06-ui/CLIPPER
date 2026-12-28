@@ -169,6 +169,10 @@ def apply_finishing(rendered: Path, spec: dict[str, Any], root: Path, account_id
                     str(dest),
                 ])
                 names.append(name)
+            if spec.get('use_intro'):
+                intro_duration = media_env.probe_media(folder / names[0]).get('duration')
+                if intro_duration:
+                    notes['intro_duration'] = float(intro_duration)
             (folder / 'concat.txt').write_text(''.join(f"file '{n}'\n" for n in names))
             out = folder / 'joined.mp4'
             _run([ff, '-v', 'error', '-y', '-f', 'concat', '-safe', '1', '-i', 'concat.txt', '-c', 'copy', str(out)], timeout=180)

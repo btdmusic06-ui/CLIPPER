@@ -2,7 +2,7 @@
 
 Local AI video repurposing studio. CLIPPER ships a packaged Python engine, a Windows Electron Studio, and a Next.js web app.
 
-Public deployment is intentionally disabled. Do not publish installers or host the apps without explicit approval.
+The engine runs locally by default. A hosted web/GPU bridge may be deployed separately (see `docs/hosted-gpu.md`); never expose the local engine port directly — go through the authenticated GPU worker or a tunnel with gateway HMAC enabled.
 
 ## Run CLIPPER on Your PC
 
@@ -106,4 +106,4 @@ pytest -q
 - FFmpeg with libass must be on PATH.
 - Faster-Whisper (speech-to-text) is part of the base install. `pip install -e ".[analysis]"` adds pyannote.audio, InsightFace, ONNX Runtime and CUDA cuBLAS.
 - Set `HF_TOKEN` before expecting pyannote speaker diarization to become active.
-- Cookie sessions use `SameSite=Strict`. The Vite renderer and Electron `app://clipper` protocol proxy API calls so the session cookie stays first-party.
+- Cookie sessions use `SameSite=Lax` (and `Secure` when `CLIPPER_COOKIE_SECURE=1` or `CLIPPER_PUBLIC_URL` is https). The Vite renderer and Electron `app://clipper` protocol proxy API calls so the session cookie stays first-party.

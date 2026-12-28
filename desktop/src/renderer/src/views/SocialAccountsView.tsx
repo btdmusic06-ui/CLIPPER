@@ -534,7 +534,25 @@ export function SocialAccountsView({
                     <div>
                       <span className="text-zinc-500">Redirect URI: </span>
                       <code className="font-mono text-zinc-200 break-all">{platform.redirect_uri}</code>
+                      {meta?.redirect_uri_ephemeral ? (
+                        <span className="ml-2 text-amber-300">
+                          (temporary fallback port — set <code className="font-mono">CLIPPER_SOCIAL_REDIRECT_BASE</code>)
+                        </span>
+                      ) : meta?.redirect_base_source === 'stable_desktop_port' ? (
+                        <span className="ml-2 text-emerald-300">(stable desktop port)</span>
+                      ) : meta?.redirect_base_source === 'env' ? (
+                        <span className="ml-2 text-emerald-300">(fixed via CLIPPER_SOCIAL_REDIRECT_BASE)</span>
+                      ) : null}
                     </div>
+                    {meta?.desktop_env_path ? (
+                      <div>
+                        <span className="text-zinc-500">Desktop config file: </span>
+                        <code className="font-mono text-zinc-300 break-all">{meta.desktop_env_path}</code>
+                        {meta.desktop_env_loaded?.length ? (
+                          <span className="ml-2 text-emerald-300">(loaded)</span>
+                        ) : null}
+                      </div>
+                    ) : null}
                     <div>
                       <span className="text-zinc-500">Scopes: </span>
                       <span className="font-mono text-zinc-300">{(platform.scopes || []).join(', ')}</span>

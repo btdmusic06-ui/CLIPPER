@@ -6,11 +6,25 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from clipper import media_env, watermark
 
 FILLER_TOKENS = {'um', 'uh', 'erm', 'hmm', 'uhh', 'umm', 'ah', 'er'}
+
+
+class SourceAudioRegion(BaseModel):
+    """Audible absolute source interval; splitting never moves the picture."""
+
+    model_config = ConfigDict(extra='forbid')
+    start: float = Field(ge=0.0, allow_inf_nan=False, strict=True)
+    end: float = Field(gt=0.0, allow_inf_nan=False, strict=True)
+
+    @model_validator(mode='after')
+    def validate_length(self):
+        if self.end - self.start < 0.1 - 1e-6:
+            raise ValueError('Original audio regions must be at least 0.1 seconds long')
+        return self
 
 
 class AudioOptions(BaseModel):
@@ -24,6 +38,36 @@ class AudioOptions(BaseModel):
     music: bool = False
     music_volume: float = Field(default=0.22, ge=0.0, le=1.0)
     music_duck: bool = True
+    # Absolute timestamps in the chosen source clip; this window never moves picture or captions.
+    # None preserves the legacy single window; [] explicitly silences all source audio.
+    source_regions: list[SourceAudioRegion] | None = Field(default=None, max_length=20)
+    source_start: float | None = Field(default=None, ge=0.0, allow_inf_nan=False)
+    source_end: float | None = Field(default=None, gt=0.0, allow_inf_nan=False)
+    source_gain_db: float = Field(default=0.0, ge=-24.0, le=12.0, allow_inf_nan=False)
+    source_fade_in_s: float = Field(default=0.0, ge=0.0, le=30.0, allow_inf_nan=False)
+    source_fade_out_s: float = Field(default=0.0, ge=0.0, le=30.0, allow_inf_nan=False)
+
+    @model_validator(mode='after')
+    def validate_source_window(self):
+        if (self.source_start is None) != (self.source_end is None):
+            raise ValueError('Specify both original audio window boundaries')
+        if self.source_start is not None and self.source_end is not None and self.source_end <= self.source_start:
+            raise ValueError('Original audio window must have positive duration')
+        if self.source_regions is not None:
+            if self.source_start is not None:
+                raise ValueError('Use original audio regions or a single audio window, not both')
+            previous_end = -1.0
+            for region in self.source_regions:
+                if region.start < previous_end:
+                    raise ValueError('Original audio regions must be ordered and non-overlapping')
+                previous_end = region.end
+            if self.source_fade_in_s or self.source_fade_out_s:
+                if not self.source_regions or any(
+                    self.source_fade_in_s + self.source_fade_out_s > r.end - r.start + 1e-6
+                    for r in self.source_regions
+                ):
+                    raise ValueError('Original audio fades must fit within every audible region')
+        return self
 
 
 def _clean_token(text: str) -> str:
@@ -247,6 +291,78 @@ def build_audio_filter(opts: AudioOptions | dict[str, Any] | None) -> str | None
     if ao.loudnorm:
         filters.append('loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000')
     return ','.join(filters) if filters else None
+
+
+def apply_source_audio(rendered: Path, ao: AudioOptions, *, clip_start: float, duration: float) -> None:
+    """Edit original audio samples without shifting video, captions or other tracks.
+
+    PCM is decoded and processed in bounded chunks. A final audio-only encode
+    copies rendered video verbatim. Source-time gain/fade calculations remain
+    continuous across trimmed and reordered source parts.
+    """
+    import array
+    import sys
+    import tempfile
+    import wave
+
+    if ao.source_regions is None and ao.source_start is None and ao.source_gain_db == 0.0 and not ao.source_fade_in_s and not ao.source_fade_out_s:
+        return
+    gain = 10 ** (ao.source_gain_db / 20)
+    regions = (
+        [(r.start, r.end) for r in ao.source_regions] if ao.source_regions is not None else
+        [(ao.source_start if ao.source_start is not None else clip_start,
+          ao.source_end if ao.source_end is not None else clip_start + duration)]
+    )
+    # Each part has its own decoder; its source clock advances monotonically,
+    # even when the sequence contains reordered or repeated source sections.
+    region_index = 0
+    ff = media_env.ffmpeg_bin()
+    with tempfile.TemporaryDirectory(dir=rendered.parent) as tmp:
+        folder = Path(tmp)
+        decoded, edited, result = folder / 'source.wav', folder / 'edited.wav', folder / 'render.mp4'
+        subprocess.run(
+            [ff, '-v', 'error', '-y', '-i', str(rendered), '-map', '0:a:0', '-vn',
+             '-c:a', 'pcm_s16le', str(decoded)],
+            capture_output=True, check=True, timeout=120,
+        )
+        with wave.open(str(decoded), 'rb') as src, wave.open(str(edited), 'wb') as dest:
+            rate, channels = src.getframerate(), src.getnchannels()
+            dest.setparams((channels, 2, rate, 0, 'NONE', 'not compressed'))
+            frames = max(1, round(duration * rate))
+            for base in range(0, frames, 4096):
+                size = min(4096, frames - base)
+                samples = array.array('h', src.readframes(size))
+                if sys.byteorder == 'big':
+                    samples.byteswap()
+                if len(samples) < size * channels:
+                    samples.extend([0] * (size * channels - len(samples)))
+                for frame in range(size):
+                    t = clip_start + (base + frame) / rate
+                    while region_index < len(regions) and regions[region_index][1] <= t:
+                        region_index += 1
+                    if region_index < len(regions):
+                        start, end = regions[region_index]
+                        factor = gain if start <= t < end else 0.0
+                    else:
+                        factor = 0.0
+                    if factor and ao.source_fade_in_s:
+                        factor *= min(1.0, max(0.0, (t - start) / ao.source_fade_in_s))
+                    if factor and ao.source_fade_out_s:
+                        factor *= min(1.0, max(0.0, (end - t) / ao.source_fade_out_s))
+                    if factor != 1.0:
+                        for channel in range(channels):
+                            pos = frame * channels + channel
+                            samples[pos] = max(-32768, min(32767, round(samples[pos] * factor)))
+                if sys.byteorder == 'big':
+                    samples.byteswap()
+                dest.writeframesraw(samples.tobytes())
+        subprocess.run(
+            [ff, '-v', 'error', '-y', '-i', str(rendered), '-i', str(edited),
+             '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-aac_coder', 'fast', '-b:a', '192k',
+             str(result)],
+            capture_output=True, check=True, timeout=120,
+        )
+        result.replace(rendered)
 
 
 SPEECH_ENHANCE_FILTER = 'highpass=f=80,afftdn=nf=-25,acompressor,loudnorm=I=-14:TP=-1.5:LRA=11'

@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -15,21 +16,36 @@ from fastapi.testclient import TestClient
 
 
 def _make_speech_video(dest: Path, duration: int = 16) -> Path:
-    """Create a real MP4 video with audio stream via FFmpeg (+ espeak-ng if available)."""
+    """Create a real MP4 video with speech via FFmpeg (espeak-ng, else edge-tts, else tone)."""
     wav = dest.with_suffix('.wav')
+    mp3 = dest.with_suffix('.mp3')
+    text = (
+        'Why do most creators miss their biggest moment? '
+        'Because the hook is buried ten seconds deep. '
+        'Here is the secret: start with the payoff right away and keep the pace tight.'
+    )
     espeak = shutil.which('espeak-ng') or shutil.which('espeak')
+    audio: Path | None = None
     if espeak:
-        text = (
-            'Why do most creators miss their biggest moment? '
-            'Because the hook is buried ten seconds deep. '
-            'Here is the secret: start with the payoff right away and keep the pace tight.'
-        )
         subprocess.run([espeak, '-w', str(wav), text], check=True, timeout=30)
+        audio = wav
+    else:
+        try:
+            subprocess.run(
+                [sys.executable, '-m', 'edge_tts', '--voice', 'en-US-ChristopherNeural',
+                 '--text', text, '--write-media', str(mp3)],
+                check=True, timeout=90, capture_output=True,
+            )
+            if mp3.is_file() and mp3.stat().st_size > 0:
+                audio = mp3
+        except Exception:
+            audio = None
+    if audio is not None:
         subprocess.run(
             [
                 'ffmpeg', '-v', 'error', '-y',
                 '-f', 'lavfi', '-i', f'testsrc2=size=640x360:rate=24:duration={duration}',
-                '-i', str(wav),
+                '-i', str(audio),
                 '-af', 'apad',
                 '-t', str(duration),
                 '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
@@ -39,7 +55,7 @@ def _make_speech_video(dest: Path, duration: int = 16) -> Path:
             check=True,
             timeout=60,
         )
-        wav.unlink(missing_ok=True)
+        audio.unlink(missing_ok=True)
     else:
         subprocess.run(
             [
@@ -80,11 +96,13 @@ def test_clippa_full_e2e_workflows():
         prev_env = {
             k: os.environ.get(k)
             for k in (
-                'CLIPPER_DATA', 'CLIPPER_ADMIN_EMAILS', 'CLIPPER_EXPOSE_RESET_TOKEN',
+                'CLIPPER_DATA', 'CLIPPER_MODELS', 'CLIPPER_ADMIN_EMAILS', 'CLIPPER_EXPOSE_RESET_TOKEN',
                 'STRIPE_WEBHOOK_SECRET', 'CLIPPER_AUTH_RATELIMIT', 'CLIPPER_ENFORCE_ENTITLEMENTS',
             )
         }
         os.environ['CLIPPER_DATA'] = d
+        # Keep model downloads inside the test temp dir (the F: models volume may be full).
+        os.environ['CLIPPER_MODELS'] = str(tmp / 'models')
         os.environ['CLIPPER_EXPOSE_RESET_TOKEN'] = '1'
         os.environ['STRIPE_WEBHOOK_SECRET'] = 'whsec_test_clippa_123'
         os.environ['CLIPPER_AUTH_RATELIMIT'] = '0'
@@ -378,7 +396,7 @@ def test_clippa_full_e2e_workflows():
             try:
                 assert user_a.get('/api/social-formats').status_code == 401
                 ts = str(int(time.time()))
-                msg = f'{ts}.GET./api/social-formats.'.encode('utf-8')
+                msg = f'{ts}.GET./api/social-formats?.'.encode('utf-8')
                 sig = hmac.new(b'gw_test_secret_987', msg, hashlib.sha256).hexdigest()
                 ok_gw = user_a.get('/api/social-formats', headers={'X-Clipper-Timestamp': ts, 'X-Clipper-Signature': sig})
                 assert ok_gw.status_code == 200, ok_gw.text

@@ -1,5 +1,5 @@
 import { protocol, net, session } from 'electron';
-import { join, normalize } from 'node:path';
+import { isAbsolute, join, normalize, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { existsSync, statSync } from 'node:fs';
 import { enginePort } from './paths';
@@ -92,9 +92,11 @@ export function installAppProtocol(rendererRoot: string): void {
       return proxied;
     }
 
-    let relative = pathname === '/' || pathname === '' ? '/index.html' : pathname;
-    const resolved = normalize(join(rendererRoot, relative));
-    if (!resolved.startsWith(normalize(rendererRoot))) {
+    const relPath = pathname === '/' || pathname === '' ? '/index.html' : pathname;
+    const resolved = normalize(join(rendererRoot, relPath));
+    // Separator-aware containment: a sibling like "renderer-other" must not pass.
+    const rel = relative(normalize(rendererRoot), resolved);
+    if (rel.startsWith(`..${sep}`) || rel === '..' || isAbsolute(rel)) {
       return new Response('Forbidden', { status: 403 });
     }
     const filePath = existsSync(resolved) && statSync(resolved).isFile()

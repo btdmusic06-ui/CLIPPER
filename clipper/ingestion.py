@@ -1,7 +1,8 @@
-"""Engine 1 — SSRF-safe URL ingestion (yt-dlp) and local Faster-Whisper transcription."""
+"""Engine 1 — SSRF-safe URL ingestion (yt-dlp via TwistClip DownloadGuard) and Faster-Whisper transcription."""
 from __future__ import annotations
 
 import atexit
+import importlib.util
 import ipaddress
 import json
 import logging
@@ -17,7 +18,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from clipper import media_env
+from clipper import media_env, net
 
 LOG = logging.getLogger(__name__)
 
@@ -39,10 +40,11 @@ MAX_UPLOAD_BYTES = max_upload_bytes()
 MAX_DURATION_SECONDS = 4 * 3600       # 4 hours
 MAX_VIDEO_DIMENSION = 4096
 YTDLP_FORMAT = (
-    'bv*[ext=mp4][height<=1080]+ba[ext=m4a]/'
-    'b[ext=mp4][height<=1080]/'
+    'bv*[height<=1080][vcodec^=avc1]+ba/'
+    'b[height<=1080]/'
     'bv*[height<=1080]+ba/b'
 )
+DOWNLOAD_TIMEOUT_S = 3600
 
 _BLOCKED_HOST_SUFFIXES = (
     '.localhost',
@@ -66,22 +68,44 @@ class UnsafeURLError(ValueError):
     """Raised when a URL fails scheme, host, or SSRF IP policy checks."""
 
 
+class MediaPolicyError(UnsafeURLError):
+    """Kept for backwards compatibility with callers handling URL policy errors."""
+
+
+class SourceUnavailable(ValueError):
+    """Raised when yt-dlp is missing or a remote link could not be fetched."""
+
+    def __init__(self, message: str, *, code: str = 'download_failed', detail: str = '') -> None:
+        super().__init__(message)
+        self.code = code
+        self.detail = detail
+
+
+# Kept for backwards compatibility with modules that still import these strings.
+YOUTUBE_MEDIA_DISABLED = (
+    'YouTube video links and scraped search are disabled. Upload a video file you own or are authorized to edit.'
+)
+TWITCH_MEDIA_DISABLED = (
+    'Twitch watch pages and playback media are not direct file imports. Download your own VOD in Video Producer, then upload it.'
+)
+KICK_MEDIA_DISABLED = (
+    'KICK watch pages and playback media are not direct file imports. Download your own VOD in Creator Dashboard, then upload it.'
+)
+TIKTOK_MEDIA_DISABLED = (
+    'TikTok watch pages and playback media cannot be imported. Save your own rights-cleared original through TikTok, then upload the file.'
+)
+DIRECT_MEDIA_ONLY = (
+    'Could not fetch that video link. Check that it is a public video URL or upload a local file.'
+)
+DIRECT_IMPORT_KIND = 'direct-video-file'
+
+
 def _is_ip_blocked(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
-        ip_obj = ip_obj.ipv4_mapped
-    return bool(
-        ip_obj.is_private
-        or ip_obj.is_loopback
-        or ip_obj.is_link_local
-        or ip_obj.is_multicast
-        or ip_obj.is_reserved
-        or ip_obj.is_unspecified
-        or not ip_obj.is_global
-    )
+    return not net.is_public_address(str(ip_obj))
 
 
 def validate_public_url(url: str, *, resolve_dns: bool = True) -> str:
-    """Validate an HTTP/HTTPS URL and block loopback, private, link-local, and metadata IPs."""
+    """Validate an HTTP/HTTPS URL and block loopback, private, link-local, NAT64, and metadata IPs."""
     if not isinstance(url, str):
         raise UnsafeURLError('URL must be a string')
     cleaned = url.strip()
@@ -98,10 +122,11 @@ def validate_public_url(url: str, *, resolve_dns: bool = True) -> str:
     host = (parsed.hostname or '').strip().lower().rstrip('.')
     if not host:
         raise UnsafeURLError('URL is missing a hostname')
+    if any(c in host for c in ('%', '\\')):
+        raise UnsafeURLError('Invalid media hostname')
     if host in _BLOCKED_EXACT_HOSTS or any(host.endswith(suf) for suf in _BLOCKED_HOST_SUFFIXES):
         raise UnsafeURLError(f'Blocked internal or loopback host: {host}')
 
-    # Reject literal IPs in blocked ranges directly
     try:
         literal = ipaddress.ip_address(host)
     except ValueError:
@@ -120,8 +145,7 @@ def validate_public_url(url: str, *, resolve_dns: bool = True) -> str:
         if not infos:
             raise UnsafeURLError(f'Hostname resolved to no addresses: {host}')
         for info in infos:
-            sockaddr = info[4]
-            ip_str = sockaddr[0]
+            ip_str = info[4][0]
             try:
                 ip_obj = ipaddress.ip_address(ip_str)
             except ValueError as exc:
@@ -132,45 +156,297 @@ def validate_public_url(url: str, *, resolve_dns: bool = True) -> str:
     return cleaned
 
 
-def _yt_dlp_base_cmd() -> list[str]:
-    exe = media_env.yt_dlp_bin()
-    cmd = [exe] if exe else [sys.executable, '-m', 'yt_dlp']
+def validate_media_url(url: str, *, resolve_dns: bool = False) -> str:
+    """Validate that a media link is a public http/https URL (YouTube and other sites allowed)."""
+    return validate_public_url(url, resolve_dns=resolve_dns)
+
+
+def validate_saved_source(request_data: dict[str, Any]) -> None:
+    """Ensure a queued/retried project's saved source URL is still a public http/https URL."""
+    meta = request_data.get('source_meta')
+    meta = meta if isinstance(meta, dict) else {}
+    url = request_data.get('source_url') or meta.get('url')
+    if url:
+        validate_public_url(str(url), resolve_dns=False)
+
+
+# ---------------------------------------------------------------------------
+# yt-dlp discovery, env isolation, and streaming runner (ported from TwistClip)
+# ---------------------------------------------------------------------------
+
+_CHILD_ENV_DROP = frozenset(
+    {
+        'PYTHONHOME',
+        'PYTHONPATH',
+        'PYTHONSTARTUP',
+        'PYTHONUSERBASE',
+        'PYTHONEXECUTABLE',
+        '__PYVENV_LAUNCHER__',
+    }
+)
+
+
+def child_env(extra: dict[str, str] | None = None) -> dict[str, str]:
+    """Build a clean environment for child tools like yt-dlp.
+
+    Drops PyInstaller ``_PYI_*``/``_MEIPASS`` and virtualenv ``PYTHON*`` keys so
+    a frozen ``yt-dlp.exe`` does not fail with ``No module named '_socket'``.
+    """
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in _CHILD_ENV_DROP
+        and not key.upper().startswith(('_PYI', '_MEIPASS'))
+    }
+    env.setdefault('PYTHONIOENCODING', 'utf-8')
+    if extra:
+        env.update(extra)
+    return env
+
+
+def find_ytdlp() -> str | None:
+    for var in ('CLIPPER_YTDLP', 'TWISTCLIP_YTDLP'):
+        env = os.environ.get(var)
+        if env and Path(env).is_file():
+            return env
+    found = media_env.yt_dlp_bin() or shutil.which('yt-dlp')
+    if found:
+        return found
+    exe = 'yt-dlp.exe' if os.name == 'nt' else 'yt-dlp'
+    root = Path(__file__).resolve().parent.parent
+    for candidate in (
+        root / 'tools' / 'yt-dlp' / exe,
+        root / 'tools' / exe,
+        root / 'bin' / exe,
+    ):
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
+
+def _has_yt_dlp_module() -> bool:
+    if getattr(sys, 'frozen', False):
+        return False
+    try:
+        return importlib.util.find_spec('yt_dlp') is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def ytdlp_command() -> list[str] | None:
+    """Command prefix for yt-dlp, preferring the pip module when present."""
+    if _has_yt_dlp_module():
+        return [sys.executable, '-m', 'yt_dlp']
+    binary = find_ytdlp()
+    return [binary] if binary else None
+
+
+def ytdlp_available() -> bool:
+    return ytdlp_command() is not None
+
+
+def ytdlp_location() -> str | None:
+    command = ytdlp_command()
+    if not command:
+        return None
+    if len(command) == 3 and command[1] == '-m':
+        return f'{command[0]} -m {command[2]}'
+    return command[0]
+
+
+def _js_runtime_args() -> list[str]:
     # YouTube answers 403 or misses formats unless yt-dlp can run its JavaScript
-    # challenge solver. Prefer Deno (default), otherwise use Node with ejs:github.
+    # challenge solver. Prefer Deno (system PATH or venv-installed), otherwise
+    # use Node with ejs:github.
     if shutil.which('deno'):
-        cmd += ['--js-runtimes', 'deno']
-    elif shutil.which('node'):
-        cmd += ['--js-runtimes', 'node', '--remote-components', 'ejs:github']
-    return cmd
+        return ['--js-runtimes', 'deno']
+    venv_deno = media_env.find_binary('deno')
+    if venv_deno:
+        return ['--js-runtimes', f'deno:{venv_deno}']
+    if shutil.which('node'):
+        return ['--js-runtimes', 'node', '--remote-components', 'ejs:github']
+    venv_node = media_env.find_binary('node')
+    if venv_node:
+        return ['--js-runtimes', f'node:{venv_node}', '--remote-components', 'ejs:github']
+    return []
+
+
+def _yt_dlp_base_cmd() -> list[str]:
+    command = ytdlp_command()
+    if not command:
+        command = [sys.executable, '-m', 'yt_dlp']
+    return [*command, *_js_runtime_args()]
+
+
+_BROKEN_PATTERNS = (
+    r'requested format is not available',
+    r'only images are available',
+    r'unable to extract',
+    r'nsig',
+    r'signature extraction',
+    r'http error 403',
+    r'player response',
+)
+
+
+def _is_broken(stderr: str) -> bool:
+    return any(re.search(p, stderr, re.I) for p in _BROKEN_PATTERNS)
+
+
+def _is_bootstrap_failure(text: str) -> bool:
+    return bool(
+        re.search(r'pyi_rth_|\[PYI-\d+:ERROR\]', text)
+        or re.search(r"No module named '_socket'", text)
+    )
+
+
+def _failure_line(tail: list[str], code: int) -> str:
+    for line in reversed(tail):
+        text = line.strip()
+        if text and not text.startswith('[PYI-'):
+            return text
+    return tail[-1] if tail else f'yt-dlp exited with {code}'
+
+
+def _raise_if_blocked(guard: net.DownloadGuard) -> None:
+    if guard.blocked:
+        raise UnsafeURLError('That link leads to a private network, so the download was stopped.')
+
+
+def _is_standalone_binary(prefix: list[str]) -> bool:
+    return len(prefix) == 1
+
+
+def _try_update_nightly(prefix: list[str], env: dict[str, str]) -> None:
+    if not _is_standalone_binary(prefix):
+        return
+    try:
+        subprocess.run(
+            [*prefix, '--update-to', 'nightly'],
+            capture_output=True,
+            timeout=180,
+            env=env,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def _run_download_stream(
+    argv: list[str],
+    timeout_s: int,
+    on_progress: Any = None,
+    env: dict[str, str] | None = None,
+) -> tuple[int, list[str]]:
+    """Run yt-dlp while streaming output and reporting download progress."""
+    tail: list[str] = []
+    try:
+        proc = subprocess.Popen(
+            argv,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            bufsize=1,
+            env=env if env is not None else child_env(),
+        )
+    except FileNotFoundError as exc:
+        return 127, [str(exc)]
+    deadline = time.monotonic() + timeout_s
+    try:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            line = line.rstrip('\r\n')
+            if not line:
+                continue
+            tail.append(line)
+            if len(tail) > 40:
+                tail.pop(0)
+            match = re.search(r'\[download\]\s+(\d+(?:\.\d+)?)%', line)
+            if match and on_progress is not None:
+                try:
+                    pct = float(match.group(1)) / 100.0
+                    on_progress(pct, f'Downloading {match.group(1)}%')
+                except Exception:  # noqa: BLE001
+                    pass
+            if time.monotonic() > deadline:
+                proc.kill()
+                return -1, tail + ['download timed out']
+        proc.wait(timeout=max(1, deadline - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        return -1, tail + ['download timed out']
+    return int(proc.returncode or 0), tail
 
 
 def inspect_remote_media(url: str) -> dict[str, Any]:
-    """Extract metadata without downloading and re-verify extracted direct media URLs for SSRF."""
+    """Fetch metadata for a public video link via yt-dlp through DownloadGuard."""
     safe_url = validate_public_url(url, resolve_dns=True)
-    cmd = _yt_dlp_base_cmd() + [
-        '--no-playlist',
-        '--skip-download',
-        '--dump-single-json',
-        '--no-warnings',
-        '--socket-timeout', '15',
-        '--extractor-retries', '2',
-        '-f', YTDLP_FORMAT,  # so the size estimate is for what gets downloaded
-        safe_url,
-    ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
-    if proc.returncode != 0:
-        err = (proc.stderr or proc.stdout or 'yt-dlp metadata extraction failed').strip()
-        raise ValueError(f'Unable to inspect URL: {err[:300]}')
-    try:
-        info = json.loads(proc.stdout)
-    except json.JSONDecodeError as exc:
-        raise ValueError('Invalid metadata returned by yt-dlp') from exc
+    command = ytdlp_command()
+    if not command:
+        raise SourceUnavailable(
+            'URL import needs yt-dlp. Install yt-dlp or set CLIPPER_YTDLP to the binary.',
+            code='ytdlp_missing',
+        )
+    js_args = _js_runtime_args()
+    guard = net.DownloadGuard()
+    env = child_env()
 
-    # Re-validate resolved stream/webpage URLs against SSRF before downloading
-    urls_to_check = []
+    def _argv(prefix: list[str]) -> list[str]:
+        return [
+            *prefix,
+            *js_args,
+            '--ignore-config',
+            '--no-playlist',
+            '--dump-single-json',
+            '--no-warnings',
+            '--socket-timeout', '20',
+            *guard.args,
+            safe_url,
+        ]
+
+    def _run(prefix: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            _argv(prefix),
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=60,
+            env=guard.env(env),
+        )
+
+    guard.start()
+    try:
+        proc = _run(command)
+        combined = f'{proc.stderr or ""}\n{proc.stdout or ""}'
+        if proc.returncode != 0 and _is_bootstrap_failure(combined):
+            module_cmd = [sys.executable, '-m', 'yt_dlp'] if _has_yt_dlp_module() else None
+            if module_cmd and command != module_cmd:
+                proc = _run(module_cmd)
+                combined = f'{proc.stderr or ""}\n{proc.stdout or ""}'
+        if proc.returncode != 0 and _is_broken(combined):
+            _try_update_nightly(command, env)
+            proc = _run(command)
+            combined = f'{proc.stderr or ""}\n{proc.stdout or ""}'
+        if proc.returncode != 0:
+            _raise_if_blocked(guard)
+            tail = [line.strip() for line in combined.splitlines() if line.strip()]
+            message = _failure_line(tail[-20:], proc.returncode)
+            raise SourceUnavailable(f'That link could not be fetched: {message}', code='inspect_failed')
+    finally:
+        guard.stop()
+
+    try:
+        info = json.loads(proc.stdout or '{}')
+    except json.JSONDecodeError as exc:
+        raise SourceUnavailable('Could not read metadata for that link.', code='inspect_failed') from exc
+
+    urls_to_check: list[str] = []
     for key in ('webpage_url', 'url'):
-        if isinstance(info.get(key), str) and info[key].startswith(('http://', 'https://')):
-            urls_to_check.append(info[key])
+        val = info.get(key)
+        if isinstance(val, str) and val.startswith(('http://', 'https://')):
+            urls_to_check.append(val)
     for fmt in (info.get('requested_formats') or [])[:4]:
         u = fmt.get('url') if isinstance(fmt, dict) else None
         if isinstance(u, str) and u.startswith(('http://', 'https://')):
@@ -191,7 +467,6 @@ def inspect_remote_media(url: str) -> dict[str, Any]:
 
     filesize = info.get('filesize') or info.get('filesize_approx')
     limit = max_upload_bytes()
-    # Long videos are fetched at 720p, so the 1080p estimate does not apply to them.
     if filesize is not None and int(filesize) > limit and (duration or 0) <= 40 * 60:
         raise ValueError(f'Media file size exceeds {limit // (1024 * 1024)} MiB limit')
 
@@ -202,6 +477,7 @@ def inspect_remote_media(url: str) -> dict[str, Any]:
         'width': info.get('width'),
         'height': info.get('height'),
         'extractor': info.get('extractor'),
+        'is_live': bool(info.get('is_live')),
     }
 
 
@@ -224,12 +500,22 @@ def search_videos(query: str, source: str = 'youtube', limit: int = 8) -> list[d
         target = f'ytsearch{limit}:{query}'
     else:
         raise ValueError('Type something to search for')
+
+    guard = net.DownloadGuard()
+    env = child_env()
     cmd = _yt_dlp_base_cmd() + [
-        '--flat-playlist', '--dump-single-json', '--no-warnings',
-        '--playlist-end', str(limit), '--socket-timeout', '20', target,
+        '--ignore-config', '--flat-playlist', '--dump-single-json', '--no-warnings',
+        '--playlist-end', str(limit), '--socket-timeout', '20',
+        *guard.args, target,
     ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=45,
-                          env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
+    guard.start()
+    try:
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True, encoding='utf-8', errors='replace',
+            timeout=45, env=guard.env(env),
+        )
+    finally:
+        guard.stop()
     try:
         entries = json.loads(proc.stdout).get('entries') or []
     except (json.JSONDecodeError, AttributeError) as exc:
@@ -259,62 +545,144 @@ def download_remote_media(
     dest_dir: Path,
     *,
     meta: dict[str, Any] | None = None,
+    max_height: int = 1080,
+    part_ms: tuple[int, int] | None = None,
+    on_progress: Any = None,
 ) -> tuple[Path, dict[str, Any]]:
-    """SSRF-safe download via yt-dlp into dest_dir, enforcing size, duration, and dimension limits.
-
-    When meta is already provided (e.g. from POST /projects/import-url), skip the
-    duplicate yt-dlp metadata extraction call and run only a fast SSRF re-validation.
-    """
+    """Download a public video link with yt-dlp through DownloadGuard (ported from TwistClip)."""
     if isinstance(meta, dict) and meta.get('url') and meta.get('duration'):
         safe_url = validate_public_url(str(meta['url']), resolve_dns=True)
         meta = dict(meta)
         meta['url'] = safe_url
     else:
         meta = inspect_remote_media(url)
+
+    command = ytdlp_command()
+    if not command:
+        raise SourceUnavailable(
+            'URL import needs yt-dlp. Install yt-dlp or set CLIPPER_YTDLP to the binary.',
+            code='ytdlp_missing',
+        )
+
     dest_dir.mkdir(parents=True, exist_ok=True)
     out_tpl = str(dest_dir / 'downloaded.%(ext)s')
-    ff_dir = str(Path(media_env.ffmpeg_bin()).parent) if media_env.find_binary('ffmpeg') else None
+    ff_bin = media_env.find_binary('ffmpeg')
+    ff_dir = str(Path(ff_bin).parent) if ff_bin else None
+    js_args = _js_runtime_args()
 
     limit = max_upload_bytes()
-    # A long stream at 1080p passes the size cap, so take 720p above 40 minutes.
     long_video = (meta.get('duration') or 0) > 40 * 60
-    video_format = YTDLP_FORMAT.replace('height<=1080', 'height<=720') if long_video else YTDLP_FORMAT
-    cmd = _yt_dlp_base_cmd() + [
-        '--no-playlist',
-        '--no-warnings',
-        '--no-mtime',
-        '--socket-timeout', '15',
-        '--concurrent-fragments', '8',
-        '--retries', '3',
-        '--fragment-retries', '3',
-        '--extractor-retries', '2',
-        '--max-filesize', f'{limit}',
-        '-f', video_format,
-        '--merge-output-format', 'mp4',
-        '-o', out_tpl,
+    target_height = min(max_height, 720) if long_video else max_height
+    video_format = (
+        YTDLP_FORMAT.replace('height<=1080', f'height<={target_height}')
+        if target_height != 1080
+        else YTDLP_FORMAT
+    )
+
+    guard = net.DownloadGuard()
+    env = child_env()
+
+    def _argv(prefix: list[str]) -> list[str]:
+        args = [
+            *prefix,
+            *js_args,
+            '--ignore-config',
+            '--no-playlist',
+            '--progress',
+            '--newline',
+            '--no-warnings',
+            '--socket-timeout', '15',
+            '--concurrent-fragments', '8',
+            '--retries', '3',
+            '--fragment-retries', '3',
+            '--extractor-retries', '2',
+            '--max-filesize', f'{limit}',
+            '-f', video_format,
+            '--merge-output-format', 'mp4',
+            '--recode-video', 'mp4',
+            '-o', out_tpl,
+        ]
+        if ff_dir:
+            args += ['--ffmpeg-location', ff_dir]
+        if part_ms:
+            args += ['--download-sections', f'*{part_ms[0] / 1000:.3f}-{part_ms[1] / 1000:.3f}']
+        args += guard.args
+        args.append(meta['url'])
+        return args
+
+    def _run_once(prefix: list[str] | None = None) -> tuple[int, list[str]]:
+        argv = _argv(prefix or command)
+        run_env = guard.env(env)
+        if on_progress is not None:
+            return _run_download_stream(argv, DOWNLOAD_TIMEOUT_S, on_progress, run_env)
+        proc = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=DOWNLOAD_TIMEOUT_S,
+            env=run_env,
+        )
+        combined = f'{proc.stdout or ""}\n{proc.stderr or ""}'
+        lines = [line.strip() for line in combined.splitlines() if line.strip()]
+        return int(proc.returncode or 0), lines[-40:]
+
+    guard.start()
+    try:
+        code, tail = _run_once()
+        stderr = '\n'.join(tail)
+        if code != 0 and _is_bootstrap_failure(stderr):
+            module_cmd = [sys.executable, '-m', 'yt_dlp'] if _has_yt_dlp_module() else None
+            if module_cmd and command != module_cmd:
+                code, tail = _run_once(module_cmd)
+                stderr = '\n'.join(tail)
+            if code != 0 and _is_bootstrap_failure(stderr):
+                raise SourceUnavailable(
+                    'yt-dlp could not start on this computer. Install the yt-dlp Python package or update the yt-dlp binary.',
+                    code='download_failed',
+                    detail='\n'.join(tail[-8:]),
+                )
+        if code != 0 and _is_broken(stderr):
+            _try_update_nightly(command, env)
+            code, tail = _run_once()
+            stderr = '\n'.join(tail)
+        if code != 0:
+            _raise_if_blocked(guard)
+            message = _failure_line(tail, code)
+            raise SourceUnavailable(
+                f'That link could not be fetched: {message}',
+                code='download_failed',
+                detail='\n'.join(tail[-8:]),
+            )
+    except subprocess.TimeoutExpired as exc:
+        raise SourceUnavailable(
+            f'The download did not finish within {DOWNLOAD_TIMEOUT_S // 60} minutes.',
+            code='download_timeout',
+        ) from exc
+    except FileNotFoundError as exc:
+        raise SourceUnavailable(f'yt-dlp could not be started: {exc}', code='ytdlp_missing') from exc
+    finally:
+        guard.stop()
+
+    mp4_files = [p for p in dest_dir.glob('downloaded.*.mp4') if p.is_file()]
+    files = mp4_files or [
+        p for p in dest_dir.glob('downloaded.*')
+        if p.is_file() and not p.name.endswith(('.part', '.ytdl'))
     ]
-    if ff_dir:
-        cmd += ['--ffmpeg-location', ff_dir]
-    cmd.append(meta['url'])
-
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
-    if proc.returncode != 0:
-        err = (proc.stderr or proc.stdout or 'Download failed').strip()
-        raise ValueError(f'URL download failed: {err[:300]}')
-
-    files = [p for p in dest_dir.glob('downloaded.*') if p.is_file() and not p.name.endswith('.part')]
     if not files:
-        raise ValueError('Download completed but produced no media file')
+        raise SourceUnavailable('yt-dlp reported success but produced no media file.', code='download_empty')
     media_file = max(files, key=lambda p: p.stat().st_size)
 
     size = media_file.stat().st_size
     if size <= 0:
-        raise ValueError('Downloaded file is empty')
+        media_file.unlink(missing_ok=True)
+        raise SourceUnavailable('Downloaded file is empty.', code='download_empty')
     if size > limit:
         media_file.unlink(missing_ok=True)
         raise ValueError(f'Downloaded media exceeds {limit // (1024 * 1024)} MiB limit')
 
-    probe = media_env.probe_media(media_file)
+    probe = media_env.probe_media(media_file, local_only=True)
     if probe.get('available') and not probe.get('valid'):
         media_file.unlink(missing_ok=True)
         raise ValueError('Downloaded file does not contain a valid video stream')
