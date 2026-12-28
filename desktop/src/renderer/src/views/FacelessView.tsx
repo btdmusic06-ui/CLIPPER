@@ -303,7 +303,7 @@ export function FacelessView({
       if (fallback && !cloud) setScript((current) => current || fallback);
       setDraftNote(
         cloud ? `${draft?.error || failure || 'The cloud storyline could not be written.'} Your existing script is unchanged. Check provider usage and confirm a new request only if desired.`
-          : `${draft?.error || failure || 'The storyline could not be written right now.'} Start Ollama with a downloaded model, or edit the script directly.`,
+          : (draft?.error || failure || 'The local storyline could not be written. Check Ollama or edit your script directly.'),
       );
     },
     [initialBrief, onNotify, storyTopic],

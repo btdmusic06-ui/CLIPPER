@@ -164,38 +164,64 @@ def render_picture(worker, hf_home, root, prompt, shape):
         _picture_lock.release()
 
 
-def local_writer(prompt, timeout):
-    """Call only an installed, non-remote Ollama model via loopback; never follow redirects."""
-    from clipper import trends
-    base = urllib.parse.urlsplit(os.environ.get('CLIPPER_OLLAMA_URL', 'http://127.0.0.1:11434'))
-    if (base.scheme != 'http' or base.hostname not in ('127.0.0.1', 'localhost', '::1')
-            or base.path not in ('', '/') or base.username or base.password or base.query or base.fragment):
+class LocalWriterError(Exception):
+    """Only fixed, user-facing diagnostics. Never include remote response bodies."""
+
+
+def local_writer(prompt, timeout, *, diagnostics=False):
+    """Use only the verified loopback Ollama writer; no redirects or cloud fallback."""
+    from clipper import provider_routes
+
+    def unavailable(reason):
+        if diagnostics:
+            raise LocalWriterError(reason)
         return None
-    host = '::1' if base.hostname == '::1' else '127.0.0.1'
+
+    try:
+        base = urllib.parse.urlsplit(os.environ.get('CLIPPER_OLLAMA_URL', 'http://127.0.0.1:11434'))
+        if (base.scheme != 'http' or base.hostname not in ('127.0.0.1', 'localhost', '::1')
+                or base.path not in ('', '/') or base.username or base.password or base.query or base.fragment):
+            return unavailable('CLIPEX requires a local Ollama address. Start Ollama on this computer or edit your script directly.')
+        host = '::1' if base.hostname == '::1' else '127.0.0.1'
+        port = base.port or 11434
+    except ValueError:
+        return unavailable('CLIPEX requires a valid local Ollama address. Check the local setup or edit your script directly.')
+
     def call(path, body=None, seconds=2):
-        c = http.client.HTTPConnection(host, base.port or 11434, timeout=seconds)
+        c = http.client.HTTPConnection(host, port, timeout=seconds)
         try:
             c.request('GET' if body is None else 'POST', path, body=None if body is None else json.dumps(body),
                       headers={'Content-Type': 'application/json'})
             response = c.getresponse()
             if response.status != 200:
-                return {}
-            return json.loads(response.read(2*1024*1024))
+                return None
+            raw = response.read(2*1024*1024 + 1)
+            if len(raw) > 2*1024*1024:
+                return None
+            value = json.loads(raw)
+            return value if isinstance(value, dict) else None
         finally:
             c.close()
-    tags = call('/api/tags').get('models') or []
-    names = [m['name'] for m in tags if isinstance(m.get('name'),str) and 'cloud' not in m['name'].lower()
-             and not m.get('remote_model') and not m.get('remote_host')]
-    model = trends.pick_model(names)
-    if not model or model not in names:
-        return None
-    info = call('/api/show', {'model':model})
-    if not info or info.get('remote_model') or info.get('remote_host') or not (info.get('details') or {}).get('family'):
-        return None
-    resp = call('/api/generate', {'model':model, 'prompt':prompt, 'stream':False, 'think':False, 'format':'json',
-                                 'options':{'temperature':0.55, 'num_predict':1400}}, timeout)
-    answer = resp.get('response')
-    return (answer, 'ollama:'+model) if isinstance(answer,str) and answer.strip() else None
+
+    try:
+        tags = call('/api/tags')
+    except (OSError, ValueError, TypeError, http.client.HTTPException):
+        return unavailable('Local Ollama is not responding. Start Ollama on this computer and try again, or edit your script directly.')
+    if not isinstance(tags, dict) or not isinstance(tags.get('models'), list):
+        return unavailable('Local Ollama did not provide its installed model list. Check the local service or edit your script directly.')
+    model = provider_routes.verified_model(call, tags=tags)
+    if not model:
+        return unavailable('No eligible installed local text model was verified. Select an installed local text model in Ollama, or edit your script directly.')
+
+    try:
+        resp = call('/api/generate', {'model':model, 'prompt':prompt, 'stream':False, 'think':False, 'format':'json',
+                                     'options':{'temperature':0.55, 'num_predict':1400}}, timeout)
+    except (OSError, ValueError, TypeError, http.client.HTTPException):
+        return unavailable('The installed local writer did not answer in time. Try again when Ollama is ready, or edit your script directly.')
+    answer = resp.get('response') if isinstance(resp, dict) else None
+    if not isinstance(answer, str) or not answer.strip():
+        return unavailable('The installed local writer returned no storyline. Try again when Ollama is ready, or edit your script directly.')
+    return answer, 'ollama:'+model
 
 
 def _ps():

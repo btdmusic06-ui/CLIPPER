@@ -323,7 +323,7 @@ def _quality_feedback(result: dict[str, Any], seconds: int, scene_count: int | N
 
 
 def _ask_ollama(prompt: str, *, timeout: float) -> tuple[str, str] | None:
-    return faceless_desk.local_writer(prompt, timeout)
+    return faceless_desk.local_writer(prompt, timeout, diagnostics=True)
 
 
 def ask_model(
@@ -341,6 +341,7 @@ def ask_model(
     last_model = ''
     best_result: dict[str, Any] | None = None
     best_model = ''
+    local_error = ''
     providers = (_ask_ollama,)
 
     for provider in providers:
@@ -357,6 +358,9 @@ def ask_model(
             )
             try:
                 answer = provider(prompt, timeout=timeout)
+            except faceless_desk.LocalWriterError as exc:
+                local_error = str(exc)
+                break
             except Exception:
                 break
             if answer is None:
@@ -379,7 +383,7 @@ def ask_model(
 
     if not last_model:
         raise NoModel(
-            'No installed local Ollama writer answered. Start Ollama with a downloaded model, or write your own script.'
+            local_error or 'The local storyline writer did not answer. Check Ollama and try again, or edit your script directly.'
         )
     return best_result, best_model or last_model
 

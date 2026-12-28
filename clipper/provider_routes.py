@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from contextlib import closing
 import json
+import http.client
+import re
 import os
 import sqlite3
 import urllib.request
@@ -86,22 +88,59 @@ def _local_json(endpoint, body=None):
         return json.loads(response.read(4 * 1024 * 1024 + 1))
 
 
-def verified_model(lookup=None):
-    """Metadata only. Reject hosted aliases even when listed by the local Ollama daemon."""
+LOCAL_TEXT_MODEL_PRIORITY = ('qwen3.5:4b', 'lfm3:1.7b', 'qwen3.5:9b')
+
+
+def _local_model_name(value):
+    return (isinstance(value, str) and len(value) <= 160
+            and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/-]*(?::[A-Za-z0-9._-]+)?', value)
+            and '..' not in value and not any(word in value.lower() for word in ('cloud', 'embed', '://')))
+
+
+def _smallest_model_key(row):
+    size = row.get('size')
+    return size if isinstance(size, int) and not isinstance(size, bool) and size > 0 else float('inf')
+
+
+def verified_model(lookup=None, *, preferred=None, tags=None):
+    """Select a verified on-device text model; only return its safe identifier.
+
+    A valid explicitly configured local preference outranks the established
+    lightweight defaults; other candidates are tried smallest-first. A listing
+    alone never authorizes inference: /api/show must corroborate local weights.
+    """
     lookup = lookup or _local_json
+    if preferred is None:
+        preferred = os.environ.get('CLIPPER_OLLAMA_MODEL', '').strip()
     try:
-        tags = lookup('/api/tags').get('models', [])
-        candidates = [m['name'] for m in tags if isinstance(m, dict) and isinstance(m.get('name'), str)
-            and not any(w in m['name'].lower() for w in ('cloud', 'embed', '://'))
-            and not m.get('remote_model') and not m.get('remote_host')]
-        priority = ['qwen3.5:4b', 'lfm3:1.7b', 'qwen3.5:9b']
-        candidates.sort(key=lambda name: priority.index(name) if name in priority else len(priority))
-        for name in candidates[:4]:
-            info = lookup('/api/show', {'model': name})
-            if (not info.get('remote_model') and not info.get('remote_host')
-                    and (info.get('details') or {}).get('quantization_level')
-                    and (info.get('model_info') or {}).get('general.architecture')):
-                return name
-    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        tags = lookup('/api/tags') if tags is None else tags
+        rows = tags.get('models') if isinstance(tags, dict) else None
+        if not isinstance(rows, list):
+            return ''
+        candidates = [m for m in rows if isinstance(m, dict) and _local_model_name(m.get('name'))
+                      and not m.get('remote_model') and not m.get('remote_host')]
+        def rank(row):
+            name = row['name']
+            return (-1 if name == preferred else LOCAL_TEXT_MODEL_PRIORITY.index(name)
+                    if name in LOCAL_TEXT_MODEL_PRIORITY else len(LOCAL_TEXT_MODEL_PRIORITY), _smallest_model_key(row))
+        candidates.sort(key=rank)
+        unique_names = list(dict.fromkeys(m['name'] for m in candidates))
+        for name in unique_names[:4]:
+            try:
+                info = lookup('/api/show', {'model': name})
+                if not isinstance(info, dict) or info.get('remote_model') or info.get('remote_host'):
+                    continue
+                details, model_info = info.get('details'), info.get('model_info')
+                caps = info.get('capabilities')
+                if caps is not None and (not isinstance(caps, list) or 'completion' not in caps):
+                    continue
+                if (isinstance(details, dict) and isinstance(details.get('quantization_level'), str)
+                        and details['quantization_level'].strip()
+                        and isinstance(model_info, dict) and isinstance(model_info.get('general.architecture'), str)
+                        and model_info['general.architecture'].strip()):
+                    return name
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, http.client.HTTPException):
+                continue
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, http.client.HTTPException):
         pass
     return ''
