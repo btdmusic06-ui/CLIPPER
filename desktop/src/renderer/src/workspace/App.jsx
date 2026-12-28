@@ -180,7 +180,7 @@ function Header() {
           className="primary export-btn"
           icon="Upload"
           size={15}
-          disabled={!s.total}
+          disabled={!s.total || !s.frameReady}
           onClick={() => showModal('export')}
         >
           Export
@@ -399,25 +399,38 @@ function Shell() {
 }
 export function App(host) {
   const [session, ready] = useState(null),
-    [error, fail] = useState('');
+    [error, fail] = useState(''), [opening, setOpening] = useState(null);
   useEffect(() => {
     const controller = new AbortController(),
       urls = new Set();
     const { signal } = controller;
-    openProject(host, signal, urls)
+    const finish = setTimeout(() => {
+      controller.abort();
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls.clear();
+      setOpening(null);
+      fail('Opening the clip took too long. Your saved work is unchanged. Retry or return to clips.');
+    }, 50000);
+    openProject(host, signal, urls, details => { if (!signal.aborted) setOpening(details); })
       .then((data) => {
         if (!signal.aborted) ready({ ...data, urls });
       })
       .catch((e) => {
-        if (!signal.aborted) fail(e.message || 'The clip could not be opened.');
-      });
+        if (!signal.aborted) {
+          for (const url of urls) URL.revokeObjectURL(url);
+          urls.clear();
+          if (e.code === 'SESSION_CHANGED') setOpening(null);
+          fail(e.message || 'The clip could not be opened.');
+        }
+      }).finally(() => clearTimeout(finish));
     return () => {
+      clearTimeout(finish);
       controller.abort();
       for (const url of urls) URL.revokeObjectURL(url);
     };
   }, []);
-  if (error) return host.onError(error);
-  if (!session) return host.pending;
+  if (error) return host.onError(error, opening);
+  if (!session) return opening ? host.onOpening(opening) : host.pending;
   return <WorkspaceEditor session={session} host={host} />;
 }
 function WorkspaceEditor({ session, host }) {

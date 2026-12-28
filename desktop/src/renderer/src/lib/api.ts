@@ -202,13 +202,13 @@ export async function getHealth(): Promise<Record<string, unknown>> {
 let capabilitiesCache: Capabilities | null = null;
 let capabilitiesInFlight: Promise<Capabilities> | null = null;
 
-export async function getCapabilities(refresh = false): Promise<Capabilities> {
+export async function getCapabilities(refresh = false, signal?: AbortSignal): Promise<Capabilities> {
   if (!refresh && capabilitiesCache) return capabilitiesCache;
-  if (!refresh && capabilitiesInFlight) return capabilitiesInFlight;
+  if (!signal && !refresh && capabilitiesInFlight) return capabilitiesInFlight;
   // The hosted GPU bridge only advertises features. Local engine details are optional on the wire.
   const load = request<Partial<Omit<Capabilities, 'features'>> & {
     features?: Partial<Capabilities['features']>;
-  }>(`/api/capabilities${refresh ? '?refresh=1' : ''}`).then((raw) => {
+  }>(`/api/capabilities${refresh ? '?refresh=1' : ''}`, { signal }).then((raw) => {
     const caps: Capabilities = {
       ...raw,
       ffmpeg: raw.ffmpeg ?? {},
@@ -236,7 +236,7 @@ export async function getCapabilities(refresh = false): Promise<Capabilities> {
     capabilitiesCache = caps;
     return caps;
   });
-  if (refresh) return load;
+  if (refresh || signal) return load;
   capabilitiesInFlight = load;
   try {
     return await load;
@@ -245,8 +245,8 @@ export async function getCapabilities(refresh = false): Promise<Capabilities> {
   }
 }
 
-export async function getSession(): Promise<SessionState> {
-  return request('/auth/session');
+export async function getSession(signal?: AbortSignal): Promise<SessionState> {
+  return request('/auth/session', { signal });
 }
 
 export async function login(email: string, password: string): Promise<Account> {
@@ -630,8 +630,8 @@ export async function dubClip(
   return jsonRequest(`/projects/${projectId}/clips/${index}/dub`, 'POST', body);
 }
 
-export async function listClipDubs(projectId: string, index: number): Promise<DubItem[]> {
-  const res = await request<{ dubs: DubItem[] }>(`/projects/${projectId}/clips/${index}/dubs`);
+export async function listClipDubs(projectId: string, index: number, signal?: AbortSignal): Promise<DubItem[]> {
+  const res = await request<{ dubs: DubItem[] }>(`/projects/${projectId}/clips/${index}/dubs`, { signal });
   return res.dubs || [];
 }
 

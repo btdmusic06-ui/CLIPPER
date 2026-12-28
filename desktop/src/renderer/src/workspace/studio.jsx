@@ -108,7 +108,7 @@ export function useStudioState(narrow, session, host) {
   const [peek, preview] = useState(null),
     [capturing, recording] = useState(null),
     [progress, tick] = useState(0);
-  const [frameReady, setFrameReady] = useState(false);
+  const [frameReady, setFrameReady] = useState(false), [previewAttempt, setPreviewAttempt] = useState(0);
   const [savedPresets, setPresets] = useState(session.presets),
     [favorites, setFavorites] = useState(session.favorites);
   const [picker, setPicker] = useState(null),
@@ -248,12 +248,21 @@ export function useStudioState(narrow, session, host) {
     if (running.current) start.current = performance.now() - n * 1000;
     if (!running.current) refresh();
   }, []);
+  function retryPreview() {
+    if (exporter.current || capturing) return;
+    pause();
+    for (const id of mix.current.players.keys()) mix.current.drop(id);
+    setFrameReady(false);
+    setPreviewAttempt(n => n + 1);
+    refresh();
+  }
   function togglePlay() {
     if (running.current) {
       pause();
       return;
     }
     if (document.hidden) return;
+    if (!frameReady) return toast('Wait for a verified video frame or retry the preview.');
     if (!duration(proj.current)) return toast('Add a clip to play the timeline');
     preview(null);
     try {
@@ -896,6 +905,7 @@ export function useStudioState(narrow, session, host) {
   }
   async function startExport(optionsOrHeight) {
     if (capturing || exporter.current) return;
+    if (!frameReady) return setExportError('Wait for a verified video frame or retry the preview before exporting.');
     const opts =
       typeof optionsOrHeight === 'object' && optionsOrHeight !== null
         ? optionsOrHeight
@@ -1207,7 +1217,7 @@ export function useStudioState(narrow, session, host) {
     restoreRevision,
     restoringRevision,
     addDub,
-    frameReady,
+    frameReady, retryPreview, previewAttempt,
     undo,
     redo,
     canUndo: !!history.current.past.length,

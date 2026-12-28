@@ -126,7 +126,7 @@ export function useDraft({ session, project, assets, setAssets, savedPresets, fa
             asset.id === 'source' ? Math.min(16, Math.max(4, Math.ceil(asset.duration * 1.6))) : 1,
           );
           if (!signal.aborted)
-            setAssets((prev) => ({
+            setAssets((prev) => prev[asset.id]?.src !== asset.src ? prev : ({
               ...prev,
               [asset.id]: {
                 ...asset,
@@ -149,8 +149,9 @@ export function useDraft({ session, project, assets, setAssets, savedPresets, fa
         } catch {}
       }
     };
-    void fill();
-    return () => controller.abort();
+    // Let the player decode its first frame before competing for seek/decoder work.
+    const timer = setTimeout(() => void fill(), 500);
+    return () => { clearTimeout(timer); controller.abort(); };
   }, []);
   return { saveState, save, leave, revision, setRevision };
 }

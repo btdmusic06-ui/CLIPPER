@@ -63,6 +63,13 @@ export function Player() {
       addMedia,
       putTemplate,
     } = s;
+  const [previewDelayed, setPreviewDelayed] = useState(false);
+  useEffect(() => {
+    setPreviewDelayed(false);
+    if (s.frameReady || !total || playing || capturing) return;
+    const timer = setTimeout(() => setPreviewDelayed(true), 8000);
+    return () => clearTimeout(timer);
+  }, [s.frameReady, s.previewAttempt, total, current?.id, playing, capturing]);
   const sprite = useRef(null),
     screen = useRef(null),
     box = useSize(screen),
@@ -280,9 +287,10 @@ export function Player() {
           )}
         </div>
         {!s.frameReady && !playing && !capturing && !!total ? (
-          <span role="status" className="preview-tag">
-            Loading frame…
-          </span>
+          <div role="status" className="preview-tag">
+            {previewDelayed ? 'Preview unavailable. ' : 'Preparing video frame. '}
+            {previewDelayed && <><Button label="Retry video preview" onClick={s.retryPreview}>Retry</Button><Button onClick={() => s.leave(s.host.onBack)}>Back to clips</Button></>}
+          </div>
         ) : (
           peek && <span className="preview-tag">{peek.change.filter || peek.change.effect}</span>
         )}
@@ -311,7 +319,7 @@ export function Player() {
             size={19}
             filled
             onClick={togglePlay}
-            disabled={!total}
+            disabled={!total || (!s.frameReady && !playing)}
           />
           {!mobile && (
             <Button icon="StepForward" label="Next frame" size={15} onClick={() => seek(timeNow + 1 / 30)} />

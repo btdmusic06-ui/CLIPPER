@@ -2,13 +2,14 @@
 
 import {
   Component,
-  useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, LoaderCircle, RefreshCw } from 'lucide-react';
+import { OpeningWorkspace, type OpeningDetails } from './OpeningWorkspace';
+import workspaceStyles from '../../../../../web/public/workspace.css?raw';
 import type { Account, Capabilities } from '../lib/types';
 import { App } from './App';
 
@@ -25,48 +26,6 @@ export type EditorProps = {
   onOpenSocials?: () => void;
 };
 
-function Status({
-  back,
-  retry,
-  error,
-}: {
-  back: () => void;
-  retry?: () => void;
-  error?: string;
-}) {
-  return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 85,
-        display: 'grid',
-        placeItems: 'center',
-        background: '#191816',
-        color: '#f3eee6',
-        padding: 24,
-      }}
-    >
-      <div className="flex flex-col items-center gap-5 text-center" style={{ maxWidth: 480 }}>
-        {!error && <LoaderCircle className="animate-spin" style={{ color: '#d9cbb6' }} />}
-        <p role={error ? 'alert' : 'status'}>{error || 'Preparing your clip…'}</p>
-        <div className="flex flex-wrap justify-center gap-4 text-sm">
-          <button type="button" className="flex items-center gap-1" onClick={back}>
-            <ChevronLeft size={16} />
-            Back to clips
-          </button>
-          {retry && (
-            <button type="button" className="flex items-center gap-1" onClick={retry}>
-              <RefreshCw size={16} />
-              Retry
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 class Guard extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
   static getDerivedStateFromError() {
@@ -79,25 +38,22 @@ class Guard extends Component<{ children: ReactNode; fallback: ReactNode }, { fa
 
 // The editing surface has its own sizing, color scheme and controls. Keep the main
 // Studio navigation, themes and desktop app isolated from the workspace stylesheet.
-function Surface({ children, pending, failure }: { children: ReactNode; pending: ReactNode; failure: ReactNode }) {
+function Surface({ children, pending }: { children: ReactNode; pending: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [target, setTarget] = useState<HTMLElement | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const host = box.current!;
     const root = host.shadowRoot || host.attachShadow({ mode: 'open' });
-    const css = document.createElement('link'),
-      mount = document.createElement('div');
+    // Bundle the exact existing workspace stylesheet with the lazy editor.
+    // No external stylesheet load event can strand the opening screen.
+    const css = document.createElement('style'), mount = document.createElement('div');
     mount.id = 'root';
-    css.rel = 'stylesheet';
-    css.onload = () => setTarget(mount);
-    css.onerror = () => setFailed(true);
-    css.href = '/workspace.css?v=3';
+    css.textContent = workspaceStyles;
     root.replaceChildren(css, mount);
+    setTarget(mount);
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
-      css.onload = css.onerror = null;
       document.body.style.overflow = previous;
       root.replaceChildren();
     };
@@ -109,7 +65,7 @@ function Surface({ children, pending, failure }: { children: ReactNode; pending:
         data-clipex-workspace="1"
         style={{ position: 'fixed', inset: 0, zIndex: 80, background: '#191816', isolation: 'isolate' }}
       />
-      {failed ? failure : target ? createPortal(children, target) : pending}
+      {target ? createPortal(children, target) : pending}
     </>,
     document.body,
   );
@@ -117,30 +73,21 @@ function Surface({ children, pending, failure }: { children: ReactNode; pending:
 
 export default function Workspace(props: EditorProps) {
   const [attempt, retry] = useState(0);
-  const [index, setIndex] = useState(props.initialClipIndex || 1);
-  const pending = <Status back={props.onBack} />;
-  const fallback = (
-    <Status
-      back={props.onBack}
-      retry={() => retry((i) => i + 1)}
-      error="The editor couldn’t open. Your clips and saved revisions are unchanged. Retry or return to clips."
-    />
-  );
-  const key = [props.account?.creative_owner_id || props.account?.email, props.projectId, index, props.restoreRevision || '', props.initialTool || '', attempt].join(
-    '/',
-  );
+  const clipIndex = props.initialClipIndex || 1;
+  // A new launch of the parent editor must not carry a previous clip selection.
+  const [selection, select] = useState({ project: props.projectId, initial: clipIndex, current: clipIndex });
+  const index = selection.project === props.projectId && selection.initial === clipIndex ? selection.current : clipIndex;
+  const again = () => retry(i => i + 1);
+  const status = (details?: OpeningDetails | null, error?: string) =>
+    <OpeningWorkspace back={props.onBack} retry={again} details={details} error={error} />;
+  const pending = status();
+  const fallback = status(null, "The editor couldn't open. Retry or return to clips.");
+  const key = [props.account?.creative_owner_id || props.account?.email, props.projectId, index, props.restoreRevision || '', props.initialTool || '', attempt].join('/');
   return (
     <Guard key={key} fallback={fallback}>
-      <Surface pending={pending} failure={fallback}>
-        <App
-          {...props}
-          index={index}
-          changeClip={setIndex}
-          pending={pending}
-          onError={(error: string) => (
-            <Status back={props.onBack} retry={() => retry((i) => i + 1)} error={error} />
-          )}
-        />
+      <Surface pending={pending}>
+        <App {...props} index={index} changeClip={(current) => select({ project: props.projectId, initial: clipIndex, current })}
+          pending={pending} onOpening={(details) => status(details)} onError={(error, details) => status(details, error)} />
       </Surface>
     </Guard>
   );
