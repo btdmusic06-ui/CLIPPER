@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import html
+import logging
 import os
 import re
 from contextlib import closing
@@ -21,6 +22,18 @@ _THUMBNAIL_READ_CHUNK = 1024 * 1024
 _PUBLIC_SOCIAL_GET_RE = re.compile(
     r'^(?:/api/social/oauth/(?:' + '|'.join(social_providers.PLATFORMS) + r')/callback|/api/social/media/[A-Za-z0-9._-]+)$'
 )
+
+
+class _OAuthCallbackAccessFilter(logging.Filter):
+    """Uvicorn access records include the request path and query in args[2]."""
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5 and isinstance(args[2], str):
+            path, sep, _query = args[2].partition('?')
+            if sep and (re.fullmatch(r'/api/social/oauth/[^/]+/callback', path)
+                        or path == social_relay.RETURN_PATH or path == '/oauth/authorize'):
+                record.args = (*args[:2], path, *args[3:])
+        return True
 
 
 def is_public_social_request(method: str, path: str) -> bool:
@@ -102,7 +115,7 @@ a{{display:inline-block;padding:10px 16px;border-radius:10px;background:#ececec;
 <body><main><h1><span class="dot"></span>{html.escape(heading)}</h1><p>{html.escape(message)}</p>
 {link}</main></body></html>''',
         status_code=status_code,
-        headers={'Cache-Control': 'no-store', 'Content-Security-Policy': "frame-ancestors 'none'"},
+        headers={'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "frame-ancestors 'none'"},
     )
 
 
@@ -114,6 +127,9 @@ def install(
     current_account: Callable,
     clip_list: Callable,
 ) -> None:
+    access_logger = logging.getLogger('uvicorn.access')
+    if not any(isinstance(f, _OAuthCallbackAccessFilter) for f in access_logger.filters):
+        access_logger.addFilter(_OAuthCallbackAccessFilter())
     social_hub.install(app, db_path=db_path, base_url=_base_url)
 
     def enforce_publishing(account: dict, connection_ids: list[str] | None = None) -> None:

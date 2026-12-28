@@ -15,7 +15,7 @@ export const QUICK_TOUR_STEPS: readonly QuickTourStep[] = [
   {
     id: 'import',
     title: 'Start with a video',
-    description: 'From Home, paste a supported video link or choose Upload to select a video from your device. Choose a recipe if you want, then select Start creating.',
+    description: 'From Home, paste a direct downloadable video-file URL or choose Upload to select a video from your device. Choose a recipe if you want, then select Start creating.',
     previewLabel: 'Clip a link / upload',
     previewControls: ['Upload', 'Recipe', 'Start creating'],
     tip: 'Only use videos you have permission to edit. If link import is unavailable, choose Upload.',
@@ -35,10 +35,10 @@ export const QUICK_TOUR_STEPS: readonly QuickTourStep[] = [
   {
     id: 'edit',
     title: 'Make the clip yours',
-    description: 'In the editor, adjust captions, framing and audio. Use the timeline controls to split or trim your clip, then select Save & Render to generate the finished revision.',
+    description: 'In the editor, adjust captions, framing and audio. Split, trim or reorder the source intervals in Edit order, then use Save & Render to see the finished revision.',
     previewLabel: 'Editor',
     previewControls: ['Captions', 'Framing & reframe', 'Audio', 'Save & Render'],
-    tip: 'Render your changes and check the preview before exporting.',
+    tip: 'Use Original preview when changing source timing. Render your changes before checking the final result.',
     destination: 'projects',
     destinationLabel: 'Open My projects',
   },

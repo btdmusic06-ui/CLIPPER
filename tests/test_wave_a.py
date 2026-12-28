@@ -3,14 +3,10 @@ Uses real FFmpeg, OpenCV, Pillow, SQLite FTS5, and a local HTTP webhook receiver
 """
 from __future__ import annotations
 
-import hashlib
-import hmac
-import http.server
 import io
 import json
 import os
 import subprocess
-import threading
 import time
 from pathlib import Path
 
@@ -186,58 +182,15 @@ def test_api_keys_bearer_scopes_ratelimit_and_webhooks(env, monkeypatch):
     assert rev.status_code == 200 and rev.json()['revoked'] is True
     assert bearer_client.get('/auth/me', headers=h).status_code == 401
 
-    # Local HTTP server for real HMAC webhook verification
-    received: list[dict] = []
-
-    class Handler(http.server.BaseHTTPRequestHandler):
-        def do_POST(self):
-            length = int(self.headers.get('Content-Length', '0'))
-            raw = self.rfile.read(length)
-            received.append({'body': raw, 'headers': dict(self.headers)})
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(b'ok-received')
-
-        def log_message(self, format, *args):
-            pass
-
-    server = http.server.HTTPServer(('127.0.0.1', 0), Handler)
-    port = server.server_address[1]
-    t = threading.Thread(target=server.serve_forever, daemon=True)
-    t.start()
-    try:
-        wh_secret = 'test_secret_hmac_123'
-        wh_resp = client.post(
-            '/api/webhooks',
-            json={'url': f'http://127.0.0.1:{port}/hook', 'events': ['project.completed', 'webhook.test'], 'secret': wh_secret},
-        )
-        assert wh_resp.status_code == 201, wh_resp.text
-        wh_id = wh_resp.json()['id']
-
-        assert len(client.get('/api/webhooks').json()['webhooks']) == 1
-
-        test_deliv = client.post(f'/api/webhooks/{wh_id}/test')
-        assert test_deliv.status_code == 200, test_deliv.text
-        d = test_deliv.json()
-        assert d['success'] is True
-        assert d['status_code'] == 200
-        assert d['response_body'] == 'ok-received'
-        assert len(received) == 1
-
-        # Verify real HMAC-SHA256 signature on received bytes
-        expected_sig = 'sha256=' + hmac.new(wh_secret.encode(), received[0]['body'], hashlib.sha256).hexdigest()
-        got_sig = received[0]['headers'].get('X-Clipper-Signature') or received[0]['headers'].get('x-clipper-signature')
-        assert hmac.compare_digest(expected_sig, got_sig)
-
-        # Verify recorded in SQLite webhook_deliveries
-        owner_id = accounts.overview(api.db_path())[0]['id']
-        logged = api_keys.list_deliveries(api.db_path(), owner_id, webhook_id=wh_id)
-        assert len(logged) == 1 and logged[0]['success'] is True
-
-        assert client.delete(f'/api/webhooks/{wh_id}').status_code == 200
-    finally:
-        server.shutdown()
-        server.server_close()
+    # Outbound webhooks are paused, even if an old localhost-override env flag is set.
+    assert client.post('/api/webhooks',json={'url':'https://example.invalid/hook'}).status_code == 403
+    from test_webhook_pause import seed_legacy_webhook
+    owner_id=accounts.overview(api.db_path())[0]['id']
+    wh_id=seed_legacy_webhook(api.db_path(),owner_id)
+    assert len(client.get('/api/webhooks').json()['webhooks']) == 1
+    assert client.post(f'/api/webhooks/{wh_id}/test').status_code == 403
+    assert api_keys.list_deliveries(api.db_path(),owner_id,webhook_id=wh_id) == []
+    assert client.delete(f'/api/webhooks/{wh_id}').status_code == 200
 
 
 def test_thumbnails_broll_captions_enhance_search_and_catalog(env):

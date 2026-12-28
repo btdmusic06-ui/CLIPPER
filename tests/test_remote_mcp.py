@@ -106,7 +106,8 @@ def test_sign_in_then_use_the_tools(client, env, monkeypatch):  # noqa: F811
     assert notified.status_code == 202
 
     tools = {t['name']: t for t in _rpc(client, token, 'tools/list')['tools']}
-    assert {'search_videos', 'import_video', 'get_project', 'edit_clip', 'get_clips'} <= set(tools)
+    assert {'import_video', 'get_project', 'edit_clip', 'get_clips'} <= set(tools)
+    assert 'search_videos' not in tools
     assert tools['get_clips']['annotations']['readOnlyHint'] is True
 
     project, failed = _tool(client, token, 'get_project', project_id=pid)
@@ -122,9 +123,11 @@ def test_sign_in_then_use_the_tools(client, env, monkeypatch):  # noqa: F811
     downloaded = client.get(urlsplit(edit['download']).path, headers={'Authorization': f'Bearer {token}'})
     assert downloaded.status_code == 200 and downloaded.headers['content-type'].startswith('video/mp4')
 
-    monkeypatch.setattr(ingestion, 'search_videos', lambda q, source: [{'title': q, 'url': 'https://youtu.be/x'}])
+    monkeypatch.setattr(ingestion, '_pinned_connection', lambda *a: pytest.fail('watch URL must not be fetched'))
     found, failed = _tool(client, token, 'search_videos', q='moon')
-    assert not failed and found['results'][0]['title'] == 'moon'
+    assert failed
+    result, failed = _tool(client, token, 'import_video', url='https://youtu.be/abc')
+    assert failed
 
     names = {p['name'] for p in _rpc(client, token, 'prompts/list')['prompts']}
     assert names == {'clip-long-video', 'clean-cut-captions', 'motion-graphics-broll', 'hooks-and-thumbnails'}

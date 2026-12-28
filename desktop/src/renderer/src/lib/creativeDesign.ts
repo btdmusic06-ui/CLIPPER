@@ -77,6 +77,14 @@ export function templateDesign(templateId:string):DesignDocument {
  return doc;
 }
 
+/** Reorder by identity so selection, asset references and existing undo snapshots survive. */
+export function reorderDesignPage(doc:DesignDocument,pageId:string,step:-1|1):DesignDocument {
+ const from=doc.pages.findIndex(p=>p.id===pageId),to=from+step;
+ if(from<0||to<0||to>=doc.pages.length)return doc;
+ const pages=[...doc.pages];
+ [pages[from],pages[to]]=[pages[to]!,pages[from]!];
+ return {...doc,pages};
+}
 export function clonePage(p:DesignPage):DesignPage {return {...p,id:id(),name:p.name+' copy',layers:p.layers.map(layer=>({...layer,id:id()}))};}
 export function changeFormat(doc:DesignDocument,format:DesignFormat):DesignDocument {
  const old=DESIGN_FORMATS[doc.format],next=DESIGN_FORMATS[format];

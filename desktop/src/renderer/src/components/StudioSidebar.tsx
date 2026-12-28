@@ -2,6 +2,7 @@ import { isFreeMode } from '../lib/freeMode';
 import { useEffect, useState } from 'react';
 import {
   ArrowLeftToLine,
+  SlidersHorizontal,
   Captions,
   Eraser,
   MonitorPlay,
@@ -20,6 +21,7 @@ import {
   Clapperboard,
   CreditCard,
   Crown,
+  Download,
   FlaskConical,
   FolderOpen,
   HelpCircle,
@@ -35,6 +37,7 @@ import {
   X,
 } from 'lucide-react';
 import * as api from '../lib/api';
+import { DesktopUpdatePanel } from './DesktopUpdatePanel';
 import type { Account, TeamItem } from '../lib/types';
 
 export type StudioView =
@@ -46,6 +49,7 @@ export type StudioView =
   | 'assets'
   | 'effects'
   | 'calendar'
+  | 'aiSettings'
   | 'analytics'
   | 'socials'
   | 'labs'
@@ -196,6 +200,7 @@ export function StudioSidebar({
         { id: 'creative', label: 'Creative Studio', icon: Layers, targetView: 'creative', dot: true },
         { id: 'faceless', label: 'Faceless video', icon: Clapperboard, targetView: 'faceless' },
         { id: 'brand', label: 'Brand kit', icon: Layers, targetView: 'brand', crown: true, dot: true },
+        ...(desktopBridge ? [{id:'aiSettings', label:'AI settings', icon:SlidersHorizontal, targetView:'aiSettings' as const}] : []),
         { id: 'assets', label: 'Asset library', icon: Library, targetView: 'assets' },
       ],
     },
@@ -376,11 +381,11 @@ export function StudioSidebar({
                       <Crown className="h-3.5 w-3.5" /> Upgrade plan
                     </button>
                   ) : null}
-                  {(!free || !desktopBridge) ? <a
+                  {!free ? <a
                     href="/account/billing"
                     className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.05]"
                   >
-                    <CreditCard className="h-3.5 w-3.5 text-zinc-400" /> {free ? 'Account & security' : 'Manage billing'}
+                    <CreditCard className="h-3.5 w-3.5 text-zinc-400" /> Manage billing
                   </a> : null}
                   {desktopBridge ? (
                     <>
@@ -471,11 +476,11 @@ export function StudioSidebar({
             {wsMenuOpen && account ? (
               <div className="studio-menu absolute left-16 top-20 z-40 w-56 origin-top-left rounded-2xl border border-white/12 bg-layer-2 p-2 shadow-2xl space-y-1">
                 <p className="truncate px-2 py-1 text-xs font-medium text-white">{account.email}</p>
-                {(!free || !desktopBridge) ? <a
+                {!free ? <a
                   href="/account/billing"
                   className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.05]"
                 >
-                  <CreditCard className="h-3.5 w-3.5 text-zinc-400" /> {free ? 'Account & security' : 'Billing'}
+                  <CreditCard className="h-3.5 w-3.5 text-zinc-400" /> Billing
                 </a> : null}
                 <button
                   type="button"
@@ -601,6 +606,11 @@ export function StudioSidebar({
 
         {/* Pinned Bottom Utility Links */}
         <div className="mt-auto space-y-0.5 border-t border-white/[0.05] px-2.5 py-3">
+          {desktopBridge ? (showFull ? <DesktopUpdatePanel /> : (
+            <button type="button" onClick={onToggleCollapse} title="Software updates" aria-label="Expand software update controls" className="grid w-full place-items-center rounded-lg p-2.5 text-zinc-400 hover:bg-white/[0.05] hover:text-white">
+              <Download className="h-4 w-4" />
+            </button>
+          )) : null}
           <button
             type="button"
             title="CLIPEX Labs"

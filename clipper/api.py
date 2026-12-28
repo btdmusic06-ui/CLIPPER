@@ -1,5 +1,11 @@
-import functools, ipaddress, logging
+import functools, hmac, ipaddress, logging
 import io, json, os, time, re, sqlite3, shutil, uuid, math, subprocess, tempfile, threading, zipfile
+
+# Read the Electron launch nonce before importing any runtime/worker modules.
+# It remains in this API process's memory only; never let FFmpeg, models or
+# other child executables inherit it via an environment copy.
+_NATIVE_CLOUD_TOKEN = os.environ.pop('CLIPEX_NATIVE_AI_TOKEN', '')
+
 from contextlib import closing
 from pathlib import Path
 from typing import Literal
@@ -11,8 +17,8 @@ from starlette.concurrency import run_in_threadpool
 
 from clipper import media_env
 from clipper import ingestion, manual_import, editor_assets, editor_media
-from clipper import vision
-from clipper import faceless
+from clipper import cloud_script, vision, provider_routes
+from clipper import faceless, faceless_desk
 from clipper import caption_translate, creative_video, cutout, script_writer, trends, video_tools, voice_studio
 from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, social, social_api, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
 from clipper.engine import candidates
@@ -489,7 +495,7 @@ def _validate_transcript(transcript: str):
         raise HTTPException(422, 'Invalid transcript')
 
 
-def _enqueue_project(media_file: Path | None, *, account: dict, words, query: str, language: str | None = None, target_length: str = 'auto', source_meta: dict | None = None, auto_edit: bool = False, team_id: str | None = None, source_url: str | None = None, caption_mode: CaptionMode = 'auto'):
+def _enqueue_project(media_file: Path | None, *, account: dict, words, query: str, language: str | None = None, target_length: str = 'auto', source_meta: dict | None = None, auto_edit: bool = False, team_id: str | None = None, source_url: str | None = None, caption_mode: CaptionMode = 'auto', manual_import_only: bool = False):
     probe = (source_meta or {}).get('probe') if (source_meta or {}).get('import_kind') == ingestion.DIRECT_IMPORT_KIND else None
     if not isinstance(probe, dict):
         probe = media_env.probe_media(media_file) if media_file else {'duration': (source_meta or {}).get('duration')}
@@ -543,6 +549,7 @@ def _enqueue_project(media_file: Path | None, *, account: dict, words, query: st
             'auto_edit': bool(auto_edit),
             'source_url': source_url,
             'caption_mode': caption_mode,
+            'manual_import_only': bool(manual_import_only),
         }
         (p / 'request.json').write_text(json.dumps(req_payload))
         with closing(db()) as c, c:
@@ -739,7 +746,8 @@ def _complete_manual_import(id, qid, source_probe, transcription_meta, req_data,
     if queue_worker.is_canceled(qdb, qid):
         state(id, 'canceled', 'Canceled by user')
         return
-    reason = 'no_audio' if source_probe.get('has_audio') is False else 'no_speech'
+    reason = ('manual_preference' if transcription_meta.get('engine') == 'manual_by_choice'
+              else 'no_audio' if source_probe.get('has_audio') is False else 'no_speech')
     queue_worker.update_progress(qdb, qid, progress_pct=55, step='manual_editing',
                                  message='Preparing original footage for manual editing without automatic captions')
     t0 = time.perf_counter()
@@ -749,7 +757,7 @@ def _complete_manual_import(id, qid, source_probe, transcription_meta, req_data,
         return
     timings['manual_preview_s'] = round(time.perf_counter() - t0, 3)
     timings['total_s'] = round(time.perf_counter() - started, 3)
-    transcription_meta = {**transcription_meta, 'word_count': 0, 'speech_detected': False,
+    transcription_meta = {**transcription_meta, 'word_count': 0, 'speech_detected': None if reason == 'manual_preference' else False,
                           'reason': reason}
     if req_data.get('auto_edit'):
         manual_info['auto_edit_skipped'] = True
@@ -779,20 +787,18 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         ingestion.validate_saved_source(req_data)
         state(id, 'processing')
         queue_worker.mark_running(qdb, qid, 'Starting video clipping pipeline')
-        if not (p / 'source.mp4').is_file():
-            url = req_data.get('source_url')
-            source_meta = req_data.get('source_meta') if isinstance(req_data.get('source_meta'), dict) else None
-            if url:
-                queue_worker.update_progress(qdb, qid, progress_pct=6, step='downloading', message='Downloading source video')
-                t_dl = time.perf_counter()
-                with tempfile.TemporaryDirectory(dir=p) as tmp:
-                    downloaded, _ = ingestion.download_remote_media(url, Path(tmp), meta=source_meta)
-                    shutil.move(str(downloaded), str(p / 'source.mp4'))
-                timings['download_s'] = round(time.perf_counter() - t_dl, 3)
+        if not (p / 'source.mp4').is_file() and req_data.get('source_url'):
+            # Every admitted direct import stages and verifies its original
+            # before enqueue. A missing/legacy source must not trigger a new
+            # network fetch outside the bounded admission window.
+            raise ingestion.MediaPolicyError('This project needs its original video file. Upload the original file to start a new project.')
         source_probe = manual_import.valid_source(p / 'source.mp4')
         transcription_meta = {'engine': 'provided'}
+        native_routes = provider_routes.read(qdb, _owner_of(id)) if provider_routes.native_enabled() else None
         if words is None:
-            if req_data.get('manual_no_speech_recovery'):
+            if req_data.get('manual_import_only') or (native_routes and native_routes['captions'] == 'manual'):
+                words, transcription_meta = [], {'engine': 'manual_by_choice'}
+            elif req_data.get('manual_no_speech_recovery'):
                 # Existing failed project was explicitly retried from its saved, valid source.
                 words, transcription_meta = [], {'engine': 'manual_recovery'}
             elif source_probe.get('has_audio') is False:
@@ -847,9 +853,11 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         if 0 < total_span < min_d:
             min_d = max(1.0, round(total_span * 0.5, 2))
 
-        semantic = os.environ.get('CLIPPER_SEMANTIC') == '1' and bool(query)
+        # Semantic embedding selection is an operator feature, never an implicit desktop provider.
+        use_reasoning = (native_routes['highlights'] == 'ollama') if native_routes else os.environ.get('CLIPPER_OLLAMA') == '1'
+        semantic = native_routes is None and os.environ.get('CLIPPER_SEMANTIC') == '1' and bool(query)
         clips = []
-        if os.environ.get('CLIPPER_OLLAMA') == '1':
+        if use_reasoning:
             queue_worker.update_progress(qdb, qid, progress_pct=42, step='picking_moments', message='AI is choosing the best moments')
             clips = pick_moments(words, query=query, min_duration=min_d, max_duration=max_d)
             rank(clips, query)  # adds relevance fields; the AI order is kept
@@ -866,7 +874,7 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         timings['pick_s'] = round(time.perf_counter() - t_pick, 3)
         if not clips:
             raise ValueError('No eligible clips')
-        if os.environ.get('CLIPPER_OLLAMA') == '1':
+        if use_reasoning:
             queue_worker.update_progress(qdb, qid, progress_pct=50, step='titling_clips', message='AI is writing clip titles')
             t_titles = time.perf_counter()
             suggest_titles(clips)
@@ -934,7 +942,7 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
             queue_worker.update_progress(qdb, qid, progress_pct=92, step='auto_editing', message='Applying auto-edit pass')
             _auto_edit_first_clip(id, clips[0])
         _complete_project(id, qid, clips)
-    except ingestion.MediaPolicyError as exc:
+    except ingestion.UnsafeURLError as exc:
         state(id, 'needs_source', str(exc))
         queue_worker.mark_needs_source(qdb, qid, str(exc))
     except Exception as exc:
@@ -1091,6 +1099,106 @@ def _sanitize_capabilities_for_public(caps: dict) -> dict:
     return out
 
 
+def _native_settings_owner(request: Request):
+    if not provider_routes.native_enabled():
+        raise HTTPException(404, 'Desktop settings only')
+    if request.headers.get('origin') != 'app://clipper' or request.headers.get('authorization'):
+        raise HTTPException(403, 'Use AI settings inside the desktop app')
+    token = request.cookies.get(COOKIE)
+    account = accounts.session_account(db_path(), token) if token else None
+    if not account:
+        raise HTTPException(401, 'Sign in to your local workspace first')
+    return account['id']
+
+
+@app.get('/api/native/ai-settings')
+def read_native_ai_settings(owner=Depends(_native_settings_owner)):
+    return JSONResponse({'routes': provider_routes.read(db_path(), owner), 'social': provider_routes.social_summary(db_path(), owner)}, headers={'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Origin'})
+
+
+@app.put('/api/native/ai-settings')
+def save_native_ai_settings(body: dict, owner=Depends(_native_settings_owner)):
+    try:
+        routes = provider_routes.save(db_path(), owner, body)
+    except ValueError:
+        raise HTTPException(422, 'Only the listed on-device routes are supported')
+    return JSONResponse(routes, headers={'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Origin'})
+
+
+# The renderer cannot mint the per-launch token added by Electron's app protocol.
+# A public browser, forwarded Origin header, API key or ordinary account cookie
+# alone must never expose the cloud credential store or initiate paid requests.
+def _native_cloud_owner(request: Request):
+    if not provider_routes.native_enabled():
+        raise HTTPException(404, 'Desktop AI providers only')
+    expected = _NATIVE_CLOUD_TOKEN
+    supplied = request.headers.get('x-clipex-native-ai-token', '')
+    if (not re.fullmatch(r'[0-9a-f]{64}', expected) or not re.fullmatch(r'[0-9a-f]{64}', supplied)
+            or not hmac.compare_digest(expected, supplied)
+            or not request.client or request.client.host not in ('127.0.0.1', '::1')
+            or request.url.hostname not in ('127.0.0.1', 'localhost', '::1')
+            or any(request.headers.get(name) for name in ('forwarded','x-forwarded-for','x-forwarded-host','cf-connecting-ip'))):
+        raise HTTPException(403, 'Use AI providers inside your local Windows app')
+    return _native_settings_owner(request)
+
+
+_CLOUD_PRIVATE = {'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Origin'}
+
+
+async def _native_cloud_json(request: Request, maximum: int):
+    # Avoid Pydantic's input-echo validation errors for credential-bearing JSON.
+    data = bytearray()
+    try:
+        if request.headers.get('content-type', '').split(';')[0].strip().lower() != 'application/json':
+            raise ValueError()
+        async for part in request.stream():
+            if len(data) + len(part) > maximum:
+                raise ValueError()
+            data.extend(part)
+        body = json.loads(data)
+        if not isinstance(body, dict):
+            raise ValueError()
+        return body
+    except (ValueError, UnicodeError):
+        raise HTTPException(400, 'Invalid provider settings or request.') from None
+    finally:
+        data.clear()
+
+
+@app.get('/api/native/cloud-ai')
+def native_cloud_status(owner=Depends(_native_cloud_owner)):
+    return JSONResponse(cloud_script.status(db_path(), owner), headers=_CLOUD_PRIVATE)
+
+
+@app.put('/api/native/cloud-ai')
+async def native_cloud_save(request: Request, owner=Depends(_native_cloud_owner)):
+    body = await _native_cloud_json(request, 4096)
+    if set(body) != {'provider', 'model', 'key', 'owner_scope'}:
+        raise HTTPException(400, 'Choose one provider, a model ID and its API key.')
+    if body['owner_scope'] != cloud_script.owner_scope(owner):
+        raise HTTPException(409, 'Your local workspace account changed. Refresh AI settings.')
+    try:
+        value = await run_in_threadpool(cloud_script.save, db_path(), owner, body['provider'], body['model'], body['key'])
+        return JSONResponse(value, headers=_CLOUD_PRIVATE)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except cloud_script.SecretStoreError as exc:
+        raise HTTPException(503, str(exc)) from None
+    finally:
+        body.pop('key', None)
+
+
+@app.delete('/api/native/cloud-ai/{provider}')
+async def native_cloud_remove(provider: str, request: Request, owner=Depends(_native_cloud_owner)):
+    body = await _native_cloud_json(request, 1024)
+    if set(body) != {'owner_scope'} or body['owner_scope'] != cloud_script.owner_scope(owner):
+        raise HTTPException(409, 'Your local workspace account changed. Refresh AI settings.')
+    try:
+        return JSONResponse(cloud_script.remove(db_path(), owner, provider), headers=_CLOUD_PRIVATE)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
 @app.get('/api/capabilities')
 def api_capabilities(request: Request, refresh: int = 0):
     caps = media_env.capabilities(refresh=bool(refresh))
@@ -1103,6 +1211,35 @@ def api_capabilities(request: Request, refresh: int = 0):
     if acct and accounts.is_admin_account(acct):
         return caps
     return _sanitize_capabilities_for_public(caps)
+
+
+def _import_direct_project(url: str, *, account: dict, **kwargs):
+    """Admit and stage one verified direct import on the configured project volume."""
+    try:
+        safe = ingestion.validate_media_url(url)
+        with ingestion.direct_import_admission(account['id']):
+            if accounts.free_mode():
+                # Advisory early check avoids expensive transfers for a full
+                # queue. The final enqueue still holds BEGIN IMMEDIATE and
+                # performs its own authoritative admission check.
+                with closing(db()) as c:
+                    queue_worker.require_free_clip_slot(c, account['id'])
+            ingestion.require_direct_space(ROOT)
+            with tempfile.TemporaryDirectory(prefix='.direct-import-', dir=ROOT) as tmp:
+                downloaded, meta = ingestion.download_remote_media(safe, Path(tmp))
+                ingestion.require_direct_space(ROOT, staged=downloaded.stat().st_size, incoming=0)
+                return _enqueue_project(downloaded, account=account, source_meta=meta, source_url=meta['url'], **kwargs)
+    except (ingestion.DirectImportBusy, queue_worker.QueueCapacityError) as exc:
+        raise HTTPException(429, str(exc)) from exc
+    except ingestion.DirectImportSpace as exc:
+        raise HTTPException(507, str(exc)) from exc
+    except ingestion.UnsafeURLError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(507, 'Could not stage the video on the project data drive. Check available space.') from exc
+    except (ValueError, subprocess.TimeoutExpired) as exc:
+        raise HTTPException(422, _public_error_message(
+            exc, context='url_import', default=ingestion.DIRECT_MEDIA_ONLY)) from exc
 
 
 @app.post('/projects', status_code=202)
@@ -1134,67 +1271,61 @@ def create(
             raise HTTPException(403, 'Viewer role cannot create team projects')
 
     if url and url.strip():
-        try:
-            ingestion.validate_media_url(url.strip())
-        except ingestion.UnsafeURLError as exc:
-            raise HTTPException(422, str(exc))
-        with tempfile.TemporaryDirectory() as tmp:
-            try:
-                downloaded, meta = ingestion.download_remote_media(url.strip(), Path(tmp))
-            except ingestion.UnsafeURLError as exc:
-                raise HTTPException(422, str(exc))
-            except ValueError as exc:
-                raise HTTPException(422, str(exc))
-            return _enqueue_project(
-                downloaded, account=account, words=words, query=query,
-                language=clean_lang, target_length=target_length, source_meta=meta, auto_edit=run_auto_edit, caption_mode=caption_mode,
-            )
+        return _import_direct_project(
+            url.strip(), account=account, words=words, query=query,
+            language=clean_lang, target_length=target_length,
+            auto_edit=run_auto_edit, team_id=clean_team_id, caption_mode=caption_mode,
+        )
 
     if video is None:
         raise HTTPException(422, 'Either video file or URL is required')
 
-    with tempfile.TemporaryDirectory() as tmp:
+    return _stage_local_video(
+        video, account=account, words=words, query=query,
+        language=clean_lang, target_length=target_length, auto_edit=run_auto_edit, team_id=clean_team_id, caption_mode=caption_mode,
+    )
+
+
+def _stage_local_video(video: UploadFile, **enqueue):
+    # Local browser/manual and ordinary desktop file imports share one
+    # authorized staging path, under the configured data volume.
+    try:
+        if enqueue.get('manual_import_only'):
+            ingestion.require_direct_space(ROOT)
+    except ingestion.DirectImportSpace as exc:
+        raise HTTPException(507, str(exc)) from exc
+    with tempfile.TemporaryDirectory(prefix='.local-upload-', dir=ROOT) as tmp:
         suffix = Path(video.filename or '').suffix.lower() or '.mp4'
         upload = Path(tmp) / f'upload{suffix}'
         try:
             with upload.open('wb') as f:
                 size = 0
                 while chunk := video.file.read(1024 * 1024):
-                    size += len(chunk)
-                    if size > ingestion.max_upload_bytes():
+                    if size + len(chunk) > ingestion.max_upload_bytes():
                         raise HTTPException(413, f'Upload exceeds {ingestion.max_upload_bytes() // (1024 * 1024)} MiB')
+                    if enqueue.get('manual_import_only'):
+                        ingestion.require_direct_space(ROOT, staged=size, incoming=len(chunk))
+                    size += len(chunk)
                     f.write(chunk)
             if not size:
                 raise HTTPException(422, 'Empty upload')
             gateway_security.validate_uploaded_media(upload, video.filename)
+        except ingestion.DirectImportSpace as exc:
+            raise HTTPException(507, str(exc)) from exc
         except HTTPException:
             raise
         except Exception:
             raise HTTPException(400, 'Invalid upload')
-        return _enqueue_project(
-            upload, account=account, words=words, query=query,
-            language=clean_lang, target_length=target_length, auto_edit=run_auto_edit, team_id=clean_team_id, caption_mode=caption_mode,
-        )
+        return _enqueue_project(upload, **enqueue)
 
 
 @app.post('/projects/import-url', status_code=202)
 def import_url(body: UrlImportRequest, account: dict = Depends(current_account)):
-    # The actual video file is verified locally before quota is charged or a
-    # project is queued. A webpage extractor must never inspect or download it.
-    try:
-        ingestion.validate_media_url(body.url)
-        with tempfile.TemporaryDirectory() as tmp:
-            downloaded, meta = ingestion.download_remote_media(body.url, Path(tmp))
-            return _enqueue_project(
-                downloaded, account=account, words=None, query=body.query,
-                language=body.language, target_length=body.target_length, source_meta=meta,
-                auto_edit=body.auto_edit, source_url=meta['url'], caption_mode=body.caption_mode,
-            )
-    except ingestion.UnsafeURLError as exc:
-        raise HTTPException(422, str(exc))
-    except (ValueError, subprocess.TimeoutExpired) as exc:
-        raise HTTPException(422, _public_error_message(
-            exc, context='url_import', default=ingestion.DIRECT_MEDIA_ONLY))
+    return _import_direct_project(
+        body.url, account=account, words=None, query=body.query,
+        language=body.language, target_length=body.target_length,
+        auto_edit=body.auto_edit, caption_mode=body.caption_mode,
+    )
 
 
 @app.get('/api/video-search')
@@ -1875,13 +2006,6 @@ class ApiKeyCreateRequest(BaseModel):
     scopes: list[str] = Field(default_factory=lambda: ['read', 'write'], max_length=10)
 
 
-class WebhookCreateRequest(BaseModel):
-    url: str = Field(min_length=8, max_length=2048)
-    events: list[str] = Field(default_factory=lambda: ['project.completed'], max_length=20)
-    secret: str | None = Field(default=None, max_length=128)
-    enabled: bool = True
-
-
 class ThumbnailGenerateRequest(BaseModel):
     headline: str = Field(default='', max_length=140)
     aspect_ratio: Literal['16:9', '9:16', '1:1'] = '16:9'
@@ -1991,22 +2115,9 @@ def webhooks_list(account: dict = Depends(current_account)):
 
 
 @app.post('/api/webhooks', status_code=201)
-def webhooks_create(body: WebhookCreateRequest, account: dict = Depends(current_account)):
-    auth.enforce_feature(account, 'api_keys')
-    try:
-        created = api_keys.create_webhook(
-            db_path(), account['id'], body.url, events=body.events, secret=body.secret, enabled=body.enabled
-        )
-    except (ValueError, ingestion.UnsafeURLError) as exc:
-        raise HTTPException(422, str(exc))
-    try:
-        teams.log_audit(
-            db_path(), account['id'], 'webhook.created', 'webhook', created['id'],
-            {'events': created.get('events', []), 'enabled': bool(created.get('enabled', True))},
-        )
-    except Exception:
-        pass
-    return created
+def webhooks_create(account: dict = Depends(current_account)):
+    # No request body or signing secret is accepted or stored.
+    raise HTTPException(403, api_keys.WEBHOOKS_PAUSED)
 
 
 @app.delete('/api/webhooks/{webhook_id}')
@@ -2022,15 +2133,8 @@ def webhooks_delete(webhook_id: str, account: dict = Depends(current_account)):
 
 @app.post('/api/webhooks/{webhook_id}/test')
 def webhooks_test(webhook_id: str, account: dict = Depends(current_account)):
-    wh = api_keys.get_webhook(db_path(), account['id'], webhook_id)
-    if not wh:
-        raise HTTPException(404, 'Webhook not found')
-    return api_keys.deliver_webhook(
-        db_path(),
-        wh,
-        'webhook.test',
-        {'webhook_id': webhook_id, 'account_id': account['id'], 'message': 'CLIPPER webhook test delivery'},
-    )
+    # Do not fetch a subscription (even for owners) or attempt delivery.
+    raise HTTPException(403, api_keys.WEBHOOKS_PAUSED)
 
 
 # --- 2. Thumbnail Generator ---
@@ -3260,31 +3364,101 @@ class FacelessJobRequest(BaseModel):
     hook: str = Field(default='', max_length=180)
     script: str = Field(default='', max_length=4000)
     theme: str = Field(default='electric_cyber', max_length=40)
-    voice: str = Field(default='en-US-AndrewNeural', max_length=64)
+    voice: str = Field(default='local:captions', max_length=64)
     caption_style: str = Field(default='karaoke', max_length=32)
     captions_enabled: bool = True
     highlight_color: str = Field(default='', max_length=16)
     aspect_ratio: Literal['9:16', '16:9', '1:1'] = '9:16'
-    ambient_music: bool = True
-    visual_mode: Literal['ai_scenes', 'ai_motion'] = 'ai_scenes'
+    ambient_music: bool = False
+    visual_mode: Literal['ai_scenes', 'ai_motion', 'owned_stills'] = 'ai_scenes'
     engine: str = Field(default='ffmpeg', max_length=24)
     template: str = Field(default='', max_length=64)
+    scene_visuals: list[str] = Field(default_factory=list, max_length=16)
+    visual_anchor: str = Field(default='', max_length=220)
 
 
 class ScriptDraftRequest(BaseModel):
-    description: str = Field(min_length=1, max_length=1000)
+    scene_count: int | None = Field(default=None, ge=3, le=6)
+    description: str = Field(min_length=1, max_length=4000)
     seconds: int | None = Field(default=None, ge=5, le=600)
+    style: str = Field(default='story', max_length=24)
+    tone: str = Field(default='gripping', max_length=24)
+    language: str = Field(default='English', max_length=40)
+    mode: Literal['generate', 'rewrite'] = 'generate'
 
 
 @app.post('/api/faceless/script-drafts', status_code=202)
 def api_script_draft_start(body: ScriptDraftRequest, account: dict = Depends(current_account)):
-    """Have the local AI model write a hook and script from a plain description."""
+    """Write or improve a cohesive scene-by-scene storyline for a faceless video."""
     try:
-        return script_writer.start(account['id'], body.description, body.seconds)
+        opts = script_writer.normalize_options(
+            style=body.style, tone=body.tone, language=body.language, mode=body.mode,
+        )
+        if body.scene_count is not None:
+            return script_writer.start(account['id'], body.description, body.seconds, scene_count=body.scene_count, **opts)
+        if (opts['style'], opts['tone'], opts['language'], opts['mode']) == ('story', 'gripping', 'English', 'generate'):
+            return script_writer.start(account['id'], body.description, body.seconds)
+        return script_writer.start(account['id'], body.description, body.seconds, **opts)
     except script_writer.Busy as exc:
         raise HTTPException(429, str(exc))
     except ValueError as exc:
         raise HTTPException(422, str(exc))
+
+
+@app.post('/api/native/cloud-ai/script-drafts', status_code=202)
+async def native_cloud_draft(request: Request, owner=Depends(_native_cloud_owner)):
+    body = await _native_cloud_json(request, 24000)
+    if not {'provider', 'model', 'consent', 'description', 'owner_scope'} <= set(body) <= {
+        'provider', 'model', 'consent', 'description', 'owner_scope', 'seconds', 'style', 'tone', 'language', 'mode', 'scene_count'
+    } or body.pop('consent') is not True:
+        raise HTTPException(422, 'Confirm the selected provider, model and possible cost for this request.')
+    if body.pop('owner_scope') != cloud_script.owner_scope(owner):
+        raise HTTPException(409, 'Your local workspace account changed. Refresh AI settings.')
+    try:
+        # Keep the selected model fixed from review through the outbound call.
+        provider = cloud_script.provider_id(body.pop('provider'))
+        model = cloud_script.model_id(provider, body.pop('model'))
+        options = ScriptDraftRequest.model_validate(body)
+    except ValueError:
+        raise HTTPException(422, 'Choose an available text provider/model and valid storyboard settings.') from None
+    qdb = db_path()
+    try:
+        revision = cloud_script.revision_for(qdb, owner, provider, model)
+    except cloud_script.CloudError as exc:
+        raise HTTPException(409, str(exc)) from None
+    opts = script_writer.normalize_options(style=options.style, tone=options.tone, language=options.language, mode=options.mode)
+
+    def ask(description, seconds):
+        prompt = script_writer.prompt_for(description, seconds, **opts, scene_count=options.scene_count)
+        # One external request only. No fallback or automatic repair retries.
+        raw = cloud_script.generate(qdb, owner, provider, model, revision, prompt)
+        result = script_writer.parse(raw, seconds, style=opts['style'], tone=opts['tone'], language=opts['language'])
+        wanted = options.scene_count or script_writer.scene_count_for(seconds)
+        if (not result or not result.get('visual_anchor') or len(result.get('scenes') or []) != wanted
+                or any(not item.get('visual') for item in result['scenes'])):
+            raise cloud_script.CloudError('The provider did not return a complete storyboard. No script was applied; no retry was sent.')
+        return result, f'{cloud_script.PROVIDERS[provider]["label"]}: {model}'
+
+    def runner(job_id):
+        threading.Thread(target=script_writer.run_job, args=(job_id,), kwargs={'ask': ask},
+                         name=f'native-script-{job_id[:8]}', daemon=True).start()
+
+    try:
+        item = script_writer.start(owner, options.description, options.seconds, **opts,
+                                   scene_count=options.scene_count, runner=runner, private_native=True)
+        return JSONResponse(item, status_code=202, headers=_CLOUD_PRIVATE)
+    except script_writer.Busy as exc:
+        raise HTTPException(429, str(exc)) from None
+    except ValueError:
+        raise HTTPException(422, 'Choose valid storyboard length and options.') from None
+
+
+@app.get('/api/native/cloud-ai/script-drafts/{job_id}')
+def native_cloud_get(job_id: str, owner=Depends(_native_cloud_owner)):
+    try:
+        return JSONResponse(script_writer.get_job(owner, job_id, private_native=True), headers=_CLOUD_PRIVATE)
+    except KeyError:
+        raise HTTPException(404, 'That storyboard draft was not found.') from None
 
 
 @app.get('/api/faceless/script-drafts/{job_id}')
@@ -3293,6 +3467,30 @@ def api_script_draft_get(job_id: str, account: dict = Depends(current_account)):
         return script_writer.get_job(account['id'], job_id)
     except KeyError:
         raise HTTPException(404, 'That script was not found. Drafts are kept for an hour.')
+
+
+class FacelessPictureRequest(BaseModel):
+    prompt: str = Field(min_length=4, max_length=600)
+    shape: Literal['9:16', '1:1', '16:9'] = '9:16'
+
+
+@app.get('/api/faceless/picture/status')
+def api_faceless_picture_status(account: dict = Depends(current_account)):
+    return faceless_desk.picture_status(faceless._resolve_worker_python(), faceless._resolve_hf_home())
+
+
+@app.post('/api/faceless/picture')
+def api_faceless_picture(body: FacelessPictureRequest, account: dict = Depends(current_account)):
+    try:
+        image = faceless_desk.render_picture(faceless._resolve_worker_python(), faceless._resolve_hf_home(),
+                                            ROOT, body.prompt, body.shape)
+    except BlockingIOError as exc:
+        raise HTTPException(429, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    return Response(image, media_type='image/png', headers={'Cache-Control': 'private, no-store'})
 
 
 @app.get('/api/faceless/options')
@@ -3324,10 +3522,29 @@ def api_faceless_create(body: FacelessJobRequest, account: dict = Depends(curren
             visual_mode=body.visual_mode,
             engine=body.engine,
             template=body.template,
+            scene_visuals=body.scene_visuals,
+            visual_anchor=body.visual_anchor,
             run_async=True,
         )
     except ValueError as exc:
         raise HTTPException(422, str(exc))
+
+
+@app.post('/api/faceless/imported-jobs', status_code=202)
+def api_faceless_imported(story: str = Form(..., max_length=16000), photos: list[UploadFile] = File(...),
+                          account: dict = Depends(current_account)):
+    if not 1 <= len(photos) <= 6:
+        raise HTTPException(422, 'Choose one to six pictures.')
+    try:
+        body = FacelessJobRequest.model_validate_json(story)
+        if body.visual_mode != 'owned_stills' or body.engine != 'ffmpeg' or len(body.scene_visuals) != len(photos):
+            raise ValueError('Each storyboard shot needs one picture in My own pictures mode.')
+        media = [faceless_desk.normalized_still(f.file.read(6 * 1024**2 + 1)) for f in photos]
+        fields = body.model_dump()
+        fields['ambient_music'] = False
+        return faceless.create_job(db_path(), ROOT, account['id'], **fields, imported_images=media)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @app.get('/api/faceless/jobs/{job_id}')
@@ -3481,6 +3698,7 @@ def api_delete_account(body: DeleteAccountRequest, response: Response, account: 
     qdb = db_path()
     with creative_video.account_deletion(qdb, ROOT, aid):
         social.forget_owner(qdb, aid)
+        cloud_script.erase_owner(qdb, aid)
         with closing(db()) as c:
             pids = [r[0] for r in c.execute('SELECT id FROM jobs WHERE owner=?', (aid,))]
         for pid in pids:
@@ -3646,7 +3864,7 @@ def api_retry_job(job_id: str, account: dict = Depends(current_account)):
                 raise ingestion.MediaPolicyError(existing.get('error') or ingestion.DIRECT_MEDIA_ONLY)
             if req_file and req_file.is_file():
                 ingestion.validate_saved_source(json.loads(req_file.read_text()))
-        except ingestion.MediaPolicyError as exc:
+        except ingestion.UnsafeURLError as exc:
             if pid:
                 state(pid, 'needs_source', str(exc))
             queue_worker.mark_needs_source(db_path(), job_id, str(exc))

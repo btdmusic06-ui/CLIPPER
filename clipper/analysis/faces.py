@@ -1,6 +1,7 @@
 """InsightFace + ONNX Runtime face detection with OpenCV fallback signaling."""
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 _APP = None
@@ -23,11 +24,17 @@ def _load_app():
     if _APP_ERROR:
         return None
     try:
+        # FaceAnalysis auto-downloads a model pack when the directory does not
+        # exist. The desktop editor must never do that on a tracking request.
+        model_root = Path.home() / '.insightface'
+        if not (model_root / 'models' / 'buffalo_l' / 'det_10g.onnx').is_file():
+            _APP_ERROR = 'Local InsightFace detector is not installed'
+            return None
         import insightface
         # Only boxes are used. The other models in the pack (landmarks, age,
         # recognition) made each frame several times slower.
         app = insightface.app.FaceAnalysis(
-            name='buffalo_l', providers=['CPUExecutionProvider'], allowed_modules=['detection'],
+            name='buffalo_l', root=str(model_root), providers=['CPUExecutionProvider'], allowed_modules=['detection'],
         )
         app.prepare(ctx_id=-1, det_size=(640, 640))
         _APP = app

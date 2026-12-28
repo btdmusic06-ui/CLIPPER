@@ -159,7 +159,6 @@ interface HistorySnapshot {
 export function Editor({
   projectId,
   initialClipIndex = 1,
-  restoreRevision,
   caps,
   account = null,
   onBack,
@@ -169,7 +168,6 @@ export function Editor({
 }: {
   projectId: string;
   initialClipIndex?: number;
-  restoreRevision?: string;
   caps: Capabilities | null;
   account?: Account | null;
   onBack: () => void;
@@ -1213,12 +1211,7 @@ export function Editor({
   }
 
   const clipRevs = revisions.filter((r) => Number(r.spec?.index) === clipIndex);
-  // The website can open a specific historical edit from its project media bin.
-  // Never substitute the newest draft if that particular revision is unavailable.
-  const requestedRevision = clipIndex === initialClipIndex ? restoreRevision : undefined;
-  const savedRevision = requestedRevision
-    ? clipRevs.find((rev) => rev.revision === requestedRevision)
-    : clipRevs[0];
+  const savedRevision=clipRevs[0];
   const restoreSavedEdit=()=>{
     if(!clip||!savedRevision||rendering)return;
     const enhanced=hasEnhancedMedia(savedRevision.spec.editor_draft??savedRevision.spec);
@@ -3149,12 +3142,7 @@ export function Editor({
           {mediaDraft?<MediaSequenceTimeline draft={mediaDraft} assets={editorAssets} clip={clip} playhead={mediaPlayhead} onPlayhead={setMediaPlayhead} disabled={rendering} blocked={mediaRenderError} onCommit={setMediaSequence} onReset={()=>{if(!rendering){pushHistory();setMediaDraft(null);setMediaPlayhead(0);setStatus('Returned to source-only edit. Undo restores mixed media.');}}} onPreview={()=>void openMediaPreview()} previewReady={mediaSupported&&!captionPreviewBusy} onMediaBin={()=>openLeftTool('media')} zoom={zoom}/>:<OutputSequenceStrip parts={segments} lower={clip.start} upper={clip.end} frames={frames} selected={selectedTrack==='video'?selectedSegment:-1} disabled={rendering} onSelect={selectSegment} onMove={moveSelected}/>}
           <div className="pro-source-heading">
             <div><strong>{mediaDraft?'Original source reference':'Source trim'}</strong><span className={'pro-track-status '+(selectedTrack==='audio'?'voice':'video')}>{selectedTrack==='video'?'Video selected':'Voice selected'}</span><small>{sourcePreview?(sourceClockReady?'Original source clock':'Source timing unavailable'):renderedCurrent?'Rendered preview':'Older preview'}</small></div>
-            <div>
-              {!sourceClockReady&&<button type="button" disabled={rendering||captionPreviewBusy} onClick={()=>returnToSource(segments[selectedSegment]?.start??clip.start)}>Return to source</button>}
-              {manualAudioEdits&&<button type="button" disabled={rendering} onClick={resetSourceAudio}>Reset voice</button>}
-              {savedRevision&&<button type="button" disabled={rendering} onClick={restoreSavedEdit}>Restore saved edit{requestedRevision ? ' · '+shortId(requestedRevision) : ''}</button>}
-              {requestedRevision&&!savedRevision&&<span role="status">Selected edit unavailable</span>}
-            </div>
+            <div>{!sourceClockReady&&<button type="button" disabled={rendering||captionPreviewBusy} onClick={()=>returnToSource(segments[selectedSegment]?.start??clip.start)}>Return to source</button>}{manualAudioEdits&&<button type="button" disabled={rendering} onClick={resetSourceAudio}>Reset voice</button>}{savedRevision&&<button type="button" disabled={rendering} onClick={restoreSavedEdit}>Restore saved edit</button>}</div>
           </div>
           <TimelineTracks lower={clip.start} upper={clip.end} current={clip.start+current} sourceReady={sourceClockReady} videoParts={segments} audioParts={audioRegions} frames={frames} peaks={peaks} selectedTrack={selectedTrack} selectedVideo={selectedSegment} selectedAudio={selectedAudioRegion} audioEditable={audioRegionsEditable} videoEditable={!mediaDraft} audioMuted={audio.mute} disabled={rendering} zoom={zoom} captionStyle={brand.style} captionItems={timelineCaptionItems} captionMode={!addsCaptions?'preserved':timelineCaptionItems.length?'generated':'none'} onCaptionSelect={()=>openLeftTool('transcript')} broll={brollOn?{start:brollStart,end:brollEnd}:null} onSelect={selectTimelinePart} onSeek={seekSource} onDragStart={selectTimelinePart} onPreviewSeek={previewDraftAt} onTrim={commitTrackTrim}/>
           <div className="pro-timeline-footer">

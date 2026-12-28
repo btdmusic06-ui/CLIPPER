@@ -4,6 +4,7 @@ import { makeCaptions, inspectVideo, revisionAsset, prepareRevisionRestore } fro
 import { storeRevisionDraft } from './drafts';
 import { nativeParts, checkRevision, checkDirectExport, verifyDirectCapture, renderRevision, prepareLocalDownloadBlob } from './revision';
 import * as api from '../lib/api';
+import { makeFramingTake } from './framingTake.mjs';
 import {
   uid,
   templates,
@@ -114,7 +115,7 @@ export function useStudioState(narrow, session, host) {
   const [peek, preview] = useState(null),
     [capturing, recording] = useState(null),
     [progress, tick] = useState(0);
-  const [frameReady, setFrameReady] = useState(false);
+  const [frameReady, setFrameReady] = useState(false), [previewAttempt, setPreviewAttempt] = useState(0);
   const [savedPresets, setPresets] = useState(session.presets),
     [favorites, setFavorites] = useState(session.favorites);
   const [picker, setPicker] = useState(null),
@@ -254,12 +255,21 @@ export function useStudioState(narrow, session, host) {
     if (running.current) start.current = performance.now() - n * 1000;
     if (!running.current) refresh();
   }, []);
+  function retryPreview() {
+    if (exporter.current || capturing) return;
+    pause();
+    for (const id of mix.current.players.keys()) mix.current.drop(id);
+    setFrameReady(false);
+    setPreviewAttempt(n => n + 1);
+    refresh();
+  }
   function togglePlay() {
     if (running.current) {
       pause();
       return;
     }
     if (document.hidden) return;
+    if (!frameReady) return toast('Wait for a verified video frame or retry the preview.');
     if (!duration(proj.current)) return toast('Add a clip to play the timeline');
     preview(null);
     try {
@@ -729,6 +739,28 @@ export function useStudioState(narrow, session, host) {
       captionBusy(false);
     }
   }
+  const sourceFrameLock = useRef(false);
+  const [framingPending, setFramingPending] = useState(false);
+  async function saveFramingTake(c, mode) {
+    if (sourceFrameLock.current) return;
+    sourceFrameLock.current = true;
+    setFramingPending(true);
+    try {
+      const result = await makeFramingTake(api, session, c, mode);
+      if (!active.current) return;
+      const asset = revisionAsset(session.pid, result);
+      asset.sourceFraming = true;
+      asset.name = (mode === 'split' ? 'Two-person split' : 'Speaker focus') + ' · ' + asset.name;
+      setAssets(old => ({...old, [asset.id]:asset}));
+      dialog({type:'asset', id:asset.id});
+      toast('Portrait revision saved. Your timeline is unchanged.');
+    } catch (e) {
+      if (active.current) toast(e.message || 'Framing failed. Your timeline is unchanged.');
+    } finally {
+      sourceFrameLock.current = false;
+      if (active.current) setFramingPending(false);
+    }
+  }
   function manualCaption() {
     const at = Math.min(timeRef.current, Math.max(0, total - 0.25));
     const capStyle = project.captions?.style || 'Subtitle Classic';
@@ -939,6 +971,7 @@ export function useStudioState(narrow, session, host) {
   }
   async function startExport(optionsOrHeight) {
     if (capturing || exporter.current) return;
+    if (!frameReady) return setExportError('Wait for a verified video frame or retry the preview before exporting.');
     const opts =
       typeof optionsOrHeight === 'object' && optionsOrHeight !== null
         ? optionsOrHeight
@@ -1193,6 +1226,8 @@ export function useStudioState(narrow, session, host) {
     host,
     ...draft,
     manualCaption,
+    saveFramingTake,
+    framingPending,
     busyCaptions,
     exportError,
     completed,
@@ -1248,7 +1283,7 @@ export function useStudioState(narrow, session, host) {
     restoreRevision,
     restoringRevision,
     addDub,
-    frameReady,
+    frameReady, retryPreview, previewAttempt,
     undo,
     redo,
     canUndo: !!history.current.past.length,

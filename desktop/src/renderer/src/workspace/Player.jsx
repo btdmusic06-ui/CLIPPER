@@ -63,6 +63,13 @@ export function Player() {
       addMedia,
       putTemplate,
     } = s;
+  const [previewDelayed, setPreviewDelayed] = useState(false);
+  useEffect(() => {
+    setPreviewDelayed(false);
+    if (s.frameReady || !total || playing || capturing) return;
+    const timer = setTimeout(() => setPreviewDelayed(true), 8000);
+    return () => clearTimeout(timer);
+  }, [s.frameReady, s.previewAttempt, total, current?.id, playing, capturing]);
   const sprite = useRef(null),
     screen = useRef(null),
     box = useSize(screen),
@@ -280,9 +287,10 @@ export function Player() {
           )}
         </div>
         {!s.frameReady && !playing && !capturing && !!total ? (
-          <span role="status" className="preview-tag">
-            Loading frame…
-          </span>
+          <div role="status" className="preview-tag">
+            {previewDelayed ? 'Preview unavailable. ' : 'Preparing video frame. '}
+            {previewDelayed && <><Button label="Retry video preview" onClick={s.retryPreview}>Retry</Button><Button onClick={() => s.leave(s.host.onBack)}>Back to clips</Button></>}
+          </div>
         ) : (
           peek && <span className="preview-tag">{peek.change.filter || peek.change.effect}</span>
         )}
@@ -311,7 +319,7 @@ export function Player() {
             size={19}
             filled
             onClick={togglePlay}
-            disabled={!total}
+            disabled={!total || (!s.frameReady && !playing)}
           />
           {!mobile && (
             <Button icon="StepForward" label="Next frame" size={15} onClick={() => seek(timeNow + 1 / 30)} />
@@ -450,6 +458,9 @@ function AssetModal({ id, close }) {
       ) : (
         <audio ref={media} src={a.src} controls />
       )}
+      {a.revision && (a.sourceFraming || a.revisionSpec?.reframe?.require_detected) && (
+        <a className="button subtle full" href={a.src} download={filename(a.name) + '.mp4'}>Download this portrait MP4</a>
+      )}
       {a.revision && (
         <>
           <p className="note">
@@ -479,7 +490,7 @@ function AssetModal({ id, close }) {
   );
 }
 function RevisionActions({ close }) {
-  const { completed, saveState } = useStudio();
+  const { completed, saveState, host } = useStudio();
   return (
     <>
       <p>
@@ -491,14 +502,14 @@ function RevisionActions({ close }) {
       <a className="button primary full" href={completed.download} download>
         Download MP4
       </a>
-      <div className="row gap8">
+      {!host?.localBrowser && <div className="row gap8">
         <Button className="subtle grow" icon="Send" onClick={() => close('immediate')}>
           Publish
         </Button>
         <Button className="subtle grow" icon="CalendarDays" onClick={() => close('scheduled')}>
           Schedule
         </Button>
-      </div>
+      </div>}
       <Button onClick={() => close(null)} className="full">
         Done
       </Button>
@@ -639,7 +650,7 @@ function Export({ close, srt }) {
     return [r.id, r.label + (d ? ' · ' + d.width + '×' + d.height : '')];
   });
 
-  if (publishing && completed?.revision)
+  if (publishing && completed?.revision && !host?.localBrowser)
     return createPortal(
       <div className="studio-ui" style={{ position: 'fixed', inset: 0, zIndex: 90 }}>
         <SocialPublishModal
@@ -816,35 +827,56 @@ function Export({ close, srt }) {
 }
 function Dubbing({ close }) {
   const { session, addDub } = useStudio();
-  const [lang, setLang] = useState('es'), [script, setScript] = useState('');
+  const supported = session.dubLanguages;
+  const codes = Object.keys(supported || {}).sort();
+  const label = (code) => { try { return new Intl.DisplayNames(['en'],{type:'language'}).of(code) || code; } catch { return code; } };
+  const [lang, setLang] = useState(codes.includes('es') ? 'es' : (codes[0] || 'en'));
+  const [mode, setMode] = useState('script'), [script, setScript] = useState('');
+  const [mix, setMix] = useState('-18'), [burn, setBurn] = useState(false);
   const [items, setItems] = useState([]), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [preview, setPreview] = useState(null);
   const valid = useRef(true);
+  const transcript = (session.source?.words || []).map(w => w.text?.trim()).filter(Boolean).join(' ');
+  const ready = !!session.dubbingReady && (!supported || !!supported[lang]);
+  const canGenerate = ready && !busy && (mode === 'script' ? !!script.trim() : !!transcript);
   useEffect(() => {
     valid.current = true;
     api.listClipDubs(session.pid,session.index).then((d) => { if(valid.current) setItems(d); })
       .catch(() => {});
     return () => { valid.current = false; };
-  }, []);
+  }, [session.pid, session.index]);
   const generate = async () => {
-    if (!session.dubbingReady || busy) return;
+    if (!canGenerate) return;
     setBusy(true); setError('');
     try {
-      await api.dubClip(session.pid, session.index, {
-        target_language: lang, translated_text: script.trim() || null, burn_captions: false,
+      const d = await api.dubClip(session.pid, session.index, {
+        target_language: lang, translated_text: mode === 'script' ? script.trim() : null,
+        duck_original_db: Number(mix), burn_captions: burn,
       });
-      const d = await api.listClipDubs(session.pid, session.index);
-      if (valid.current) setItems(d);
+      if (valid.current) {
+        setItems(prev=>[d,...prev.filter(item=>item.id!==d.id)]); setPreview(d.id);
+      }
     } catch(e) { if(valid.current) setError(e.message || 'Dubbing could not finish.'); }
     finally { if(valid.current) setBusy(false); }
   };
   return <Modal title="AI video dubbing" close={close} block={busy}>
-    <p className="note">Generate a dubbed copy of the original project clip, then add it to this timeline. Your existing edit stays unchanged.</p>
-    <Select label="Target language" options={[[ 'es','Spanish' ],['fr','French'],['de','German'],['pt','Portuguese'],['it','Italian']]} value={lang} set={setLang} />
-    <label className="choice"><span>Translated script (optional)</span><textarea rows={3} value={script} maxLength={5000} onChange={(e)=>setScript(e.target.value)} placeholder="Enter your translation, or use the engine's translation if available."/></label>
-    {!session.dubbingReady && <p className="note">The dubbing engine is unavailable. Saved dubs can still be reused.</p>}
+    <p className="note">Make a voiced copy of the original source clip. Preview it before adding it; your timeline is unchanged.</p>
+    <Select label="Voice language" options={(codes.length ? codes : ['en','es','fr','de','pt','it']).map(k=>[k,label(k)])} value={lang} set={setLang} disabled={busy || !ready}/>
+    {!!supported?.[lang] && <p className="note">Installed voice: {supported[lang].voice.replace(/^windows:/,'')}. Only installed voice languages are shown.</p>}
+    <Select label="Script source" options={[[ 'script','My script' ],['auto','Translate the clip transcript with local Ollama']]} value={mode} set={setMode} disabled={busy}/>
+    {mode === 'script' ? <>
+      <label className="choice"><span>Script in the voice language</span><textarea rows={3} value={script} maxLength={5000} disabled={busy} onChange={(e)=>setScript(e.target.value)} placeholder="Type the words you want spoken."/></label>
+      {transcript.length>0 && transcript.length<=5000 && <Button className="subtle" disabled={busy} onClick={()=>setScript(transcript)}>Use original words (no translation)</Button>}
+    </> : <p className="note">{transcript ? 'Needs an installed local Ollama text model. The transcript stays on this computer.' : 'No transcript is available. Choose My script instead.'}</p>}
+    <Select label="Original audio" options={[[ '-80','Mute original audio' ],['-24','Quiet (-24 dB)'],['-18','Balanced (-18 dB)'],['-9','Louder (-9 dB)']]} value={mix} set={setMix} disabled={busy}/>
+    <label className="choice"><span><input type="checkbox" checked={burn} disabled={busy} onChange={(e)=>setBurn(e.target.checked)}/> Burn script captions (estimated timing)</span></label>
+    {burn && <p className="note">This adds text to the picture. Leave it off if the source already has subtitles.</p>}
+    {!ready && <p className="note">No suitable offline voice is ready. Install a matching system voice or eSpeak, then restart the engine. Saved dubs can still be reused.</p>}
     {error && <p role="alert">{error}</p>}
-    <Button className="primary full" disabled={!session.dubbingReady || busy} onClick={generate}>{busy ? 'Generating dub…' : 'Generate dubbed MP4'}</Button>
+    <Button className="primary full" disabled={!canGenerate} onClick={generate}>{busy ? 'Generating dub…' : 'Generate dubbed MP4'}</Button>
+    {preview && <video aria-label="Dub preview" controls playsInline preload="metadata" style={{width:'100%',maxHeight:200}} src={api.dubDownloadUrl(session.pid,preview)} />}
     {items.map((d)=><div className="row gap8" key={d.id}><strong>{String(d.target_language).toUpperCase()}</strong>
+      <Button className="subtle" onClick={()=>setPreview(d.id)}>Preview</Button>
       <a className="button subtle" href={api.dubDownloadUrl(session.pid,d.id)} download>Download MP4</a>
       <Button className="subtle" onClick={()=>addDub(d)}>Add dubbed clip</Button></div>)}
   </Modal>;
@@ -942,14 +974,14 @@ function Voice({ close }) {
   );
 }
 export function Dialogs() {
-  const { modal, dialog, project, updateProject, chooseTab } = useStudio();
+  const { modal, dialog, project, session, updateProject, chooseTab, host } = useStudio();
   const close = () => dialog(null);
   if (!modal) return null;
   if (modal.type === 'template') return <TemplateModal name={modal.name} close={close} />;
   if (modal.type === 'asset') return <AssetModal id={modal.id} close={close} />;
   if (modal === 'export' || modal === 'srt') return <Export close={close} srt={modal === 'srt'} />;
-  if (modal === 'voice') return <Voice close={close} />;
-  if (modal === 'dub') return <Dubbing close={close} />;
+  if (modal === 'voice' && !host?.localBrowser) return <Voice close={close} />;
+  if (modal === 'dub' && !host?.localBrowser) return <Dubbing key={session.pid + ':' + session.index} close={close} />;
   if (modal === 'ratio')
     return (
       <Modal title="Aspect ratio" close={close}>

@@ -108,6 +108,8 @@ export interface EngineFlag {
 }
 
 export interface Capabilities {
+  tts?: EngineFlag & { engine?: string | null; voices?: string[]; languages?: Record<string, { engine: string; voice: string }> };
+  wave_b?: { ai_video_dubbing?: 'ready' | 'unavailable'; [feature: string]: string | undefined };
   ffmpeg: EngineFlag & { libass?: boolean; afftdn?: boolean; loudnorm?: boolean; version?: string };
   ffprobe: EngineFlag;
   nvenc: { available: boolean; compiled?: boolean; encoder?: string };
@@ -146,6 +148,7 @@ export interface Capabilities {
     ollama_scoring: boolean;
     speaker_diarization: boolean;
     face_reframe: boolean;
+    source_framing_revision_v1?: boolean;
     active_speaker_reframe: boolean;
     reframe_modes: string[];
     audio_cleanup: boolean;
@@ -441,6 +444,12 @@ export interface DubItem {
   clip_index: number;
   target_language: string;
   voice?: string;
+  tts_engine?: string;
+  translation_engine?: string;
+  speech_tempo?: number;
+  caption_timing?: 'estimated' | 'none';
+  duck_original_db?: number;
+  burn_captions?: boolean;
   download?: string;
   created_at?: string;
 }
@@ -504,14 +513,36 @@ export interface TrendStatus {
   max_runs_per_hour: number;
 }
 
+export interface ScriptDraftScene {
+  role: string;
+  narration: string;
+  visual: string;
+}
+
 export interface ScriptDraft {
   id: string;
   description: string;
   seconds: number;
+  story_style?: string;
+  tone?: string;
+  language?: string;
+  mode?: 'generate' | 'rewrite';
   status: 'working' | 'done' | 'error';
   error: string | null;
   model: string | null;
-  result: { title: string; hook: string; script: string; seconds: number; words: number; estimated_seconds: number } | null;
+  result: {
+    title: string;
+    hook: string;
+    script: string;
+    visual_anchor?: string;
+    scenes?: ScriptDraftScene[];
+    story_style?: string;
+    tone?: string;
+    language?: string;
+    seconds: number;
+    words: number;
+    estimated_seconds: number;
+  } | null;
 }
 
 export interface GalleryItem {
@@ -611,7 +642,6 @@ export interface OpenMotionStyle {
   default_ratio: '9:16' | '16:9' | '1:1' | '4:5';
   default_platform: string;
   caption_style: string;
-  captions_enabled?: boolean;
   color_grade: string;
   transition: string;
   default_primary: string;
@@ -776,7 +806,7 @@ export interface RenderEnginesStatus {
   engines: Record<RenderEngineId, RenderEngineMeta>;
 }
 
-export type FacelessVisualModeId = 'ai_scenes' | 'ai_motion';
+export type FacelessVisualModeId = 'ai_scenes' | 'ai_motion' | 'owned_stills';
 
 export interface FacelessVisualMode {
   id: FacelessVisualModeId;
@@ -791,6 +821,7 @@ export interface FacelessOptions {
   available: boolean;
   tts_primary: string | null;
   tts_fallback: string | null;
+  neural_voice?: { available: boolean; reason: string; timing: 'estimated' | 'whisper-if-matched' };
   nvenc: boolean;
   visual_modes?: FacelessVisualMode[];
   default_visual_mode?: FacelessVisualModeId;
@@ -816,6 +847,7 @@ export interface FacelessJob {
   theme: string;
   voice: string;
   caption_style: string;
+  captions_enabled?: boolean;
   highlight_color: string;
   aspect_ratio: '9:16' | '16:9' | '1:1';
   ambient_music: boolean;
@@ -879,6 +911,10 @@ export interface SocialPlatformsResponse {
     env_configured: boolean;
   };
   public_media_ready: boolean;
+  redirect_base_source?: 'env' | 'public_url' | 'stable_desktop_port' | 'ephemeral_desktop_port' | 'request_origin';
+  redirect_uri_ephemeral?: boolean;
+  desktop_env_path?: string;
+  desktop_env_loaded?: string[];
 }
 
 export interface SocialAccount {

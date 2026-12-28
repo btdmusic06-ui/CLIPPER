@@ -178,7 +178,7 @@ function Speed({ c }) {
   );
 }
 function Transform({ c }) {
-  const { patch, transform, keyframe, timeNow, openPanel, pickMedia, assets, seek, choose } = useStudio();
+  const { patch, transform, keyframe, timeNow, openPanel, pickMedia, assets, seek, choose, saveFramingTake, framingPending, session } = useStudio();
   const { x, y, scale, rotate } = c,
     isVideo = c.kind === 'video';
   const u = phase(c.points, local(c, timeNow)),
@@ -209,6 +209,13 @@ function Transform({ c }) {
       )}
       {tracking ? (
         <Group name="Motion tracking">
+          {c.asset === 'source' && session?.aligned && session.features?.source_framing_revision_v1 && (
+            <>
+              <p className="note">Save a new 9:16 MP4 from the original source at this trim. Speaker focus estimates mouth movement. Split needs two visible faces. Timeline layers and effects stay in your draft.</p>
+              <Button className="subtle full" disabled={framingPending} onClick={() => saveFramingTake(c, 'auto')}>{framingPending ? 'Preparing portrait…' : 'Save speaker-focus revision'}</Button>
+              <Button className="subtle full" disabled={framingPending} onClick={() => saveFramingTake(c, 'split')}>Save two-person split revision</Button>
+            </>
+          )}
           <p className="note">Add a horizontal pan, then adjust the keyframes to follow your subject.</p>
           <Button
             className="subtle full"
@@ -1289,7 +1296,7 @@ function Details() {
   );
 }
 export function Inspector() {
-  const { sel: c, project, panel, openPanel, choose, patch, mobile, sheet } = useStudio();
+  const { sel: c, project, panel, openPanel, choose, patch, mobile, sheet, host } = useStudio();
   const body = useRef();
   useEffect(() => {
     if (body.current) body.current.scrollTop = 0;
@@ -1301,7 +1308,7 @@ export function Inspector() {
     ? isAudio
       ? ['Basic', 'Voice changer', 'Speed']
       : isText
-        ? [...(c.kind === 'caption' ? ['Captions'] : []), 'Text', 'Animation', 'Text to speech']
+        ? [...(c.kind === 'caption' ? ['Captions'] : []), 'Text', 'Animation', ...(host?.localBrowser ? [] : ['Text to speech'])]
         : c.kind === 'sticker'
           ? ['Sticker', 'Animation']
           : isTrack

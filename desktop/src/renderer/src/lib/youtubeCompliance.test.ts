@@ -62,6 +62,9 @@ describe('YouTube upload compliance', () => {
     expect(recordingExportGuide('https://media.example.org/recording.mp4')).toBeNull();
     expect(directMediaImportError('https://www.twitch.tv/videos/123')).not.toBeNull();
   });
+  it.each(['https://instagram.com/reel/a','https://vimeo.com/1','https://video.twimg.com/video.mp4','https://fb.watch/a','https://x.com/user/status/a'])('rejects other watch and playback hosts %s', url => {
+    expect(directMediaImportError(url)).not.toBeNull();
+  });
   it('presents the official linked upload notice', () => {
     const html = renderToStaticMarkup(createElement(YouTubePublishNotice));
     expect(html).toContain('youtube.com/t/terms');

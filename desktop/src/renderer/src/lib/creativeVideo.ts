@@ -1,6 +1,8 @@
 import * as api from './api';
-import { exportDesignPage, missingImages, type DesignDocument } from './creativeDesign';
-export type CreativeVideoSettings={aspect_ratio:'9:16'|'1:1'|'16:9';motion:CreativeMotion;transition:'cut'|'crossfade';fit:'cover'|'contain';seconds_per_photo:number};
+import { exportDesignPage, missingImages, type DesignDocument, type DesignFormat } from './creativeDesign';
+export const DESIGN_VIDEO_ASPECT={story:'9:16',portrait:'4:5',square:'1:1',landscape:'16:9'} as const satisfies Record<DesignFormat,string>;
+export type CreativeVideoAspect=typeof DESIGN_VIDEO_ASPECT[DesignFormat];
+export type CreativeVideoSettings={aspect_ratio:CreativeVideoAspect;motion:CreativeMotion;transition:'cut'|'crossfade';fit:'cover'|'contain';seconds_per_photo:number};
 export type CreativeMotion='none'|'zoom_in'|'zoom_out'|'pan_left'|'pan_right'|'slide_reveal'|'floating_card'|'perspective_reveal';
 export type MotionPreset={id:CreativeMotion;label:string;kind:'2D'|'2.5D look';description:string};
 export const MOTION_PRESETS:readonly MotionPreset[]=[
@@ -13,7 +15,15 @@ export const MOTION_PRESETS:readonly MotionPreset[]=[
  {id:'floating_card',label:'Floating card',kind:'2.5D look',description:'A rounded, shadowed page drifts above a separately moving backdrop.'},
  {id:'perspective_reveal',label:'Perspective reveal',kind:'2.5D look',description:'A tilted page smoothly settles flat over a moving backdrop.'},
 ];
-export type CreativeVideoStatus={available:boolean;motions?:unknown;motion_presets?:unknown;motion_preview?:unknown};
+export type CreativeVideoStatus={available:boolean;aspect_ratios?:unknown;motions?:unknown;motion_presets?:unknown;motion_preview?:unknown};
+/** Never promise a ratio a legacy or unavailable engine cannot output. */
+export function supportedVideoAspects(status:CreativeVideoStatus):CreativeVideoAspect[] {
+ if(status.available!==true)return [];
+ if(status.aspect_ratios===undefined)return ['9:16','1:1','16:9'];
+ if(!Array.isArray(status.aspect_ratios))return [];
+ const advertised=new Set(status.aspect_ratios.map(row=>row?.id));
+ return Object.values(DESIGN_VIDEO_ASPECT).filter(r=>advertised.has(r));
+}
 export function supportedMotionPresets(status:CreativeVideoStatus):MotionPreset[]{
  if(status.available!==true)return [];
  const ids=Array.isArray(status.motions)?status.motions:MOTION_PRESETS.slice(0,5).map(p=>p.id);

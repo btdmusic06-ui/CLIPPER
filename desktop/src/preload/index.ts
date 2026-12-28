@@ -1,10 +1,20 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { ClipperBridge, IpcEventName, IpcEvents } from '@shared/ipc';
 
-const EVENTS: ReadonlyArray<IpcEventName> = ['engine:status', 'app:notice'];
+const EVENTS: ReadonlyArray<IpcEventName> = ['engine:status', 'app:notice', 'app:update-status'];
 
 const bridge: ClipperBridge = {
+  assistantReview: {
+    start: clips => ipcRenderer.invoke('review:start', clips),
+    status: () => ipcRenderer.invoke('review:status'),
+    pair: (code, approve) => ipcRenderer.invoke('review:pair',code,approve),
+    decide: (id, approve) => ipcRenderer.invoke('review:decide',id,approve),
+    stop: () => ipcRenderer.invoke('review:stop'),
+  },
   info: () => ipcRenderer.invoke('app:info'),
+  updateStatus: () => ipcRenderer.invoke('app:update-status'),
+  checkForUpdates: () => ipcRenderer.invoke('app:update-check'),
+  installUpdate: () => ipcRenderer.invoke('app:update-install'),
   prefs: () => ipcRenderer.invoke('app:prefs'),
   setPrefs: (next) => ipcRenderer.invoke('app:set-prefs', next),
   openDataDir: () => ipcRenderer.invoke('app:open-data-dir'),
@@ -15,6 +25,7 @@ const bridge: ClipperBridge = {
   pickFile: (kind) => ipcRenderer.invoke('dialog:pick-file', kind),
   readPickedFile: (path) => ipcRenderer.invoke('fs:read-picked', path),
   openExternal: (url) => ipcRenderer.invoke('shell:open-external', url),
+  translate: (texts, target) => ipcRenderer.invoke('i18n:translate', texts, target),
   effects: {
     write: (request, bytes) => ipcRenderer.invoke('effects:write', request, bytes),
     begin: (request) => ipcRenderer.invoke('effects:begin', request),

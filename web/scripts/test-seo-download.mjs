@@ -128,7 +128,7 @@ test('getLatestRelease uses latest.yml without touching GitHub API for redirects
   assert(isAllowedReleaseUrl(info.setupUrl));
 });
 
-test('getLatestRelease does not attach stale v1.0.33 checksum when newer version comes from latest.yml and API is rate-limited', async () => {
+test('getLatestRelease does not attach stale fallback checksum when another version comes from latest.yml and API is rate-limited', async () => {
   const newerYml = SAMPLE_LATEST_YML.replaceAll('1.0.33', '1.0.34');
   const fakeFetch = async (url) => {
     if (String(url) === LATEST_YML_URL) return new Response(newerYml, { status: 200 });
@@ -145,14 +145,16 @@ test('getLatestRelease does not attach stale v1.0.33 checksum when newer version
   assert.equal(info.portableUrl, null);
 });
 
-test('getLatestRelease falls back cleanly to verified v1.0.33 (never v1.0.5) when offline', async () => {
+test('getLatestRelease falls back cleanly to verified v1.0.38 (never v1.0.5) when offline', async () => {
   const failingFetch = async () => {
     throw new Error('network down');
   };
   const info = await getLatestRelease({ fetchImpl: failingFetch, includeApiDetails: true });
   assert.equal(info.source, 'fallback');
   assert.equal(info.version, FALLBACK_RELEASE.version);
-  assert.equal(info.version, '1.0.33');
+  assert.equal(info.version, '1.0.38');
+  assert.equal(info.setupSha256, '428ee698d74d5b848a8af03ad8a3cc7133ed59420ba063a93ae0ab23ab13fcd1');
+  assert.equal(info.portableSha256, 'be9a34dfa32cde63e18c2c2901b8b783c016a75da1a7166d1ec8ffb393897bb0');
   assert(!info.setupUrl.includes('v1.0.5'));
   assert(isAllowedReleaseUrl(info.setupUrl));
 });

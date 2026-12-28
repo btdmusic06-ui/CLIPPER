@@ -29,7 +29,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageOps, UnidentifiedImageError
 from clipper import catalog, media_env, watermark
 
 log = logging.getLogger(__name__)
-ASPECTS = {'9:16': (1080, 1920), '1:1': (1080, 1080), '16:9': (1920, 1080)}
+ASPECTS = {'9:16': (1080, 1920), '4:5': (1080, 1350), '1:1': (1080, 1080), '16:9': (1920, 1080)}
 BASIC_MOTIONS = ('none', 'zoom_in', 'zoom_out', 'pan_left', 'pan_right')
 LAYERED_MOTIONS = ('slide_reveal', 'floating_card', 'perspective_reveal')
 MOTIONS = (*BASIC_MOTIONS, *LAYERED_MOTIONS)

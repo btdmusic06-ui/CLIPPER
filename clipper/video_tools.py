@@ -42,7 +42,7 @@ STRENGTHS = ('gentle', 'strong')
 SLOW_FACTORS = (2, 4)
 ASPECTS = {'9:16': (1080, 1920), '1:1': (1080, 1080), '4:5': (1080, 1350), '16:9': (1920, 1080)}
 FITS = ('blur', 'crop', 'bars')
-BACKGROUNDS = ('transparent', 'green', 'white', 'blur')
+BACKGROUNDS = ('transparent', 'green', 'white', 'blur', 'solid')
 BACKGROUND_COLOURS = {'green': (0, 177, 64), 'white': (255, 255, 255)}
 OUTPUT_FPS = 30
 MAX_SIDE = 1920
@@ -112,7 +112,12 @@ def normalize_options(tool: str, raw: Any) -> dict[str, Any]:
         return {'aspect': aspect, 'fit': fit}
     background = str(raw.get('background') or 'transparent')
     if background not in BACKGROUNDS:
-        raise ValueError('Choose a transparent, green, white or blurred background.')
+        raise ValueError('Choose a transparent, green, white, blurred or solid colour background.')
+    if background == 'solid':
+        colour = raw.get('colour')
+        if not isinstance(colour, str) or not re.fullmatch(r'#[0-9A-Fa-f]{6}', colour):
+            raise ValueError('Choose a solid background colour in #RRGGBB format.')
+        return {'background': background, 'colour': colour.upper()}
     return {'background': background}
 
 
@@ -546,12 +551,16 @@ def _slow_motion(job: dict[str, Any], folder: Path) -> Path:
     width, height = int(probe.get('width') or 0), int(probe.get('height') or 0)
     if width and height and max(width, height) > MAX_SIDE:
         filters.append('scale={}:{}'.format(*_fit_within(width, height, MAX_SIDE)))
-    filters.append(f'setpts={factor}*PTS')
+    # minterpolate needs future frames. Without a hold at the end it silently
+    # discards the last two source-frame intervals (most noticeable on low-FPS
+    # clips). Output is bounded by the validated source duration, not by padding.
+    target_seconds = float(job['duration']) * factor
+    filters.extend(['tpad=stop_mode=clone:stop=-1', f'setpts={factor}*(PTS-STARTPTS)'])
     if options['smooth']:
         filters.append(f'minterpolate=fps={OUTPUT_FPS}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1')
     else:
         filters.append(f'fps={OUTPUT_FPS}')
-    filters.append('format=yuv420p')
+    filters.extend([f'trim=duration={target_seconds:.6f}', 'format=yuv420p'])
     args = ['-i', source, '-vf', ','.join(filters), '-map', '0:v:0']
     if options['keep_audio'] and probe.get('has_audio'):
         args += ['-map', '0:a:0', '-af', ','.join(['atempo=0.5'] * (1 if factor == 2 else 2)), *_aac()]
@@ -608,7 +617,22 @@ def frame_mask(session: Any, input_name: str, rgb: np.ndarray) -> np.ndarray:
     return np.asarray(mask, dtype=np.float32) / 255.0
 
 
-def compose_frame(rgb: np.ndarray, alpha: np.ndarray, background: str) -> np.ndarray:
+def stabilize_mask(current: np.ndarray, previous: np.ndarray | None) -> np.ndarray:
+    """Dampen small edge fluctuations, never retain a silhouette that moved or disappeared.
+
+    Values are mask confidences in [0, 1]. Keep history on nearly static edges but
+    reduce its weight quadratically; confident foreground/background flips use the
+    current frame alone. This is intentionally local so a moving hand need not reset
+    unrelated stationary edges.
+    """
+    if previous is None:
+        return current
+    delta = previous - current
+    weight = MASK_SMOOTHING * np.square(np.maximum(0.0, 1.0 - np.abs(delta) / 0.25))
+    return current + weight * delta
+
+
+def compose_frame(rgb: np.ndarray, alpha: np.ndarray, background: str, colour: str | None = None) -> np.ndarray:
     """Put the cut-out subject on the chosen background. Transparent frames come back as RGBA."""
     if background == 'transparent':
         return np.dstack([rgb, np.clip(alpha * 255.0 + 0.5, 0, 255).astype(np.uint8)])
@@ -620,7 +644,11 @@ def compose_frame(rgb: np.ndarray, alpha: np.ndarray, background: str) -> np.nda
         behind = np.asarray(small.filter(ImageFilter.GaussianBlur(4)).resize((width, height), Image.BILINEAR), dtype=np.float32)
     else:
         behind = np.empty(rgb.shape, dtype=np.float32)
-        behind[...] = BACKGROUND_COLOURS[background]
+        if background == 'solid':
+            # Only normalize_options' six hexadecimal digits reach this branch.
+            behind[...] = tuple(bytes.fromhex((colour or '').removeprefix('#')))
+        else:
+            behind[...] = BACKGROUND_COLOURS[background]
     weight = alpha[..., None]
     mixed = rgb.astype(np.float32) * weight + behind * (1.0 - weight)
     return np.clip(mixed + 0.5, 0, 255).astype(np.uint8)
@@ -684,15 +712,13 @@ def _remove_background(job: dict[str, Any], folder: Path) -> Path:
                 if raw is None:
                     break
                 rgb = np.frombuffer(raw, dtype=np.uint8).reshape(height, width, 3)
-                alpha = frame_mask(session, input_name, rgb)
-                if previous is not None:
-                    alpha = alpha * (1.0 - MASK_SMOOTHING) + previous * MASK_SMOOTHING
+                alpha = stabilize_mask(frame_mask(session, input_name, rgb), previous)
                 previous = alpha
-                writer.stdin.write(compose_frame(rgb, alpha, background).tobytes())
+                writer.stdin.write(compose_frame(rgb, alpha, background, job['options'].get('colour')).tobytes())
                 done += 1
                 _set(job, progress=min(0.98, done / expected), message=f'Removing the background… frame {done} of about {expected}')
             writer.stdin.close()
-            reader.wait()
+            read_code = reader.wait()
             code = writer.wait()
         except (BrokenPipeError, OSError) as exc:
             if job['cancel']:
@@ -701,15 +727,14 @@ def _remove_background(job: dict[str, Any], folder: Path) -> Path:
             raise RuntimeError(_last_error(log)) from exc
         finally:
             _kill(reader)
-            if job['cancel']:
-                _kill(writer)
+            _kill(writer)
             with _lock:
                 job['procs'] = []
     if job['cancel']:
         raise Cancelled()
     if done == 0:
         raise RuntimeError('CLIPEX could not read any frames from this video.')
-    if code != 0 or not out.is_file():
+    if read_code != 0 or code != 0 or not out.is_file():
         raise RuntimeError(_last_error(log))
     return out
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import atexit
+import errno
 import http.client
 import ipaddress
 import json
@@ -15,12 +16,14 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse, urljoin
 
-from clipper import media_env
+from clipper import media_env, net
 
 LOG = logging.getLogger(__name__)
 
@@ -65,17 +68,7 @@ class UnsafeURLError(ValueError):
 
 
 def _is_ip_blocked(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
-        ip_obj = ip_obj.ipv4_mapped
-    return bool(
-        ip_obj.is_private
-        or ip_obj.is_loopback
-        or ip_obj.is_link_local
-        or ip_obj.is_multicast
-        or ip_obj.is_reserved
-        or ip_obj.is_unspecified
-        or not ip_obj.is_global
-    )
+    return not net.is_public_address(str(ip_obj))
 
 
 def validate_public_url(url: str, *, resolve_dns: bool = True) -> str:
@@ -88,14 +81,20 @@ def validate_public_url(url: str, *, resolve_dns: bool = True) -> str:
     if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
         raise UnsafeURLError('URL contains control characters')
 
-    parsed = urlparse(cleaned)
+    try:
+        parsed = urlparse(cleaned)
+        port = parsed.port
+    except ValueError as exc:
+        raise UnsafeURLError('Invalid media URL or port') from exc
     if parsed.scheme.lower() not in ('http', 'https'):
         raise UnsafeURLError('Only http and https URLs are allowed')
-    if parsed.username or parsed.password:
+    if parsed.username is not None or parsed.password is not None:
         raise UnsafeURLError('URLs with embedded credentials are not allowed')
     host = (parsed.hostname or '').strip().lower().rstrip('.')
     if not host:
         raise UnsafeURLError('URL is missing a hostname')
+    if any(c in host for c in ('%', chr(92))):
+        raise UnsafeURLError('Invalid media hostname')
     if host in _BLOCKED_EXACT_HOSTS or any(host.endswith(suf) for suf in _BLOCKED_HOST_SUFFIXES):
         raise UnsafeURLError(f'Blocked internal or loopback host: {host}')
 
@@ -148,7 +147,64 @@ DIRECT_MEDIA_ONLY = (
 )
 DIRECT_IMPORT_KIND = 'direct-video-file'
 MAX_REDIRECTS = 5
-DOWNLOAD_TIMEOUT_S = 1800.0
+# Leave time for the bounded local probe and project enqueue before MCP's
+# 120-second HTTP timeout. For large/slow transfers, upload the original file.
+DOWNLOAD_TIMEOUT_S = 75.0
+PROCESSING_HEADROOM = 512 * 1024 * 1024
+DIRECT_IMPORT_CAPACITY = 1
+_DIRECT_IMPORT_LOCK = threading.Lock()
+_DIRECT_IMPORT_OWNERS: set[str] = set()
+
+
+class DirectImportBusy(ValueError):
+    """The bounded direct import capacity is occupied."""
+
+
+class DirectImportSpace(ValueError):
+    """The storage volume cannot safely stage and process this video."""
+
+
+@contextmanager
+def direct_import_admission(owner: str):
+    # The supported engine runs one process. Do not occupy a worker waiting
+    # for another transfer; keep the gate through verification AND enqueue.
+    with _DIRECT_IMPORT_LOCK:
+        if owner in _DIRECT_IMPORT_OWNERS:
+            raise DirectImportBusy('You already have a direct video import running. Wait for it or upload a local file.')
+        if len(_DIRECT_IMPORT_OWNERS) >= DIRECT_IMPORT_CAPACITY:
+            raise DirectImportBusy('Direct video import is busy. Wait for it or upload a local file.')
+        _DIRECT_IMPORT_OWNERS.add(owner)
+    try:
+        yield
+    finally:
+        with _DIRECT_IMPORT_LOCK:
+            _DIRECT_IMPORT_OWNERS.discard(owner)
+
+
+def require_direct_space(path: Path, staged: int = 0, incoming: int = 1) -> None:
+    """Maintain space for the imminent write, source-sized processing and final reserve."""
+    needed = PROCESSING_HEADROOM + incoming + 2 * (staged + incoming)
+    try:
+        free = shutil.disk_usage(path).free
+    except OSError as exc:
+        raise DirectImportSpace('Cannot check project data storage. Upload later after checking available space.') from exc
+    if free < needed:
+        raise DirectImportSpace('Not enough processing disk space. Free some space before importing.')
+
+
+def _seconds_left(deadline: float) -> float:
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise MediaPolicyError('Direct download timed out. Upload the original file instead.')
+    return left
+
+
+def _interrupt_socket(sock) -> None:
+    try:
+        sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+
 
 # This guard is scoped to media ingestion, NOT Google/YouTube's authorized
 # OAuth, channel metadata or video upload APIs.
@@ -165,6 +221,11 @@ _KICK_DOMAINS = ('kick.com', 'kickcdn.com', 'kickcdn.net')
 _TIKTOK_DOMAINS = (
     'tiktok.com', 'tiktokv.com', 'tiktokv.us', 'tiktokv.eu', 'tiktokcdn.com',
     'tiktokcdn-us.com', 'tiktokcdn-eu.com', 'tiktokcdn.net', 'musical.ly', 'muscdn.com',
+)
+_OTHER_PLATFORM_DOMAINS = (
+    'instagram.com', 'cdninstagram.com', 'facebook.com', 'fb.watch', 'fbcdn.net',
+    'vimeo.com', 'vimeocdn.com', 'x.com', 'twitter.com', 'twimg.com',
+    'rumble.com', 'dailymotion.com', 'dai.ly', 'dmcdn.net', 'loom.com',
 )
 _ALLOWED_VIDEO_TYPES = frozenset({
     'video/mp4', 'video/quicktime', 'video/webm', 'video/x-matroska',
@@ -191,6 +252,8 @@ def _check_media_host(host: str) -> None:
         raise MediaPolicyError(KICK_MEDIA_DISABLED)
     if any(h == d or h.endswith('.' + d) for d in _TIKTOK_DOMAINS):
         raise MediaPolicyError(TIKTOK_MEDIA_DISABLED)
+    if any(h == d or h.endswith('.' + d) for d in _OTHER_PLATFORM_DOMAINS):
+        raise MediaPolicyError(DIRECT_MEDIA_ONLY)
 
 
 def validate_media_url(url: str, *, resolve_dns: bool = False) -> str:
@@ -244,12 +307,25 @@ def _pinned_connection(safe: str):
     return conn
 
 
-def _open_direct_video(url: str):
+def _open_direct_video(url: str, *, deadline: float, check_space: Any):
     """Return a live HTTP response. Do not fetch a rejected redirect destination."""
     current = validate_media_url(url)
     for _ in range(MAX_REDIRECTS + 1):
+        _seconds_left(deadline)
+        check_space()
         conn = _pinned_connection(current)
+        resp = None
+        timer = None
         try:
+            # Close the connected socket at the absolute transfer deadline,
+            # even if a server dribbles headers/body without going idle.
+            if isinstance(conn, http.client.HTTPConnection):
+                conn.timeout = min(15.0, _seconds_left(deadline))
+                conn.connect()
+                timer = threading.Timer(_seconds_left(deadline), _interrupt_socket, args=(conn.sock,))
+                timer.daemon = True
+                timer.start()
+            _seconds_left(deadline)
             parsed = urlparse(current)
             target = parsed.path or '/'
             if parsed.params:
@@ -263,6 +339,8 @@ def _open_direct_video(url: str):
                 'Connection': 'close',
             })
             resp = conn.getresponse()
+            _seconds_left(deadline)
+            check_space()
             if resp.status in (301, 302, 303, 307, 308):
                 location = resp.getheader('Location')
                 if not location:
@@ -270,6 +348,8 @@ def _open_direct_video(url: str):
                 # Same validation is repeated for all redirects, including relative
                 # URLs and destinations obtained from originally non-YouTube hosts.
                 current = validate_media_url(urljoin(current, location))
+                if timer is not None:
+                    timer.cancel()
                 resp.close()
                 conn.close()
                 continue
@@ -284,8 +364,12 @@ def _open_direct_video(url: str):
             content_location = resp.getheader('Content-Location')
             if content_location:
                 validate_media_url(urljoin(current, content_location))
-            return conn, resp
+            return conn, resp, timer
         except BaseException:
+            if timer is not None:
+                timer.cancel()
+            if resp is not None:
+                resp.close()
             conn.close()
             raise
     raise MediaPolicyError('Media link exceeded the redirect limit. ' + DIRECT_MEDIA_ONLY)
@@ -301,7 +385,7 @@ def _video_file_extension(header: bytes) -> str:
     raise MediaPolicyError(DIRECT_MEDIA_ONLY)
 
 
-def download_remote_media(url: str, dest_dir: Path, *, meta: dict[str, Any] | None = None) -> tuple[Path, dict[str, Any]]:
+def download_remote_media(url: str, dest_dir: Path, *, meta: dict[str, Any] | None = None, on_progress: Any = None) -> tuple[Path, dict[str, Any]]:
     """Download only a direct, validated video response; never run a page extractor."""
     safe = validate_media_url(url)
     # Legacy cached metadata is NOT authority to fetch a different destination.
@@ -313,15 +397,17 @@ def download_remote_media(url: str, dest_dir: Path, *, meta: dict[str, Any] | No
             raise MediaPolicyError(YOUTUBE_MEDIA_DISABLED)
     limit = max_upload_bytes()
     dest_dir.mkdir(parents=True, exist_ok=True)
+    require_direct_space(dest_dir)
     part = dest_dir / 'direct-video.part'
     final = None
     conn = None
     resp = None
+    timer = None
     owns_part = False
     owns_final = False
     deadline = time.monotonic() + DOWNLOAD_TIMEOUT_S
     try:
-        conn, resp = _open_direct_video(safe)
+        conn, resp, timer = _open_direct_video(safe, deadline=deadline, check_space=lambda: require_direct_space(dest_dir))
         length = resp.getheader('Content-Length')
         if length is not None:
             try:
@@ -331,7 +417,19 @@ def download_remote_media(url: str, dest_dir: Path, *, meta: dict[str, Any] | No
                 if isinstance(exc, MediaPolicyError):
                     raise
                 raise MediaPolicyError(DIRECT_MEDIA_ONLY) from exc
-        head = resp.read(min(64, limit + 1))
+        if length is not None:
+            require_direct_space(dest_dir, incoming=int(length))
+        # read1 returns promptly after a socket read; retain the absolute
+        # deadline and avoid unbounded buffering for unknown body sizes.
+        read = getattr(resp, 'read1', resp.read)
+        head = b''
+        while len(head) < min(64, limit + 1):
+            _seconds_left(deadline)
+            chunk = read(min(64, limit + 1) - len(head))
+            if not chunk:
+                break
+            head += chunk
+        _seconds_left(deadline)
         ext = _video_file_extension(head)
         final = dest_dir / ('downloaded' + ext)
         if final.exists():
@@ -339,19 +437,35 @@ def download_remote_media(url: str, dest_dir: Path, *, meta: dict[str, Any] | No
         total = len(head)
         if total > limit:
             raise MediaPolicyError('Downloaded video exceeds the permitted file size.')
+        require_direct_space(dest_dir, incoming=total)
         with part.open('xb') as f:
             owns_part = True
             f.write(head)
+            require_direct_space(dest_dir, staged=total, incoming=0)
             while True:
-                if time.monotonic() > deadline:
-                    raise MediaPolicyError('Direct download timed out. Upload the video file instead.')
-                chunk = resp.read(min(1024 * 1024, limit - total + 1))
+                _seconds_left(deadline)
+                # Recheck at every chunk, including while the size is unknown.
+                require_direct_space(dest_dir, staged=total, incoming=0)
+                chunk = read(min(1024 * 1024, limit - total + 1))
+                _seconds_left(deadline)
                 if not chunk:
                     break
                 total += len(chunk)
                 if total > limit:
                     raise MediaPolicyError('Downloaded video exceeds the permitted file size.')
+                require_direct_space(dest_dir, staged=total-len(chunk), incoming=len(chunk))
                 f.write(chunk)
+                require_direct_space(dest_dir, staged=total, incoming=0)
+                if on_progress and length is not None:
+                    on_progress(min(1.0, total / int(length)), 'Downloading verified file')
+        if length is not None and total != int(length):
+            raise MediaPolicyError('The direct download was incomplete. Upload the original file instead.')
+        # Stop the network deadline before probing a finished local file.
+        _seconds_left(deadline)
+        if timer is not None:
+            timer.cancel()
+            timer = None
+        require_direct_space(dest_dir, staged=total, incoming=0)
         part.rename(final)
         owns_part = False
         owns_final = True
@@ -370,12 +484,18 @@ def download_remote_media(url: str, dest_dir: Path, *, meta: dict[str, Any] | No
     except (OSError, http.client.HTTPException, ssl.SSLError) as exc:
         if owns_final and final and final.is_file():
             final.unlink()
+        if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
+            raise DirectImportSpace('Not enough processing disk space. Free some space before importing.') from exc
+        if time.monotonic() >= deadline:
+            raise MediaPolicyError('Direct download timed out. Upload the original file instead.') from exc
         raise MediaPolicyError('Direct video download failed. ' + DIRECT_MEDIA_ONLY) from exc
     except Exception:
         if owns_final and final and final.is_file():
             final.unlink()
         raise
     finally:
+        if timer is not None:
+            timer.cancel()
         if resp is not None:
             resp.close()
         if conn is not None:
@@ -386,9 +506,14 @@ def download_remote_media(url: str, dest_dir: Path, *, meta: dict[str, Any] | No
 
 def inspect_remote_media(url: str) -> dict[str, Any]:
     """Compatibility helper: inspect a local copy of a verified direct video file."""
-    with tempfile.TemporaryDirectory() as tmp:
-        _, meta = download_remote_media(url, Path(tmp))
-        return meta
+    safe = validate_media_url(url)
+    root = media_env.default_data_dir()
+    with direct_import_admission('metadata-inspection'):
+        root.mkdir(parents=True, exist_ok=True)
+        require_direct_space(root)
+        with tempfile.TemporaryDirectory(prefix='.direct-import-', dir=root) as tmp:
+            _, meta = download_remote_media(safe, Path(tmp))
+            return meta
 
 
 def search_videos(query: str, source: str = 'youtube', limit: int = 8) -> list[dict[str, Any]]:
@@ -405,6 +530,9 @@ def validate_saved_source(request_data: dict[str, Any]) -> None:
         return  # ordinary local upload
     if url:
         validate_media_url(url)
+    for key in ('url', 'webpage_url', 'original_url', 'resolved_url'):
+        if isinstance(meta.get(key), str) and meta[key].strip():
+            validate_media_url(meta[key])
     if 'youtube' in str(meta.get('extractor') or '').lower():
         raise MediaPolicyError(YOUTUBE_MEDIA_DISABLED)
     if meta.get('import_kind') != DIRECT_IMPORT_KIND:
@@ -573,23 +701,6 @@ def _collect_words(segments_gen) -> list[dict[str, Any]]:
     return raw_words
 
 
-_MISSING_LIBRARY_MARKERS = (
-    'cannot be loaded',
-    'could not load library',
-    'could not locate',
-    'cannot open shared object file',
-    'error loading',
-)
-
-
-def _is_missing_library_error(message: str) -> bool:
-    """True for errors that mean a GPU library (cuBLAS, cuDNN) is missing or will not load."""
-    text = (message or '').lower()
-    if any(marker in text for marker in _MISSING_LIBRARY_MARKERS):
-        return True
-    return ('.dll' in text or '.so' in text) and 'not found' in text
-
-
 def _run_whisper(video_path: str, model_size: str, device: str, compute_type: str, language: str | None):
     t0 = time.perf_counter()
     model = _get_whisper_model(model_size, device, compute_type)
@@ -611,10 +722,6 @@ def _run_whisper(video_path: str, model_size: str, device: str, compute_type: st
             raw_words = _collect_words(segments_gen)
         except Exception as exc:
             batched_error = str(exc)[:240]
-            if _is_missing_library_error(batched_error):
-                # Retrying on the same device cannot load the library either, and CTranslate2
-                # can hang on that second call, so let the caller fall back to the CPU.
-                raise RuntimeError(f'Whisper cannot run on {device}: {batched_error}') from exc
             LOG.warning('Batched Whisper failed on %s (%s); retrying sequentially', device, batched_error)
             raw_words = None
             batch_size = 0
@@ -668,16 +775,13 @@ def transcribe_video(
     if forced_device == 'cpu' or not can_cuda:
         return _run_whisper(str(video_path), size, 'cpu', 'int8', language)
 
-    # A GPU without cuBLAS fails the first call and can hang the next, so check before touching it.
-    libs_ok, cuda_error = media_env.cuda_whisper_libs()
-    if libs_ok:
-        # Try RTX 5070 CUDA float16 first under GPU_LOCK, falling back cleanly to CPU int8 on any CUDA/cuDNN error
-        try:
-            with media_env.GPU_LOCK:
-                return _run_whisper(str(video_path), size, 'cuda', 'float16', language)
-        except Exception as exc:
-            cuda_error = str(exc)
-    LOG.warning('Transcribing on the CPU instead of the GPU: %s', (cuda_error or '')[:240])
+    # Try RTX 5070 CUDA float16 first under GPU_LOCK, falling back cleanly to CPU int8 on any CUDA/cuDNN error
+    cuda_error: str | None = None
+    try:
+        with media_env.GPU_LOCK:
+            return _run_whisper(str(video_path), size, 'cuda', 'float16', language)
+    except Exception as exc:
+        cuda_error = str(exc)
 
     words, meta = _run_whisper(str(video_path), size, 'cpu', 'int8', language)
     meta['fallback_from_cuda'] = True

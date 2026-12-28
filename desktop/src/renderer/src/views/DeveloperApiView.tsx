@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, KeyRound, Plus, Send, Trash2, Webhook } from 'lucide-react';
+import { Check, Copy, KeyRound, Plus, Trash2, Webhook } from 'lucide-react';
 import * as api from '../lib/api';
+import { AssistantReviewPanel } from '../components/AssistantReviewPanel';
 import type { ApiKeyItem, WebhookItem } from '../lib/types';
 
 export function DeveloperApiView({ offline }: { offline: boolean }) {
@@ -9,9 +10,6 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
   const [keyName, setKeyName] = useState('');
   const [createdKey, setCreatedKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [whUrl, setWhUrl] = useState('');
-  const [whEvents, setWhEvents] = useState('project.completed,edit.rendered');
-  const [whSecret, setWhSecret] = useState('');
   const [status, setStatus] = useState('');
 
   async function load() {
@@ -53,38 +51,6 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
     }
   }
 
-  async function onCreateWebhook() {
-    if (!whUrl.trim()) return;
-    setStatus('');
-    try {
-      const events = whEvents
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      await api.createWebhook({
-        url: whUrl.trim(),
-        events: events.length ? events : ['project.completed'],
-        secret: whSecret.trim() || null,
-        enabled: true,
-      });
-      setWhUrl('');
-      setWhSecret('');
-      await load();
-      setStatus('Webhook endpoint saved');
-    } catch (e) {
-      setStatus(e instanceof Error ? e.message : 'Create webhook failed');
-    }
-  }
-
-  async function onTestWebhook(id: string) {
-    try {
-      await api.testWebhook(id);
-      setStatus('Test event dispatched');
-    } catch (e) {
-      setStatus(e instanceof Error ? e.message : 'Webhook test failed');
-    }
-  }
-
   async function onDeleteWebhook(id: string) {
     try {
       await api.deleteWebhook(id);
@@ -111,7 +77,7 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
       <div className="mx-auto max-w-3xl rounded-2xl border border-amber-500/30 bg-amber-500/10 p-6 text-sm text-amber-200 space-y-2">
         <p className="font-semibold">Local CLIPEX engine unavailable</p>
         <p className="text-xs text-amber-200/80">
-          Restart the local engine from the sidebar to manage Bearer API keys and HMAC webhooks.
+          Restart the local engine from the sidebar to manage Bearer API keys or remove saved webhooks.
         </p>
       </div>
     );
@@ -124,10 +90,12 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
           <KeyRound className="h-5 w-5 text-violet-400" /> API Keys &amp; Webhooks
         </h2>
         <p className="mt-1 text-sm text-zinc-400">
-          Authenticate automation scripts or the CLIPEX MCP server and receive signed event webhooks.
+          Authenticate automation scripts or the CLIPEX MCP server.
         </p>
         {status ? <p className="mt-2 font-mono text-[11px] text-orange-300">{status}</p> : null}
       </div>
+
+      <AssistantReviewPanel />
 
       {/* API Keys */}
       <section className="rounded-2xl border border-white/[0.08] bg-layer-1 p-6 space-y-4">
@@ -212,38 +180,13 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
             <Webhook className="h-4 w-4 text-orange-400" /> Event Webhooks
           </h3>
           <span className="rounded-full bg-white/[0.05] px-2.5 py-0.5 font-mono text-[10px] text-zinc-400">
-            HMAC signed
+            Paused
           </span>
         </div>
-        <div className="grid gap-2 sm:grid-cols-3">
-          <input
-            value={whUrl}
-            onChange={(e) => setWhUrl(e.target.value)}
-            placeholder="https://example.com/webhook"
-            className="rounded-xl border border-white/10 bg-black/60 px-3 py-2 text-xs text-white"
-          />
-          <input
-            value={whEvents}
-            onChange={(e) => setWhEvents(e.target.value)}
-            placeholder="project.completed,edit.rendered"
-            className="rounded-xl border border-white/10 bg-black/60 px-3 py-2 text-xs text-white"
-          />
-          <div className="flex gap-2">
-            <input
-              value={whSecret}
-              onChange={(e) => setWhSecret(e.target.value)}
-              placeholder="Optional secret"
-              className="flex-1 rounded-xl border border-white/10 bg-black/60 px-3 py-2 text-xs text-white"
-            />
-            <button
-              type="button"
-              onClick={() => void onCreateWebhook()}
-              className="rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
-            >
-              Add
-            </button>
-          </div>
-        </div>
+        <p className="text-sm text-zinc-400" role="status">
+          Webhooks paused pending secure delivery. No new endpoints or test events can be sent.
+          You can remove your existing subscriptions. Only the endpoint host is shown.
+        </p>
 
         <div className="divide-y divide-white/[0.06]">
           {webhooks.length === 0 ? (
@@ -256,13 +199,6 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
                   <p className="text-zinc-500">{(w.events || []).join(', ')}</p>
                 </div>
                 <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void onTestWebhook(w.id)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-zinc-200 hover:bg-white/10"
-                  >
-                    <Send className="h-3 w-3" /> Test
-                  </button>
                   <button
                     type="button"
                     onClick={() => void onDeleteWebhook(w.id)}

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
+import urllib.request
 import re
 import threading
 import time
@@ -17,7 +17,7 @@ from typing import Any, Callable
 
 import httpx
 
-from . import media_env
+from . import provider_routes
 
 LANGUAGES: dict[str, str] = {
     'en': 'English', 'es': 'Spanish', 'fr': 'French', 'de': 'German', 'it': 'Italian',
@@ -47,22 +47,26 @@ def language_name(code: str) -> str:
 
 
 def _ollama_generate() -> tuple[Generate, str]:
-    caps = media_env.capabilities()
-    ollama = caps.get('ollama') or {}
-    models = ollama.get('models') or []
-    if not ollama.get('available') or not models:
-        raise RuntimeError('Caption translation needs Ollama with a model installed on this computer.')
-    model = str(models[0])
-    base = os.environ.get('OLLAMA_HOST', 'http://127.0.0.1:11434').rstrip('/')
-
+    # Local-only endpoint, no proxies, no redirects and no cloud aliases. Metadata does not load a model.
+    model = provider_routes.verified_model()
+    if not model:
+        raise RuntimeError('Translation requires Ollama with an installed local text model. For dubbing, you can enter your own translated script.')
     def generate(prompt: str) -> str:
-        resp = httpx.post(
-            f'{base}/api/generate',
-            json={'model': model, 'prompt': prompt, 'stream': False, 'keep_alive': '10m', 'options': {'temperature': 0.2}},
-            timeout=600.0,  # a large model can take a few minutes to load the first time
-        )
-        resp.raise_for_status()
-        return str(resp.json().get('response') or '')
+        req = urllib.request.Request(provider_routes.LOCAL_BASE + '/api/generate',
+            data=json.dumps({'model': model, 'prompt': prompt, 'stream': False, 'think': False,
+                'keep_alive': '2m', 'options': {'temperature': 0.1}}).encode(),
+            headers={'Content-Type': 'application/json'})
+        try:
+            with provider_routes.local_open(req, timeout=120) as response:
+                raw = response.read(1024 * 1024 + 1)
+            if len(raw) > 1024 * 1024:
+                raise ValueError('too large')
+            value = json.loads(raw)
+            if not isinstance(value, dict) or not isinstance(value.get('response'), str):
+                raise ValueError('bad reply')
+            return value['response']
+        except (OSError, ValueError, TimeoutError) as exc:
+            raise RuntimeError('The local Ollama model could not finish translating. Your original text is unchanged.') from exc
 
     return generate, f'ollama:{model}'
 
@@ -124,15 +128,17 @@ def translate_segments(
             lines = _parse_lines(generate(_prompt(batch, language)), len(batch))
         except httpx.HTTPError as exc:
             raise RuntimeError(f'Ollama did not answer: {str(exc)[:120]}') from exc
-        if lines is None:
+        if lines is None or any(text and not line for text, line in zip(batch, lines)):
             lines = []
             for text in batch:
                 one = _parse_lines(generate(_prompt([text], language)), 1) if text else ['']
-                lines.append(one[0] if one else text)
+                if not one or (text and not one[0]):
+                    raise RuntimeError('The model did not translate every caption. Your original captions are unchanged.')
+                lines.append(one[0])
         out.extend(lines)
     translated = [
-        {'start': float(seg['start']), 'end': float(seg['end']), 'text': (text or original)[:300]}
-        for seg, text, original in zip(segments, out, texts)
+        {'start': float(seg['start']), 'end': float(seg['end']), 'text': text[:300]}
+        for seg, text in zip(segments, out)
     ]
     return translated, engine
 

@@ -4,14 +4,10 @@ Inspiration Gallery, and Social Scheduler worker + webhook HMAC + zip bundle.
 """
 from __future__ import annotations
 
-import hashlib
-import hmac
-import http.server
 import io
 import json
 import sqlite3
 import subprocess
-import threading
 import time
 import zipfile
 from contextlib import closing
@@ -246,21 +242,36 @@ def test_team_workspaces_rbac_and_audit_logs(env):
     assert viewer.get(f'/projects/{pid}/clips').status_code == 403
 
 
-def test_ai_video_dubbing_end_to_end(env):
+def test_ai_video_dubbing_end_to_end(env, monkeypatch):
+    from clipper import provider_routes
+    monkeypatch.setenv('CLIPPER_NVENC', '0')
+    monkeypatch.setattr(provider_routes, 'verified_model', lambda: '')
     client = TestClient(api.app)
     _register_and_login(client, 'dubber@example.com')
-    pid = _create_completed_project(client, env['video'], env['words'])
+    # This editor operation starts on a finished native project. Use a completed,
+    # synthetic local clip, without starting the unrelated upload/highlights worker.
+    from uuid import uuid4
+    pid = uuid4().hex
+    project = env['root'] / pid
+    project.mkdir()
+    (project / 'source.mp4').write_bytes(env['video'].read_bytes())
+    (project / 'manifest.json').write_text(json.dumps([{'start': 0.1, 'end': 4.1, 'words': env['words']}]))
+    with closing(api.db()) as db, db:
+        owner = db.execute('SELECT id FROM accounts WHERE email=?', ('dubber@example.com',)).fetchone()[0]
+        db.execute('INSERT INTO jobs(id,status,error,owner) VALUES(?,?,?,?)', (pid, 'complete', None, owner))
 
     # Honest error when non-English requested without Ollama or translated_text
     no_trans = client.post(f'/projects/{pid}/clips/1/dub', json={'target_language': 'es'})
     assert no_trans.status_code in (400, 503)
 
-    # Real local TTS dubbing with supplied Spanish script + ducking + burned captions
+    # Use a voice actually supported by the host; English-only voices must not claim Spanish support.
+    from clipper import dubbing
+    language = 'es' if 'es' in dubbing.detect_tts_engine()['languages'] else 'en'
     dub_resp = client.post(
         f'/projects/{pid}/clips/1/dub',
         json={
-            'target_language': 'es',
-            'translated_text': 'Hola amigos bienvenidos al lanzamiento de Clipper',
+            'target_language': language,
+            'translated_text': 'Hola amigos' if language == 'es' else 'Welcome to the studio',
             'voice': 'slt',
             'duck_original_db': -20.0,
             'burn_captions': True,
@@ -268,6 +279,9 @@ def test_ai_video_dubbing_end_to_end(env):
     )
     assert dub_resp.status_code == 201, dub_resp.text
     ddata = dub_resp.json()
+    assert ddata['caption_timing'] == 'estimated'
+    assert ddata['translation_engine'] == 'supplied'
+    assert ddata['duck_original_db'] == -20
     assert ddata['tts_engine'] is not None
     assert ddata['tts_audio_stats']['mean_volume_db'] > -60.0
     assert ddata['output_audio_stats']['mean_volume_db'] > -60.0
@@ -281,7 +295,35 @@ def test_ai_video_dubbing_end_to_end(env):
     tmp_mp4 = env['tmp'] / 'downloaded_dub.mp4'
     tmp_mp4.write_bytes(dl.content)
     probe = media_env.probe_media(tmp_mp4)
-    assert float(probe.get('duration') or 0) > 1.0
+    assert float(probe.get('duration') or 0) == pytest.approx(4.0, abs=0.15)
+    assert media_env.has_audio_stream(tmp_mp4)
+    assert media_env.has_audio_stream(env['video'])
+    assert client.get(ddata['download'], headers={'Range': 'bytes=0-31'}).status_code == 206
+    stranger = TestClient(api.app)
+    _register_and_login(stranger, 'dub-stranger@example.com')
+    assert stranger.get(ddata['download']).status_code == 404
+    assert stranger.get(f'/projects/{pid}/clips/1/dubs').status_code == 404
+    # Export an actual muted-original copy and measure its last half-second after speech.
+    mute = client.post(f'/projects/{pid}/clips/1/dub',
+        json={'target_language': language, 'translated_text': 'Hola' if language == 'es' else 'Hello',
+              'duck_original_db': -80, 'burn_captions': False})
+    assert mute.status_code == 201, mute.text
+    assert mute.json()['caption_timing'] == 'none'
+    muted_path = project / 'dubs' / (mute.json()['id'] + '.mp4')
+    def tail_peak(path):
+        import array
+        out = subprocess.run([media_env.ffmpeg_bin(), '-v', 'error', '-ss', '3.2',
+            '-i', str(path), '-t', '0.5', '-map', '0:a:0', '-f', 's16le', '-ar', '16000',
+            '-ac', '1', 'pipe:1'], check=True, capture_output=True, timeout=30)
+        pcm = array.array('h'); pcm.frombytes(out.stdout)
+        return max(abs(v) for v in pcm)
+    assert tail_peak(tmp_mp4) > 80
+    assert tail_peak(muted_path) < 8
+    # Excess speech must not be silently truncated or become a reusable export.
+    too_long = client.post(f'/projects/{pid}/clips/1/dub',
+        json={'target_language': language, 'translated_text': 'one two three four five ' * 14})
+    assert too_long.status_code == 400 and 'too long' in too_long.text
+    assert len(client.get(f'/projects/{pid}/clips/1/dubs').json()['dubs']) == 2
 
 
 def test_mcp_server_stdio_jsonrpc_end_to_end(env):
@@ -306,7 +348,7 @@ def test_mcp_server_stdio_jsonrpc_end_to_end(env):
         {'jsonrpc': '2.0', 'id': 6, 'method': 'tools/call', 'params': {'name': 'produce_clips', 'arguments': {'project_id': pid, 'max_clips': 1, 'render': False}}},
         {'jsonrpc': '2.0', 'id': 7, 'method': 'tools/call', 'params': {'name': 'export_xml', 'arguments': {'project_id': pid, 'clip_index': 1}}},
         {'jsonrpc': '2.0', 'id': 8, 'method': 'tools/call', 'params': {'name': 'generate_thumbnail', 'arguments': {'project_id': pid, 'clip_index': 1, 'headline': 'MCP Thumb', 'count': 1}}},
-        {'jsonrpc': '2.0', 'id': 9, 'method': 'tools/call', 'params': {'name': 'dub_clip', 'arguments': {'project_id': pid, 'clip_index': 1, 'target_language': 'en'}}},
+        {'jsonrpc': '2.0', 'id': 9, 'method': 'tools/call', 'params': {'name': 'dub_clip', 'arguments': {'project_id': pid, 'clip_index': 1, 'target_language': 'en', 'translated_text': 'Hello'}}},
     ]
 
     stdin = io.StringIO('\n'.join(json.dumps(r) for r in requests) + '\n')
@@ -388,60 +430,30 @@ def test_inspiration_gallery_and_social_scheduler_worker_bundle(env):
         assert {'manifest.json', 'social_copy.json', 'captions.srt', 'clip-1.mp4'} <= names
         assert len(zf.read('clip-1.mp4')) > 1000
 
-    # Local webhook receiver for dispatch-now + background worker sweep
-    received: list[dict] = []
+    # Outbound webhooks are paused even when legacy subscriptions exist.
+    assert client.post('/api/webhooks',json={'url':'https://example.invalid/hook'}).status_code == 403
+    from test_webhook_pause import seed_legacy_webhook
+    with closing(publishing.connect(api.db_path())) as c:
+        owner=c.execute('SELECT owner FROM publishing WHERE id=?',(plan_id,)).fetchone()['owner']
+    webhook_id=seed_legacy_webhook(api.db_path(),owner)
+    disp=client.post(f'/publishing/{plan_id}/dispatch-now')
+    assert disp.status_code == 200, disp.text
+    assert disp.json()['plan']['status'] == 'dispatched'
+    assert disp.json()['dispatched_count'] == 0
 
-    class Handler(http.server.BaseHTTPRequestHandler):
-        def do_POST(self):
-            length = int(self.headers.get('Content-Length', '0'))
-            raw = self.rfile.read(length)
-            received.append({'body': raw, 'headers': dict(self.headers)})
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(b'ok')
-
-        def log_message(self, format, *args):
-            pass
-
-    server = http.server.HTTPServer(('127.0.0.1', 0), Handler)
-    port = server.server_address[1]
-    th = threading.Thread(target=server.serve_forever, daemon=True)
-    th.start()
-    try:
-        wh_secret = 'sched_hmac_secret_99'
-        wh = client.post(
-            '/api/webhooks',
-            json={'url': f'http://127.0.0.1:{port}/pub', 'events': ['publishing.dispatched', 'publishing.ready'], 'secret': wh_secret},
+    # Background worker still handles due posts without automatically sending a webhook.
+    past=(datetime.now(timezone.utc)-timedelta(seconds=5)).isoformat()
+    with closing(publishing.connect(api.db_path())) as c,c:
+        c.execute(
+            'INSERT INTO publishing(id,project,clip,platform,caption,scheduled_at,status,owner,dispatched_at,last_error,made_for_kids) VALUES(?,?,?,?,?,?,?,?,NULL,NULL,0)',
+            ('dueplan0000000000000000000000001',pid,1,'youtube','Due post',past,'planned',owner),
         )
-        assert wh.status_code == 201
-
-        disp = client.post(f'/publishing/{plan_id}/dispatch-now')
-        assert disp.status_code == 200, disp.text
-        assert disp.json()['plan']['status'] == 'dispatched'
-        assert disp.json()['dispatched_count'] == 1
-        assert len(received) == 1
-
-        exp_sig = 'sha256=' + hmac.new(wh_secret.encode(), received[0]['body'], hashlib.sha256).hexdigest()
-        got_sig = received[0]['headers'].get('X-Clipper-Signature') or received[0]['headers'].get('x-clipper-signature')
-        assert hmac.compare_digest(exp_sig, got_sig)
-
-        # Background worker test: insert a past-due planned post & verify worker sweeps it automatically
-        past = (datetime.now(timezone.utc) - timedelta(seconds=5)).isoformat()
-        with closing(publishing.connect(api.db_path())) as c, c:
-            owner_row = c.execute('SELECT owner FROM publishing WHERE id=?', (plan_id,)).fetchone()
-            c.execute(
-                'INSERT INTO publishing(id,project,clip,platform,caption,scheduled_at,status,owner,dispatched_at,last_error,made_for_kids) VALUES(?,?,?,?,?,?,?,?,NULL,NULL,0)',
-                ('dueplan0000000000000000000000001', pid, 1, 'youtube', 'Due post', past, 'planned', owner_row['owner']),
-            )
-        publishing.start_scheduler_worker(api.db_path, poll_interval=0.1)
-        deadline = time.time() + 3.0
-        while time.time() < deadline and len(received) < 2:
+    publishing.start_scheduler_worker(api.db_path,poll_interval=0.1)
+    try:
+        deadline=time.time()+3.0
+        while time.time()<deadline and publishing.get_plan(api.db_path(),'dueplan0000000000000000000000001')['status']!='ready_manual':
             time.sleep(0.1)
-        publishing.stop_scheduler_worker()
-        assert len(received) >= 2
-        due_plan = publishing.get_plan(api.db_path(), 'dueplan0000000000000000000000001')
-        assert due_plan['status'] == 'ready_manual'
+        assert publishing.get_plan(api.db_path(),'dueplan0000000000000000000000001')['status']=='ready_manual'
+        assert api_keys.list_deliveries(api.db_path(),owner,webhook_id=webhook_id)==[]
     finally:
         publishing.stop_scheduler_worker()
-        server.shutdown()
-        server.server_close()

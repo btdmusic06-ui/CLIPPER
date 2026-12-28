@@ -154,7 +154,7 @@ export function ManualCaptionEditor(p: Props) {
           <h3 className="flex items-center gap-1.5 font-semibold text-white"><Captions className="h-4 w-4 text-orange-300" /> Manual captions</h3>
           <span className="font-mono text-[10px] text-orange-300">{cues.length}/{MAX_CAPTION_CUES}</span>
         </div>
-        <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">Type the exact words below. Seconds are relative to the original clip; your captions follow the kept source intervals when rendered.</p>
+        <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">Type the exact words below. Seconds are relative to the original clip; cuts and reordered segments follow your caption timing when rendered.</p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           <button type="button" disabled={disabled || cues.length >= MAX_CAPTION_CUES} onClick={add} className="inline-flex items-center gap-1 rounded-lg bg-orange-400 px-2.5 py-1.5 text-xs font-semibold text-black disabled:opacity-40"><Plus className="h-3.5 w-3.5" /> Add caption{sourceTime !== null ? ' at playhead' : ''}</button>
           <button type="button" disabled={disabled || previewBusy} onClick={onCleanPreview} className={button}>

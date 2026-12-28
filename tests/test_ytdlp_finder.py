@@ -144,6 +144,9 @@ def test_dns_rebinding_guard_pins_verified_addresses(monkeypatch):
     ('text/html', b'<html><iframe src="https://youtube.com/embed/abc">'),
     ('application/octet-stream', b'#EXTM3U playlist disguised as file'),
     ('application/vnd.apple.mpegurl', b'#EXTM3U'),
+    ('application/dash+xml', b'<MPD></MPD>'),
+    ('video/mp4', b'<html>not a video</html>'),
+    ('audio/mpeg', b'ID3not-video'),
 ])
 def test_page_or_stream_playlist_never_scraped(tmp_path, monkeypatch, content_type, body):
     url = 'https://example.test/page'
@@ -242,3 +245,54 @@ def test_size_cap_rejects_before_writing_and_pause_does_not_delete(tmp_path,monk
         ingestion.validate_saved_source({'source_meta':{'url':'https://example.test/old-page','extractor':'generic'}})
     ingestion.validate_saved_source({'source_meta':{'url':url,'import_kind':ingestion.DIRECT_IMPORT_KIND}})
     ingestion.validate_saved_source({})
+
+@pytest.mark.parametrize('url', [
+    'https://instagram.com/reel/abc',
+    'https://fb.watch/video',
+    'https://video.xx.fbcdn.net/example.mp4',
+    'https://vimeo.com/abc',
+    'https://player.vimeo.com/video/abc',
+    'https://video.twimg.com/example.mp4',
+    'https://twitter.com/example/status/1',
+    'https://x.com/example/status/1',
+    'https://dai.ly/abc',
+    'https://www.loom.com/share/example',
+])
+def test_other_watch_pages_and_playback_hosts_fail_without_extractor_or_dns(url, tmp_path, monkeypatch):
+    def fail(*a, **k):
+        pytest.fail('must not launch download tools, perform DNS or make HTTP requests')
+    monkeypatch.setattr(ingestion.subprocess, 'run', fail)
+    monkeypatch.setattr(ingestion.subprocess, 'Popen', fail)
+    monkeypatch.setattr(socket, 'getaddrinfo', fail)
+    monkeypatch.setattr(ingestion, '_pinned_connection', fail)
+    with pytest.raises(ingestion.MediaPolicyError):
+        ingestion.inspect_remote_media(url)
+    with pytest.raises(ingestion.MediaPolicyError):
+        ingestion.download_remote_media(url, tmp_path)
+    assert not list(tmp_path.iterdir())
+
+
+def test_wrong_mime_and_magic_stops_without_an_extractor(tmp_path, monkeypatch):
+    monkeypatch.setattr(ingestion.subprocess, 'run', lambda *a, **k: pytest.fail('extractor must not run'))
+    monkeypatch.setattr(ingestion.subprocess, 'Popen', lambda *a, **k: pytest.fail('extractor must not run'))
+    u = 'https://files.example.test/page'
+    transport(monkeypatch, {u:Response(b'#EXTM3U', **{'Content-Type':'video/mp4'})})
+    with pytest.raises(ingestion.MediaPolicyError):
+        ingestion.download_remote_media(u, tmp_path)
+    assert not list(tmp_path.iterdir())
+
+
+def test_incomplete_video_is_cleaned_even_if_header_looks_valid(tmp_path, monkeypatch):
+    u = 'https://files.example.test/part.mp4'
+    transport(monkeypatch, {u:Response(b'1234ftypmp42', **{'Content-Type':'video/mp4','Content-Length':'100'})})
+    with pytest.raises(ingestion.MediaPolicyError, match='incomplete'):
+        ingestion.download_remote_media(u, tmp_path)
+    assert not list(tmp_path.iterdir())
+
+
+def test_nat64_and_6to4_private_addresses_blocked_before_connect(monkeypatch):
+    u = 'https://example.test/recording.mp4'
+    for ip in ('64:ff9b::a00:1', '2002:0a00:0001::1'):
+        monkeypatch.setattr(socket,'getaddrinfo',lambda *a,**k:[(socket.AF_INET6,socket.SOCK_STREAM,6,'',(ip,443,0,0))])
+        with pytest.raises(ingestion.UnsafeURLError):
+            ingestion._pinned_connection(u)

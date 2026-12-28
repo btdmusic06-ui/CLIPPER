@@ -1,7 +1,7 @@
 // Puts uv.exe where electron-builder picks it up. The installer uses it to set
 // up Python on the user's PC.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const source = process.env.UV_EXE
@@ -25,19 +25,3 @@ const media = join(src, 'public', 'media');
 mkdirSync(media, { recursive: true });
 for (const name of names) copyFileSync(join(import.meta.dirname, '..', '..', 'web', 'public', 'media', name), join(media, name));
 console.log(`studio: copied ${names.size} media files`);
-
-// Ensure render-workers (Remotion + HyperFrames) is present and has runtime deps installed
-// before electron-builder bundles it into resources/render-workers.
-const renderWorkersDir = join(import.meta.dirname, '..', '..', 'render-workers');
-const workerEntry = join(renderWorkersDir, 'worker.mjs');
-if (!existsSync(workerEntry)) {
-  throw new Error('render-workers/worker.mjs not found at ' + workerEntry);
-}
-if (!existsSync(join(renderWorkersDir, 'node_modules'))) {
-  const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  const args = existsSync(join(renderWorkersDir, 'package-lock.json'))
-    ? ['ci', '--omit=dev']
-    : ['install', '--omit=dev'];
-  execFileSync(npmCmd, args, { cwd: renderWorkersDir, stdio: 'inherit' });
-}
-console.log('render-workers: ready at ' + renderWorkersDir);
