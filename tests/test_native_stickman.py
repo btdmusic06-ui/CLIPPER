@@ -307,3 +307,19 @@ def test_no_local_kokoro_config_is_explicitly_unavailable(tmp_path, monkeypatch)
     status=s.status(tmp_path)
     assert status["story_available"] is False and status["voices"]==[]
     assert "Kokoro" in status["story_reason"]
+
+def test_native_voice_contract_projects_expanded_faceless_metadata(tmp_path, monkeypatch):
+    from clipper import faceless_kokoro, native_stickman_worker
+    choices = list(faceless_kokoro.VOICE_CHOICES.values())
+    michael = next(v for v in choices if v["id"] == VOICE)
+    assert len(choices) == 28 and "style" in michael
+    monkeypatch.setattr(faceless_kokoro, "status", lambda: {
+        "choices": [*choices, {"id": VOICE, "label": None, "locale": "en-US", "gender": "Malformed"}]
+    })
+    projected = native_stickman_worker._voices()
+    expected = {key: michael[key] for key in ("id", "label", "locale", "gender")}
+    assert projected == [expected]
+    monkeypatch.setattr(faceless_kokoro, "config", lambda: {"model": "fixture-local"})
+    monkeypatch.setattr(s, "_probe_cached", lambda *_: {"ok": True, "voices": projected})
+    state = s.status(tmp_path)
+    assert state["story_available"] is True and state["voices"] == [expected]

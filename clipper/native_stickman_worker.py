@@ -51,7 +51,13 @@ def _voices():
     # Only the exact validated local Kokoro voice is exposed. Windows SAPI
     # succeeded in a standalone sample but failed repeated native-route QA;
     # neither that path nor other voice presets are advertised/substituted.
-    return [v for v in faceless_kokoro.status()["choices"] if v.get("id") == "local:kokoro:am_michael"]
+    # Faceless narration may include additional descriptive metadata (e.g.
+    # style). Keep the native Stickman IPC contract a fixed public projection.
+    keys = ("id", "label", "locale", "gender")
+    return [{key: v[key] for key in keys}
+            for v in faceless_kokoro.status()["choices"]
+            if isinstance(v, dict) and v.get("id") == "local:kokoro:am_michael"
+            and all(isinstance(v.get(key), str) and len(v[key]) <= 120 for key in keys)]
 
 
 def _progress(stage, shot_index):
