@@ -1,5 +1,5 @@
 import {RecipeLibrary,recipeCategories,recipeTabs} from './RecipeLibrary';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Button,
   Icon,
@@ -103,9 +103,77 @@ function previewBoxCss(preset) {
 }
 
 const StickerThumb = React.memo(function StickerThumb({ id }) {
-  const url = useMemo(() => stickerThumbUrl(id), [id]);
-  if (!url) return null;
-  return <img src={url} alt="" draggable={false} className="sticker-thumb" />;
+  const ref = useRef(null);
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const node = ref.current;
+    const paint = () => setUrl(stickerThumbUrl(id) || '');
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      paint();
+      return;
+    }
+    const watcher = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        paint();
+        watcher.disconnect();
+      }
+    }, { rootMargin: '120px' });
+    watcher.observe(node);
+    return () => watcher.disconnect();
+  }, [id]);
+  return <span ref={ref} className="sticker-thumb-slot">{url ? <img src={url} alt="" draggable={false} className="sticker-thumb" /> : null}</span>;
+});
+
+const TextStyleCard = React.memo(function TextStyleCard({ preset, addTitle }) {
+  return (
+    <button
+      type="button"
+      title={preset.id}
+      draggable
+      onDragStart={(e) => dragData(e, 'text', preset.id)}
+      onClick={() => addTitle(preset.id)}
+    >
+      <div className="text-style-preview">
+        <span style={{ ...previewBoxCss(preset), ...previewCssForText(preset) }}>{preset.sample}</span>
+      </div>
+      <span>{preset.id}</span>
+    </button>
+  );
+});
+
+const CaptionStyleCard = React.memo(function CaptionStyleCard({ preset, active, applyCaptionStyle }) {
+  return (
+    <button
+      type="button"
+      className={'caption-preset-card ' + (active ? 'selected' : '')}
+      onClick={() => applyCaptionStyle(preset.id, preset.defaultAnim)}
+      title={preset.id + ' · ' + preset.defaultAnim}
+    >
+      <div className="caption-preset-stage">
+        <span className="caption-preset-sample" style={{ ...previewBoxCss(preset), ...previewCssForText(preset) }}>
+          {preset.sample}
+        </span>
+      </div>
+      <small>{preset.id}</small>
+    </button>
+  );
+});
+
+const StickerCard = React.memo(function StickerCard({ sticker, addSticker }) {
+  return (
+    <button
+      type="button"
+      className="sticker-item"
+      aria-label={sticker.name}
+      title={sticker.name}
+      draggable
+      onDragStart={(e) => dragData(e, 'sticker', sticker.id)}
+      onClick={() => addSticker(sticker.id)}
+    >
+      <StickerThumb id={sticker.id} />
+      <span>{sticker.name}</span>
+    </button>
+  );
 });
 
 function ToolStrip() {
@@ -592,20 +660,12 @@ function CaptionSettings({ category, query }) {
       {presets.length ? (
         <div className="caption-preset-grid">
           {presets.map((preset) => (
-            <button
+            <CaptionStyleCard
               key={preset.id}
-              type="button"
-              className={'caption-preset-card ' + (activeStyle === preset.id ? 'selected' : '')}
-              onClick={() => applyCaptionStyle(preset.id, preset.defaultAnim)}
-              title={preset.id + ' · ' + preset.defaultAnim}
-            >
-              <div className="caption-preset-stage">
-                <span className="caption-preset-sample" style={{ ...previewBoxCss(preset), ...previewCssForText(preset) }}>
-                  {preset.sample}
-                </span>
-              </div>
-              <small>{preset.id}</small>
-            </button>
+              preset={preset}
+              active={activeStyle === preset.id}
+              applyCaptionStyle={applyCaptionStyle}
+            />
           ))}
         </div>
       ) : (
@@ -630,19 +690,7 @@ function TextList({ category, query }) {
       {list.length ? (
         <div className="tile-grid style-grid">
           {list.map((preset) => (
-            <button
-              type="button"
-              key={preset.id}
-              title={preset.id}
-              draggable
-              onDragStart={(e) => dragData(e, 'text', preset.id)}
-              onClick={() => addTitle(preset.id)}
-            >
-              <div className="text-style-preview">
-                <span style={{ ...previewBoxCss(preset), ...previewCssForText(preset) }}>{preset.sample}</span>
-              </div>
-              <span>{preset.id}</span>
-            </button>
+            <TextStyleCard key={preset.id} preset={preset} addTitle={addTitle} />
           ))}
         </div>
       ) : (
@@ -660,19 +708,7 @@ function StickerList({ category, query }) {
   return list.length ? (
     <div className="sticker-list">
       {list.map((st) => (
-        <button
-          key={st.id}
-          type="button"
-          className="sticker-item"
-          aria-label={st.name}
-          title={st.name}
-          draggable
-          onDragStart={(e) => dragData(e, 'sticker', st.id)}
-          onClick={() => addSticker(st.id)}
-        >
-          <StickerThumb id={st.id} />
-          <span>{st.name}</span>
-        </button>
+        <StickerCard key={st.id} sticker={st} addSticker={addSticker} />
       ))}
     </div>
   ) : (

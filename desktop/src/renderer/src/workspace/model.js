@@ -144,8 +144,8 @@ export function relinkRetiredAudio(layer, replacement) {
     return null;
   return { asset: replacement.id, in: 0, loop: false };
 }
-export const motions = ['None', 'Push in', 'Pull out', 'Pan left', 'Pan right', 'Drift up', 'Pulse', 'Sway'];
-export const entrances = ['None', 'Fade', 'Pop', 'Rise', 'Slide', 'Spin', 'Zoom', 'Blur'];
+export const motions = ['None', 'Push in', 'Pull out', 'Pan left', 'Pan right', 'Drift up', 'Drift down', 'Pulse', 'Sway', 'Orbit', 'Breath', 'Handheld', 'Snap zoom'];
+export const entrances = ['None', 'Fade', 'Pop', 'Rise', 'Drop', 'Slide', 'Slide right', 'Spin', 'Zoom', 'Blur', 'Flip', 'Wipe'];
 export const defaultGrade = () => ({
   brightness: 0,
   contrast: 0,
