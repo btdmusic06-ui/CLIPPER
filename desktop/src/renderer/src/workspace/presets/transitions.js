@@ -2,6 +2,7 @@
 // Preserves all legacy transition names for full draft compatibility.
 
 import { TRANSITION_EXTRAS } from '../../lib/studio-presets/transitions.extra.js';
+import { TRANSITION_WAVE2 } from '../../lib/studio-presets/transitions.wave2.js';
 
 const TRANSITION_BASE = [
   // --- Basic & Fade ---
@@ -63,7 +64,7 @@ const TRANSITION_BASE = [
   { id: 'Ripple Wave', cat: 'Blur & Wave', cls: 'blur' },
 ];
 
-export const TRANSITION_PRESETS = [...TRANSITION_BASE, ...TRANSITION_EXTRAS];
+export const TRANSITION_PRESETS = [...TRANSITION_BASE, ...TRANSITION_EXTRAS, ...TRANSITION_WAVE2];
 
 export const TRANSITION_BY_ID = Object.fromEntries(TRANSITION_PRESETS.map((t) => [t.id, t]));
 

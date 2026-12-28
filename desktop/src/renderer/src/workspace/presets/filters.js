@@ -2,6 +2,7 @@
 // Preserves all 14 legacy preset names. Extra looks live in lib/studio-presets.
 
 import { FILTER_EXTRAS } from '../../lib/studio-presets/filters.extra.js';
+import { FILTER_WAVE2 } from '../../lib/studio-presets/filters.wave2.js';
 
 const FILTER_BASE = [
   // --- Legacy & Featured ---
@@ -319,7 +320,7 @@ const FILTER_BASE = [
   },
 ];
 
-export const FILTER_PRESETS = [...FILTER_BASE, ...FILTER_EXTRAS];
+export const FILTER_PRESETS = [...FILTER_BASE, ...FILTER_EXTRAS, ...FILTER_WAVE2];
 
 export const FILTER_BY_ID = Object.fromEntries(FILTER_PRESETS.map((f) => [f.id, f]));
 

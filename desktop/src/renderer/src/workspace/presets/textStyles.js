@@ -3,6 +3,7 @@
 // Uses safe bundled/system CSS font stacks — zero external URLs.
 
 import { TEXT_STYLE_EXTRAS } from '../../lib/studio-presets/textStyles.extra.js';
+import { TEXT_STYLE_WAVE2 } from '../../lib/studio-presets/textStyles.wave2.js';
 
 const SANS = 'Archivo, Inter, Arial, sans-serif';
 const CLEAN = 'Inter, system-ui, -apple-system, sans-serif';
@@ -768,7 +769,7 @@ const TEXT_STYLE_BASE = [
   },
 ];
 
-export const TEXT_STYLE_PRESETS = [...TEXT_STYLE_BASE, ...TEXT_STYLE_EXTRAS];
+export const TEXT_STYLE_PRESETS = [...TEXT_STYLE_BASE, ...TEXT_STYLE_EXTRAS, ...TEXT_STYLE_WAVE2];
 
 export const TEXT_STYLE_BY_ID = Object.fromEntries(TEXT_STYLE_PRESETS.map((s) => [s.id, s]));
 

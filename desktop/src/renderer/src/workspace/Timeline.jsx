@@ -19,6 +19,7 @@ import {
 const names = {
   text: ['Type', 'Titles'],
   overlay: ['Layers', 'Overlay'],
+  backdrop: ['Layers', 'Overlay'],
   caption: ['Captions', 'Captions'],
   sticker: ['Sticker', 'Stickers'],
   video: ['Film', 'Video'],
@@ -291,6 +292,8 @@ function ClipBlock({ c, pps, lead, dragLine, snapTime }) {
   let label =
     video || audio || c.kind === 'overlay'
       ? a?.name
+      : c.kind === 'backdrop'
+        ? c.name || 'Overlay'
       : c.kind === 'sticker'
         ? STICKER_BY_ID[c.icon]?.name || c.icon
         : c.text;

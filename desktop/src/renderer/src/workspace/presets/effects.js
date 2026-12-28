@@ -2,6 +2,7 @@
 // Preserves all legacy effect names. Extra engines live in lib/studio-presets.
 
 import { EFFECT_EXTRAS } from '../../lib/studio-presets/effects.extra.js';
+import { EFFECT_WAVE2 } from '../../lib/studio-presets/effects.wave2.js';
 
 const EFFECT_BASE = [
   // --- Color & Optics ---
@@ -66,7 +67,7 @@ const EFFECT_BASE = [
   { id: 'Camera Frame', cat: 'Frame & Split', thumbCss: 'contrast(1.12)', speed: false },
 ];
 
-export const EFFECT_PRESETS = [...EFFECT_BASE, ...EFFECT_EXTRAS];
+export const EFFECT_PRESETS = [...EFFECT_BASE, ...EFFECT_EXTRAS, ...EFFECT_WAVE2];
 
 export const EFFECT_BY_ID = Object.fromEntries(EFFECT_PRESETS.map((e) => [e.id, e]));
 

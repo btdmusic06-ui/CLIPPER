@@ -3238,3 +3238,38 @@ kbd {
 .recipe-asset-export [data-effect-export-strip] button:hover:not(:disabled) {border-color:#d9cbb6;}
 .recipe-asset-export [data-effect-export-strip] p {color:#c3baad;font-size:11px;line-height:1.45;}
 .recipe-asset-export select {background:#292c32;color:#f3eee6;border:1px solid #514a40;border-radius:5px;padding:3px 4px;font-size:11px;}
+.caption-preset-grid,
+.animation-grid,
+.audio-sfx-list,
+.grade-preset-grid {
+  content-visibility: auto;
+}
+.looks-grid > .look,
+.style-grid > button,
+.sticker-list > .sticker-item,
+.caption-preset-grid > .caption-preset-card,
+.animation-grid > .motion-choice,
+.audio-sfx-list > .audio-line {
+  content-visibility: auto;
+  contain-intrinsic-size: 120px 108px;
+}
+.load-more {
+  display: block;
+  width: 100%;
+  margin: 10px 0 4px;
+  padding: 8px 10px;
+  border: 1px solid #514a40;
+  border-radius: 7px;
+  background: #33302b;
+  color: #f3eee6;
+  cursor: pointer;
+}
+.text-template-card small {
+  display: block;
+  opacity: 0.75;
+  font-size: 11px;
+}
+.audio-sfx-list {
+  display: grid;
+  gap: 8px;
+}
