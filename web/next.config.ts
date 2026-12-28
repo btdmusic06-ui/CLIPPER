@@ -32,6 +32,16 @@ const nextConfig: NextConfig = {
       path.join(__dirname, 'node_modules'),
       'node_modules',
     ];
+    // The shared editor uses Vite's ?raw convention to inject its stylesheet
+    // inside a shadow root. Import that one file as text before Next's normal
+    // CSS loaders; don't extract its rules into the surrounding site.
+    const cssRules = config.module.rules.find((rule: { oneOf?: unknown[] }) => Array.isArray(rule?.oneOf));
+    if (!cssRules) throw new Error('Cannot locate Next CSS rules for the shared workspace');
+    cssRules.oneOf.unshift({
+      resource: path.join(__dirname, 'public', 'workspace.css'),
+      resourceQuery: /^\?raw$/,
+      type: 'asset/source',
+    });
     return config;
   },
   async headers() {
