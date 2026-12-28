@@ -1,20 +1,20 @@
 /* Neumorphic Soft UI Auth System — Warm Stone Light & Obsidian Soft Dark */
 
 .stage {
-  --bg: #121417;
-  --surface: #1c1f24;
-  --surface-alt: #262a31;
+  --bg: #191816;
+  --surface: #22211e;
+  --surface-alt: #2b2925;
   --shadow-dark: rgba(5, 6, 9, 0.78);
   --shadow-light: rgba(255, 255, 255, 0.045);
   --inset-dark: rgba(4, 5, 8, 0.85);
   --inset-light: rgba(255, 255, 255, 0.04);
-  --text: #e6e8eb;
-  --text-muted: #a0a6ae;
-  --icon-muted: #8a919b;
+  --text: #f3eee6;
+  --text-muted: #c3baad;
+  --icon-muted: #b9b1a5;
   --border-subtle: rgba(255, 255, 255, 0.03);
-  --accent: #8c9eff;
-  --accent-soft: rgba(140, 158, 255, 0.14);
-  --dot-idle: #3a3f48;
+  --accent: #d9cbb6;
+  --accent-soft: rgba(217, 203, 182, 0.14);
+  --dot-idle: #3d3933;
 
   min-height: calc(100vh - 140px);
   width: 100%;
@@ -51,20 +51,20 @@
 }
 
 .themeDark {
-  --bg: #121417;
-  --surface: #1c1f24;
-  --surface-alt: #262a31;
+  --bg: #191816;
+  --surface: #22211e;
+  --surface-alt: #2b2925;
   --shadow-dark: rgba(5, 6, 9, 0.82);
   --shadow-light: rgba(255, 255, 255, 0.045);
   --inset-dark: rgba(4, 5, 8, 0.88);
   --inset-light: rgba(255, 255, 255, 0.04);
-  --text: #e6e8eb;
-  --text-muted: #a0a6ae;
-  --icon-muted: #8a919b;
+  --text: #f3eee6;
+  --text-muted: #c3baad;
+  --icon-muted: #b9b1a5;
   --border-subtle: rgba(255, 255, 255, 0.03);
-  --accent: #8c9eff;
-  --accent-soft: rgba(140, 158, 255, 0.16);
-  --dot-idle: #3a3f48;
+  --accent: #d9cbb6;
+  --accent-soft: rgba(217, 203, 182, 0.16);
+  --dot-idle: #3d3933;
 }
 
 .shell {
@@ -374,7 +374,7 @@
   min-height: 28px;
   padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid rgba(140, 158, 255, 0.35);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
   background: var(--surface);
   box-shadow:
     2px 2px 6px var(--shadow-dark),

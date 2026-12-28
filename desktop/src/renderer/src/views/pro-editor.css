@@ -7,7 +7,7 @@
   --pro-edge:color-mix(in srgb,var(--color-zinc-500) 22%, transparent);
   --pro-label:var(--color-zinc-400);
   --pro-text:var(--color-zinc-100);
-  --pro-accent:#8c9eff;
+  --pro-accent:var(--color-fiery);
   --pro-video:#70d5ec;
   --pro-audio:#f2b56c;
 }
