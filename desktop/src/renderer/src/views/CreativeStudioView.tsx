@@ -1,9 +1,9 @@
 import {useState,useRef,useEffect,useMemo,type PointerEvent as ReactPointerEvent,type ReactNode} from 'react';
 import {ArrowLeft,ImagePlus,ImageIcon,Type,Square,Plus,Copy,Trash2,Undo2,Redo2,Download,ChevronUp,ChevronDown,Film,LayoutGrid,Layers,SlidersHorizontal,FileImage,PanelsTopLeft,Smartphone,Clapperboard,Home,FolderOpen,Grid2X2,X,Check,MoreHorizontal} from 'lucide-react';
-import {blankDesign,blankPage,changeFormat,clearDecodedImages,clonePage,CREATIVE_TEMPLATES,decodeOwnedImage,DESIGN_FORMATS,drawDesignPage,exportDesignPage,FONTS,makeLayer,MAX_LAYERS,MAX_PAGES,missingImages,preloadPage,pruneUnusedAssetData,rotatedHit,canAddAsset,type DesignDocument,type DesignFormat,type DesignLayer,type DesignPage} from '../lib/creativeDesign';
+import {blankDesign,blankPage,changeFormat,clearDecodedImages,clonePage,CREATIVE_TEMPLATES,decodeOwnedImage,DESIGN_FORMATS,drawDesignPage,exportDesignPage,FONTS,makeLayer,MAX_LAYERS,MAX_PAGES,missingImages,preloadPage,pruneUnusedAssetData,rotatedHit,reorderDesignPage,canAddAsset,type DesignDocument,type DesignFormat,type DesignLayer,type DesignPage} from '../lib/creativeDesign';
 import {listLocalDesigns,saveLocalDesign,deleteLocalDesign} from '../lib/creativeStorage';
 import {zipImages} from '../lib/creativeZip';
-import {creativeVideoMedia,listCreativeVideos,makeCreativeVideo,openCreativeVideo,readCreativeVideo,supportedMotionPresets,type CreativeVideoStatus,type MotionPreset,type CreativeVideoJob,type CreativeVideoSettings} from '../lib/creativeVideo';
+import {creativeVideoMedia,listCreativeVideos,makeCreativeVideo,openCreativeVideo,readCreativeVideo,supportedMotionPresets,supportedVideoAspects,DESIGN_VIDEO_ASPECT,type CreativeVideoAspect,type CreativeVideoStatus,type MotionPreset,type CreativeVideoJob,type CreativeVideoSettings} from '../lib/creativeVideo';
 import * as api from '../lib/api';
 import {creativeArtwork,illustratedTemplate} from '../lib/templateArtwork';
 const field='cs-field';
@@ -47,7 +47,9 @@ export function CreativeStudioView({owner,onOpenClip,onNotify}:{owner?:string;on
  const [status,setStatus]=useState(''),[saveStatus,setSaveStatus]=useState(''),[busy,setBusy]=useState(false),[confirmDelete,setConfirmDelete]=useState('');
  const [stageError,setStageError]=useState('');
  const [newFormat,setNewFormat]=useState<DesignFormat>('portrait'),[filter,setFilter]=useState('All');
- const [videoSettings,setVideoSettings]=useState<CreativeVideoSettings>({aspect_ratio:'9:16',motion:'zoom_in',transition:'crossfade',fit:'contain',seconds_per_photo:3});
+ const [aspectOverride,setAspectOverride]=useState<CreativeVideoAspect|null>(null);
+ const [availableAspects,setAvailableAspects]=useState<CreativeVideoAspect[]>([]);
+ const [videoSettings,setVideoSettings]=useState<Omit<CreativeVideoSettings,'aspect_ratio'>>({motion:'zoom_in',transition:'crossfade',fit:'contain',seconds_per_photo:3});
  const [videoJob,setVideoJob]=useState<CreativeVideoJob|null>(null),[videoAvailable,setVideoAvailable]=useState(false);
  const [videoPanel,setVideoPanel]=useState(false);
  const [motionPresets,setMotionPresets]=useState<MotionPreset[]>([]);
@@ -60,13 +62,16 @@ export function CreativeStudioView({owner,onOpenClip,onNotify}:{owner?:string;on
  const mounted=useRef(true),queue=useRef<Promise<void>>(Promise.resolve());
  const canvasRef=useRef<HTMLCanvasElement>(null),fileRef=useRef<HTMLInputElement>(null),logoRef=useRef<HTMLInputElement>(null);
  const display=dragDoc||doc;
+ const canvasAspect=DESIGN_VIDEO_ASPECT[doc?.format??'story'];
+ const exportAspect=aspectOverride??canvasAspect;
+ const aspectAvailable=availableAspects.includes(exportAspect);
  const currentPage=display?.pages.find(p=>p.id===pageId)||display?.pages[0];
  const currentLayer=currentPage?.layers.find(l=>l.id===selected);
  useEffect(()=>{
    mounted.current=true;clearDecodedImages();let active=true;
    if(persistent&&owner)void listLocalDesigns(owner).then(rows=>{if(active)setProjects(rows);}).catch(()=>{if(active)setSaveStatus('Local storage unavailable. Export before leaving.');}).finally(()=>{if(active)setLoading(false);});
    else setLoading(false);
-   void api.request<CreativeVideoStatus>('/api/creative/video/status').then(async r=>{if(active&&r?.available===true){const presets=supportedMotionPresets(r);setMotionPresets(presets);if(!presets.length)return;setVideoAvailable(true);setVideoSettings(s=>presets.some(p=>p.id===s.motion)?s:{...s,motion:presets[0]!.id});const jobs=await listCreativeVideos();if(active)setVideoJobs(jobs);}}).catch(()=>undefined);
+   void api.request<CreativeVideoStatus>('/api/creative/video/status').then(async r=>{if(active&&r?.available===true){const presets=supportedMotionPresets(r);const aspects=supportedVideoAspects(r);setAvailableAspects(aspects);setMotionPresets(presets);if(!presets.length||!aspects.length)return;setVideoAvailable(true);setVideoSettings(s=>presets.some(p=>p.id===s.motion)?s:{...s,motion:presets[0]!.id});const jobs=await listCreativeVideos();if(active)setVideoJobs(jobs);}}).catch(()=>undefined);
    return()=>{active=false;mounted.current=false;clearDecodedImages();};
  },[owner,persistent]);
  function persist(next:DesignDocument){
@@ -76,7 +81,7 @@ export function CreativeStudioView({owner,onOpenClip,onNotify}:{owner?:string;on
    queue.current=queue.current.catch(()=>undefined).then(()=>saveLocalDesign(owner,next)).then(()=>{if(mounted.current)setSaveStatus('Saved on this device');},()=>{if(mounted.current)setSaveStatus('Not saved - local storage full or unavailable. Export before leaving.');});
  }
  const replaceDocument=(next:DesignDocument)=>{const updated={...next,updatedAt:Date.now()};docRef.current=updated;setDoc(updated);persist(updated);};
- function open(next:DesignDocument){setPageId(next.pages[0]!.id);setSelected('');setPast([]);setFuture([]);setDragDoc(null);drag.current=null;setVideoJob(null);setVideoPanel(false);setMobilePanel('none');setInspectorOpen(true);setExportOpen(false);setStatus('');replaceDocument(next);}
+ function open(next:DesignDocument){setAspectOverride(null);setPageId(next.pages[0]!.id);setSelected('');setPast([]);setFuture([]);setDragDoc(null);drag.current=null;setVideoJob(null);setVideoPanel(false);setMobilePanel('none');setInspectorOpen(true);setExportOpen(false);setStatus('');replaceDocument(next);}
  function commit(next:DesignDocument){const current=docRef.current;if(!current||current.id!==next.id)return;setPast(p=>[...p.slice(-23),current]);setFuture([]);replaceDocument(next);}
  function undo(){const current=docRef.current,last=past.at(-1);if(!current||!last||busy)return;setPast(p=>p.slice(0,-1));setFuture(f=>[current,...f].slice(0,24));replaceDocument(last);}
  function redo(){const current=docRef.current,next=future[0];if(!current||!next||busy)return;setFuture(f=>f.slice(1));setPast(p=>[...p,current].slice(-24));replaceDocument(next);}
@@ -103,6 +108,7 @@ export function CreativeStudioView({owner,onOpenClip,onNotify}:{owner?:string;on
  }
  function selectPage(id:string){setPageId(id);setSelected('');}
  function addPage(){if(!doc||doc.pages.length>=MAX_PAGES)return;const p=blankPage('Page '+(doc.pages.length+1),currentPage?.background);commit({...doc,pages:[...doc.pages,p]});selectPage(p.id);}
+ function movePage(step:-1|1){if(!doc||!currentPage||busy)return;const next=reorderDesignPage(doc,currentPage.id,step);if(next!==doc)commit(next);}
  function duplicatePage(){if(!doc||!currentPage||doc.pages.length>=MAX_PAGES)return;const p=clonePage(currentPage);const pages=[...doc.pages];pages.splice(pages.findIndex(x=>x.id===currentPage.id)+1,0,p);commit({...doc,pages});selectPage(p.id);}
  function removePage(){if(!doc||!currentPage||doc.pages.length<=1)return;const pages=doc.pages.filter(p=>p.id!==currentPage.id);commit(pruneUnusedAssetData({...doc,pages}));selectPage(pages[0]!.id);}
  function reorderLayer(direction:number){if(!currentLayer||!currentPage)return;patchPage(p=>{const ls=[...p.layers],i=ls.findIndex(x=>x.id===currentLayer.id),j=i+direction;if(j<0||j>=ls.length)return p;[ls[i],ls[j]]=[ls[j]!,ls[i]!];return{...p,layers:ls};});}
@@ -159,9 +165,9 @@ export function CreativeStudioView({owner,onOpenClip,onNotify}:{owner?:string;on
   }catch(e){setStatus(e instanceof Error?e.message:'Could not export.');}finally{setBusy(false);}
  }
  async function startVideo(){
-   if(!doc||busy||!videoAvailable||!motionPresets.some(p=>p.id===videoSettings.motion))return;if(missingImages(doc)){setStatus('Replace or remove photo placeholders before rendering.');return;}
+   if(!doc||busy||!videoAvailable||!aspectAvailable||!motionPresets.some(p=>p.id===videoSettings.motion))return;if(missingImages(doc)){setStatus('Replace or remove photo placeholders before rendering.');return;}
    setBusy(true);setStatus('');
-   try{setVideoJob(await makeCreativeVideo(doc,videoSettings));}catch(e){setStatus(e instanceof Error?e.message:'Could not start video rendering.');}finally{setBusy(false);}
+   try{setVideoJob(await makeCreativeVideo(doc,{...videoSettings,aspect_ratio:exportAspect}));}catch(e){setStatus(e instanceof Error?e.message:'Could not start video rendering.');}finally{setBusy(false);}
  }
  async function erase(d:DesignDocument){
   if(confirmDelete!==d.id){setConfirmDelete(d.id);return;}
@@ -186,7 +192,7 @@ export function CreativeStudioView({owner,onOpenClip,onNotify}:{owner?:string;on
  const dim=DESIGN_FORMATS[doc.format],activeIndex=doc.pages.findIndex(p=>p.id===currentPage.id);
  const sheetClose=<button type="button" className="cs-sheet-close" onClick={()=>{setMobilePanel('none');setExportOpen(false)}} aria-label="Close properties"><X size={20}/></button>;
  const addButtons=<div className="cs-add-grid"><button type="button" className={btn} disabled={busy} onClick={()=>fileRef.current?.click()}><ImagePlus size={18}/><span>{currentLayer?.kind==='image'?'Replace photo':'Add photo'}</span></button><button type="button" className={btn} disabled={busy||currentPage.layers.length>=MAX_LAYERS} onClick={()=>addLayer('text')}><Type size={18}/><span>Add text</span></button><button type="button" className={btn} disabled={busy||currentPage.layers.length>=MAX_LAYERS} onClick={()=>addLayer('shape')}><Square size={18}/><span>Add shape</span></button><button type="button" className={btn} disabled={busy} onClick={()=>logoRef.current?.click()}><ImageIcon size={18}/><span>Upload logo</span></button></div>;
- const pageTools=<div className="cs-inline"><button className={btn} type="button" disabled={busy||doc.pages.length>=MAX_PAGES} onClick={addPage}><Plus size={15}/> Add page</button><button type="button" className={btn} disabled={busy||doc.pages.length>=MAX_PAGES} onClick={duplicatePage}><Copy size={15}/> Duplicate</button><button type="button" className={btn} disabled={busy||doc.pages.length<=1} onClick={removePage}><Trash2 size={15}/> Remove page</button></div>;
+ const pageTools=<div className="cs-inline"><button type="button" className={btn} disabled={busy||activeIndex===0} onClick={()=>movePage(-1)}>Move earlier</button><button type="button" className={btn} disabled={busy||activeIndex===doc.pages.length-1} onClick={()=>movePage(1)}>Move later</button><button className={btn} type="button" disabled={busy||doc.pages.length>=MAX_PAGES} onClick={addPage}><Plus size={15}/> Add page</button><button type="button" className={btn} disabled={busy||doc.pages.length>=MAX_PAGES} onClick={duplicatePage}><Copy size={15}/> Duplicate</button><button type="button" className={btn} disabled={busy||doc.pages.length<=1} onClick={removePage}><Trash2 size={15}/> Remove page</button></div>;
  const layerControls=<><div className="cs-layer-list">{currentPage.layers.length===0&&<p className="cs-muted">Empty canvas. Add a photo, text or shape.</p>}{[...currentPage.layers].reverse().map(l=><button key={l.id} type="button" onClick={()=>{setSelected(l.id);setInspectorOpen(true);setMobilePanel('style');}} className="cs-layer" aria-pressed={l.id===selected}>{l.kind==='image'?<ImageIcon size={17}/>:l.kind==='text'?<Type size={17}/>:<Square size={17}/>}<span>{l.name}</span>{l.id===selected&&<Check size={14}/>}</button>)}</div>{currentLayer&&<div className="cs-inline"><button type="button" className={btn} title="Move forward" onClick={()=>reorderLayer(1)}><ChevronUp size={15}/>Up</button><button type="button" className={btn} title="Move backward" onClick={()=>reorderLayer(-1)}><ChevronDown size={15}/>Down</button><button type="button" className={btn+' cs-danger'} onClick={removeLayer}><Trash2 size={15}/>Remove</button></div>}</>;
  const formatControls=<div className="cs-format-controls"><Label title="Canvas size"><select className={field} aria-label="Canvas size" value={doc.format} onChange={e=>commit(changeFormat(doc,e.target.value as DesignFormat))}>{Object.entries(DESIGN_FORMATS).map(([key,f])=><option key={key} value={key}>{f.label}</option>)}</select></Label><Swatch label="Page background" value={currentPage.background} onChange={background=>patchPage(p=>({...p,background}))}/></div>;
  return <div className="creative-studio cs-editor" data-sheet={mobilePanel!=='none'||exportOpen} data-inspector={inspectorOpen?'open':'closed'}>
@@ -228,14 +234,15 @@ export function CreativeStudioView({owner,onOpenClip,onNotify}:{owner?:string;on
    {status&&<p role="status" className="cs-status">{status}</p>}
    {videoAvailable&&<section className="cs-animation cs-mobile-sheet" data-active={mobilePanel==='video'}><div className="cs-sheet-heading"><div><h2>Motion Studio</h2><p className="cs-muted">Real 2D and available 2.5D-style effects rendered as silent MP4.</p></div>{sheetClose}<button type="button" className={btn+' cs-desktop-only'} onClick={()=>setVideoPanel(p=>!p)}><Film size={17}/>{videoPanel?'Hide settings':'Video settings'}</button></div>
      {videoPanel&&<div className="space-y-3"><div className="kinetic-motion-heading"><h3>Motion presets</h3><span>Actual preview after rendering</span></div><div className="kinetic-motion-presets" aria-label="Motion presets">{[...motionPresets].sort((a,b)=>['slide_reveal','floating_card','perspective_reveal','zoom_in','zoom_out','pan_left','pan_right','none'].indexOf(a.id)-['slide_reveal','floating_card','perspective_reveal','zoom_in','zoom_out','pan_left','pan_right','none'].indexOf(b.id)).map(p=><button type="button" key={p.id} aria-pressed={videoSettings.motion===p.id} className="kinetic-motion-preset" title={p.description} onClick={()=>setVideoSettings(s=>({...s,motion:p.id}))}><span className={'kinetic-motion-symbol kinetic-motion-'+p.id} aria-hidden="true"><span/><span/></span><strong>{p.label}</strong><small>{p.kind}</small></button>)}</div><p className="cs-muted kinetic-motion-description">{motionPresets.find(p=>p.id===videoSettings.motion)?.description} {motionPresets.find(p=>p.id===videoSettings.motion)?.kind==='2.5D look'?'Simulated depth, not a 3D model.':''}</p><div className="cs-video-grid">
-       <Label title="Video aspect"><select className={field} value={videoSettings.aspect_ratio} onChange={e=>setVideoSettings(s=>({...s,aspect_ratio:e.target.value as CreativeVideoSettings['aspect_ratio']}))}>{['9:16','1:1','16:9'].map(x=><option key={x}>{x}</option>)}</select></Label>
+       <Label title="Video aspect"><select aria-label="Video aspect" className={field} value={aspectOverride??'canvas'} onChange={e=>setAspectOverride(e.target.value==='canvas'?null:e.target.value as CreativeVideoAspect)}><option value="canvas">Match canvas ({canvasAspect})</option>{availableAspects.map(x=><option key={x} value={x}>{x}</option>)}</select></Label>
        <Label title="Motion"><select aria-label="Motion" className={field} value={videoSettings.motion} onChange={e=>setVideoSettings(s=>({...s,motion:e.target.value as CreativeVideoSettings['motion']}))}>{motionPresets.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></Label>
        <Label title="Transition"><select className={field} value={videoSettings.transition} onChange={e=>setVideoSettings(s=>({...s,transition:e.target.value as CreativeVideoSettings['transition']}))}><option value="cut">Cut</option><option value="crossfade">Crossfade</option></select></Label>
        <Label title="Frame fit"><select className={field} value={videoSettings.fit} onChange={e=>setVideoSettings(s=>({...s,fit:e.target.value as CreativeVideoSettings['fit']}))}><option value="contain">Fit whole page</option><option value="cover">Fill / crop</option></select></Label>
        <Numeric label="Seconds / page" min={1} max={6} step={.1} value={videoSettings.seconds_per_photo} onChange={seconds_per_photo=>setVideoSettings(s=>({...s,seconds_per_photo}))}/>
      </div>
-     <button type="button" className={primary} disabled={busy||videoJob?.status==='queued'||videoJob?.status==='running'} onClick={()=>void startVideo()}>Render MP4</button>
-     {videoJob&&<div className="space-y-2"><p role="status" className="cs-muted">{videoJob.status}  |  {videoJob.progress_pct||0}% {videoJob.error||videoJob.message||''}</p>{videoJob.status==='complete'&&<><h3 className="kinetic-render-title">Rendered motion preview</h3><video controls playsInline src={creativeVideoMedia(videoJob.id)} className="max-h-64 max-w-full rounded-xl"/><div className="flex gap-2"><a href={creativeVideoMedia(videoJob.id,true)} download className={btn}>Download MP4</a><button type="button" className={btn} onClick={()=>void openCreativeVideo(videoJob.id).then(result=>onOpenClip(result.project_id,result.clip_index)).catch(e=>setStatus(e.message))}>Open in video editor</button></div></>}</div>}
+     {!aspectAvailable&&<p role="status" className="cs-muted">This engine cannot export {exportAspect}. Choose an available video aspect.</p>}
+     <button type="button" className={primary} disabled={busy||!aspectAvailable||videoJob?.status==='queued'||videoJob?.status==='running'} onClick={()=>void startVideo()}>Render MP4</button>
+     {videoJob&&<div className="space-y-2"><p role="status" className="cs-muted">{videoJob.status}  |  {videoJob.progress_pct||0}% {videoJob.error||videoJob.message||''}</p>{videoJob.status==='complete'&&<><h3 className="kinetic-render-title">Last rendered MP4</h3><p className="cs-muted">Render again to include later edits.</p><video controls playsInline src={creativeVideoMedia(videoJob.id)} className="max-h-64 max-w-full rounded-xl"/><div className="flex gap-2"><a href={creativeVideoMedia(videoJob.id,true)} download className={btn}>Download MP4</a><button type="button" className={btn} onClick={()=>void openCreativeVideo(videoJob.id).then(result=>onOpenClip(result.project_id,result.clip_index)).catch(e=>setStatus(e.message))}>Open in video editor</button></div></>}</div>}
      </div>}
 
    </section>}

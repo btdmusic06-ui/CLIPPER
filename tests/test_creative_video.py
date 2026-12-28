@@ -102,6 +102,7 @@ def test_auth_owner_namespace_and_invalid_uploads(env, monkeypatch):
         assert ai['creative_owner_id'] != account_id
         assert ai['creative_owner_id'] == creative_video.workspace_owner_id(account_id)
     status = alice.get('/api/creative/video/status').json()
+    assert {'id':'4:5','width':1080,'height':1350} in status['aspect_ratios']
     assert status['available'] and status['max_files'] == 10 and status['max_total_bytes'] == 30 * 1024**2
     for data in ({'aspect_ratio':'21:9'}, {'motion':'fake_ai'}, {'transition':'magic'}, {'fit':'unknown'},
                  {'seconds_per_photo':'nan'}, {'seconds_per_photo':'inf'}, {'seconds_per_photo':'7'}):
@@ -132,6 +133,7 @@ def test_auth_owner_namespace_and_invalid_uploads(env, monkeypatch):
 @pytest.mark.parametrize('ratio,fit,motion,transition,dimensions,expected', [
     ('9:16','cover','zoom_in','crossfade',(1080,1920),2.7),
     ('1:1','contain','pan_left','cut',(1080,1080),3.0),
+    ('4:5','contain','pan_right','crossfade',(1080,1350),2.7),
     ('16:9','cover','zoom_out','crossfade',(1920,1080),2.7),
 ])
 def test_real_export_and_isolation(env, ratio, fit, motion, transition, dimensions, expected):
