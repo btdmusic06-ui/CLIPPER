@@ -107,20 +107,26 @@ def smooth_crop_keyframes(
     deadband_y = max(2.0, source_height * deadband_ratio)
 
     out: list[dict[str, Any]] = []
+    previous_face = None
     for s in sorted(samples, key=lambda item: item['time']):
         cx = float(s.get('center_x', source_width / 2.0))
         cy = float(s.get('center_y', source_height / 2.0))
         target_x = max(0.0, min(float(max_x), cx - crop_w / 2.0))
         target_y = max(0.0, min(float(max_y), cy - crop_h / 2.0))
-        if not out and s.get('face_detected'):
-            # Start on the subject in short trims instead of drifting in from empty center.
-            cur_x, cur_y = target_x, target_y
+        switch = bool(s.get('face_detected') and previous_face and (
+            abs(cx - previous_face[0]) > source_width * .28 or abs(cy - previous_face[1]) > source_height * .35))
+        if s.get('face_detected'):
+            if previous_face is None or switch:
+                # Lock immediately on acquisition/speaker switch; never pan through empty space.
+                cur_x, cur_y = target_x, target_y
+            previous_face = (cx, cy)
         if abs(target_x - cur_x) > deadband_x:
             cur_x += (target_x - cur_x) * alpha
         if abs(target_y - cur_y) > deadband_y:
             cur_y += (target_y - cur_y) * alpha
         out.append({
             'time': round(float(s['time']), 3),
+            'cut': switch,
             'x': round(cur_x, 1),
             'y': round(cur_y, 1),
             'width': crop_w,
@@ -338,7 +344,7 @@ def distinct_pair(frame: dict):
     return sorted(centers)
 
 
-def piecewise_linear_expr(points: list[tuple[float, float]], max_points: int = 240) -> str:
+def piecewise_linear_expr(points: list[tuple[float, float]], max_points: int = 240, cut_times: tuple[float, ...] = ()) -> str:
     """FFmpeg expression interpolating (time, value) points.
 
     The if() calls form a balanced tree. One nested chain per point exceeds
@@ -356,8 +362,9 @@ def piecewise_linear_expr(points: list[tuple[float, float]], max_points: int = 2
     for (a, x), (b, y) in zip(points, points[1:]):
         if b <= a:
             continue
-        leaf = f'{x:.3f}' if x == y else f'{x:.3f}+({y - x:.3f})*clip((t-{a:.3f})/{b - a:.3f},0,1)'
-        if x == y and leaves and leaves[-1] == leaf:
+        hold = x == y or any(a < cut <= b for cut in cut_times)
+        leaf = f'{x:.3f}' if hold else f'{x:.3f}+({y - x:.3f})*clip((t-{a:.3f})/{b - a:.3f},0,1)'
+        if hold and leaves and leaves[-1] == leaf:
             ends[-1] = b  # merge a run where the crop does not move
             continue
         ends.append(b)
@@ -389,7 +396,7 @@ def crop_expression_for_axis(
         (float(p['time']), max(0.0, min(max_off, float(p[axis_key]) * scaled_span / source_span)))
         for p in path
     ]
-    return piecewise_linear_expr(points)
+    return piecewise_linear_expr(points, cut_times=tuple(sorted(float(p['time']) for p in path if p.get('cut'))))
 
 
 def build_reframe_filter(

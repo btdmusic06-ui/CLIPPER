@@ -129,7 +129,10 @@ def test_owner_portrait_revision_and_no_face(tmp_path, monkeypatch):
     assert sample(540,1440)[2] > 170
     solo=client.post(path,json={**body,'reframe':{'mode':'auto','require_detected':True}})
     assert solo.status_code == 200, solo.text
-    assert sample(540,960,p/f"edit-{solo.json()['revision']}.mp4",t=.04)[2] > 170
+    single=p/f"edit-{solo.json()['revision']}.mp4"
+    assert sample(540,960,single,t=.04)[2] > 170
+    assert sample(540,960,single,t=.40)[2] > 170  # hold current speaker until the switch
+    assert sample(540,960,single,t=.60)[0] > 170  # hard cut, not a drift through blank center
     # No invented face or revision when the real local detector sees only colored rectangles.
     manifest.write_text(json.dumps([{**original,'tracking':None}]))
     for mode in ('auto','split'):
