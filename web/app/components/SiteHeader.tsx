@@ -258,6 +258,9 @@ export function SiteHeader() {
             <Link href="/pricing" onMouseEnter={() => setOpen(null)} className="hover:text-white py-2">
               Pricing
             </Link>
+            <Link href="/create" onMouseEnter={() => setOpen(null)} className="hover:text-white py-2">
+              AI Creator
+            </Link>
             <Link href="/download" onMouseEnter={() => setOpen(null)} className="hover:text-white py-2">
               Download
             </Link>

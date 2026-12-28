@@ -5115,7 +5115,12 @@ class GeneratorYouTubeRequest(BaseModel):
     description: str = ''
     tags: list[str] = Field(default_factory=list)
     publish_at: str
-    made_for_kids: bool
+    made_for_kids: bool = False
+
+
+class GeneratorQuoteRequest(BaseModel):
+    tier: str = 'free'
+    prompt: str = 'stickman in a sunny park'
 
 
 @app.get('/api/generator/presets')
@@ -5172,6 +5177,15 @@ def api_generator_regenerate(job_id: str, index: int, account: dict = Depends(cu
         raise HTTPException(404, 'Keyframe not found')
     except FileNotFoundError as exc:
         raise HTTPException(404, str(exc))
+
+
+@app.post('/api/generator/quote')
+def api_generator_quote(body: GeneratorQuoteRequest, account: dict = Depends(current_account)):
+    del account
+    try:
+        return generator_service.quote_tier(body.tier, body.prompt)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
 
 
 @app.post('/api/generator/youtube')

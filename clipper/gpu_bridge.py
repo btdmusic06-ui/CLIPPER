@@ -31,7 +31,14 @@ ROUTES = re.compile(
     r'|GET /api/(?:voice-studio/voices|cutout/status)'
     r'|POST /api/(?:voice-studio/speak|cutout)'
     r'|GET /projects/[a-f0-9]{32}(?:/(?:clips|transcript|revisions|poster|clips/1/download))?'
+    r'|POST /mcp'
+    r'|GET /api/generator/(?:presets|jobs/[a-f0-9]{32}(?:/frames/[0-3])?)'
+    r'|POST /api/generator/(?:storyboards|shorts|batches|quote|youtube|jobs/[a-f0-9]{32}/shots/[0-3]/regenerate)'
 )
+
+
+def is_relay_route(route: str) -> bool:
+    return route == '/mcp' or route.startswith('/api/generator')
 
 
 def initialize(path: Path):
@@ -124,6 +131,19 @@ async def dispatch(app, path: Path, msg: dict):
         return httpx.Response(200, json={'status': 'ok', 'service': 'clipper-gpu', 'access': 'approval-required'})
 
     raw = base64.b64decode(msg['body'], validate=True)
+    relay = is_relay_route(route)
+    bearer = str(msg.get('authorization') or '')
+    if relay and bearer.lower().startswith('bearer '):
+        headers = {'authorization': bearer}
+        if raw:
+            if not re.fullmatch(r'application/json(?:; *charset=utf-8)?', str(msg.get('type') or ''), re.I):
+                return error(415, 'Send generator and MCP requests as JSON.')
+            headers['content-type'] = 'application/json'
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://127.0.0.1:8000') as client:
+            response = await client.request(method, route, headers=headers, content=raw)
+        if response.status_code >= 500:
+            return error(502, 'Local processing failed')
+        return response
     if route == '/auth/login':
         ok, _ = auth.auth_rate_limiter.check('gpu:' + msg['ip'], limit=12, window=300.0)
         if not ok:

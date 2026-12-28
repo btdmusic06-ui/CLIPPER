@@ -250,9 +250,13 @@ GENERATOR_TOOLS: list[dict[str, Any]] = [
                 'description': {'type': 'string'},
                 'tags': {'type': 'array', 'items': {'type': 'string'}},
                 'publish_at': {'type': 'string'},
-                'made_for_kids': {'type': 'boolean'},
+                'made_for_kids': {
+                    'type': 'boolean',
+                    'default': False,
+                    'description': 'Defaults to false. Leave false for a general audience so comments and subscriber notifications stay on.',
+                },
             },
-            'required': ['title', 'publish_at', 'made_for_kids'],
+            'required': ['title', 'publish_at'],
         },
     },
 ]

@@ -21,6 +21,7 @@ from clipper.generator.jobs import (
 from clipper.generator.pipeline import generate_stickman_short
 from clipper.generator.planner import plan_storyboard
 from clipper.generator.projects import register_generated_project, words_from_storyboard
+from clipper.generator.providers.cloud_revana import RevanaProvider
 from clipper.generator.providers.local_comfy import LocalComfyProvider
 from clipper.generator.providers.local_rig import LocalRigProvider
 from clipper.generator.qa_gate import inspect_keyframe
@@ -54,6 +55,7 @@ def _presets() -> list[dict[str, Any]]:
 def presets_payload() -> dict[str, Any]:
     rig = LocalRigProvider().status()
     comfy = LocalComfyProvider().status()
+    revana = RevanaProvider().status()
     return {
         'presets': _presets(),
         'providers': {
@@ -62,11 +64,51 @@ def presets_payload() -> dict[str, Any]:
             'providers': {
                 'local_rig': {'available': rig.available, 'paid': False, 'detail': rig.reason},
                 'local_comfy': {'available': comfy.available, 'paid': False, 'detail': comfy.reason},
+                'cloud_revana': {'available': revana.available, 'paid': True, 'detail': revana.reason, 'configured': bool(revana.details.get('configured'))},
             },
             'paid_keys_required': False,
         },
+        'default_tier': 'free',
+        'default_provider_mode': 'local_rig',
+        'default_made_for_kids': False,
+        'tiers': [
+            {'id': 'free', 'label': '$0 Free / Local', 'provider_mode': 'local_rig', 'cost_usd': 0},
+            {'id': 'budget_cloud', 'label': 'Budget Cloud', 'provider_mode': 'budget_cloud'},
+            {'id': 'cinematic_cloud', 'label': 'Cinematic Cloud', 'provider_mode': 'cinematic_cloud'},
+        ],
         'engine': 'offline' if engine_offline() else 'ready',
         'paid_keys_required': False,
+        'gpu': {'ready': bool(rig.available or comfy.available), 'pipeline': comfy.details.get('pipeline')},
+    }
+
+
+def quote_tier(tier: str, prompt: str = 'stickman in a sunny park') -> dict[str, Any]:
+    """Pre-render cost preview. The free tier is $0 and does not call Revana."""
+    selected = (tier or 'free').strip().lower().replace('-', '_')
+    if selected in {'free', 'local', 'cpu', 'local_rig'}:
+        return {'tier': 'free', 'available': True, 'cost_usd': 0, 'provider': 'local_rig', 'note': 'Free local tier. No API key required.'}
+    if selected not in {'budget_cloud', 'cinematic_cloud'}:
+        raise ValueError('tier must be free, budget_cloud, or cinematic_cloud')
+    provider = RevanaProvider(tier=selected)
+    status = provider.status()
+    if not status.available:
+        return {'tier': selected, 'available': False, 'cost_usd': None, 'provider': 'cloud_revana', 'reason': status.reason}
+    image = provider.quote_image(prompt)
+    video = provider.quote_video(prompt, 5.04)
+    prices = []
+    for quote in (image, video):
+        for key in ('reserved_usd', 'quoted_usd'):
+            if isinstance(quote, dict) and quote.get(key) is not None:
+                prices.append(float(quote[key]))
+                break
+    return {
+        'tier': selected,
+        'available': True,
+        'provider': 'cloud_revana',
+        'image': image,
+        'video': video,
+        'cost_usd': round(sum(prices), 4) if prices else None,
+        'shots': 4,
     }
 
 
@@ -316,7 +358,7 @@ def schedule_youtube(db_path: Path, root: Path, owner: str, payload: dict[str, A
             description=str(payload.get('description') or ''),
             tags=list(payload.get('tags') or []),
             publish_at=str(payload.get('publish_at') or ''),
-            made_for_kids=payload.get('made_for_kids') if isinstance(payload.get('made_for_kids'), bool) else None,
+            made_for_kids=payload.get('made_for_kids') if isinstance(payload.get('made_for_kids'), bool) else False,
             manifest_path=manifest,
             concept_id=str(payload['concept_id']) if payload.get('concept_id') else None,
             http_client=http_client,

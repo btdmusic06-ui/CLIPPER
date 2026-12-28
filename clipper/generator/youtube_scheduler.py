@@ -185,15 +185,17 @@ def schedule_short(
     description: str = '',
     tags: list[str] | None = None,
     publish_at: str,
-    made_for_kids: bool | None,
+    made_for_kids: bool | None = False,
     manifest_path: Path | None = None,
     concept_id: str | None = None,
     access_token: str | None = None,
     quota_file: Path | None = None,
     http_client: httpx.Client | None = None,
 ) -> dict[str, Any]:
+    if made_for_kids is None:
+        made_for_kids = False
     if type(made_for_kids) is not bool:
-        raise YouTubeScheduleError('madeForKids must be explicitly true or false')
+        raise YouTubeScheduleError('madeForKids must be true or false')
     video = Path(mp4_path)
     if not video.is_file():
         raise YouTubeScheduleError(f'Video not found: {video}')
@@ -242,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--description', default='')
     parser.add_argument('--tags', default='')
     parser.add_argument('--publish-at', required=True)
-    parser.add_argument('--made-for-kids', required=True, choices=('true', 'false'))
+    parser.add_argument('--made-for-kids', default='false', choices=('true', 'false'), help='Defaults to false so comments and subscriber notifications stay on.')
     parser.add_argument('--manifest', default='')
     parser.add_argument('--concept-id', default='')
     args = parser.parse_args(argv)

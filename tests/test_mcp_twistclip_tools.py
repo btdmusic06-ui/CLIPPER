@@ -6,7 +6,9 @@ import httpx
 from clipper.mcp_server import TOOLS, TWISTCLIP_TOOLS, ClipperMCPServer
 
 CLIPEX_TOOLS = {'list_projects', 'get_clips', 'search_catalog', 'produce_clips', 'render_edit', 'export_xml',
-                'generate_thumbnail', 'dub_clip', 'import_video', 'get_project', 'edit_clip'}
+                'generate_thumbnail', 'dub_clip', 'import_video', 'get_project', 'edit_clip',
+                'list_generation_presets', 'create_storyboard', 'generate_short', 'generate_batch',
+                'get_generation_job', 'schedule_youtube_short'}
 
 
 def _call(server, name, args=None):

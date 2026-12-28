@@ -1,9 +1,10 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 
 type Mode = 'single' | 'batch';
+type Tier = 'local_rig' | 'budget_cloud' | 'cinematic_cloud';
 type Concept = {
   id: string;
   lane: string;
@@ -85,7 +86,38 @@ export function AiCreatorView() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [publishAt, setPublishAt] = useState('2026-12-29T07:00:00+01:00');
-  const [madeForKids, setMadeForKids] = useState(true);
+  const [madeForKids, setMadeForKids] = useState(false);
+  const [tier, setTier] = useState<Tier>('local_rig');
+  const [quoteNote, setQuoteNote] = useState('Cost preview: $0.00. Free local tier.');
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadQuote() {
+      if (tier === 'local_rig') {
+        setQuoteNote('Cost preview: $0.00. Free local tier. No API key required.');
+        return;
+      }
+      const response = await fetch('/api/generator/quote', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tier, prompt }),
+      });
+      const body = await readJson(response);
+      if (cancelled) return;
+      if (body.available && typeof body.cost_usd === 'number') {
+        setQuoteNote(`Cost preview: $${body.cost_usd.toFixed(2)} before the 4-shot render.`);
+      } else {
+        setQuoteNote(String(body.reason || body.detail || 'Cloud quote needs REVANA_API_KEY. The free tier stays at $0.'));
+      }
+    }
+    void loadQuote().catch(() => {
+      if (!cancelled) setQuoteNote('Cost preview is unavailable until the local engine answers.');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [tier, prompt]);
 
   const rows = useMemo(() => concepts.slice(0, 30), [concepts]);
 
@@ -130,7 +162,7 @@ export function AiCreatorView() {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, lane, prompt, provider_mode: 'local_rig', style_preset: 'ricks_clips_stickman', qa_strict: true }),
+        body: JSON.stringify({ title, lane, prompt, provider_mode: tier, style_preset: 'ricks_clips_stickman', qa_strict: true }),
       });
       const body = await readJson(response);
       if (response.status === 401) {
@@ -164,7 +196,7 @@ export function AiCreatorView() {
         body: JSON.stringify({
           concepts: concepts.slice(0, 30),
           style_preset: 'ricks_clips_stickman',
-          provider_mode: 'local_rig',
+          provider_mode: tier,
           concurrency: 1,
         }),
       });
@@ -253,6 +285,25 @@ export function AiCreatorView() {
       <p className="mt-4 max-w-2xl text-base text-zinc-300">
         Four shots, a fitted voiceover, burned captions, and a 1080×1920 file. The default path stays on this computer and does not call a paid image or voice API.
       </p>
+      <div className="mt-8 grid gap-3 sm:grid-cols-3">
+        {([
+          ['local_rig', '$0 Free / Local', 'CPU puppet. No API key.'],
+          ['budget_cloud', 'Budget Cloud', 'Revana, only when a key is set.'],
+          ['cinematic_cloud', 'Cinematic Cloud', 'Revana cinematic models, only when a key is set.'],
+        ] as const).map(([id, label, detail]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTier(id)}
+            className={`rounded-2xl border px-4 py-3 text-left ${tier === id ? 'border-amber-300/70 bg-amber-300/10' : 'border-white/10 bg-white/[0.03]'}`}
+          >
+            <span className="block text-sm font-semibold text-white">{label}</span>
+            <span className="mt-1 block text-xs text-zinc-400">{detail}</span>
+          </button>
+        ))}
+      </div>
+      <p className="mt-3 text-sm text-zinc-300">{quoteNote}</p>
+
       <div className="mt-8 flex gap-2">
         {(['single', 'batch'] as const).map((item) => (
           <button
@@ -360,8 +411,9 @@ export function AiCreatorView() {
             </label>
             <label className="flex items-center gap-2 text-sm text-zinc-300">
               <input type="checkbox" checked={madeForKids} onChange={(e) => setMadeForKids(e.target.checked)} />
-              Made for kids
+              Made for Kids
             </label>
+            <p className="text-xs text-zinc-500 sm:col-span-3">Off by default. Leave it off for a general audience so comments and subscriber notifications stay on.</p>
             <button type="button" disabled={busy} onClick={schedule} className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-black disabled:opacity-50">
               Schedule on YouTube
             </button>

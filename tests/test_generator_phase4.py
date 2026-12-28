@@ -92,6 +92,24 @@ def test_schedule_writes_youtube_url_and_stops_at_six(tmp_path: Path):
     assert final['concepts'][-1]['youtube_url'] is None
 
 
+def test_made_for_kids_defaults_to_general_audience(tmp_path: Path):
+    from clipper.generator.youtube_scheduler import schedule_short
+    video = write_color_clip(tmp_path / 'one.mp4', '0x334455', frames=2)
+    publish_at = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    seen: list[dict] = []
+    result = schedule_short(
+        mp4_path=video,
+        title='General',
+        publish_at=publish_at,
+        access_token='yt-test-token',
+        http_client=_client(seen),
+    )
+    assert result['made_for_kids'] is False
+    init = next(item for item in seen if item['method'] == 'POST')
+    payload = json.loads(init['body'])
+    assert payload['status']['selfDeclaredMadeForKids'] is False
+
+
 def test_missing_youtube_token_does_not_invent_a_url(tmp_path: Path, monkeypatch):
     monkeypatch.delenv('YOUTUBE_ACCESS_TOKEN', raising=False)
     video = write_color_clip(tmp_path / 'one.mp4', '0x334455', frames=2)
