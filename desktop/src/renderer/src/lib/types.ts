@@ -797,7 +797,7 @@ export interface RenderEnginesStatus {
   engines: Record<RenderEngineId, RenderEngineMeta>;
 }
 
-export type FacelessVisualModeId = 'ai_scenes' | 'ai_motion';
+export type FacelessVisualModeId = 'ai_scenes' | 'ai_motion' | 'owned_stills';
 
 export interface FacelessVisualMode {
   id: FacelessVisualModeId;

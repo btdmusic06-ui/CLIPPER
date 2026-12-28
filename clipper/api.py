@@ -12,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from clipper import media_env
 from clipper import ingestion, manual_import, editor_assets, editor_media
 from clipper import vision, provider_routes
-from clipper import faceless
+from clipper import faceless, faceless_desk
 from clipper import caption_translate, creative_video, cutout, script_writer, trends, video_tools, voice_studio
 from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, social, social_api, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
 from clipper.engine import candidates
@@ -3308,12 +3308,12 @@ class FacelessJobRequest(BaseModel):
     hook: str = Field(default='', max_length=180)
     script: str = Field(default='', max_length=4000)
     theme: str = Field(default='electric_cyber', max_length=40)
-    voice: str = Field(default='en-US-AndrewNeural', max_length=64)
+    voice: str = Field(default='local:captions', max_length=64)
     caption_style: str = Field(default='karaoke', max_length=32)
     highlight_color: str = Field(default='', max_length=16)
     aspect_ratio: Literal['9:16', '16:9', '1:1'] = '9:16'
-    ambient_music: bool = True
-    visual_mode: Literal['ai_scenes', 'ai_motion'] = 'ai_scenes'
+    ambient_music: bool = False
+    visual_mode: Literal['ai_scenes', 'ai_motion', 'owned_stills'] = 'ai_scenes'
     engine: str = Field(default='ffmpeg', max_length=24)
     template: str = Field(default='', max_length=64)
     scene_visuals: list[str] = Field(default_factory=list, max_length=16)
@@ -3321,6 +3321,7 @@ class FacelessJobRequest(BaseModel):
 
 
 class ScriptDraftRequest(BaseModel):
+    scene_count: int | None = Field(default=None, ge=3, le=6)
     description: str = Field(min_length=1, max_length=4000)
     seconds: int | None = Field(default=None, ge=5, le=600)
     style: str = Field(default='story', max_length=24)
@@ -3336,6 +3337,8 @@ def api_script_draft_start(body: ScriptDraftRequest, account: dict = Depends(cur
         opts = script_writer.normalize_options(
             style=body.style, tone=body.tone, language=body.language, mode=body.mode,
         )
+        if body.scene_count is not None:
+            return script_writer.start(account['id'], body.description, body.seconds, scene_count=body.scene_count, **opts)
         if (opts['style'], opts['tone'], opts['language'], opts['mode']) == ('story', 'gripping', 'English', 'generate'):
             return script_writer.start(account['id'], body.description, body.seconds)
         return script_writer.start(account['id'], body.description, body.seconds, **opts)
@@ -3351,6 +3354,30 @@ def api_script_draft_get(job_id: str, account: dict = Depends(current_account)):
         return script_writer.get_job(account['id'], job_id)
     except KeyError:
         raise HTTPException(404, 'That script was not found. Drafts are kept for an hour.')
+
+
+class FacelessPictureRequest(BaseModel):
+    prompt: str = Field(min_length=4, max_length=600)
+    shape: Literal['9:16', '1:1', '16:9'] = '9:16'
+
+
+@app.get('/api/faceless/picture/status')
+def api_faceless_picture_status(account: dict = Depends(current_account)):
+    return faceless_desk.picture_status(faceless._resolve_worker_python(), faceless._resolve_hf_home())
+
+
+@app.post('/api/faceless/picture')
+def api_faceless_picture(body: FacelessPictureRequest, account: dict = Depends(current_account)):
+    try:
+        image = faceless_desk.render_picture(faceless._resolve_worker_python(), faceless._resolve_hf_home(),
+                                            ROOT, body.prompt, body.shape)
+    except BlockingIOError as exc:
+        raise HTTPException(429, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    return Response(image, media_type='image/png', headers={'Cache-Control': 'private, no-store'})
 
 
 @app.get('/api/faceless/options')
@@ -3387,6 +3414,23 @@ def api_faceless_create(body: FacelessJobRequest, account: dict = Depends(curren
         )
     except ValueError as exc:
         raise HTTPException(422, str(exc))
+
+
+@app.post('/api/faceless/imported-jobs', status_code=202)
+def api_faceless_imported(story: str = Form(..., max_length=16000), photos: list[UploadFile] = File(...),
+                          account: dict = Depends(current_account)):
+    if not 1 <= len(photos) <= 6:
+        raise HTTPException(422, 'Choose one to six pictures.')
+    try:
+        body = FacelessJobRequest.model_validate_json(story)
+        if body.visual_mode != 'owned_stills' or body.engine != 'ffmpeg' or len(body.scene_visuals) != len(photos):
+            raise ValueError('Each storyboard shot needs one picture in My own pictures mode.')
+        media = [faceless_desk.normalized_still(f.file.read(6 * 1024**2 + 1)) for f in photos]
+        fields = body.model_dump()
+        fields['ambient_music'] = False
+        return faceless.create_job(db_path(), ROOT, account['id'], **fields, imported_images=media)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @app.get('/api/faceless/jobs/{job_id}')

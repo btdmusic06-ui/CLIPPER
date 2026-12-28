@@ -1,0 +1,188 @@
+"""Offline helpers for the faceless workspace. No downloads, keys or cloud fallbacks."""
+from __future__ import annotations
+
+import base64
+import functools
+import http.client
+import io
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import urllib.parse
+import wave
+from pathlib import Path
+
+from PIL import Image, ImageOps
+
+PICTURE_DIMS = {'9:16': (576, 1024), '1:1': (768, 768), '16:9': (1024, 576)}
+_picture_lock = threading.Lock()
+
+
+def picture_status(worker, hf_home):
+    reason = 'Install the local CUDA picture runtime and restart CLIPEX. No model will be downloaded here.'
+    if worker and Path(worker).is_file():
+        snapshots = Path(hf_home) / 'hub' / 'models--stabilityai--sdxl-turbo' / 'snapshots'
+        for snap in snapshots.glob('*'):
+            if ((snap / 'model_index.json').is_file()
+                    and all(any((snap / comp).glob('*fp16*.safetensors')) for comp in ('unet', 'vae', 'text_encoder', 'text_encoder_2'))
+                    and all((snap / name).is_dir() for name in ('tokenizer', 'tokenizer_2', 'scheduler'))):
+                return {'available': True, 'engine': 'SDXL-Turbo',
+                        'reason': 'Local runtime and cached model files found. CUDA is checked at render time.'}
+        reason = 'SDXL-Turbo is not cached for the local runtime. Import your own picture, or install the model separately.'
+    return {'available': False, 'engine': 'SDXL-Turbo', 'reason': reason}
+
+
+def render_picture(worker, hf_home, root, prompt, shape):
+    if shape not in PICTURE_DIMS or not 4 <= len(prompt.strip()) <= 600:
+        raise ValueError('Enter a picture description (4–600 characters) and choose a supported shape.')
+    status = picture_status(worker, hf_home)
+    if not status['available']:
+        raise RuntimeError(status['reason'])
+    if not _picture_lock.acquire(blocking=False):
+        raise BlockingIOError('A picture is already rendering. Try again when it finishes.')
+    try:
+        # Directory is private to this request. Return bytes, never accept a client path.
+        with tempfile.TemporaryDirectory(prefix='picture-', dir=root) as tmp:
+            out = Path(tmp)
+            cfg = {'mode': 'ai_scenes', 'model_id': 'stabilityai/sdxl-turbo', 'local_files_only': True,
+                   'aspect_ratio': shape, 'out_dir': tmp, 'scenes': [{'prompt': prompt.strip(), 'seed': secrets.randbelow(2**30)+1}]}
+            conf = out / 'request.json'
+            conf.write_text(json.dumps(cfg), encoding='utf-8')
+            env = dict(os.environ, HF_HOME=str(hf_home), HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1',
+                       HF_HUB_DISABLE_TELEMETRY='1', HF_HUB_DISABLE_PROGRESS_BARS='1', PYTHONIOENCODING='utf-8')
+            try:
+                result = subprocess.run([str(worker), '-u', str(Path(__file__).with_name('faceless_visual_worker.py')),
+                                         '--config', str(conf)], capture_output=True, timeout=300, env=env)
+            except subprocess.TimeoutExpired as exc:
+                raise RuntimeError('The local picture worker timed out. Check GPU availability.') from exc
+            output = out / 'scene_000.png'
+            if result.returncode or not output.is_file() or output.stat().st_size > 12*1024**2:
+                raise RuntimeError('The local picture worker could not render. Check the CUDA runtime, cached model and free GPU memory.')
+            with Image.open(output) as image:
+                if image.format != 'PNG' or image.size != PICTURE_DIMS[shape]:
+                    raise RuntimeError('The picture worker returned an unexpected image.')
+                image.verify()
+            return output.read_bytes()
+    finally:
+        _picture_lock.release()
+
+
+def local_writer(prompt, timeout):
+    """Call only an installed, non-remote Ollama model via loopback; never follow redirects."""
+    from clipper import trends
+    base = urllib.parse.urlsplit(os.environ.get('CLIPPER_OLLAMA_URL', 'http://127.0.0.1:11434'))
+    if (base.scheme != 'http' or base.hostname not in ('127.0.0.1', 'localhost', '::1')
+            or base.path not in ('', '/') or base.username or base.password or base.query or base.fragment):
+        return None
+    host = '::1' if base.hostname == '::1' else '127.0.0.1'
+    def call(path, body=None, seconds=2):
+        c = http.client.HTTPConnection(host, base.port or 11434, timeout=seconds)
+        try:
+            c.request('GET' if body is None else 'POST', path, body=None if body is None else json.dumps(body),
+                      headers={'Content-Type': 'application/json'})
+            response = c.getresponse()
+            if response.status != 200:
+                return {}
+            return json.loads(response.read(2*1024*1024))
+        finally:
+            c.close()
+    tags = call('/api/tags').get('models') or []
+    names = [m['name'] for m in tags if isinstance(m.get('name'),str) and 'cloud' not in m['name'].lower()
+             and not m.get('remote_model') and not m.get('remote_host')]
+    model = trends.pick_model(names)
+    if not model or model not in names:
+        return None
+    info = call('/api/show', {'model':model})
+    if not info or info.get('remote_model') or info.get('remote_host') or not (info.get('details') or {}).get('family'):
+        return None
+    resp = call('/api/generate', {'model':model, 'prompt':prompt, 'stream':False, 'think':False, 'format':'json',
+                                 'options':{'temperature':0.55, 'num_predict':1400}}, timeout)
+    answer = resp.get('response')
+    return (answer, 'ollama:'+model) if isinstance(answer,str) and answer.strip() else None
+
+
+def _ps():
+    return Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+
+
+@functools.lru_cache(maxsize=2)
+def _voices(interval):
+    voices = []
+    if os.name == 'nt' and _ps().is_file():
+        script = ("$ErrorActionPreference='Stop';[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);"
+                  "Add-Type -AssemblyName System.Speech;$sp=New-Object System.Speech.Synthesis.SpeechSynthesizer;"
+                  "@($sp.GetInstalledVoices()|Where-Object Enabled|ForEach-Object {$_.VoiceInfo}|"
+                  "Select-Object Name,@{n='locale';e={$_.Culture.Name}})|ConvertTo-Json -Compress")
+        try:
+            p = subprocess.run([str(_ps()), '-NoProfile', '-NonInteractive','-Command', script],
+                               capture_output=True, timeout=6, creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+            data = json.loads(p.stdout.decode('utf-8-sig'))
+            for v in data if isinstance(data,list) else [data]:
+                if isinstance(v.get('Name'),str) and len(v['Name']) < 54:
+                    voices.append({'id':'windows:'+v['Name'], 'label':v['Name']+' (offline)', 'locale':v['locale'], 'gender':'Local'})
+        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
+            pass
+    if shutil.which('espeak-ng') or shutil.which('espeak'):
+        voices.append({'id':'local:espeak', 'label':'eSpeak English (offline)', 'locale':'en-US', 'gender':'Local'})
+    return voices
+
+
+def voices():
+    return list(_voices(int(time.monotonic() // 60)))
+
+
+def windows_narration(text, out, voice):
+    if voice not in {v['id'] for v in voices() if v['id'].startswith('windows:')}:
+        raise RuntimeError('Select an installed offline voice and retry.')
+    # The PowerShell program is constant; user text + OS voice names are data passed on stdin.
+    script = ("$ErrorActionPreference='Stop';$x=[Console]::In.ReadToEnd()|ConvertFrom-Json;"
+              "Add-Type -AssemblyName System.Speech;$sp=New-Object System.Speech.Synthesis.SpeechSynthesizer;"
+              "try{$sp.SelectVoice($x.voice);$sp.SetOutputToWaveFile($x.out);$sp.Speak($x.text)}finally{$sp.Dispose()}")
+    proc = subprocess.run([str(_ps()), '-NoProfile', '-NonInteractive', '-EncodedCommand',
+                           base64.b64encode(script.encode('utf-16le')).decode('ascii')],
+                          input=json.dumps({'text':text,'out':str(out.resolve()),'voice':voice[8:]}).encode('ascii'),
+                          capture_output=True, timeout=120, creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    if proc.returncode:
+        raise RuntimeError('Windows offline voice could not complete the narration.')
+    with wave.open(str(out), 'rb') as wav:
+        duration = wav.getnframes()/wav.getframerate()
+    tokens = text.split()
+    if not tokens or duration <= 0:
+        raise RuntimeError('The offline voice returned no speech.')
+    delta = duration/len(tokens)
+    return [{'text':t,'start':i*delta,'end':(i+1)*delta} for i,t in enumerate(tokens)], duration
+
+
+def normalized_still(payload):
+    if not payload or len(payload) > 6*1024**2:
+        raise ValueError('Each picture must be at most 6 MB.')
+    try:
+        with Image.open(io.BytesIO(payload)) as source:
+            if source.format not in ('JPEG', 'PNG', 'WEBP') or source.width*source.height > 32_000_000 or getattr(source, 'is_animated', False):
+                raise ValueError('Use a still PNG, JPEG or WebP under 32 megapixels.')
+            source.thumbnail((1280,1280))
+            image = ImageOps.exif_transpose(source).convert('RGB')
+            out=io.BytesIO()
+            image.save(out, format='JPEG', quality=92)
+            return out.getvalue()
+    except (OSError, Image.DecompressionBombError) as exc:
+        raise ValueError('One of the imported pictures could not be decoded.') from exc
+
+
+def caption_clock(text, path):
+    tokens=text.split()
+    if not tokens:
+        raise ValueError('Write some words to display as captions.')
+    duration=max(1.5,len(tokens)/2.6)
+    with wave.open(str(path),'wb') as track:
+        track.setnchannels(1)
+        track.setsampwidth(2)
+        track.setframerate(16000)
+        track.writeframes(bytes(round(16000*duration)*2))
+    step=duration/len(tokens)
+    return [{'text':t,'start':i*step,'end':(i+1)*step} for i,t in enumerate(tokens)],duration

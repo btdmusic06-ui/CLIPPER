@@ -1,3 +1,6 @@
+import './faceless-desk.css';
+import FacelessPicture from './FacelessPicture';
+import { STEPS, TOPICS, splitStoryboard, type DeskStep } from '../lib/facelessPlan';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Clapperboard,
@@ -33,7 +36,7 @@ const STORY_TONES: Array<{ id: string; label: string }> = [
   { id: 'funny', label: 'Witty' },
 ];
 
-const STORY_LENGTHS = [15, 30, 45, 60, 90] as const;
+const STORY_LENGTHS = [15, 30, 45, 60, 90, 120] as const;
 
 const SCRIPT_LANGUAGES = [
   'English', 'Spanish', 'French', 'German', 'Portuguese', 'Arabic', 'Hindi',
@@ -101,9 +104,9 @@ const THEME_GRADIENTS: Record<string, string> = {
 };
 
 const FALLBACK_OPTIONS: FacelessOptions = {
-  available: true,
-  tts_primary: 'edge-tts',
-  tts_fallback: 'espeak-ng',
+  available: false,
+  tts_primary: null,
+  tts_fallback: null,
   nvenc: true,
   default_visual_mode: 'ai_scenes',
   visual_modes: [
@@ -113,7 +116,7 @@ const FALLBACK_OPTIONS: FacelessOptions = {
       engine: 'sdxl-turbo',
       description: 'Local SDXL-Turbo scene artwork with smooth Ken Burns camera motion & crossfades.',
       speed_badge: '~35s · SDXL-Turbo',
-      available: true,
+      available: false,
     },
     {
       id: 'ai_motion',
@@ -121,7 +124,7 @@ const FALLBACK_OPTIONS: FacelessOptions = {
       engine: 'ltx-video-0.9.5',
       description: 'Local LTX-Video 2B animated video clips per scene stitched with crossfades.',
       speed_badge: '~4m · LTX-Video 2B',
-      available: true,
+      available: false,
     },
   ],
   themes: [
@@ -158,15 +161,7 @@ const FALLBACK_OPTIONS: FacelessOptions = {
       orb_b: [255, 107, 43],
     },
   ],
-  voices: [
-    { id: 'en-US-AndrewNeural', label: 'Andrew (US · Warm Narrator)', gender: 'Male', locale: 'en-US' },
-    { id: 'en-US-AvaNeural', label: 'Ava (US · Crisp Modern)', gender: 'Female', locale: 'en-US' },
-    { id: 'en-US-ChristopherNeural', label: 'Christopher (US · Documentary)', gender: 'Male', locale: 'en-US' },
-    { id: 'en-US-EmmaNeural', label: 'Emma (US · Conversational)', gender: 'Female', locale: 'en-US' },
-    { id: 'en-US-BrianNeural', label: 'Brian (US · Confident Tech)', gender: 'Male', locale: 'en-US' },
-    { id: 'en-GB-OliverNeural', label: 'Oliver (UK · Editorial)', gender: 'Male', locale: 'en-GB' },
-    { id: 'en-GB-HollieNeural', label: 'Hollie (UK · Studio)', gender: 'Female', locale: 'en-GB' },
-  ],
+  voices: [],
   caption_styles: [
     'karaoke', 'pop', 'bounce', 'box-highlight', 'bold', 'clean',
     'neon-glow', 'cinema', 'viral-punch', 'glass-pill',
@@ -208,11 +203,17 @@ export function FacelessView({
   const [hook, setHook] = useState('');
   const [script, setScript] = useState(initialScript);
   const [theme, setTheme] = useState('electric_cyber');
-  const [voice, setVoice] = useState('en-US-AndrewNeural');
+  const [voice, setVoice] = useState('');
   const [captionStyle, setCaptionStyle] = useState('karaoke');
   const [highlightColor, setHighlightColor] = useState('#38BDF8');
   const [aspectRatio, setAspectRatio] = useState<'9:16' | '16:9' | '1:1'>('9:16');
-  const [ambientMusic, setAmbientMusic] = useState(true);
+  const [mode, setMode] = useState<'video'|'picture'>('video');
+  const [step, setStep] = useState<DeskStep>('Topic');
+  const [count, setCount] = useState(4);
+  const [pictures,setPictures]=useState<Record<number,File>>({});
+  const [pictureVisited,setPictureVisited]=useState(false);
+  const [category, setCategory] = useState('Everyday');
+  const [checked, setChecked] = useState(false);
   const [visualMode, setVisualMode] = useState<FacelessVisualModeId>('ai_scenes');
   const [renderEngine, setRenderEngine] = useState<RenderEngineId>('ffmpeg');
   const [renderTemplate, setRenderTemplate] = useState<string>('');
@@ -258,7 +259,10 @@ export function FacelessView({
   useEffect(() => {
     if (offline) return;
     void api.getFacelessOptions().then((opts) => {
-      if (opts?.themes?.length) setOptions(opts);
+      if (opts?.themes?.length) {
+        setOptions(opts); setChecked(true);
+        setVoice(current => opts.voices.some(v=>v.id===current)?current:opts.voices.find(v=>v.id.startsWith('windows:')||v.id.startsWith('local:'))?.id||'');
+      }
     }).catch(() => {});
     void loadJobs();
   }, [offline, loadJobs]);
@@ -271,7 +275,7 @@ export function FacelessView({
         setHook(draft.result.hook.slice(0, 180));
         setScript(draft.result.script);
         setVisualAnchor(draft.result.visual_anchor || '');
-        setStoryboard(draft.result.scenes || []);
+        setStoryboard(draft.result.scenes || []);setPictures({});
         const count = draft.result.scenes?.length || 0;
         const sceneLabel = count ? ` · ${count} scenes` : '';
         setDraftNote(
@@ -283,7 +287,7 @@ export function FacelessView({
       const fallback = storyTopic.trim() || initialBrief.trim();
       if (fallback) setScript((current) => current || fallback);
       setDraftNote(
-        `${draft?.error || failure || 'The storyline could not be written right now.'} Check your internet or start Ollama, or edit the script directly.`,
+        `${draft?.error || failure || 'The storyline could not be written right now.'} Start Ollama with a downloaded model, or edit the script directly.`,
       );
     },
     [initialBrief, onNotify, storyTopic],
@@ -312,6 +316,7 @@ export function FacelessView({
       setDraftNote('');
       api
         .startScriptDraft(sourceText, storySeconds, {
+          scene_count: count,
           style: storyStyle,
           tone: storyTone,
           language: storyLanguage,
@@ -320,7 +325,7 @@ export function FacelessView({
         .then((draft) => (draft.status === 'working' ? setDraftId(draft.id) : showDraft(draft)))
         .catch((e) => showDraft(null, e instanceof Error ? e.message : undefined));
     },
-    [hook, offline, script, showDraft, storyLanguage, storySeconds, storyStyle, storyTone, storyTopic],
+    [count, hook, offline, script, showDraft, storyLanguage, storySeconds, storyStyle, storyTone, storyTopic],
   );
 
   // Start writing a script once for a description handed over from Home or Trend research.
@@ -387,6 +392,8 @@ export function FacelessView({
       setError('Local CLIPEX backend is offline. Start the server and try again.');
       return;
     }
+    if (step !== 'Finish') return;
+    if (problems.length) {setError(problems[0]!);return}
     const cleanScript = script.trim();
     const cleanHook = hook.trim();
     if ((cleanScript || cleanHook).length < 8) {
@@ -395,7 +402,7 @@ export function FacelessView({
     }
     setSubmitting(true);
     try {
-      const created = await api.createFacelessJob({
+      const params = {
         hook: cleanHook,
         script: cleanScript || cleanHook,
         theme,
@@ -403,7 +410,7 @@ export function FacelessView({
         caption_style: captionStyle,
         highlight_color: highlightColor,
         aspect_ratio: aspectRatio,
-        ambient_music: ambientMusic,
+        ambient_music: false,
         visual_mode: visualMode,
         engine: renderEngine,
         template: renderEngine === 'ffmpeg' ? '' : renderTemplate,
@@ -411,10 +418,16 @@ export function FacelessView({
           ? { scene_visuals: storyboard.map((s) => s.visual.trim()).filter(Boolean) }
           : {}),
         ...(visualAnchor.trim() ? { visual_anchor: visualAnchor.trim() } : {}),
-      });
+      };
+      let created:FacelessJob;
+      if(visualMode==='owned_stills'){
+        const data=new FormData();data.append('story',JSON.stringify(params));
+        storyboard.forEach((_,i)=>data.append('photos',pictures[i]!));
+        created=await api.request<FacelessJob>('/api/faceless/imported-jobs',{method:'POST',body:data});
+      }else created=await api.createFacelessJob(params);
       setJobs((prev) => [created, ...prev.filter((j) => j.id !== created.id)]);
       setSelectedId(created.id);
-      onNotify(visualMode === 'ai_motion' ? 'Faceless video queued — generating neural voiceover & LTX-Video motion scenes.' : 'Faceless video queued — generating neural voiceover & AI scene visuals.', 'success');
+      onNotify(visualMode === 'ai_motion' ? 'Faceless video queued — preparing local narration and motion scenes.' : 'Faceless video queued — preparing local narration and visuals.', 'success');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not start faceless video generation.';
       setError(msg);
@@ -440,17 +453,25 @@ export function FacelessView({
     setScript(starter.script);
     setTheme(starter.theme);
     setVisualAnchor(starter.visualAnchor);
-    setStoryboard(starter.scenes);
+    setStoryboard(starter.scenes);setPictures({});
     setDraftNote(`Loaded “${starter.label}” with ${starter.scenes.length} matched scenes.`);
     const match = options.themes.find((t) => t.id === starter.theme);
     if (match) setHighlightColor(match.accent_hex);
     setError('');
   }
 
+  const localVoices=options.voices.filter(v=>v.id.startsWith('windows:')||v.id.startsWith('local:'));
+  const problems=[
+    ...(offline?['Start the local CLIPEX engine to render.']:!checked?['Local engine capabilities have not been verified.']:[]),
+    ...(!localVoices.some(v=>v.id===voice)?['Select an installed offline voice in Voice.']:[]),
+    ...((script.trim()||hook.trim()).length<8?['Add a script of at least eight characters in Topic.']:[]),
+    ...(visualMode==='owned_stills' && (!storyboard.length || storyboard.length>6 || storyboard.some((v,i)=>!v.visual.trim() || !pictures[i]))?['In Topic, plan one to six shots; then choose one picture for each in Motion.']:[]),
+    ...(renderEngine==='ffmpeg'&&!options.visual_modes?.find(v=>v.id===visualMode)?.available?['Local visual model unavailable. Select another installed engine in Motion, or prepare the model separately.']:[]),
+  ];
   const isRendering = selectedJob?.status === 'queued' || selectedJob?.status === 'processing';
 
   return (
-    <div className="mx-auto max-w-[1220px] space-y-6 pb-12">
+    <div className="fd-desk mx-auto max-w-[1220px] space-y-6 pb-12">
       {/* Header Banner */}
       <div className="relative overflow-hidden rounded-3xl border border-white/[0.08] bg-layer-1 p-6 sm:p-6">
         <div
@@ -468,20 +489,24 @@ export function FacelessView({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
-                  Generate Faceless Video
+                  Faceless workshop
                 </h1>
                 <span className="rounded-full border border-violet-400/35 bg-violet-500/15 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-violet-200">
                   No link needed
                 </span>
               </div>
               <p className="mt-1 text-sm text-zinc-300">
-                Paste a script or structured prompt to render a faceless MP4 with neural voiceover, local AI scene visuals (SDXL-Turbo or LTX-Video), and word-synced captions.
+                Build a narrated sequence or make a single picture. Your script and artwork stay with the desktop engine.
               </p>
             </div>
           </div>
         </div>
       </div>
 
+      <div className="fd-modes" aria-label="Faceless output"><button type="button" aria-pressed={mode==='video'} onClick={()=>setMode('video')}>Whole video</button><button type="button" aria-pressed={mode==='picture'} onClick={()=>{setPictureVisited(true);setMode('picture')}}>One picture</button></div>
+      <div hidden={mode!=='picture'}>{pictureVisited&&<FacelessPicture offline={offline}/>}</div>
+      <section hidden={mode!=='video'} className="space-y-4" aria-label="Whole video workspace">
+      <nav className="fd-steps" aria-label="Video creation steps">{STEPS.map((item,i)=><button type="button" key={item} aria-current={step===item?'step':undefined} onClick={()=>setStep(item)}>{i+1}. {item}</button>)}</nav>
       {/* Main Split Workspace */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)]">
         {/* Left: Script & Style Controls */}
@@ -489,6 +514,11 @@ export function FacelessView({
           onSubmit={(e) => void handleGenerate(e)}
           className="space-y-6 rounded-[24px] border border-white/[0.08] bg-layer-1 p-6 sm:p-6"
         >
+          <div hidden={step!=='Topic'} className="space-y-4">
+          <div className="fd-plan"><p className="fd-kicker">IDEA SHELF</p><h2>Start with a moment</h2>
+            <div className="fd-chips">{Object.keys(TOPICS).map(k=><button type="button" key={k} aria-pressed={k===category} onClick={()=>setCategory(k)}>{k}</button>)}</div>
+            <div className="fd-chips">{TOPICS[category]?.map(v=><button type="button" key={v} onClick={()=>setStoryTopic(v)}>{v}</button>)}</div>
+          </div>
           {/* AI Storyline Builder */}
           <div className="space-y-3 rounded-2xl border border-sky-400/20 bg-gradient-to-br from-sky-500/[0.06] via-violet-500/[0.05] to-transparent p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -562,6 +592,7 @@ export function FacelessView({
                   </button>
                 ))}
               </div>
+              <label className="text-xs text-zinc-300">Scenes in brief <select aria-label="Scene target" value={count} onChange={e=>setCount(Number(e.target.value))} className="rounded bg-layer-2 p-1">{[3,4,5,6].map(n=><option key={n}>{n}</option>)}</select></label>
               <select
                 value={storyTone}
                 onChange={(e) => setStoryTone(e.target.value)}
@@ -621,7 +652,7 @@ export function FacelessView({
               <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
               <div>
                 <p className="font-semibold">Building a coherent storyline &amp; scene prompts…</p>
-                <p className="mt-0.5 text-violet-200/80">“{drafting.slice(0, 140)}” · Uses local Ollama when running, or the free built-in writer automatically.</p>
+                <p className="mt-0.5 text-violet-200/80">“{drafting.slice(0, 140)}” · Uses an installed local Ollama model. No online fallback.</p>
               </div>
             </div>
           ) : draftNote ? (
@@ -647,9 +678,9 @@ export function FacelessView({
           {/* Script Textarea */}
           <div className="space-y-1.5">
             <label className="flex items-center justify-between text-xs font-medium text-zinc-200">
-              <span>Script</span>
+              <span>Spoken script</span>
               <span className="font-mono text-[10px] text-zinc-400">
-                {wordCount} words · ~{estSeconds}s · {script.length}/2400
+                {wordCount} words · ~{estSeconds}s · {script.length}/4000
               </span>
             </label>
             <textarea
@@ -662,6 +693,8 @@ export function FacelessView({
             />
           </div>
 
+          <button type="button" className="fd-primary" disabled={Boolean(storyboard.length)||!splitStoryboard([hook,script].join(' '),count).length}
+            onClick={()=>{setStoryboard(splitStoryboard([hook,script].join(' '),count));setDraftNote('Split into editable shots. Replace the suggested visual text with the shot you want to show.')}}>Plan {count} shots from my own script</button>
           {/* Scene-by-Scene Visual Storyboard */}
           {storyboard.length > 0 ? (
             <div className="space-y-3 rounded-2xl border border-white/[0.08] bg-layer-2/60 p-4">
@@ -672,7 +705,7 @@ export function FacelessView({
                 <button
                   type="button"
                   onClick={() => {
-                    setStoryboard([]);
+                    setStoryboard([]);setPictures({});
                     setVisualAnchor('');
                   }}
                   className="text-[11px] text-zinc-400 hover:text-zinc-200"
@@ -720,6 +753,7 @@ export function FacelessView({
             </div>
           ) : null}
 
+          </div><div hidden={step!=='Look'} className="space-y-4">
           {/* Visual Themes */}
           <div className="space-y-2">
             <span className="text-xs font-medium text-zinc-200">Visual Theme</span>
@@ -754,6 +788,7 @@ export function FacelessView({
             </div>
           </div>
 
+          </div><div hidden={step!=='Voice'}>
           {/* Voice + Aspect Ratio */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -762,11 +797,12 @@ export function FacelessView({
                 Voiceover
               </label>
               <select
-                value={voice}
+                aria-label="Offline narration voice" value={voice}
                 onChange={(e) => setVoice(e.target.value)}
                 className="w-full rounded-xl border border-white/[0.09] bg-layer-2 px-3 py-2.5 text-xs font-medium text-white outline-none focus:border-sky-400/60"
               >
-                {options.voices.map((v) => (
+                {!localVoices.length&&<option value="">No offline voice found</option>}
+                {localVoices.map((v) => (
                   <option key={v.id} value={v.id}>
                     {v.label}
                   </option>
@@ -774,7 +810,9 @@ export function FacelessView({
               </select>
             </div>
 
-            <div className="space-y-1.5">
+            <p className="fd-status">Choose an installed system voice or timed captions without speech. If your voice is missing, install an offline Windows speech voice or eSpeak, then reopen CLIPEX. Word timing is estimated.</p>
+          </div></div><div hidden={step!=='Look'}>
+          <div><div className="space-y-1.5">
               <span className="block text-xs font-medium text-zinc-200">Aspect Ratio</span>
               <div className="grid grid-cols-3 gap-2">
                 {options.aspect_ratios.map((ar) => {
@@ -798,11 +836,12 @@ export function FacelessView({
             </div>
           </div>
 
+          </div><div hidden={step!=='Motion'} className="space-y-4">
           {/* Visual Mode Toggle */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="block text-xs font-medium text-zinc-200">Visual Engine</span>
-              <span className="font-mono text-[10px] text-zinc-400">100% Local CUDA GPU</span>
+              <span className="font-mono text-[10px] text-zinc-400">Local renderer</span>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               {(options.visual_modes && options.visual_modes.length > 0
@@ -816,7 +855,7 @@ export function FacelessView({
                     key={vm.id}
                     type="button"
                     disabled={disabled}
-                    onClick={() => setVisualMode(vm.id)}
+                    onClick={() => {setVisualMode(vm.id); if(vm.id==='owned_stills')setRenderEngine('ffmpeg')}}
                     className={`rounded-xl border px-4 py-2.5 text-left transition-colors ${
                       active
                         ? 'border-sky-400/70 bg-sky-500/15 text-white'
@@ -836,6 +875,10 @@ export function FacelessView({
             </div>
           </div>
 
+          {visualMode==='owned_stills'&&<section className="fd-plan"><h2>One original picture per shot</h2><p className="fd-status">Choose PNG, JPEG or WebP files (6 MB each). They are cropped to fill your chosen canvas. CLIPEX won’t generate or replace them.</p>
+            {!storyboard.length&&<button type="button" className="fd-primary" onClick={()=>setStep('Topic')}>Plan shots in Topic</button>}
+            {storyboard.map((v,i)=><label key={i} className="block my-2 text-xs">Shot {i+1}: {v.role} · {pictures[i]?.name||'No file chosen'}
+              <input aria-label={'Picture for shot '+(i+1)} className="block mt-1" type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0];if(!f)return;if(f.size>6*1024**2){setError('Each picture must be 6 MB or less. Your previous choice was not changed.');e.target.value='';return}setError('');setPictures(p=>({...p,[i]:f}))}}/></label>)}</section>}
           {/* Pluggable Render Engine (FFmpeg / Remotion / HyperFrames) */}
           {(() => {
             const engineMap = options.render_engines?.engines;
@@ -861,7 +904,7 @@ export function FacelessView({
                   <span className="font-mono text-[10px] text-zinc-400">FFmpeg default &amp; final muxer</span>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {availableEngines.map((eng) => {
+                  {availableEngines.filter(eng=>visualMode!=='owned_stills'||eng.id==='ffmpeg').map((eng) => {
                     const active = renderEngine === eng.id;
                     return (
                       <button
@@ -912,6 +955,7 @@ export function FacelessView({
             );
           })()}
 
+          </div><div hidden={step!=='Captions'} className="space-y-3">
           {/* Caption Style + Highlight Color */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
             <div className="space-y-1.5">
@@ -965,20 +1009,10 @@ export function FacelessView({
             </div>
           </div>
 
-          {/* Ambient Music Toggle */}
-          <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/[0.08] bg-layer-2 px-4 py-2.5">
-            <span className="flex items-center gap-2 text-xs font-medium text-zinc-200">
-              <Music2 className="h-4 w-4 text-violet-300" />
-              Include subtle ambient synth bed underneath voiceover
-            </span>
-            <input
-              type="checkbox"
-              checked={ambientMusic}
-              onChange={(e) => setAmbientMusic(e.target.checked)}
-              className="h-4 w-4 accent-sky-400"
-            />
-          </label>
-
+          </div><section hidden={step!=='Music'} className="fd-plan"><p className="fd-kicker">SOUNDTRACK</p><h2><Music2 className="mr-2 inline h-4 w-4"/>No added music</h2><p className="fd-status">This render has no background music. To add your own track, save the finished MP4, open it in the CLIPEX editor, then use Audio to import your file. No bundled songs or generated soundtrack are added.</p></section>
+          <div hidden={step!=='Finish'}><div className="fd-plan"><p className="fd-kicker">LOCAL EXPORT</p><h2>Ready to render?</h2>
+            {problems.length?<ul>{problems.map(v=><li key={v}>{v}</li>)}</ul>:<p className="fd-status">Your local tools are configured. Hardware availability is checked during rendering.</p>}
+            <p className="fd-status">{voice||'No voice selected'} · {aspectRatio} · {captionStyle} captions · no soundtrack</p></div>
           {error ? (
             <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-4 text-xs text-rose-200">
               {error}
@@ -987,7 +1021,7 @@ export function FacelessView({
 
           <button
             type="submit"
-            disabled={submitting || offline}
+            disabled={submitting || problems.length>0}
             className="studio-cta flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm font-bold text-white shadow-lg transition-transform active:scale-[0.99] disabled:opacity-55"
             style={{
               background: 'linear-gradient(90deg, #2563eb 0%, #7c3aed 50%, #ff6b2b 100%)',
@@ -1005,10 +1039,20 @@ export function FacelessView({
               </>
             )}
           </button>
+          </div><div className="fd-nav"><button type="button" disabled={step==='Topic'} onClick={()=>setStep(STEPS[Math.max(0,STEPS.indexOf(step)-1)]!)}>Back</button>
+          {step!=='Finish'&&<button type="button" className="fd-primary" onClick={()=>setStep(STEPS[STEPS.indexOf(step)+1]!)}>Next: {STEPS[STEPS.indexOf(step)+1]}</button>}</div>
+          {error && step!=='Finish' && <p role="alert" className="fd-error">{error}</p>}
         </form>
 
-        {/* Right: Live Preview + Recent Outputs */}
+        {/* Story plan is text, never presented as a generated preview. */}
         <div className="space-y-6">
+          <div className="fd-plan" aria-live="polite"><p className="fd-kicker">BEFORE THE RENDER</p><h2>Story plan</h2>
+          <p className="fd-status">{storyTopic||hook||'Choose an idea or write a script to start.'}</p>
+          <dl><dt>Target</dt><dd>{storySeconds} seconds · {count} planned shots · about {Math.round(storySeconds/count)}s each</dd>
+          <dt>Spoken length</dt><dd>{wordCount?'~'+estSeconds+'s from '+wordCount+' words':'No script yet'}</dd>
+          <dt>Canvas</dt><dd>{aspectRatio} · {options.themes.find(t=>t.id===theme)?.label}</dd></dl>
+          {storyboard.length>0&&<ol>{storyboard.map((v,i)=><li key={i}>{v.role}: {v.visual||v.narration}</li>)}</ol>}
+          <p className="fd-status">Planning estimates only. The saved MP4 uses the actual narration length.</p></div>
           <div className="rounded-[24px] border border-white/[0.08] bg-layer-1 p-6">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-white">Preview & Export</h2>
@@ -1163,7 +1207,7 @@ export function FacelessView({
             </div>
           ) : null}
         </div>
-      </div>
+      </div></section>
     </div>
   );
 }

@@ -667,10 +667,11 @@ export async function applyGalleryTemplate(itemId: string): Promise<Record<strin
 export async function startScriptDraft(
   description: string,
   seconds?: number,
-  options?: { style?: string; tone?: string; language?: string; mode?: 'generate' | 'rewrite' },
+  options?: { style?: string; tone?: string; language?: string; mode?: 'generate' | 'rewrite'; scene_count?: number },
 ): Promise<ScriptDraft> {
   return jsonRequest('/api/faceless/script-drafts', 'POST', {
     description,
+    ...(options?.scene_count ? { scene_count: options.scene_count } : {}),
     ...(seconds ? { seconds } : {}),
     ...(options?.style ? { style: options.style } : {}),
     ...(options?.tone ? { tone: options.tone } : {}),
@@ -881,7 +882,7 @@ export async function createFacelessJob(payload: {
   highlight_color?: string;
   aspect_ratio: '9:16' | '16:9' | '1:1';
   ambient_music: boolean;
-  visual_mode?: 'ai_scenes' | 'ai_motion';
+  visual_mode?: 'ai_scenes' | 'ai_motion' | 'owned_stills';
   engine?: RenderEngineId;
   template?: string;
   scene_visuals?: string[];

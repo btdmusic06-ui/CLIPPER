@@ -71,6 +71,7 @@ def test_endpoints(monkeypatch, tmp_path):
 
     monkeypatch.setenv('CLIPPER_DATA', str(tmp_path))
     from clipper import api
+    monkeypatch.setattr(api, 'ROOT', tmp_path)  # Previous tests may already have imported the API.
 
     runs = []
     real_start = script_writer.start

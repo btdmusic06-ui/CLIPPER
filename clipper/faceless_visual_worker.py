@@ -104,29 +104,10 @@ def run_ai_scenes(cfg: dict[str, Any]) -> None:
         'message': f'Loading {model_id.split("/")[-1]} on CUDA GPU…',
     })
 
-    # Prefer local cache first for fast startup; auto-download once if not cached yet.
-    try:
-        pipe = AutoPipelineForText2Image.from_pretrained(
-            model_id,
-            torch_dtype=torch.float16,
-            variant='fp16',
-            local_files_only=True,
-        )
-    except Exception:
-        emit({
-            'type': 'progress',
-            'stage': 'downloading_visual_model',
-            'progress': 38,
-            'scene': 0,
-            'total_scenes': total,
-            'message': f'Downloading {model_id} (one-time local cache)…',
-        })
-        pipe = AutoPipelineForText2Image.from_pretrained(
-            model_id,
-            torch_dtype=torch.float16,
-            variant='fp16',
-            local_files_only=False,
-        )
+    # Desktop rendering never downloads weights or sends prompts to a hosted model.
+    pipe = AutoPipelineForText2Image.from_pretrained(
+        model_id, torch_dtype=torch.float16, variant='fp16', local_files_only=True,
+    )
 
     pipe.to('cuda')
     pipe.set_progress_bar_config(disable=True)

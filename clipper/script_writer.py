@@ -1,31 +1,25 @@
 """Storyline & script writer: turn an idea (or rough draft) into a coherent,
 scene-by-scene faceless short video storyline with matched visual prompts.
 
-Writer priority:
-1. Local Ollama model (when running on this PC — picked dynamically, never hardcoded)
-2. Free zero-key Pollinations OpenAI-compatible text endpoint (works even without Ollama;
-   disabled when CLIPPER_NO_REMOTE_AI=1)
+Uses only an installed local Ollama model. Does not send the creator’s script outside the PC.
 """
 from __future__ import annotations
 
 import json
-import os
 import re
 import threading
 import time
-import urllib.request
 import uuid
 from typing import Any, Callable
 
-from clipper import intelligence, trends
+from clipper import faceless_desk
 
-LENGTHS = (15, 30, 45, 60, 90)
+LENGTHS = (15, 30, 45, 60, 90, 120)
 WORDS_PER_SECOND = 2.6
 JOB_TTL = 3600
 MAX_ACTIVE_PER_OWNER = 2
 MAX_RUNS_PER_HOUR = 30
 AI_TIMEOUT = 180.0
-POLLINATIONS_OPENAI_URL = 'https://text.pollinations.ai/openai'
 
 STORY_STYLES: dict[str, dict[str, str]] = {
     'story': {
@@ -171,12 +165,13 @@ def prompt_for(
     tone: str = 'gripping',
     language: str = 'English',
     mode: str = 'generate',
+    scene_count: int | None = None,
     retry_feedback: str = '',
 ) -> str:
     words = int(seconds * WORDS_PER_SECOND)
     lo = max(16, int(words * 0.85))
     hi = int(words * 1.15) + 6
-    n_scenes = scene_count_for(seconds)
+    n_scenes = scene_count or scene_count_for(seconds)
     roles = _roles_for(n_scenes)
     style_info = STORY_STYLES.get(style, STORY_STYLES['story'])
     tone_desc = TONES.get(tone, TONES['gripping'])
@@ -305,7 +300,7 @@ def parse(
     }
 
 
-def _quality_feedback(result: dict[str, Any], seconds: int) -> str:
+def _quality_feedback(result: dict[str, Any], seconds: int, scene_count: int | None = None) -> str:
     target_words = int(seconds * WORDS_PER_SECOND)
     min_words = max(14, int(target_words * 0.62))
     issues: list[str] = []
@@ -317,9 +312,9 @@ def _quality_feedback(result: dict[str, Any], seconds: int) -> str:
     found_cliches = [c for c in _BANNED_CLICHES if c in lower]
     if found_cliches:
         issues.append(f'Remove clichés: {", ".join(found_cliches)}. Start directly with concrete tension.')
-    want_scenes = scene_count_for(seconds)
+    want_scenes = scene_count or scene_count_for(seconds)
     scenes = result.get('scenes') or []
-    if len(scenes) < max(2, want_scenes - 1):
+    if (scene_count and len(scenes) != want_scenes) or len(scenes) < max(2, want_scenes - 1):
         issues.append(f'Provide {want_scenes} distinct scenes with specific English visual descriptions.')
     elif any(not (s.get('visual') or '').strip() for s in scenes):
         issues.append('Every scene MUST include a vivid English "visual" description (12–22 words, no text in image).')
@@ -327,58 +322,7 @@ def _quality_feedback(result: dict[str, Any], seconds: int) -> str:
 
 
 def _ask_ollama(prompt: str, *, timeout: float) -> tuple[str, str] | None:
-    model = trends.pick_model(intelligence.ollama_available_models(timeout=2.0))
-    if not model:
-        return None
-    base = os.environ.get('CLIPPER_OLLAMA_URL', 'http://127.0.0.1:11434').rstrip('/')
-    payload = {
-        'model': model,
-        'prompt': prompt,
-        'stream': False,
-        'think': False,
-        'format': 'json',
-        'options': {'temperature': 0.68, 'num_predict': 1400},
-    }
-    req = urllib.request.Request(
-        f'{base}/api/generate',
-        data=json.dumps(payload).encode('utf-8'),
-        headers={'Content-Type': 'application/json'},
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        raw = str(json.load(resp).get('response') or '')
-    return raw, f'ollama:{model}'
-
-
-def _ask_pollinations(prompt: str, *, timeout: float) -> tuple[str, str] | None:
-    if os.environ.get('CLIPPER_NO_REMOTE_AI') == '1':
-        return None
-    model = (os.environ.get('CLIPPER_SCRIPT_MODEL') or 'openai').strip()
-    payload = {
-        'model': model,
-        'messages': [
-            {
-                'role': 'system',
-                'content': 'You are a sharp short-form documentary and story writer. Return ONLY valid JSON matching the user schema.',
-            },
-            {'role': 'user', 'content': prompt},
-        ],
-        'temperature': 0.72,
-    }
-    req = urllib.request.Request(
-        POLLINATIONS_OPENAI_URL,
-        data=json.dumps(payload).encode('utf-8'),
-        headers={'Content-Type': 'application/json', 'User-Agent': 'CLIPEX/1.0'},
-    )
-    with urllib.request.urlopen(req, timeout=min(timeout, 90.0)) as resp:
-        doc = json.load(resp)
-    choices = doc.get('choices') or []
-    content = ''
-    if choices and isinstance(choices[0], dict):
-        content = str((choices[0].get('message') or {}).get('content') or '')
-    if not content.strip():
-        return None
-    actual_model = str(doc.get('model') or model).strip()
-    return content, f'pollinations:{actual_model}'
+    return faceless_desk.local_writer(prompt, timeout)
 
 
 def ask_model(
@@ -389,13 +333,14 @@ def ask_model(
     tone: str = 'gripping',
     language: str = 'English',
     mode: str = 'generate',
+    scene_count: int | None = None,
     timeout: float = AI_TIMEOUT,
 ) -> tuple[dict[str, Any] | None, str]:
     opts = normalize_options(style=style, tone=tone, language=language, mode=mode)
     last_model = ''
     best_result: dict[str, Any] | None = None
     best_model = ''
-    providers = (_ask_ollama, _ask_pollinations)
+    providers = (_ask_ollama,)
 
     for provider in providers:
         retry_feedback = ''
@@ -407,7 +352,7 @@ def ask_model(
                 tone=opts['tone'],
                 language=opts['language'],
                 mode=opts['mode'],
-                retry_feedback=retry_feedback,
+                scene_count=scene_count, retry_feedback=retry_feedback,
             )
             try:
                 answer = provider(prompt, timeout=timeout)
@@ -424,7 +369,7 @@ def ask_model(
             if best_result is None or parsed['words'] > best_result['words']:
                 best_result = parsed
                 best_model = model_label
-            issues = _quality_feedback(parsed, seconds)
+            issues = _quality_feedback(parsed, seconds, scene_count)
             if not issues or attempt == 1:
                 return parsed, model_label
             retry_feedback = issues
@@ -433,8 +378,7 @@ def ask_model(
 
     if not last_model:
         raise NoModel(
-            'Could not reach an AI writer (local Ollama is off and the free online writer could not be reached). '
-            'Check your internet or start Ollama, then try again.'
+            'No installed local Ollama writer answered. Start Ollama with a downloaded model, or write your own script.'
         )
     return best_result, best_model or last_model
 
@@ -466,8 +410,11 @@ def start(
     tone: str = 'gripping',
     language: str = 'English',
     mode: str = 'generate',
+    scene_count: int | None = None,
     runner: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
+    if scene_count is not None and not 3 <= scene_count <= 6:
+        raise ValueError('Choose between three and six scenes.')
     text, length = normalize(description, seconds)
     opts = normalize_options(style=style, tone=tone, language=language, mode=mode)
     now = time.time()
@@ -482,7 +429,7 @@ def start(
             'id': job_id,
             'owner': owner,
             'description': text,
-            'seconds': length,
+            'seconds': length, 'scene_count': scene_count,
             'story_style': opts['style'],
             'tone': opts['tone'],
             'language': opts['language'],
@@ -516,7 +463,7 @@ def run_job(job_id: str, *, ask: Callable[..., tuple[dict[str, Any] | None, str]
         mode = job.get('mode') or 'generate'
     try:
         if ask is ask_model:
-            result, model = ask_model(description, seconds, style=style, tone=tone, language=language, mode=mode)
+            result, model = ask_model(description, seconds, style=style, tone=tone, language=language, mode=mode, scene_count=job.get("scene_count"))
         else:
             result, model = ask(description, seconds)
         if not result:
