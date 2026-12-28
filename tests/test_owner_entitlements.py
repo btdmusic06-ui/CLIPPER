@@ -162,7 +162,8 @@ def test_owner_gets_premium_features_and_api_key_mcp_webhook_lifecycle(owner_env
     started = _rpc(mcp_client, mcp_token, 'initialize', {'protocolVersion': '2025-06-18'})
     assert started['protocolVersion'] == '2025-06-18'
     tools = _rpc(mcp_client, mcp_token, 'tools/list')['tools']
-    assert {'search_videos', 'import_video', 'get_project', 'get_clips'} <= {t['name'] for t in tools}
+    assert {'import_video', 'get_project', 'get_clips'} <= {t['name'] for t in tools}
+    assert 'search_videos' not in {t['name'] for t in tools}
 
     listed = owner_client.get('/api/keys').json()['keys']
     assert any(k['id'] == key_id and k['name'] == 'Owner CI' for k in listed)

@@ -314,7 +314,8 @@ export type VideoSearchResult = {
 };
 
 export async function searchVideos(q: string, source: 'youtube' | 'twitch' | 'twitch_clips'): Promise<{ results: VideoSearchResult[] }> {
-  return request(`/api/video-search?source=${source}&q=${encodeURIComponent(q)}`);
+  void q; void source;
+  throw new Error('Video-page search is unavailable. Upload your own video or import a direct video-file URL.');
 }
 
 export async function saveEdit(projectId: string, index: number, body: unknown, timeline: boolean): Promise<{ revision: string; download: string; source_has_captions?: boolean; duration?: number }> {

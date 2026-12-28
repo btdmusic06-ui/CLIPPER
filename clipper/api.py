@@ -1176,22 +1176,20 @@ def create(
             raise HTTPException(403, 'Viewer role cannot create team projects')
 
     if url and url.strip():
-        clean_url = url.strip()
         try:
-            ingestion.validate_public_url(clean_url, resolve_dns=True)
-            meta = ingestion.inspect_remote_media(clean_url)
+            ingestion.validate_media_url(url.strip())
+            with tempfile.TemporaryDirectory() as tmp:
+                downloaded, meta = ingestion.download_remote_media(url.strip(), Path(tmp))
+                return _enqueue_project(
+                    downloaded, account=account, words=words, query=query,
+                    language=clean_lang, target_length=target_length, source_meta=meta,
+                    auto_edit=run_auto_edit, team_id=clean_team_id, source_url=meta['url'], caption_mode=caption_mode,
+                )
         except ingestion.UnsafeURLError as exc:
             raise HTTPException(422, str(exc))
         except (ValueError, subprocess.TimeoutExpired) as exc:
             raise HTTPException(422, _public_error_message(
-                exc, context='url_import', default='Could not read that link. Check it opens in a browser.'))
-        if meta.get('is_live') or not meta.get('duration'):
-            raise HTTPException(422, 'This link has no known length. Live streams can be clipped after they end.')
-        return _enqueue_project(
-            None, account=account, words=words, query=query,
-            language=clean_lang, target_length=target_length, source_meta=meta,
-            auto_edit=run_auto_edit, team_id=clean_team_id, source_url=meta['url'], caption_mode=caption_mode,
-        )
+                exc, context='url_import', default=ingestion.DIRECT_MEDIA_ONLY))
 
     if video is None:
         raise HTTPException(422, 'Either video file or URL is required')
@@ -1222,32 +1220,27 @@ def create(
 
 @app.post('/projects/import-url', status_code=202)
 def import_url(body: UrlImportRequest, account: dict = Depends(current_account)):
+    # The actual video file is verified locally before quota is charged or a
+    # project is queued. A webpage extractor must never inspect or download it.
     try:
-        ingestion.validate_public_url(body.url, resolve_dns=True)
+        ingestion.validate_media_url(body.url)
+        with tempfile.TemporaryDirectory() as tmp:
+            downloaded, meta = ingestion.download_remote_media(body.url, Path(tmp))
+            return _enqueue_project(
+                downloaded, account=account, words=None, query=body.query,
+                language=body.language, target_length=body.target_length, source_meta=meta,
+                auto_edit=body.auto_edit, source_url=meta['url'], caption_mode=body.caption_mode,
+            )
     except ingestion.UnsafeURLError as exc:
         raise HTTPException(422, str(exc))
-    # Only read metadata here; downloading can take minutes, so the job fetches it.
-    try:
-        meta = ingestion.inspect_remote_media(body.url)
     except (ValueError, subprocess.TimeoutExpired) as exc:
         raise HTTPException(422, _public_error_message(
-            exc, context='url_import', default='Could not read that link. Check it opens in a browser.'))
-    if meta.get('is_live') or not meta.get('duration'):
-        raise HTTPException(422, 'This link has no known length. Live streams can be clipped after they end.')
-    return _enqueue_project(
-        None, account=account, words=None, query=body.query,
-        language=body.language, target_length=body.target_length, source_meta=meta,
-        auto_edit=body.auto_edit, source_url=meta['url'], caption_mode=body.caption_mode,
-    )
+            exc, context='url_import', default=ingestion.DIRECT_MEDIA_ONLY))
 
 
 @app.get('/api/video-search')
 def video_search(q: str, source: Literal['youtube', 'twitch', 'twitch_clips'] = 'youtube', account: dict = Depends(current_account)):
-    try:
-        return {'results': ingestion.search_videos(q, source)}
-    except (ValueError, subprocess.TimeoutExpired) as exc:
-        raise HTTPException(422, _public_error_message(
-            exc, context='video_search', default='Search failed. Check the spelling and try again.'))
+    raise HTTPException(422, ingestion.YOUTUBE_MEDIA_DISABLED if source == 'youtube' else ingestion.DIRECT_MEDIA_ONLY)
 
 
 @app.get('/projects/{id}')

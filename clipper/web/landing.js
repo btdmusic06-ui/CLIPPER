@@ -172,7 +172,7 @@
 
     if (!state.projects.length) {
       recentProjects.className = 'rounded-xl border border-dashed border-white/[0.1] bg-surface/50 p-5 text-center text-xs text-zinc-500';
-      recentProjects.textContent = 'No projects yet. Click Upload or paste a public video URL above to start real local processing.';
+      recentProjects.textContent = 'No projects yet. Click Upload or paste a direct downloadable video-file URL above to start real local processing.';
       return;
     }
 
@@ -434,12 +434,12 @@
         return;
       }
       if (!rawUrl) {
-        showNotice('Paste a public http/https video URL above, or click Upload to select a local video file.', 'info');
+        showNotice('Paste a direct downloadable video-file URL above, or click Upload to select a local video file.', 'info');
         urlInput.focus();
         return;
       }
       if (!/^https?:\/\//i.test(rawUrl)) {
-        showNotice('Enter a full public http:// or https:// video URL, or click Upload for a local file.', 'error');
+        showNotice('Enter a direct downloadable http:// or https:// video-file URL, or click Upload for a local file.', 'error');
         urlInput.focus();
         return;
       }
@@ -478,7 +478,7 @@
       }
       if (source === 'google-drive') {
         showNotice(
-          'Google Drive OAuth connector is not configured in this local build. Download the video to your PC and click Upload, or paste a public video URL.',
+          'Google Drive OAuth connector is not configured in this local build. Download the video to your PC and click Upload, or paste a direct downloadable video-file URL.',
           'info',
           '/studio',
           'Open Studio →'
@@ -487,7 +487,7 @@
       }
       if (source === 'live-stream') {
         showNotice(
-          'Live RTMP stream ingestion is not supported in this local build. Paste a recorded VOD public URL or upload a local video file instead.',
+          'Live RTMP stream ingestion is not supported in this local build. Use an exported recording’s direct file URL or upload a local video file instead.',
           'info',
           '/studio',
           'Open Studio →'

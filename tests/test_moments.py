@@ -98,19 +98,12 @@ class SearchVideosTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ingestion.search_videos('two words', 'twitch')
 
-    def test_youtube_results_are_trimmed_to_what_the_studio_shows(self):
-        class Result:
-            stdout = json.dumps({'entries': [
-                {'url': 'https://www.youtube.com/watch?v=abc', 'title': 'A', 'duration': 90,
-                 'thumbnails': [{'url': 'https://i.ytimg.com/a.jpg'}]},
-                {'url': 'file:///etc/passwd', 'title': 'dropped'},
-            ]})
-
-        with patch('clipper.ingestion.subprocess.run', return_value=Result()) as run:
-            found = ingestion.search_videos('  moon   landing ', 'youtube')
-        self.assertEqual(run.call_args.args[0][-1], 'ytsearch8:moon landing')
-        self.assertEqual([r['title'] for r in found], ['A'])
-        self.assertEqual(found[0]['thumbnail'], 'https://i.ytimg.com/a.jpg')
+    def test_scraped_search_is_disabled_without_starting_an_extractor(self):
+        with patch('clipper.ingestion.subprocess.run') as run:
+            for source in ('youtube', 'twitch', 'twitch_clips'):
+                with self.assertRaises(ingestion.MediaPolicyError):
+                    ingestion.search_videos('moon landing', source)
+        run.assert_not_called()
 
 
 if __name__ == '__main__':

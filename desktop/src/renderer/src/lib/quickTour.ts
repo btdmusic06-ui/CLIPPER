@@ -15,7 +15,7 @@ export const QUICK_TOUR_STEPS: readonly QuickTourStep[] = [
   {
     id: 'import',
     title: 'Start with a video',
-    description: 'From Home, paste a supported video link or choose Upload to select a video from your device. Choose a recipe if you want, then select Start creating.',
+    description: 'From Home, paste a direct downloadable video-file URL or choose Upload to select a video from your device. Choose a recipe if you want, then select Start creating.',
     previewLabel: 'Clip a link / upload',
     previewControls: ['Upload', 'Recipe', 'Start creating'],
     tip: 'Only use videos you have permission to edit. If link import is unavailable, choose Upload.',

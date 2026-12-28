@@ -26,7 +26,7 @@ export const HOW_IT_WORKS_CHIPS: HowChip[] = [
     id: 'raw-clip',
     label: 'Raw clip',
     status: 'Ready',
-    title: 'Drop a local MP4/MOV or paste a public URL',
+    title: 'Drop a local MP4/MOV or paste a direct video-file URL',
     detail: 'POST /projects ingests files up to 4 GiB by default (configurable via CLIPPER_MAX_UPLOAD_MB) or imports direct video-file URLs with validated HTTP(S) downloads.',
     endpoint: 'POST /projects (auto_edit=true)',
     media: VIDEOS.podcast,
@@ -271,7 +271,7 @@ export const AI_PRODUCER_FAQS = [
   },
   {
     q: 'What file formats and aspect ratios are supported?',
-    a: 'Upload MP4, MOV, MKV, or WebM files up to 4 GB, or paste a public video URL. Export in 9:16 vertical, 1:1 square, or 16:9 widescreen up to 4K.',
+    a: 'Upload MP4, MOV, MKV, or WebM files up to 4 GB, or paste a direct downloadable video-file URL. Export in 9:16 vertical, 1:1 square, or 16:9 widescreen up to 4K.',
   },
   {
     q: 'How fast is processing?',

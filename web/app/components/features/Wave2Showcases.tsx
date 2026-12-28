@@ -785,7 +785,7 @@ const MCP_TOOL_GROUPS = [
   {
     title: 'CLIPEX engine',
     note: 'Find, import, clip, edit, dub and export on your CLIPEX engine.',
-    tools: ['list_projects', 'get_project', 'get_clips', 'search_catalog', 'search_videos', 'import_video', 'produce_clips',
+    tools: ['list_projects', 'get_project', 'get_clips', 'search_catalog', 'import_video', 'produce_clips',
       'edit_clip', 'render_edit', 'export_xml', 'generate_thumbnail', 'dub_clip'],
   },
   {

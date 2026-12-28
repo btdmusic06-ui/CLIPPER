@@ -72,7 +72,7 @@ export function routeHomePrompt({ mode, makeAs, text, hasFile }: { mode: HomeMod
     if (intent) return { kind: 'intent', intent };
     return {
       kind: 'error',
-      message: 'Paste a video link, upload a video, or say what you want to make, for example “remove background” or “voiceover: welcome to my channel”.',
+      message: 'Paste a direct video-file URL, upload a video, or say what you want to make, for example “remove background” or “voiceover: welcome to my channel”.',
     };
   }
   if (mode === 'ideas') {

@@ -8,8 +8,8 @@ export function youtubeAudienceOptions(value: unknown): { made_for_kids: boolean
   return { made_for_kids: value };
 }
 
-export const YOUTUBE_IMPORT_NOTICE = 'Paste a public YouTube link or upload an MP4, MOV, MKV or WebM file.';
-export const DIRECT_MEDIA_NOTICE = 'Paste a public video URL (YouTube, Twitch, TikTok, Instagram, X, Vimeo, Facebook, Drive, Kick, or direct MP4/MOV/MKV/WebM), or upload a file.';
+export const YOUTUBE_IMPORT_NOTICE = 'YouTube video downloads are not supported. Upload an original video file you own or have permission to edit, or use a direct video-file URL.';
+export const DIRECT_MEDIA_NOTICE = 'Use a direct downloadable video-file URL, not a video watch page. You can also upload your own MP4, MOV, MKV or WebM file.';
 
 const YOUTUBE_DOMAINS = ['youtube.com','youtu.be','youtube-nocookie.com','googlevideo.com','ytimg.com','yt.be','youtubekids.com','youtubeeducation.com','youtube.googleapis.com','youtubei.googleapis.com','youtubeembeddedplayer.googleapis.com'];
 const YOUTUBE_LABELS = ['youtube','youtube-nocookie','googlevideo','ytimg','youtubei','youtubekids'];
@@ -99,11 +99,15 @@ export function recordingExportGuide(url: string): RecordingExportGuide | null {
   } catch { return null; }
 }
 
-/** Client check only; backend validates public hosts, DNS, and redirects via DownloadGuard. */
+/** Client check only; backend validates file type, host and redirects. Direct signed URLs may omit an extension. */
 export function directMediaImportError(url: string): string | null {
   try {
     const parsed = new URL(url);
     if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password) return DIRECT_MEDIA_NOTICE;
+    const guide = recordingExportGuide(url);
+    if (guide) return guide.message;
+    const host = mediaHost(url);
+    if (matches(host,['vimeo.com', 'vimeocdn.com', 'rumble.com', 'dailymotion.com', 'dai.ly', 'dmcdn.net', 'loom.com', 'facebook.com', 'fb.watch', 'fbcdn.net', 'instagram.com', 'cdninstagram.com', 'x.com', 'twitter.com', 'twimg.com'])) return DIRECT_MEDIA_NOTICE;
     return null;
   } catch { return DIRECT_MEDIA_NOTICE; }
 }
