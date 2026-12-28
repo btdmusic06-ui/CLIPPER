@@ -42,13 +42,13 @@ function Status({
         zIndex: 85,
         display: 'grid',
         placeItems: 'center',
-        background: '#141518',
-        color: '#f3f4f6',
+        background: '#191816',
+        color: '#f3eee6',
         padding: 24,
       }}
     >
       <div className="flex flex-col items-center gap-5 text-center" style={{ maxWidth: 480 }}>
-        {!error && <LoaderCircle className="animate-spin text-teal-300" />}
+        {!error && <LoaderCircle className="animate-spin" style={{ color: '#d9cbb6' }} />}
         <p role={error ? 'alert' : 'status'}>{error || 'Preparing your clip…'}</p>
         <div className="flex flex-wrap justify-center gap-4 text-sm">
           <button type="button" className="flex items-center gap-1" onClick={back}>
@@ -92,7 +92,7 @@ function Surface({ children, pending, failure }: { children: ReactNode; pending:
     css.rel = 'stylesheet';
     css.onload = () => setTarget(mount);
     css.onerror = () => setFailed(true);
-    css.href = '/workspace.css?v=2';
+    css.href = '/workspace.css?v=3';
     root.replaceChildren(css, mount);
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -107,7 +107,7 @@ function Surface({ children, pending, failure }: { children: ReactNode; pending:
       <div
         ref={box}
         data-clipex-workspace="1"
-        style={{ position: 'fixed', inset: 0, zIndex: 80, background: '#101113', isolation: 'isolate' }}
+        style={{ position: 'fixed', inset: 0, zIndex: 80, background: '#191816', isolation: 'isolate' }}
       />
       {failed ? failure : target ? createPortal(children, target) : pending}
     </>,

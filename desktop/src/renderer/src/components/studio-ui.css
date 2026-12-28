@@ -10,30 +10,30 @@
   --default-transition-timing-function: var(--studio-ease);
 
   /*
-   * Dark palette: no pure black, higher surfaces are lighter, text is soft white and grey,
-   * and the accent is a calm blue. Every text grey passes 4.5:1 on every surface.
+   * Dark palette: warm charcoal, layered neutral work surfaces, cream text,
+   * muted stone controls, and a high-contrast warm focus accent.
    */
-  --color-black: #121417;
-  --color-white: #e6e8eb;
-  --color-zinc-50: #f4f5f8;
-  --color-zinc-100: #e6e8eb;
-  --color-zinc-200: #d2d6dc;
-  --color-zinc-300: #bcc1c9;
-  --color-zinc-400: #a0a6ae;
-  --color-zinc-500: #8a919b;
-  --color-zinc-600: #5f6670;
-  --color-zinc-700: #3a3f48;
-  --color-zinc-800: #262a31;
-  --color-zinc-900: #1c1f24;
-  --color-zinc-950: #121417;
+  --color-black: #191816;
+  --color-white: #f3eee6;
+  --color-zinc-50: #fbf7f0;
+  --color-zinc-100: #f3eee6;
+  --color-zinc-200: #e4dcd0;
+  --color-zinc-300: #d5cec2;
+  --color-zinc-400: #c3baad;
+  --color-zinc-500: #b9b1a5;
+  --color-zinc-600: #b6ada0;
+  --color-zinc-700: #3d3933;
+  --color-zinc-800: #2b2925;
+  --color-zinc-900: #22211e;
+  --color-zinc-950: #191816;
   /* The accent used to be orange; the orange classes now draw it. */
-  --color-orange-50: #eef1ff;
-  --color-orange-100: #e0e5ff;
-  --color-orange-200: #c9d1ff;
-  --color-orange-300: #acb9ff;
-  --color-orange-400: #8c9eff;
-  --color-orange-500: #7487f2;
-  --color-orange-600: #5e6fd6;
+  --color-orange-50: #f7f0e5;
+  --color-orange-100: #eee4d5;
+  --color-orange-200: #e5d8c6;
+  --color-orange-300: #e1d4c2;
+  --color-orange-400: #d9cbb6;
+  --color-orange-500: #cbbba4;
+  --color-orange-600: #b7a58d;
   --color-sky-300: #9bd0f0;
   --color-sky-400: #6db8e8;
   --color-cyan-300: #93dbe8;
@@ -126,7 +126,8 @@
   --color-fuchsia-400: #a21caf;
 }
 
-/* Light mode leaves captions and footage dark too, so they match the exported video. */
+/* Both chrome themes retain the original caption and footage palette. */
+.studio-ui [data-true-color],
 :root[data-studio-theme='light'] .studio-ui [data-true-color] {
   --color-black: #000;
   --color-white: #fff;
@@ -275,3 +276,5 @@
   .studio-menu, .studio-menu :is(button, a), .studio-overlay, .studio-dialog, .studio-toast, .studio-drawer { animation: none; }
   .studio-ui :is(button, [role='button'], a):active { scale: none !important; }
 }
+
+:root:not([data-studio-theme='light']) .studio-ui :is(button,input,select,textarea,a,[tabindex]):focus-visible { outline: 2px solid var(--color-fiery); outline-offset: 2px; }
