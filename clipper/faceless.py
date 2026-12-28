@@ -37,6 +37,7 @@ from PIL import Image, ImageOps
 
 from clipper import faceless_desk, faceless_kokoro, branding, media_env, render_engines, watermark
 from clipper.offline_worker_runtime import trusted_python, worker_env, PYTHON_FLAGS
+from clipper.faceless_themes import ADDITIONAL_THEMES
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +117,7 @@ THEMES: list[dict[str, Any]] = [
         'grid_rgb': [131, 147, 143],
         'visual_style': 'documentary photography, believable scale, soft natural light, tactile details, muted color palette, unobtrusive framing, no lettering',
     },
-]
+] + ADDITIONAL_THEMES
 _THEME_MAP = {t['id']: t for t in THEMES}
 
 VISUAL_MODES: list[dict[str, Any]] = [
@@ -621,10 +622,13 @@ def parse_faceless_input(
         spoken_script = f'{clean_hook}{sep}{spoken_script}'
 
     style_from_meta = metadata.get('style', '').strip()
+    # The explicitly chosen Look remains the primary art direction. A script's
+    # optional Style note refines it rather than silently replacing (or forcing
+    # cinematic photography on) an illustration preset. Bound the note so the
+    # scene subject is still visible to short-context image text encoders.
+    style_prompt = f'{default_style}, no text, no watermark'
     if style_from_meta:
-        style_prompt = f'{style_from_meta}, cinematic lighting, ultra detailed, dramatic composition, no text, no watermark'
-    else:
-        style_prompt = f'{default_style}, no text, no watermark'
+        style_prompt += f', {style_from_meta[:140]}'
 
     visual_cues = _parse_visual_cues_from_lines(visual_lines)
 
@@ -784,7 +788,7 @@ def plan_visual_scenes(
                     'end': round(en, 3),
                     'duration_s': round(max(1.2, en - st), 3),
                     'visual_desc': visual,
-                    'prompt': f'{visual}, {style_prompt}',
+                    'prompt': f'{style_prompt}, {visual}',
                     'seed': seed_base + idx * 97,
                 })
         else:
@@ -799,7 +803,7 @@ def plan_visual_scenes(
                     'end': round(en, 3),
                     'duration_s': round(max(1.2, en - st), 3),
                     'visual_desc': visual,
-                    'prompt': f'{visual}, {style_prompt}',
+                    'prompt': f'{style_prompt}, {visual}',
                     'seed': seed_base + idx * 97,
                 })
         return scenes
@@ -838,7 +842,7 @@ def plan_visual_scenes(
             'end': round(en, 3),
             'duration_s': round(max(1.2, en - st), 3),
             'visual_desc': visual,
-            'prompt': f'{visual}, {style_prompt}',
+            'prompt': f'{style_prompt}, {visual}',
             'seed': seed_base + idx * 97,
         })
     return scenes

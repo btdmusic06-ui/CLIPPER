@@ -162,6 +162,14 @@ const FALLBACK_OPTIONS: FacelessOptions = {
       orb_a: [59, 130, 246],
       orb_b: [255, 107, 43],
     },
+    {
+      id: 'natural_documentary',
+      label: 'Natural Documentary',
+      description: 'Quiet, real-world details, natural light and restrained colors.',
+      accent_hex: '#38BDF8',
+      orb_a: [131, 147, 143],
+      orb_b: [202, 177, 142],
+    },
   ],
   voices: [],
   caption_styles: [
@@ -799,14 +807,24 @@ export function FacelessView({
           </div><div hidden={step!=='Look'} className="space-y-4">
           {/* Visual Themes */}
           <div className="space-y-2">
-            <span className="text-xs font-medium text-zinc-200">Visual Theme</span>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-xs font-medium text-zinc-200">Visual Theme</span>
+              <span className="text-[10px] text-zinc-400">{options.themes.length} looks</span>
+            </div>
+            <p className="fd-status">{visualMode==='owned_stills'
+              ? 'Your own pictures are animated, not redrawn. This look applies if you switch to local AI scenes.'
+              : renderEngine!=='ffmpeg'
+                ? 'Motion templates use their own design. Choose FFmpeg with local AI scenes or AI motion to apply a prompt-based look.'
+                : 'The selected look directs the local AI scene prompts together with your storyboard. These color swatches are palette previews, not generated frames.'}</p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {options.themes.map((t) => {
                 const active = theme === t.id;
                 return (
                   <button
                     key={t.id}
                     type="button"
+                    aria-pressed={active}
+                    title={t.description}
                     onClick={() => {
                       setTheme(t.id);
                       setHighlightColor(t.accent_hex);
@@ -818,12 +836,13 @@ export function FacelessView({
                     }`}
                   >
                     <span
-                      className="h-10 w-10 shrink-0 rounded-lg border border-white/15 shadow-inner"
-                      style={{ background: THEME_GRADIENTS[t.id] || THEME_GRADIENTS.electric_cyber }}
+                      aria-hidden="true"
+                      className="h-14 w-14 shrink-0 rounded-lg border border-white/15 shadow-inner"
+                      style={{ background: THEME_GRADIENTS[t.id] || `linear-gradient(135deg, rgb(${t.orb_a.join(',')}) 0%, rgb(${t.orb_a.join(',')}) 35%, rgb(${t.orb_b.join(',')}) 65%, rgb(${t.orb_b.join(',')}) 100%)` }}
                     />
                     <span className="min-w-0">
-                      <span className="block truncate text-xs font-semibold text-white">{t.label}</span>
-                      <span className="block truncate text-[10.5px] text-zinc-400">{t.description}</span>
+                      <span className="block text-xs font-semibold text-white">{t.label}</span>
+                      <span className="mt-1 block text-[10.5px] leading-snug text-zinc-400">{t.description}</span>
                     </span>
                   </button>
                 );
