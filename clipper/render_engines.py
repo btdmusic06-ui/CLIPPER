@@ -102,15 +102,112 @@ def validate_engine(engine: str | None) -> str:
     return val
 
 
+def find_chrome_executable() -> str | None:
+    '''Locate a local Chrome/Edge/Chromium executable for headless rendering.'''
+    for env_key in ('CLIPEX_CHROME_PATH', 'CHROME_PATH', 'PUPPETEER_EXECUTABLE_PATH'):
+        raw = (os.environ.get(env_key) or '').strip()
+        if raw and Path(raw).is_file():
+            return str(Path(raw))
+
+    for binary in ('chrome', 'google-chrome', 'msedge', 'chromium', 'chromium-browser'):
+        found = shutil.which(binary)
+        if found and Path(found).is_file():
+            return found
+
+    candidates: list[Path] = []
+    if os.name == 'nt':
+        pf = os.environ.get('PROGRAMFILES') or r'C:\Program Files'
+        pf86 = os.environ.get('PROGRAMFILES(X86)') or r'C:\Program Files (x86)'
+        local_app = os.environ.get('LOCALAPPDATA') or str(Path.home() / 'AppData' / 'Local')
+        candidates.extend([
+            Path(pf) / 'Google' / 'Chrome' / 'Application' / 'chrome.exe',
+            Path(pf86) / 'Google' / 'Chrome' / 'Application' / 'chrome.exe',
+            Path(local_app) / 'Google' / 'Chrome' / 'Application' / 'chrome.exe',
+            Path(pf86) / 'Microsoft' / 'Edge' / 'Application' / 'msedge.exe',
+            Path(pf) / 'Microsoft' / 'Edge' / 'Application' / 'msedge.exe',
+            Path(local_app) / 'Microsoft' / 'Edge' / 'Application' / 'msedge.exe',
+        ])
+    else:
+        candidates.extend([
+            Path('/usr/bin/google-chrome'),
+            Path('/usr/bin/chromium'),
+            Path('/usr/bin/chromium-browser'),
+            Path('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),
+            Path('/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'),
+        ])
+
+    for cand in candidates:
+        try:
+            if cand.is_file():
+                return str(cand)
+        except OSError:
+            continue
+    return None
+
+
+def resolve_worker_paths() -> tuple[Path, Path]:
+    '''Resolve (worker_dir, worker_script) across env override, repo root, and packaged desktop resources.'''
+    env_override = (os.environ.get('CLIPPER_RENDER_WORKERS_DIR') or '').strip()
+    if env_override:
+        ov = Path(env_override)
+        if ov.is_file():
+            return ov.parent, ov
+        if (ov / 'worker.mjs').is_file():
+            return ov, ov / 'worker.mjs'
+
+    if WORKER_SCRIPT.is_file():
+        return WORKER_SCRIPT.parent, WORKER_SCRIPT
+
+    candidates: list[Path] = [
+        WORKER_DIR / 'worker.mjs',
+        REPO_ROOT / 'render-workers' / 'worker.mjs',
+        # Packaged desktop app: resources/engine/clipper -> sibling resources/render-workers/worker.mjs
+        REPO_ROOT.parent / 'render-workers' / 'worker.mjs',
+        Path.cwd() / 'render-workers' / 'worker.mjs',
+        Path.cwd().parent / 'render-workers' / 'worker.mjs',
+    ]
+    for script in candidates:
+        try:
+            if script.is_file():
+                return script.parent, script
+        except OSError:
+            continue
+    return WORKER_DIR, WORKER_SCRIPT
+
+
+def _worker_env() -> dict[str, str]:
+    env = dict(os.environ)
+    if not (env.get('CHROME_PATH') or env.get('CLIPEX_CHROME_PATH')):
+        chrome = find_chrome_executable()
+        if chrome:
+            env['CHROME_PATH'] = chrome
+            env['CLIPEX_CHROME_PATH'] = chrome
+    if not env.get('HYPERFRAMES_FFMPEG_PATH'):
+        ff = media_env.ffmpeg_bin()
+        ff_resolved = shutil.which(ff) or (str(Path(ff)) if Path(ff).is_file() else None)
+        if ff_resolved:
+            env['HYPERFRAMES_FFMPEG_PATH'] = ff_resolved
+    if not env.get('HYPERFRAMES_FFPROBE_PATH'):
+        fp = media_env.ffprobe_bin()
+        fp_resolved = shutil.which(fp) or (str(Path(fp)) if Path(fp).is_file() else None)
+        if fp_resolved:
+            env['HYPERFRAMES_FFPROBE_PATH'] = fp_resolved
+    return env
+
+
 def _probe_worker(node_bin: str) -> dict[str, Any] | None:
-    if not WORKER_SCRIPT.is_file():
+    worker_dir, worker_script = resolve_worker_paths()
+    if not worker_script.is_file():
         return None
     try:
         proc = subprocess.run(
-            [node_bin, str(WORKER_SCRIPT), '--probe'],
-            cwd=str(WORKER_DIR),
+            [node_bin, str(worker_script), '--probe'],
+            cwd=str(worker_dir),
+            env=_worker_env(),
             capture_output=True,
             text=True,
+            encoding='utf-8',
+            errors='replace',
             timeout=15,
             check=False,
         )
@@ -139,17 +236,19 @@ def probe_render_engines(refresh: bool = False) -> dict[str, Any]:
             if worker_data
             else {'available': bool(node_bin), 'version': None}
         )
+        detected_chrome = find_chrome_executable()
         chrome_info = (
-            worker_data.get('chrome', {'available': False, 'path': None})
+            worker_data.get('chrome', {'available': bool(detected_chrome), 'path': detected_chrome})
             if worker_data
-            else {'available': False, 'path': None}
+            else {'available': bool(detected_chrome), 'path': detected_chrome}
         )
 
+        _, resolved_script = resolve_worker_paths()
         worker_engines = (worker_data or {}).get('engines', {})
         missing_reason = (
             'Node.js not found on PATH'
             if not node_bin
-            else ('render-workers/worker.mjs not found' if not WORKER_SCRIPT.is_file() else 'Render worker probe failed')
+            else ('render-workers/worker.mjs not found' if not resolved_script.is_file() else 'Render worker probe failed')
         )
 
         rem_raw = worker_engines.get('remotion') or {}
@@ -313,9 +412,11 @@ def render_with_engine(
         with os.fdopen(tmp_fd, 'w', encoding='utf-8') as fh:
             json.dump(payload, fh)
 
+        worker_dir, worker_script = resolve_worker_paths()
         proc = subprocess.Popen(
-            [node_bin, str(WORKER_SCRIPT), '--job', tmp_job_path],
-            cwd=str(WORKER_DIR),
+            [node_bin, str(worker_script), '--job', tmp_job_path],
+            cwd=str(worker_dir),
+            env=_worker_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,

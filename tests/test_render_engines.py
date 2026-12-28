@@ -156,3 +156,46 @@ def test_real_remotion_and_hyperframes_smoke_renders(tmp_path: Path):
     assert hf_probe.get('width') == 1080
     assert hf_probe.get('height') == 1920
     assert float(hf_probe.get('duration') or 0) >= 1.9
+
+
+def test_resolve_worker_paths_env_and_packaged_sibling(monkeypatch, tmp_path: Path):
+    # 1. Explicit CLIPPER_RENDER_WORKERS_DIR override
+    env_dir = tmp_path / 'custom-workers'
+    env_dir.mkdir()
+    env_script = env_dir / 'worker.mjs'
+    env_script.write_text('// worker', encoding='utf-8')
+    monkeypatch.setenv('CLIPPER_RENDER_WORKERS_DIR', str(env_dir))
+    wdir, wscript = render_engines.resolve_worker_paths()
+    assert wdir == env_dir
+    assert wscript == env_script
+
+    # 2. Packaged desktop layout: resources/engine/clipper with sibling resources/render-workers/worker.mjs
+    monkeypatch.delenv('CLIPPER_RENDER_WORKERS_DIR', raising=False)
+    resources = tmp_path / 'resources'
+    engine_root = resources / 'engine'
+    engine_root.mkdir(parents=True)
+    sibling_workers = resources / 'render-workers'
+    sibling_workers.mkdir(parents=True)
+    sibling_script = sibling_workers / 'worker.mjs'
+    sibling_script.write_text('// packaged worker', encoding='utf-8')
+
+    monkeypatch.setattr(render_engines, 'REPO_ROOT', engine_root)
+    monkeypatch.setattr(render_engines, 'WORKER_DIR', engine_root / 'render-workers')
+    monkeypatch.setattr(render_engines, 'WORKER_SCRIPT', engine_root / 'render-workers' / 'worker.mjs')
+
+    wdir2, wscript2 = render_engines.resolve_worker_paths()
+    assert wdir2 == sibling_workers
+    assert wscript2 == sibling_script
+
+
+def test_find_chrome_executable_and_desktop_packaging(monkeypatch, tmp_path: Path):
+    fake_chrome = tmp_path / 'chrome.exe'
+    fake_chrome.write_bytes(b'exe')
+    monkeypatch.setenv('CHROME_PATH', str(fake_chrome))
+    monkeypatch.delenv('CLIPEX_CHROME_PATH', raising=False)
+    assert render_engines.find_chrome_executable() == str(fake_chrome)
+
+    # Verify desktop electron-builder.yml bundles render-workers
+    eb_yml = (Path(__file__).resolve().parent.parent / 'desktop' / 'electron-builder.yml').read_text(encoding='utf-8')
+    assert '../render-workers' in eb_yml
+    assert 'to: render-workers' in eb_yml

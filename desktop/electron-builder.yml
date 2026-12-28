@@ -21,6 +21,9 @@ extraResources:
     to: engine/requirements.txt
   - from: build/bin/uv.exe
     to: bin/uv.exe
+  - from: ../render-workers
+    to: render-workers
+    filter: ['**/*', '!**/__pycache__/**', '!**/.cache/**', '!**/*.map']
 
 asar: true
 

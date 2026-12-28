@@ -124,6 +124,7 @@ export class EngineSupervisor {
         CLIPPER_HOME: engine.home,
         CLIPPER_BIN: engine.ffmpegBin,
         CLIPPER_MODELS: engine.models,
+        CLIPPER_RENDER_WORKERS_DIR: join(process.resourcesPath, 'render-workers'),
         HF_HOME: join(engine.models, 'huggingface'),
         CLIPPER_OLLAMA: '1', // used when Ollama is installed, ignored otherwise
         // Social accounts are connected through hosted CLIPEX, which holds the developer
