@@ -14,16 +14,33 @@ from pathlib import Path
 
 from clipper.offline_worker_runtime import local_path, trusted_python, worker_env, PYTHON_FLAGS
 
-VOICE_CHOICES = {
-    'af_heart': {'id': 'local:kokoro:af_heart', 'label': 'Kokoro · Heart (English, neural, offline)', 'gender': 'Female', 'locale': 'en-US'},
-    'am_michael': {'id': 'local:kokoro:am_michael', 'label': 'Kokoro · Michael (English, neural, offline)', 'gender': 'Male', 'locale': 'en-US'},
-}
+from clipper.faceless_kokoro_worker import VOICE_CHOICES
+
 WORKER = Path(__file__).with_name('faceless_kokoro_worker.py')
 
 
 def config():
-    model = local_path(os.environ.get('CLIPPER_KOKORO_MODEL', ''))
-    voice_pack = local_path(os.environ.get('CLIPPER_KOKORO_VOICES', ''))
+    raw_model = os.environ.get('CLIPPER_KOKORO_MODEL', '')
+    raw_pack = os.environ.get('CLIPPER_KOKORO_VOICES', '')
+    if raw_model or raw_pack:
+        # Explicit configuration always wins, including invalid/partial values;
+        # never silently replace the operator's selected files.
+        model = local_path(raw_model)
+        voice_pack = local_path(raw_pack)
+        source = 'explicit'
+    else:
+        # Deterministic discovery in the engine's own model folder only. No
+        # scan of drives, registry, user directories or browser-supplied paths.
+        models = local_path(os.environ.get('CLIPPER_MODELS', ''), directory=True)
+        folder = models / 'kokoro' if models else None
+        if not folder or local_path(str(folder), directory=True) != folder:
+            return None
+        model = local_path(str(folder / 'kokoro-v1.0.onnx'))
+        voice_pack = next((p for name in ('voices-v1.0.bin', 'voices-v1.0.npz')
+                           if (p := local_path(str(folder / name))) == folder / name), None)
+        if model != folder / 'kokoro-v1.0.onnx':
+            return None
+        source = 'engine-models'
     python = trusted_python(os.environ.get('CLIPPER_KOKORO_PYTHON') or sys.executable)
     if not model or model.suffix.lower() != '.onnx' or not voice_pack or voice_pack.suffix.lower() not in ('.bin', '.npz') or not python:
         return None
@@ -35,7 +52,7 @@ def config():
     if whisper and not all(local_path(str(whisper / name)) for name in ('config.json', 'model.bin', 'tokenizer.json')):
         whisper = None
     return {'model': str(model), 'voice_pack': str(voice_pack), 'python': str(python),
-            'extra': str(extra) if extra else '', 'whisper': str(whisper) if whisper else ''}
+            'extra': str(extra) if extra else '', 'whisper': str(whisper) if whisper else '', 'source': source}
 
 
 def _worker(config, request, timeout):
@@ -68,17 +85,19 @@ def status():
     cfg = config()
     if not cfg:
         return {'available': False, 'reason': 'Optional Kokoro is not configured. Configure local model and voice-pack files, or use another offline voice.',
-                'timing': 'estimated', 'choices': []}
+                'timing': 'estimated', 'choices': [], 'voice_count': 0, 'setup_state': 'not-configured'}
     answer = _probe(tuple(sorted(cfg.items())), int(time.monotonic() // 60))
     if not isinstance(answer, dict):
         return {'available': False, 'reason': 'The configured Kokoro runtime or voice pack is not usable. Check the local setup.',
-                'timing': 'estimated', 'choices': []}
-    choices = [VOICE_CHOICES[v] for v in VOICE_CHOICES if v in (answer.get('voices') or [])]
+                'timing': 'estimated', 'choices': [], 'voice_count': 0, 'setup_state': 'runtime-unavailable'}
+    reported = answer.get('voices')
+    choices = [dict(VOICE_CHOICES[v]) for v in VOICE_CHOICES if isinstance(reported, list) and v in reported]
     return {'available': bool(choices),
             'reason': ('Kokoro local runtime and supported voice presets found. Model inference is checked at render time.'
                        if choices else 'No supported Kokoro voice presets were found in the selected pack.'),
             'timing': 'whisper-if-matched' if choices and answer.get('whisper') else 'estimated',
-            'choices': choices}
+            'choices': choices, 'voice_count': len(choices), 'setup_state': 'ready' if choices else 'unsupported-pack',
+            'source': cfg['source']}
 
 
 def synthesize(text, out, voice):

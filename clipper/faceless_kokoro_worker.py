@@ -12,9 +12,59 @@ import re
 import socket
 import sys
 import wave
+import zipfile
 from pathlib import Path
 
-PRESETS = ('af_heart', 'am_michael')
+# Standard Kokoro v1 English narrator IDs. A name is not a custom voice clone
+# or an emotion/pacing promise. Only correctly shaped local pack tensors appear.
+PRESETS = (
+    'af_heart', 'af_alloy', 'af_aoede', 'af_bella', 'af_jessica', 'af_kore',
+    'af_nicole', 'af_nova', 'af_river', 'af_sarah', 'af_sky',
+    'am_michael', 'am_adam', 'am_echo', 'am_eric', 'am_fenrir', 'am_liam',
+    'am_onyx', 'am_puck', 'am_santa',
+    'bf_alice', 'bf_emma', 'bf_isabella', 'bf_lily',
+    'bm_daniel', 'bm_fable', 'bm_george', 'bm_lewis',
+)
+
+
+def _voice_choice(preset):
+    prefix, name = preset.split('_', 1)
+    gender = 'Female' if prefix.endswith('f') else 'Male'
+    locale = 'en-US' if prefix.startswith('a') else 'en-GB'
+    region = 'US English' if locale == 'en-US' else 'British English'
+    return {'id': 'local:kokoro:' + preset,
+            'label': f'Kokoro · {name.title()} ({region}, {gender.lower()})',
+            'gender': gender, 'locale': locale, 'style': 'Neural narration'}
+
+
+VOICE_CHOICES = {preset: _voice_choice(preset) for preset in PRESETS}
+
+
+def valid_pack_presets(np, voice_pack):
+    """Check only known English tensors in a bounded standard v1 NPZ archive."""
+    path = Path(voice_pack)
+    if not path.is_file() or path.stat().st_size > 96 * 1024**2:
+        return []
+    with zipfile.ZipFile(path) as archive:
+        members = archive.infolist()
+        counts = {}
+        for member in members:
+            counts[member.filename] = counts.get(member.filename, 0) + 1
+        allowed = {m.filename for m in members if counts[m.filename] == 1
+                   and 0 < m.file_size <= 1024**2}
+    with np.load(path, allow_pickle=False) as pack:
+        choices = []
+        for preset in PRESETS:
+            if preset not in pack.files or preset + '.npy' not in allowed:
+                continue
+            try:
+                vector = pack[preset]
+                if (vector.shape == (510, 1, 256) and vector.dtype == np.dtype('float32')
+                        and np.isfinite(vector).all() and np.any(vector)):
+                    choices.append(preset)
+            except (OSError, ValueError, TypeError, zipfile.BadZipFile):
+                continue
+    return choices
 SAMPLE_RATE = 24000
 
 
@@ -94,8 +144,7 @@ def _load_runtime(cfg):
     if not Path(espeakng_loader.get_data_path()).is_dir() or 'CPUExecutionProvider' not in rt.get_available_providers():
         raise RuntimeError('Required local runtime unavailable.')
     # The selected standard local voice pack is NPZ (even if .bin named).
-    with np.load(cfg['voice_pack'], allow_pickle=False) as pack:
-        choices = [v for v in PRESETS if v in pack.files]
+    choices = valid_pack_presets(np, cfg['voice_pack'])
     return np, rt, Kokoro, choices
 
 
@@ -112,7 +161,7 @@ def _render(cfg, runtime):
     chunks, words, offset = [], [], 0.0
     seq = phrases(text)
     for i, phrase in enumerate(seq):
-        samples, sr = engine.create(phrase, voice=voice, speed=.90, lang='en-us')
+        samples, sr = engine.create(phrase, voice=voice, speed=.90, lang=VOICE_CHOICES[voice]['locale'].lower())
         samples = np.asarray(samples, dtype=np.float32).reshape(-1)
         if sr != SAMPLE_RATE or samples.size < SAMPLE_RATE//10 or not np.isfinite(samples).all():
             raise RuntimeError('The offline model returned invalid speech.')

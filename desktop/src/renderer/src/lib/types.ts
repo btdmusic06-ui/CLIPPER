@@ -775,6 +775,7 @@ export interface FacelessVoice {
   label: string;
   gender: string;
   locale: string;
+  style?: string;
 }
 
 export type RenderEngineId = 'ffmpeg' | 'remotion' | 'hyperframes';
@@ -821,7 +822,9 @@ export interface FacelessOptions {
   available: boolean;
   tts_primary: string | null;
   tts_fallback: string | null;
-  neural_voice?: { available: boolean; reason: string; timing: 'estimated' | 'whisper-if-matched' };
+  neural_voice?: { available: boolean; reason: string; timing: 'estimated' | 'whisper-if-matched';
+    voice_count?: number; setup_state?: 'not-configured' | 'runtime-unavailable' | 'unsupported-pack' | 'ready';
+    source?: 'explicit' | 'engine-models' };
   nvenc: boolean;
   visual_modes?: FacelessVisualMode[];
   default_visual_mode?: FacelessVisualModeId;

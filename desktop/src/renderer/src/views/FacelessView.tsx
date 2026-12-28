@@ -208,6 +208,8 @@ export function FacelessView({
   const [script, setScript] = useState(initialScript);
   const [theme, setTheme] = useState('electric_cyber');
   const [voice, setVoice] = useState('');
+  const [checkingVoices, setCheckingVoices] = useState(false);
+  const [voiceCheckNote, setVoiceCheckNote] = useState('');
   const [captionStyle, setCaptionStyle] = useState('karaoke');
   const [captionsEnabled, setCaptionsEnabled] = useState(true);
   const [highlightColor, setHighlightColor] = useState('#38BDF8');
@@ -475,6 +477,27 @@ export function FacelessView({
 
   const neuralVoice=options.neural_voice;
   const localVoices=options.voices.filter(v=>v.id.startsWith('windows:')||v.id.startsWith('local:'));
+  const neuralVoices=localVoices.filter(v=>v.id.startsWith('local:kokoro:'));
+  const selectedVoice=localVoices.find(v=>v.id===voice);
+  const voiceGroups=[
+    {label:'Kokoro · American English', voices:neuralVoices.filter(v=>v.locale==='en-US')},
+    {label:'Kokoro · British English', voices:neuralVoices.filter(v=>v.locale==='en-GB')},
+    {label:'Installed offline speech', voices:localVoices.filter(v=>!v.id.startsWith('local:kokoro:')&&v.id!=='local:captions')},
+    {label:'No narration', voices:localVoices.filter(v=>v.id==='local:captions')},
+  ];
+  const checkVoices=async()=>{
+    setCheckingVoices(true);setVoiceCheckNote('');
+    try {
+      const updated=await api.getFacelessOptions();
+      if(!updated?.themes?.length) throw new Error('Unavailable');
+      setOptions(updated);setChecked(true);
+      // Do not silently substitute another narrator if the selected preset disappeared.
+      if(voice&&!updated.voices.some(v=>v.id===voice)){
+        setVoice('');setVoiceCheckNote('Your selected voice is no longer available. Choose an offline voice again.');
+      }else setVoiceCheckNote('Updated local voice availability.');
+    }catch{setVoiceCheckNote('Could not check the local voice setup. Try again when the engine is ready.');}
+    finally{setCheckingVoices(false);}
+  };
   const problems=[
     ...(offline?['Start the local CLIPEX engine to render.']:!checked?['Local engine capabilities have not been verified.']:[]),
     ...(!localVoices.some(v=>v.id===voice)?['Select an installed offline voice in Voice.']:[]),
@@ -817,25 +840,30 @@ export function FacelessView({
                 Voiceover
               </label>
               <select
-                aria-label="Offline narration voice" value={voice}
-                onChange={(e) => setVoice(e.target.value)}
+                aria-label="Offline narration voice" value={voice} disabled={checkingVoices}
+                onChange={(e) => {setVoice(e.target.value);setVoiceCheckNote('');}}
                 className="w-full rounded-xl border border-white/[0.09] bg-layer-2 px-3 py-2.5 text-xs font-medium text-white outline-none focus:border-sky-400/60"
               >
-                {!localVoices.length&&<option value="">No offline voice found</option>}
-                {localVoices.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.label}
-                  </option>
+                {!voice&&<option value="">Choose an offline voice</option>}
+                {voiceGroups.filter(group=>group.voices.length).map(group=>(
+                  <optgroup key={group.label} label={group.label}>
+                    {group.voices.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}
+                  </optgroup>
                 ))}
               </select>
+              <p className="fd-status">Choose a local voice or timed captions without speech. No script is sent to a cloud voice provider.</p>
+            {selectedVoice?.style&&<p className="fd-status"><strong>{selectedVoice.gender} · {selectedVoice.locale==='en-GB'?'British English':'American English'} · {selectedVoice.style}</strong></p>}
             </div>
-
-            <p className="fd-status">Choose an installed offline voice, optional Kokoro neural English narration, or timed captions with no speech. No cloud voice is used.</p>
-            {neuralVoice&&<div className="fd-plan mt-3"><p className="fd-kicker">OPTIONAL NEURAL VOICE · THIS COMPUTER</p>
-              <p className="fd-status">{neuralVoice.reason}</p>
-              {neuralVoice.available&&<p className="fd-status">{neuralVoice.timing==='whisper-if-matched'?'Captions use local Whisper timings when the recognized words match your script. Otherwise timing is estimated per spoken phrase.':'Caption timing is estimated per spoken phrase.'}</p>}
-              <p className="fd-status">Your engine operator can select installed model and voice-pack files. CLIPEX does not download them or transmit your script.</p>
-            </div>}
+            <div className="fd-plan"><p className="fd-kicker">KOKORO NEURAL VOICES · THIS COMPUTER</p>
+              <p className="fd-status">{neuralVoice?.available?((neuralVoice.voice_count??neuralVoices.length)+' local English presets detected. '):''}{neuralVoice?.reason||'Local neural voice availability has not been checked.'}</p>
+              {neuralVoice?.available&&<p className="fd-status">{neuralVoice.timing==='whisper-if-matched'?'Captions use local Whisper timings when the recognized words match your script. Otherwise timing is estimated per spoken phrase.':'Caption timing is estimated per spoken phrase.'}</p>}
+              {!neuralVoice?.available&&<details><summary>Set up local neural voices</summary>
+                <p className="fd-status">An engine operator can place the compatible Kokoro v1 ONNX model and normal voice pack in the engine model folder under <code>kokoro/</code>, named <code>kokoro-v1.0.onnx</code> and <code>voices-v1.0.bin</code> (or <code>voices-v1.0.npz</code>).</p>
+                <p className="fd-status">The local engine needs an existing compatible Kokoro CPU runtime. The operator can also configure CLIPPER_KOKORO_MODEL, CLIPPER_KOKORO_VOICES and CLIPPER_KOKORO_PYTHON, then restart the engine. CLIPEX does not download files or let a browser choose executables.</p>
+              </details>}
+              <button type="button" className="fd-primary" disabled={offline||checkingVoices} onClick={()=>void checkVoices()}>{checkingVoices?'Checking local voices…':'Check local voices again'}</button>
+              {voiceCheckNote&&<p className="fd-status" role="status">{voiceCheckNote}</p>}
+            </div>
 
           </div></div><div hidden={step!=='Look'}>
           <div><div className="space-y-1.5">

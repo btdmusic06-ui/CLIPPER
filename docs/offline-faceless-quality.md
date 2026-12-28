@@ -21,6 +21,10 @@ engine after configuring it.
   with safetensors weights; no custom pipeline import, model download or cache
   migration is performed here.
 - `CLIPPER_KOKORO_MODEL`: absolute path to the compatible Kokoro v1 ONNX model.
+  Alternatively, when neither explicit path is set, the engine looks only for
+  its own model folder's kokoro subdirectory, with files named kokoro-v1.0.onnx
+  and voices-v1.0.bin (or voices-v1.0.npz). Partial or invalid explicit settings
+  fail closed rather than triggering a fallback scan or download.
 - `CLIPPER_KOKORO_VOICES`: absolute path to its standard local NPZ voice-pack file
   (the pack may use a .bin extension).
 - `CLIPPER_KOKORO_PYTHON`: optional absolute path to the already installed trusted
@@ -40,9 +44,12 @@ engine after configuring it.
 
 1. Choose a story topic and write/review the actual narration.
 2. On **Voice**, select one of the Kokoro presets *only if detected*. They are
-   fixed standard English narration presets. CLIPEX does not create simulated cloned
-   voices. The displayed readiness checks local files and dependencies; actual
-   inference tests happen on generation.
+   fixed standard English narration presets: up to 28 supported names grouped
+   by American/British English and female/male preset. Each detected voice must
+   have a valid finite v1 voice tensor in the trusted local pack. Accent follows
+   the actual phonemizer locale; emotional style or cloned identity is not promised.
+   The Voice step includes local setup guidance and a recheck button. Readiness
+   checks local files and dependencies; actual inference is checked on generation.
 3. On **Look**, Natural Documentary provides softer real-world light, simpler
    compositions and less stylized colors. On Captions, select Documentary subtitles for quieter phrase-length captions
    without word flashes, or keep any existing caption style. Long prompts should place important

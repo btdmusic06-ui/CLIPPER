@@ -9,7 +9,7 @@ from clipper import faceless_desk as d, faceless_kokoro as k, faceless_kokoro_wo
 
 CONFIG = ('CLIPPER_KOKORO_MODEL', 'CLIPPER_KOKORO_VOICES', 'CLIPPER_KOKORO_PYTHON',
           'CLIPPER_KOKORO_EXTRA_SITE_PACKAGES', 'CLIPPER_KOKORO_WHISPER_MODEL',
-          'CLIPPER_SDXL_MODEL_DIR')
+          'CLIPPER_SDXL_MODEL_DIR', 'CLIPPER_MODELS')
 
 
 @pytest.fixture(autouse=True)
