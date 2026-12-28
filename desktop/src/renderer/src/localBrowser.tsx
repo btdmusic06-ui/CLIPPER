@@ -17,6 +17,7 @@ function StudioBrowser(){
     const id=value?.creative_owner_id || null;
     if(id!==owner.current){
       epoch.current++;owner.current=id;setProjects([]);setClips([]);setPid('');setEditing(null);setCaps(null);setFile(null);
+      setEmail('');setPassword('');setJoin(false);setError('');
     }
     setAccount(id?value:null);
   };

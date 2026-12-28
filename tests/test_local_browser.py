@@ -68,7 +68,10 @@ def test_browser_guard_and_auth(local,monkeypatch):
     assert token
     for method,route in [('GET','/api/native/ai-settings'),('POST','/auth/upload-token'),
           ('POST','/api/billing/checkout'),('POST','/projects/import-url'),('GET','/publishing'),
-          ('POST','/mcp'),('POST','/api/keys'),('GET','/api/video-search')]:
+          ('POST','/mcp'),('POST','/api/keys'),('GET','/api/video-search'),
+          ('GET','/api/native/cloud-ai/status'),('POST','/api/native/cloud-ai/keys'),
+          ('GET','/%61pi/native/cloud-ai/status'),('POST','/api/native/cloud-ai%2fkeys'),
+          ('GET','/api/native/cloud-ai/status/extra'),('GET','/local-studio/assets/%2e%2e/%2e%2e/api/native/cloud-ai/status')]:
         assert c.request(method,route,headers=ORIGIN).status_code==404,route
     # Native Electron can still use its existing API paths when it supplies
     # its protected custom-scheme origin; web scripts cannot set this origin.
