@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { installUpdater } from './updater';
 import { installEffects } from './effects';
+import { installAssistantReview } from './assistantIpc';
 import { translateTexts } from './translator';
 import type { AppInfo, DesktopPrefs } from '@shared/ipc';
 import { registerAppScheme, installAppProtocol } from './protocol';
@@ -127,6 +128,7 @@ async function main(): Promise<void> {
   ipcMain.handle('i18n:translate', async (_event, texts: unknown, target: unknown) => translateTexts(texts, target));
 
   installEffects();
+  installAssistantReview(() => mainWindow);
 
   engine.onStatus((status) => {
     mainWindow?.webContents.send('engine:status', status);

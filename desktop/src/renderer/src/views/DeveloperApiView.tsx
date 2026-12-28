@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, KeyRound, Plus, Send, Trash2, Webhook } from 'lucide-react';
 import * as api from '../lib/api';
+import { AssistantReviewPanel } from '../components/AssistantReviewPanel';
 import type { ApiKeyItem, WebhookItem } from '../lib/types';
 
 export function DeveloperApiView({ offline }: { offline: boolean }) {
@@ -128,6 +129,8 @@ export function DeveloperApiView({ offline }: { offline: boolean }) {
         </p>
         {status ? <p className="mt-2 font-mono text-[11px] text-orange-300">{status}</p> : null}
       </div>
+
+      <AssistantReviewPanel />
 
       {/* API Keys */}
       <section className="rounded-2xl border border-white/[0.08] bg-layer-1 p-6 space-y-4">

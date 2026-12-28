@@ -93,6 +93,7 @@ export interface EffectsBridge {
 }
 
 export interface ClipperBridge {
+  assistantReview?: import('./assistantReview').ReviewBridge;
   info: () => Promise<AppInfo>;
   updateStatus: () => Promise<UpdateStatus>;
   checkForUpdates: () => Promise<UpdateStatus>;

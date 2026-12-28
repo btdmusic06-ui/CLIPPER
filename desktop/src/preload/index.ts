@@ -4,6 +4,13 @@ import type { ClipperBridge, IpcEventName, IpcEvents } from '@shared/ipc';
 const EVENTS: ReadonlyArray<IpcEventName> = ['engine:status', 'app:notice', 'app:update-status'];
 
 const bridge: ClipperBridge = {
+  assistantReview: {
+    start: clips => ipcRenderer.invoke('review:start', clips),
+    status: () => ipcRenderer.invoke('review:status'),
+    pair: (code, approve) => ipcRenderer.invoke('review:pair',code,approve),
+    decide: (id, approve) => ipcRenderer.invoke('review:decide',id,approve),
+    stop: () => ipcRenderer.invoke('review:stop'),
+  },
   info: () => ipcRenderer.invoke('app:info'),
   updateStatus: () => ipcRenderer.invoke('app:update-status'),
   checkForUpdates: () => ipcRenderer.invoke('app:update-check'),
