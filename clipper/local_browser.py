@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 from fastapi import Depends, File, HTTPException, UploadFile
 from starlette.responses import FileResponse, JSONResponse
@@ -36,10 +37,29 @@ _CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'
 
 def local_browser_capabilities():
     from clipper import media_env, ingestion
-    caps = media_env.capabilities()
-    features = {k:v for k,v in caps.get('features',{}).items() if k in _LOCAL_FEATURES}
-    features.update(url_import=False, caption_translation=False, source_import_max_bytes=ingestion.max_upload_bytes())
-    # No device paths, API settings, provider credentials or social capabilities.
+    # Do not call the general capability probe here: unrelated AI runtimes,
+    # drivers, and optional model workers do not belong on the browser's
+    # initial editor path. Probe only installed local editing tools, no GPU.
+    ff=media_env.find_binary('ffmpeg'); fp=media_env.find_binary('ffprobe')
+    filters=''; ready=False
+    try:
+        if ff and fp:
+            filters=subprocess.run([ff,'-hide_banner','-filters'],capture_output=True,text=True,timeout=5,check=True).stdout
+            subprocess.run([fp,'-version'],capture_output=True,text=True,timeout=5,check=True)
+            ready=True
+    except (OSError,subprocess.SubprocessError):
+        pass
+    libass=ready and (' ass ' in filters or 'Render ASS subtitles' in filters)
+    cv=bool(ready and media_env._probe_opencv().get('available'))
+    timeline=bool(libass and media_env._timeline_media_ready())
+    features={'timeline_media':timeline,'source_audio_regions':libass,'manual_caption_cues':libass,
+              'animated_captions':libass,'libass_captions':libass,'source_framing_revision_v1':cv and libass,
+              'face_reframe':cv,'active_speaker_reframe':cv,
+              'reframe_modes':['auto','manual','split'] if cv else ['manual','split'],
+              'aspect_ratios':['9:16','1:1','4:5','16:9'],'resolutions':['720p','1080p','1440p','4k'],
+              'fps_options':[24,30,60]}
+    assert features.keys()<=_LOCAL_FEATURES
+    features.update(url_import=False,caption_translation=False,source_import_max_bytes=ingestion.max_upload_bytes())
     return {'features':features, 'wave_b':{'ai_video_dubbing':'unavailable'}}
 
 

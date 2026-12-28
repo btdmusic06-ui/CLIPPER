@@ -272,6 +272,7 @@ export function drawRichLabel(ctx, c, t, icons, animateFn, setTransformFn) {
 
         let sc = 1;
         let dy = 0;
+        let dx = 0;
         let alpha = 1;
 
         if (animMode === 'Word Pop' && isActive) {
@@ -291,6 +292,19 @@ export function drawRichLabel(ctx, c, t, icons, animateFn, setTransformFn) {
           alpha = wIdx < activeWordIdx ? 1 : isActive ? 0.35 + 0.65 * clamp(wordLocalProgress * 2.2, 0, 1) : 0.35;
         } else if (animMode === 'Wave') {
           dy = Math.sin(t * 7 + wIdx * 0.9) * fontSize * 0.11;
+        } else if (animMode === 'Shake Word' && isActive) {
+          dx = Math.sin(t * 38) * fontSize * 0.06;
+        } else if (animMode === 'Stamp' && isActive) {
+          sc = 1.18 - 0.18 * Math.min(1, wordLocalProgress * 3);
+        } else if (animMode === 'Elastic' && isActive) {
+          sc = 1 + 0.22 * Math.sin(Math.min(1, wordLocalProgress * 1.6) * Math.PI);
+        } else if (animMode === 'Cascade') {
+          const delay = wIdx * 0.08;
+          const p = clamp((u - delay) * 3, 0, 1);
+          dy = fontSize * 0.3 * (1 - p);
+          alpha = 0.2 + 0.8 * p;
+        } else if (animMode === 'Pulse Word' && isActive) {
+          sc = 1 + 0.1 * Math.sin(t * 10);
         }
 
         // Active word pill or underline
@@ -330,7 +344,7 @@ export function drawRichLabel(ctx, c, t, icons, animateFn, setTransformFn) {
           fill = isActive && c.kind === 'caption' && preset.accentColor ? accentColor : resolveFill(ctx, preset, baseColor, y, fontSize);
         }
 
-        drawStyledRun(word, center, y, fill, sc, dy, alpha);
+        drawStyledRun(word, center + dx, y, fill, sc, dy, alpha);
         cursor += wordW + spaceW;
       }
     } else {

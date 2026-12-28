@@ -18,6 +18,20 @@ import {
   clearStickerThumbCache,
 } from './presets/stickers.js';
 import { templates, templateCats, TEMPLATE_PRESETS } from './presets/templates.js';
+import {
+  ANIMATION_PRESETS,
+  ANIMATION_BY_ID,
+  animationCats,
+  animationIns,
+  animationOuts,
+  animationCombos,
+} from './presets/animations.js';
+import { OVERLAY_PRESETS, OVERLAY_BY_ID, overlayCats } from './presets/overlays.js';
+import { overlayThumbUrl } from './presets/overlayRenderer.js';
+import { MASK_PRESETS, MASK_BY_ID, maskCats } from './presets/masks.js';
+import { TEXT_TEMPLATE_PRESETS, TEXT_TEMPLATE_BY_ID, textTemplateCats } from './presets/textTemplates.js';
+import { AUDIO_SFX_PRESETS, AUDIO_SFX_BY_ID, audioSfxCats, sfxWavFile, sfxObjectUrl } from './presets/audioSfx.js';
+import { COLOR_GRADE_PRESETS, COLOR_GRADE_BY_ID, colorGradeCats } from './presets/colorGrades.js';
 
 export {
   lookups,
@@ -48,6 +62,30 @@ export {
   templates,
   templateCats,
   TEMPLATE_PRESETS,
+  ANIMATION_PRESETS,
+  ANIMATION_BY_ID,
+  animationCats,
+  animationIns,
+  animationOuts,
+  animationCombos,
+  OVERLAY_PRESETS,
+  OVERLAY_BY_ID,
+  overlayCats,
+  overlayThumbUrl,
+  MASK_PRESETS,
+  MASK_BY_ID,
+  maskCats,
+  TEXT_TEMPLATE_PRESETS,
+  TEXT_TEMPLATE_BY_ID,
+  textTemplateCats,
+  AUDIO_SFX_PRESETS,
+  AUDIO_SFX_BY_ID,
+  audioSfxCats,
+  sfxWavFile,
+  sfxObjectUrl,
+  COLOR_GRADE_PRESETS,
+  COLOR_GRADE_BY_ID,
+  colorGradeCats,
 };
 
 export const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
@@ -144,8 +182,8 @@ export function relinkRetiredAudio(layer, replacement) {
     return null;
   return { asset: replacement.id, in: 0, loop: false };
 }
-export const motions = ['None', 'Push in', 'Pull out', 'Pan left', 'Pan right', 'Drift up', 'Pulse', 'Sway'];
-export const entrances = ['None', 'Fade', 'Pop', 'Rise', 'Slide', 'Spin', 'Zoom', 'Blur'];
+export const motions = ['None', 'Push in', 'Pull out', 'Pan left', 'Pan right', 'Drift up', 'Drift down', 'Pulse', 'Sway', 'Orbit', 'Breath', 'Handheld', 'Snap zoom'];
+export const entrances = ['None', 'Fade', 'Pop', 'Rise', 'Drop', 'Slide', 'Slide right', 'Spin', 'Zoom', 'Blur', 'Flip', 'Wipe'];
 export const defaultGrade = () => ({
   brightness: 0,
   contrast: 0,
@@ -250,6 +288,18 @@ export const overlay = (asset, start, span = 3) => ({
   x: 25,
   y: -23,
   scale: 35,
+});
+export const backdrop = (preset, start, span = 4) => ({
+  ...base(),
+  kind: 'backdrop',
+  backdrop: preset.id,
+  name: preset.name,
+  start,
+  span,
+  x: 0,
+  y: 0,
+  scale: 100,
+  opacity: 88,
 });
 export const isText = (c) => ['caption', 'text', 'sticker'].includes(c?.kind);
 export const length = (c) => (c ? c.span / (c.speed || 1) : 0);

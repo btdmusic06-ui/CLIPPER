@@ -62,6 +62,14 @@ const TRANSITIONS: Row[] = [
 
   ['Defocus Veil', 'defocus-veil', { color1: '#e6e5f4', color2: '#ab90af', angle: 45, soft: 0.9, amount: 0.72, duration: 0.85 }, 'blur optical lens focus glow fade'],
   ['Radial Rush', 'radial-rush', { color1: '#111d30', color2: '#8ff4ff', scale: 1.4, soft: 0.27, amount: 0.75, duration: 0.64 }, 'zoom style radial speed whip cinematic mask'],
+  ['Soft Cross', 'flash', { color1: '#f8fafc', color2: '#e2e8f0', soft: 0.8, duration: 0.7, amount: 0.55 }, 'fade clean dissolve light'],
+  ['Night Dip', 'flash', { color1: '#0b1220', color2: '#1e293b', soft: 0.4, duration: 0.9, amount: 0.9 }, 'fade dark night'],
+  ['Amber Wipe', 'slab', { color1: '#7c2d12', color2: '#fdba74', angle: 12 }, 'wipe warm film'],
+  ['Mint Iris', 'iris', { color1: '#042f2e', color2: '#5eead4', amount: 0.85 }, 'circle fresh clean'],
+  ['Paper Blinds', 'blinds', { color1: '#f5efe2', color2: '#d6d3d1', angle: 0, scale: 1.2 }, 'slats paper clean'],
+  ['Pixel Rain', 'blocks', { color1: '#0f172a', color2: '#38bdf8', amount: 0.75 }, 'grid digital rain'],
+  ['Gold Clock', 'clock', { color1: '#422006', color2: '#facc15', amount: 0.8 }, 'time radial luxury'],
+  ['Rose Wave', 'wave', { color1: '#9f1239', color2: '#fda4af', angle: 80 }, 'liquid romantic'],
 
 ];
 
@@ -107,6 +115,14 @@ const OVERLAYS: Row[] = [
   ['Celebration Bursts', 'fireworks', { color1: '#ffc978', color2: '#9b8cff', amount: 0.8, duration: 6 }, 'celebration party sparks festive'],
   ['Floating Pollen', 'pollen', { color1: '#ffe9b0', color2: '#c7de95', amount: 0.65, scale: 1.1, soft: 0.6, duration: 7 }, 'nature spring sunlight particles dreamy'],
   ['Hologram Waves', 'holo-waves', { color1: '#5ce6fc', color2: '#ae8dff', amount: 0.65, scale: 1.1, soft: 0.45, duration: 4 }, 'tech hologram scanner interference digital'],
+  ['Soft Grain', 'grain', { amount: 0.28, scale: 0.7 }, 'film texture subtle analog'],
+  ['Night Dust', 'dust', { color1: '#f8fafc', color2: '#111827', amount: 0.4 }, 'film texture night'],
+  ['Warm Scratches', 'scratches', { color1: '#fde68a', amount: 0.55 }, 'film vintage warm'],
+  ['Mint Leak', 'leak', { color1: '#5eead4', color2: '#22d3ee', angle: 140, amount: 0.7 }, 'light leak cool fresh'],
+  ['Rose Bokeh', 'bokeh', { color1: '#fda4af', color2: '#fb7185', soft: 0.4, amount: 0.75 }, 'lights blur romantic'],
+  ['Soft Rain', 'rain', { color1: '#dbeafe', amount: 0.35, angle: 8 }, 'weather light drizzle'],
+  ['Gold Spark', 'sparkle', { color1: '#fef3c7', color2: '#facc15', amount: 0.65 }, 'twinkle luxury beauty'],
+  ['Wide Bars', 'bars', { color1: '#000000', amount: 1, scale: 2.1 }, 'letterbox cinematic frame'],
 
 ];
 
@@ -141,6 +157,14 @@ const LOOKS: Row[] = [
   ['Autumn Copper', '', { exposure: -0.05, contrast: 0.3, saturation: -0.16, warmth: 0.4, split: 0.42, shadows: '#4d3023', highlights: '#ffcd91' }, 'season forest autumn film brown'],
   ['Morning Porcelain', '', { exposure: 0.26, contrast: -0.22, saturation: -0.14, tint: 0.06, fade: 0.13, split: 0.25, shadows: '#9daab2', highlights: '#f6f2eb' }, 'beauty clean editorial soft bright'],
   ['Chrome Industrial', '', { exposure: -0.08, contrast: 0.42, saturation: -0.48, warmth: -0.28, fade: 0.03, split: 0.38, shadows: '#243c45', highlights: '#d6e5e9' }, 'product metallic industrial desaturated'],
+  ['Soft Daylight', '', { exposure: 0.18, contrast: -0.08, saturation: 0.06, warmth: 0.12 }, 'bright clean lifestyle'],
+  ['Night Teal', '', { exposure: -0.16, contrast: 0.28, saturation: 0.1, warmth: -0.22, split: 0.55, shadows: '#0f3d4c', highlights: '#f0c9a0' }, 'cinematic night teal'],
+  ['Rose Film', '', { warmth: 0.22, fade: 0.28, saturation: 0.08, split: 0.35, shadows: '#7a3a5c', highlights: '#ffd9e2' }, 'romantic film pink'],
+  ['Forest Matte', '', { exposure: -0.08, contrast: 0.12, saturation: -0.18, fade: 0.22, split: 0.4, shadows: '#1f3d35', highlights: '#e7d7b1' }, 'nature matte green'],
+  ['Ice Portrait', '', { exposure: 0.1, contrast: 0.08, saturation: -0.2, warmth: -0.28, split: 0.3, shadows: '#4b6478', highlights: '#e8f4ff' }, 'portrait cool clean'],
+  ['Amber Kitchen', '', { exposure: 0.08, contrast: 0.16, saturation: 0.14, warmth: 0.42, split: 0.22, shadows: '#7c4a2d', highlights: '#ffe0a6' }, 'food warm amber'],
+  ['Mono Soft', '', { saturation: -1, contrast: 0.12, fade: 0.35 }, 'black white soft'],
+  ['Punch Sport', '', { contrast: 0.48, saturation: 0.28, exposure: 0.04 }, 'vivid sport bold'],
 
 ];
 
@@ -180,6 +204,12 @@ const SOUNDS: Row[] = [
   ['Reel Advance', 'reel-advance', { duration: 0.96, tone: 0.48 }, 'film mechanical reel winding'],
   ['Paper Crumple', 'paper-crumple', { duration: 1.3, tone: 0.48 }, 'paper crinkle tactile collage'],
   ['Water Droplet', 'water-drop', { duration: 0.42, tone: 0.53 }, 'water drop splash liquid'],
+  ['Soft Whoosh Low', 'whoosh', { duration: 1.1, tone: 0.2, pitch: -3 }, 'transition air slow'],
+  ['Bright Click', 'click', { duration: 0.1, tone: 0.8 }, 'button interface tap'],
+  ['Warm Chime', 'chime', { duration: 1.4, tone: 0.55 }, 'notification message'],
+  ['Deep Hit', 'impact', { duration: 1.4, tone: 0.3, pitch: -4 }, 'hit boom cinematic'],
+  ['Short Rise', 'riser', { duration: 1.2, tone: 0.6, pitch: 3 }, 'build suspense'],
+  ['Soft Pop', 'pop', { duration: 0.18, pitch: 2 }, 'cute text appear'],
 
 ];
 
@@ -211,6 +241,12 @@ const TITLES: Row[] = [
   ['Postcard Label', 'postcard-label', { line1: 'Hello, summer', line2: 'A little trip away', color1: '#30383a', color2: '#e9dfc6', font: 'Georgia' }, 'scrapbook travel postcard nostalgia'],
   ['Stacked Manifesto', 'stacked-manifesto', { line1: 'BUILT FOR MORE', line2: 'CREATE WITHOUT LIMITS', color1: '#f8f5ed', color2: '#a7e9d4', font: 'Arial Black' }, 'bold motion graphics opening creator'],
   ['Cinema Credit', 'cinema-credit', { line1: 'A quiet moment', line2: 'A SHORT FILM BY THE STUDIO', color1: '#f5f0dd', color2: '#d3a26b', font: 'Georgia' }, 'film opening credit elegant cinematic'],
+  ['Soft Name', 'name-bar', { line1: 'Riley Chen', line2: 'Host and editor' }, 'lower third interview'],
+  ['Gold Hook', 'word-pop', { line1: 'SAVE THIS', line2: 'YOU WILL NEED IT', color2: '#facc15' }, 'hook captions kinetic short'],
+  ['Clean Chapter', 'chapter', { line1: 'The turning point', line2: '03', color2: '#38bdf8' }, 'section number documentary'],
+  ['Warm Quote', 'quote', { line1: 'We kept the first take.', line2: 'Studio notes', color2: '#fdba74' }, 'testimonial text'],
+  ['Night Handle', 'handle', { line1: '@studio', line2: '@', color2: '#2cdad2' }, 'follow subscribe social'],
+  ['Soft Counter', 'counter', { line1: '2,400+', line2: 'clips finished', color2: '#a7e9d4' }, 'number statistic business'],
 
 ];
 

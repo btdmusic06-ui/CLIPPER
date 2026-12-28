@@ -1,7 +1,10 @@
-// 42 real visual effects across 7 categories with intensity and speed support.
-// Preserves all 12 legacy effect names for full draft compatibility.
+// Original visual effects with intensity and speed support.
+// Preserves all legacy effect names. Extra engines live in lib/studio-presets.
 
-export const EFFECT_PRESETS = [
+import { EFFECT_EXTRAS } from '../../lib/studio-presets/effects.extra.js';
+import { EFFECT_WAVE2 } from '../../lib/studio-presets/effects.wave2.js';
+
+const EFFECT_BASE = [
   // --- Color & Optics ---
   { id: 'Chromatic', cat: 'Color & Optics', trending: true, thumbCss: 'hue-rotate(55deg) contrast(1.18)', speed: true },
   { id: 'Prism Split', cat: 'Color & Optics', trending: true, thumbCss: 'saturate(1.5) hue-rotate(-30deg)', speed: true },
@@ -64,11 +67,14 @@ export const EFFECT_PRESETS = [
   { id: 'Camera Frame', cat: 'Frame & Split', thumbCss: 'contrast(1.12)', speed: false },
 ];
 
+export const EFFECT_PRESETS = [...EFFECT_BASE, ...EFFECT_EXTRAS, ...EFFECT_WAVE2];
+
 export const EFFECT_BY_ID = Object.fromEntries(EFFECT_PRESETS.map((e) => [e.id, e]));
 
 export const effectCats = (() => {
   const map = {
     Trending: EFFECT_PRESETS.filter((e) => e.trending).map((e) => e.id),
+    Retro: EFFECT_PRESETS.filter((e) => e.retro || e.cat === 'Retro' || e.cat === 'Retro & Film').map((e) => e.id),
     'Color & Optics': [],
     'Retro & Film': [],
     'Motion & Zoom': [],
@@ -77,7 +83,8 @@ export const effectCats = (() => {
     'Frame & Split': [],
   };
   for (const e of EFFECT_PRESETS) {
-    if (map[e.cat]) map[e.cat].push(e.id);
+    if (!map[e.cat]) map[e.cat] = [];
+    if (!map[e.cat].includes(e.id)) map[e.cat].push(e.id);
   }
   return map;
 })();

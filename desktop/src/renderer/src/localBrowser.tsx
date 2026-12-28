@@ -8,7 +8,7 @@ import './localBrowser.css';
 const safeId=(id:unknown):id is string=>typeof id==='string' && /^[a-f0-9]{32}$/.test(id);
 function StudioBrowser(){
   const [account,setAccount]=useState<Account|null>(null),[checking,setChecking]=useState(true);
-  const [caps,setCaps]=useState<Capabilities|null>(null),[projects,setProjects]=useState<ProjectSummary[]>([]);
+  const [caps,setCaps]=useState<Capabilities|null>(null),[readinessAttempt,retryReadiness]=useState(0),[readinessError,setReadinessError]=useState(''),[projects,setProjects]=useState<ProjectSummary[]>([]);
   const [clips,setClips]=useState<Clip[]>([]),[pid,setPid]=useState(''),[editing,setEditing]=useState<number|null>(null);
   const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[join,setJoin]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [file,setFile]=useState<File|null>(null);
@@ -17,7 +17,7 @@ function StudioBrowser(){
     const id=value?.creative_owner_id || null;
     if(id!==owner.current){
       epoch.current++;owner.current=id;setProjects([]);setClips([]);setPid('');setEditing(null);setCaps(null);setFile(null);
-      setEmail('');setPassword('');setJoin(false);setError('');
+      setEmail('');setPassword('');setJoin(false);setError('');setReadinessError('');
     }
     setAccount(id?value:null);
   };
@@ -46,10 +46,11 @@ function StudioBrowser(){
         if(!c.signal.aborted && token===epoch.current)setProjects(list.filter(p=>safeId(p.id)));
       }catch(e){if(!c.signal.aborted&&token===epoch.current)setError((e as Error).message);}
     };
-    void api.request<Capabilities>('/api/capabilities',{signal:c.signal}).then(v=>{if(!c.signal.aborted&&token===epoch.current)setCaps(v)}).catch(()=>{});
+    setReadinessError('');
+    void api.request<Capabilities>('/api/capabilities',{signal:AbortSignal.any([c.signal,AbortSignal.timeout(16000)])}).then(v=>{if(!c.signal.aborted&&token===epoch.current){if(!v?.features?.timeline_media)throw Error('Local video export is unavailable. Restart or repair the local engine.');setCaps(v)}}).catch(()=>{if(!c.signal.aborted&&token===epoch.current)setReadinessError('Could not verify local editing tools. Retry or restart the local engine.')});
     void update();const t=setInterval(update,1500);
     return()=>{c.abort();clearInterval(t)};
-  },[account?.creative_owner_id]);
+  },[account?.creative_owner_id,readinessAttempt]);
   useEffect(()=>{
     if(!pid || !account)return;
     const token=epoch.current,c=new AbortController();
@@ -102,6 +103,7 @@ function StudioBrowser(){
         </form>
         <section className="lb-card">
           <h2>My local projects</h2>
+          {!caps && <p role="status">{readinessError||'Checking local editing tools…'}{readinessError&&<button type="button" className="secondary" onClick={()=>retryReadiness(n=>n+1)}>Retry readiness</button>}</p>}
           {!projects.length&&<p>No clips yet. Import a local video.</p>}
           {projects.map(p=><article key={p.id} className="lb-project"><div><strong>{p.title||p.query||'Local video'}</strong><p>{p.status}</p></div><button disabled={p.status!=='complete'||!caps} onClick={()=>{setError('');setPid(p.id)}}>Open clips</button></article>)}
         </section>

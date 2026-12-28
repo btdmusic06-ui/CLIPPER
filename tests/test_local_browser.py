@@ -76,7 +76,12 @@ def test_browser_guard_and_auth(local,monkeypatch):
     # Native Electron can still use its existing API paths when it supplies
     # its protected custom-scheme origin; web scripts cannot set this origin.
     assert c.get('/projects',headers={'Origin':'app://clipper'}).status_code==200
-    monkeypatch.setattr(media_env,'capabilities',lambda:{'features':{'timeline_media':True,'resolutions':['4k'],'key':'secret'},'token':'secret'})
+    monkeypatch.setattr(media_env,'capabilities',lambda:pytest.fail('Browser must not probe unrelated AI models/providers'))
+    monkeypatch.setattr(media_env,'find_binary',lambda name:name)
+    monkeypatch.setattr(media_env,'_probe_opencv',lambda:{'available':True,'token':'secret'})
+    monkeypatch.setattr(media_env,'_timeline_media_ready',lambda:True)
+    from types import SimpleNamespace
+    monkeypatch.setattr(subprocess,'run',lambda *a,**k:SimpleNamespace(stdout=' ass Render ASS subtitles'))
     feature=c.get('/api/capabilities',headers=ORIGIN)
     assert feature.status_code==200 and 'secret' not in feature.text
     assert feature.json()['features']['url_import'] is False

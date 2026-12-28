@@ -1,5 +1,8 @@
-// 32 distinct caption style presets across 6 categories + 10 caption animation modes.
+// Original caption style presets plus extra catalog from lib/studio-presets.
 // Preserves Karaoke and Subtitle compatibility and never touches caption_translation guards.
+
+import { CAPTION_STYLE_EXTRAS } from '../../lib/studio-presets/captionStyles.extra.js';
+import { CAPTION_STYLE_WAVE2 } from '../../lib/studio-presets/captionStyles.wave2.js';
 
 const SANS = 'Archivo, Inter, Arial, sans-serif';
 const CLEAN = 'Inter, system-ui, -apple-system, sans-serif';
@@ -18,9 +21,14 @@ export const CAPTION_ANIMATIONS = [
   { id: 'Glow Pulse', label: 'Glow Pulse' },
   { id: 'Scale Punch', label: 'Scale Punch' },
   { id: 'Wave', label: 'Wave' },
+  { id: 'Shake Word', label: 'Shake Word' },
+  { id: 'Stamp', label: 'Stamp' },
+  { id: 'Elastic', label: 'Elastic' },
+  { id: 'Cascade', label: 'Cascade' },
+  { id: 'Pulse Word', label: 'Pulse Word' },
 ];
 
-export const CAPTION_STYLE_PRESETS = [
+const CAPTION_STYLE_BASE = [
   // --- Viral & Pop ---
   {
     id: 'Viral Pop',
@@ -469,6 +477,8 @@ export const CAPTION_STYLE_PRESETS = [
   },
 ];
 
+export const CAPTION_STYLE_PRESETS = [...CAPTION_STYLE_BASE, ...CAPTION_STYLE_EXTRAS, ...CAPTION_STYLE_WAVE2];
+
 export const CAPTION_STYLE_BY_ID = Object.fromEntries(CAPTION_STYLE_PRESETS.map((s) => [s.id, s]));
 
 export const captionStyleCats = (() => {
@@ -480,9 +490,11 @@ export const captionStyleCats = (() => {
     'Neon & Gradient': [],
     'Boxed & Pill': [],
     'Retro & Broadcast': [],
+    'Soft & Story': [],
   };
   for (const s of CAPTION_STYLE_PRESETS) {
-    if (map[s.cat]) map[s.cat].push(s.id);
+    if (!map[s.cat]) map[s.cat] = [];
+    map[s.cat].push(s.id);
   }
   return map;
 })();

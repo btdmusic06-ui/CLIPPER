@@ -37,7 +37,7 @@ describe('effect catalogue', () => {
   });
 
   it('has a distinct 40-effect original expansion in all five shelves', () => {
-    const expected = { transitions: 45, overlays: 41, looks: 30, sounds: 35, titles: 27 };
+    const expected = { transitions: 53, overlays: 49, looks: 38, sounds: 41, titles: 33 };
     const newCounts = { transitions: 9, overlays: 7, looks: 8, sounds: 8, titles: 8 };
     expect(NEW_EFFECT_IDS.size).toBe(40);
     for (const { id } of KINDS) {

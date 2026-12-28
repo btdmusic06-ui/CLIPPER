@@ -29,6 +29,11 @@ import {
   presets,
   motions,
   entrances,
+  animationIns,
+  animationOuts,
+  animationCombos,
+  MASK_PRESETS,
+  COLOR_GRADE_PRESETS,
   textStyles,
   CAPTION_STYLE_PRESETS,
   CAPTION_ANIMATIONS,
@@ -358,7 +363,7 @@ function Motion({ c }) {
     <>
       <Tabs kind="segmented" value={mode} values={['In', 'Out', 'Combo']} set={set} />
       <div className="animation-grid tile-grid">
-        {(mode === 'Combo' ? motions : entrances).map((name) => (
+        {(mode === 'Combo' ? animationCombos : mode === 'Out' ? animationOuts : animationIns).map((name) => (
           <button
             type="button"
             key={name}
@@ -464,7 +469,7 @@ function Wheel({ name, value = [0, 0], set }) {
   );
 }
 function Adjust({ c }) {
-  const { patch, updateProject, toast, setPresets, openPanel, chooseTab, project } = useStudio();
+  const { patch, updateProject, toast, setPresets, openPanel, chooseTab, project, applyGradePreset } = useStudio();
   const [mode, set] = useState('Basic'),
     [channel, pick] = useState('Red'),
     [curve, clr] = useState('RGB');
@@ -513,6 +518,19 @@ function Adjust({ c }) {
       )}
       {mode === 'Basic' && (
         <>
+          <Group name="Color grading" collapsible>
+            <div className="tile-grid looks-grid grade-preset-grid">
+              {COLOR_GRADE_PRESETS.slice(0, 12).map((item) => (
+                <button type="button" key={item.id} className="look" onClick={() => applyGradePreset(item.id)}>
+                  <div>
+                    <b>{item.cat.slice(0, 2)}</b>
+                  </div>
+                  <span>{item.name}</span>
+                </button>
+              ))}
+            </div>
+            <p className="note">Open the Adjust library tab for the full grading shelf.</p>
+          </Group>
           <Group name="Color" collapsible reset={() => put({ temperature: 0, tint: 0, saturation: 0 })}>
             {['temperature', 'tint', 'saturation'].map((k) => (
               <Slider
@@ -602,16 +620,9 @@ function Adjust({ c }) {
       {mode === 'Mask' && (
         <Group name="Mask" reset={() => put({ mask: 'None', maskSize: 76, feather: 0, invert: false })}>
           <div className="mask-grid">
-            {[
-              ['None', 'Ban'],
-              ['Circle', 'Circle'],
-              ['Rectangle', 'RectangleHorizontal'],
-              ['Split', 'PanelLeft'],
-              ['Horizontal', 'Rows3'],
-              ['Vertical', 'Columns3'],
-            ].map(([n, ic]) => (
-              <Button key={n} icon={ic} size={23} active={g.mask === n} onClick={() => put({ mask: n })}>
-                {n}
+            {MASK_PRESETS.slice(0, 12).map((item) => (
+              <Button key={item.id} icon={item.id === 'None' ? 'Ban' : 'Scan'} size={23} active={g.mask === item.id} onClick={() => put({ mask: item.id, maskSize: item.size, feather: item.feather })}>
+                {item.name}
               </Button>
             ))}
           </div>

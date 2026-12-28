@@ -1,7 +1,10 @@
-// 54 deterministic color-grading filter presets (+ Original) with intensity scaling (0–100%).
-// Preserves all 14 legacy preset names for full draft compatibility.
+// Deterministic color-grading filter presets (+ Original) with intensity scaling (0–100%).
+// Preserves all 14 legacy preset names. Extra looks live in lib/studio-presets.
 
-export const FILTER_PRESETS = [
+import { FILTER_EXTRAS } from '../../lib/studio-presets/filters.extra.js';
+import { FILTER_WAVE2 } from '../../lib/studio-presets/filters.wave2.js';
+
+const FILTER_BASE = [
   // --- Legacy & Featured ---
   { id: 'Original', cat: 'Featured', p: {} },
   {
@@ -317,6 +320,8 @@ export const FILTER_PRESETS = [
   },
 ];
 
+export const FILTER_PRESETS = [...FILTER_BASE, ...FILTER_EXTRAS, ...FILTER_WAVE2];
+
 export const FILTER_BY_ID = Object.fromEntries(FILTER_PRESETS.map((f) => [f.id, f]));
 
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -400,10 +405,13 @@ export const filterCats = (() => {
     'B&W': [],
     'Vivid & Social': [],
     'Mood & Season': [],
+    Retro: [],
+    'Food & Product': [],
   };
   for (const f of FILTER_PRESETS) {
     if (f.id === 'Original') continue;
-    if (map[f.cat]) map[f.cat].push(f.id);
+    if (!map[f.cat]) map[f.cat] = [];
+    map[f.cat].push(f.id);
   }
   return map;
 })();

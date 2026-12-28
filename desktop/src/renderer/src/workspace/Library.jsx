@@ -1,5 +1,5 @@
 import {RecipeLibrary,recipeCategories,recipeTabs} from './RecipeLibrary';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Button,
   Icon,
@@ -38,6 +38,25 @@ import {
   languages,
   time,
   finish,
+  ANIMATION_PRESETS,
+  animationCats,
+  OVERLAY_PRESETS,
+  OVERLAY_BY_ID,
+  overlayCats,
+  overlayThumbUrl,
+  MASK_PRESETS,
+  MASK_BY_ID,
+  maskCats,
+  TEXT_TEMPLATE_PRESETS,
+  TEXT_TEMPLATE_BY_ID,
+  textTemplateCats,
+  AUDIO_SFX_PRESETS,
+  AUDIO_SFX_BY_ID,
+  audioSfxCats,
+  sfxObjectUrl,
+  COLOR_GRADE_PRESETS,
+  COLOR_GRADE_BY_ID,
+  colorGradeCats,
 } from './model';
 
 export const tools = [
@@ -50,8 +69,50 @@ export const tools = [
   ['Captions', 'Captions'],
   ['Filters', 'Blend'],
   ['Templates', 'LayoutTemplate'],
+  ['Animations', 'Zap'],
+  ['Overlays', 'Layers'],
+  ['Masks', 'Scan'],
   ['Adjust', 'SlidersHorizontal'],
 ];
+
+const PAGE = 54;
+const overlayThumbCache = new Map();
+
+function cachedOverlayThumb(id) {
+  if (overlayThumbCache.has(id)) return overlayThumbCache.get(id);
+  const url = overlayThumbUrl(id);
+  overlayThumbCache.set(id, url);
+  return url;
+}
+
+function Windowed({ items, render, className }) {
+  const [count, setCount] = useState(PAGE);
+  const more = useRef(null);
+  const stamp = items.length + ':' + (items[0]?.id || items[0]?.name || items[0] || '') + ':' + (items.at(-1)?.id || items.at(-1)?.name || items.at(-1) || '');
+  useEffect(() => {
+    setCount(PAGE);
+  }, [stamp]);
+  useEffect(() => {
+    const node = more.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+    const watcher = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setCount((n) => Math.min(items.length, n + PAGE));
+    }, { rootMargin: '240px' });
+    watcher.observe(node);
+    return () => watcher.disconnect();
+  }, [items.length, count]);
+  const visible = items.slice(0, count);
+  return (
+    <>
+      <div className={className}>{visible.map(render)}</div>
+      {count < items.length && (
+        <button type="button" className="load-more" ref={more} onClick={() => setCount((n) => Math.min(items.length, n + PAGE))}>
+          Load more ({items.length - count})
+        </button>
+      )}
+    </>
+  );
+}
 
 function previewCssForText(preset) {
   if (!preset) return {};
@@ -103,9 +164,77 @@ function previewBoxCss(preset) {
 }
 
 const StickerThumb = React.memo(function StickerThumb({ id }) {
-  const url = useMemo(() => stickerThumbUrl(id), [id]);
-  if (!url) return null;
-  return <img src={url} alt="" draggable={false} className="sticker-thumb" />;
+  const ref = useRef(null);
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const node = ref.current;
+    const paint = () => setUrl(stickerThumbUrl(id) || '');
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      paint();
+      return;
+    }
+    const watcher = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        paint();
+        watcher.disconnect();
+      }
+    }, { rootMargin: '120px' });
+    watcher.observe(node);
+    return () => watcher.disconnect();
+  }, [id]);
+  return <span ref={ref} className="sticker-thumb-slot">{url ? <img src={url} alt="" draggable={false} className="sticker-thumb" /> : null}</span>;
+});
+
+const TextStyleCard = React.memo(function TextStyleCard({ preset, addTitle }) {
+  return (
+    <button
+      type="button"
+      title={preset.id}
+      draggable
+      onDragStart={(e) => dragData(e, 'text', preset.id)}
+      onClick={() => addTitle(preset.id)}
+    >
+      <div className="text-style-preview">
+        <span style={{ ...previewBoxCss(preset), ...previewCssForText(preset) }}>{preset.sample}</span>
+      </div>
+      <span>{preset.id}</span>
+    </button>
+  );
+});
+
+const CaptionStyleCard = React.memo(function CaptionStyleCard({ preset, active, applyCaptionStyle }) {
+  return (
+    <button
+      type="button"
+      className={'caption-preset-card ' + (active ? 'selected' : '')}
+      onClick={() => applyCaptionStyle(preset.id, preset.defaultAnim)}
+      title={preset.id + ' · ' + preset.defaultAnim}
+    >
+      <div className="caption-preset-stage">
+        <span className="caption-preset-sample" style={{ ...previewBoxCss(preset), ...previewCssForText(preset) }}>
+          {preset.sample}
+        </span>
+      </div>
+      <small>{preset.id}</small>
+    </button>
+  );
+});
+
+const StickerCard = React.memo(function StickerCard({ sticker, addSticker }) {
+  return (
+    <button
+      type="button"
+      className="sticker-item"
+      aria-label={sticker.name}
+      title={sticker.name}
+      draggable
+      onDragStart={(e) => dragData(e, 'sticker', sticker.id)}
+      onClick={() => addSticker(sticker.id)}
+    >
+      <StickerThumb id={sticker.id} />
+      <span>{sticker.name}</span>
+    </button>
+  );
 });
 
 function ToolStrip() {
@@ -121,8 +250,8 @@ function ToolStrip() {
         : box.w > 425
           ? ['Adjust', 'Stickers']
           : box.w > 372
-            ? ['Adjust', 'Stickers', 'Filters']
-            : ['Adjust', 'Stickers', 'Filters', 'Audio', 'Effects'];
+            ? ['Adjust', 'Stickers', 'Filters', 'Masks']
+            : ['Adjust', 'Stickers', 'Filters', 'Masks', 'Audio', 'Effects', 'Overlays', 'Animations'];
   const visible = tools.map(([name]) => name).filter((x) => !hidden.includes(x));
   if (hidden.includes(tab)) {
     const old = visible.splice(visible.length - 2, 1, tab);
@@ -439,8 +568,10 @@ function Looks({ category, query }) {
   if (!items.length) return <Empty>No matches found.</Empty>;
   return (
     <>
-      <div className="tile-grid looks-grid">
-        {items.map((name) => {
+      <Windowed
+        className="tile-grid looks-grid"
+        items={items}
+        render={(name) => {
           const src = isT ? stock.coast.thumb : image;
           const effectClass = isT
             ? TRANSITION_BY_ID[name]?.cls || name.toLowerCase().replaceAll(' ', '-')
@@ -488,8 +619,8 @@ function Looks({ category, query }) {
               <span>{name}</span>
             </button>
           );
-        })}
-      </div>
+        }}
+      />
       {isT && (
         <p className="note">
           {seq.length > 1
@@ -590,61 +721,91 @@ function CaptionSettings({ category, query }) {
       <hr />
       <h3 className="preset-subhead">Caption styles ({presets.length})</h3>
       {presets.length ? (
-        <div className="caption-preset-grid">
-          {presets.map((preset) => (
-            <button
+        <Windowed
+          className="caption-preset-grid"
+          items={presets}
+          render={(preset) => (
+            <CaptionStyleCard
               key={preset.id}
-              type="button"
-              className={'caption-preset-card ' + (activeStyle === preset.id ? 'selected' : '')}
-              onClick={() => applyCaptionStyle(preset.id, preset.defaultAnim)}
-              title={preset.id + ' · ' + preset.defaultAnim}
-            >
-              <div className="caption-preset-stage">
-                <span className="caption-preset-sample" style={{ ...previewBoxCss(preset), ...previewCssForText(preset) }}>
-                  {preset.sample}
-                </span>
-              </div>
-              <small>{preset.id}</small>
-            </button>
-          ))}
-        </div>
+              preset={preset}
+              active={activeStyle === preset.id}
+              applyCaptionStyle={applyCaptionStyle}
+            />
+          )}
+        />
       ) : (
         <Empty>No caption styles match.</Empty>
       )}
     </div>
   );
 }
+const TextTemplateCard = React.memo(function TextTemplateCard({ preset, addTextTemplate }) {
+  return (
+    <button type="button" className="text-template-card" title={preset.name} onClick={() => addTextTemplate(preset.id)}>
+      <div className="text-style-preview">
+        <span>{preset.elements[0]?.text || preset.name}</span>
+        <small>{preset.elements[1]?.text || preset.cat}</small>
+      </div>
+      <span>{preset.name}</span>
+    </button>
+  );
+});
+
 function TextList({ category, query }) {
-  const { addTitle } = useStudio();
+  const { addTitle, addTextTemplate } = useStudio();
+  const showingTemplates = category === 'Lockups' || category === 'All lockups' || Object.keys(textTemplateCats).includes(category);
+  if (showingTemplates && category !== 'Featured') {
+    const ids = query || category === 'Lockups' || category === 'All lockups' ? TEXT_TEMPLATE_PRESETS.map((t) => t.id) : textTemplateCats[category] || [];
+    const list = ids
+      .map((id) => TEXT_TEMPLATE_BY_ID[id])
+      .filter((t) => t && (t.name + ' ' + t.cat + ' ' + t.id).toLowerCase().includes(query));
+    return (
+      <>
+        <Button className="subtle full add-text" icon="Plus" onClick={() => addTitle()}>
+          Add text
+        </Button>
+        {list.length ? (
+          <Windowed
+            className="tile-grid style-grid"
+            items={list}
+            render={(preset) => <TextTemplateCard key={preset.id} preset={preset} addTextTemplate={addTextTemplate} />}
+          />
+        ) : (
+          <Empty>No text templates found.</Empty>
+        )}
+      </>
+    );
+  }
   const ids = query
     ? TEXT_STYLE_PRESETS.map((s) => s.id)
     : textStyleCats[category] || textStyleCats.Featured;
   const list = ids
     .map((id) => TEXT_STYLE_BY_ID[id])
     .filter((s) => s && (s.id + ' ' + s.cat + ' ' + s.sample).toLowerCase().includes(query));
+  const templates = query
+    ? TEXT_TEMPLATE_PRESETS.filter((t) => (t.name + ' ' + t.cat).toLowerCase().includes(query))
+    : [];
   return (
     <>
       <Button className="subtle full add-text" icon="Plus" onClick={() => addTitle()}>
         Add text
       </Button>
+      {templates.length > 0 && (
+        <>
+          <h3 className="preset-subhead">Text templates ({templates.length})</h3>
+          <Windowed
+            className="tile-grid style-grid"
+            items={templates}
+            render={(preset) => <TextTemplateCard key={preset.id} preset={preset} addTextTemplate={addTextTemplate} />}
+          />
+        </>
+      )}
       {list.length ? (
-        <div className="tile-grid style-grid">
-          {list.map((preset) => (
-            <button
-              type="button"
-              key={preset.id}
-              title={preset.id}
-              draggable
-              onDragStart={(e) => dragData(e, 'text', preset.id)}
-              onClick={() => addTitle(preset.id)}
-            >
-              <div className="text-style-preview">
-                <span style={{ ...previewBoxCss(preset), ...previewCssForText(preset) }}>{preset.sample}</span>
-              </div>
-              <span>{preset.id}</span>
-            </button>
-          ))}
-        </div>
+        <Windowed
+          className="tile-grid style-grid"
+          items={list}
+          render={(preset) => <TextStyleCard key={preset.id} preset={preset} addTitle={addTitle} />}
+        />
       ) : (
         <Empty>No text styles found.</Empty>
       )}
@@ -658,29 +819,116 @@ function StickerList({ category, query }) {
     .map((id) => STICKER_BY_ID[id])
     .filter((s) => s && (s.name + ' ' + s.cat + ' ' + s.id).toLowerCase().includes(query));
   return list.length ? (
-    <div className="sticker-list">
-      {list.map((st) => (
-        <button
-          key={st.id}
-          type="button"
-          className="sticker-item"
-          aria-label={st.name}
-          title={st.name}
-          draggable
-          onDragStart={(e) => dragData(e, 'sticker', st.id)}
-          onClick={() => addSticker(st.id)}
-        >
-          <StickerThumb id={st.id} />
-          <span>{st.name}</span>
-        </button>
-      ))}
-    </div>
+    <Windowed
+      className="sticker-list"
+      items={list}
+      render={(st) => <StickerCard key={st.id} sticker={st} addSticker={addSticker} />}
+    />
   ) : (
     <Empty>No stickers found.</Empty>
   );
 }
+
+function AnimationList({ category, query }) {
+  const { applyAnimation } = useStudio();
+  const ids = query ? ANIMATION_PRESETS.map((a) => a.id) : animationCats[category] || animationCats.In;
+  const list = ids
+    .map((id) => ANIMATION_PRESETS.find((a) => a.id === id))
+    .filter((a) => a && (a.id + ' ' + a.cat).toLowerCase().includes(query));
+  return list.length ? (
+    <Windowed
+      className="tile-grid animation-grid"
+      items={list}
+      render={(item) => (
+        <button type="button" key={item.id} className="motion-choice" title={item.id} onClick={() => applyAnimation(item.id, item.cat)}>
+          <div>
+            <b className={'anim-' + item.engine}>{item.cat === 'Combo' ? '↔' : item.cat === 'Out' ? '→' : '←'}</b>
+          </div>
+          <span>{item.id}</span>
+        </button>
+      )}
+    />
+  ) : (
+    <Empty>No animations found.</Empty>
+  );
+}
+
+function OverlayList({ category, query }) {
+  const { addBackdrop } = useStudio();
+  const ids = query ? OVERLAY_PRESETS.map((o) => o.id) : overlayCats[category] || overlayCats.All;
+  const list = ids
+    .map((id) => OVERLAY_BY_ID[id])
+    .filter((o) => o && (o.name + ' ' + o.cat + ' ' + o.id).toLowerCase().includes(query));
+  return list.length ? (
+    <Windowed
+      className="tile-grid looks-grid"
+      items={list}
+      render={(item) => (
+        <button type="button" key={item.id} className="look" title={item.name} onClick={() => addBackdrop(item.id)}>
+          <div>
+            <img src={cachedOverlayThumb(item.id)} alt="" draggable={false} />
+          </div>
+          <span>{item.name}</span>
+        </button>
+      )}
+    />
+  ) : (
+    <Empty>No overlays found.</Empty>
+  );
+}
+
+function MaskList({ category, query }) {
+  const { applyMask } = useStudio();
+  const ids = query ? MASK_PRESETS.map((m) => m.id) : maskCats[category] || maskCats.All;
+  const list = ids
+    .map((id) => MASK_BY_ID[id])
+    .filter((m) => m && (m.name + ' ' + m.cat).toLowerCase().includes(query));
+  return list.length ? (
+    <Windowed
+      className="tile-grid looks-grid"
+      items={list}
+      render={(item) => (
+        <button type="button" key={item.id} className="look" title={item.name} onClick={() => applyMask(item.id)}>
+          <div>
+            <b>{item.name.slice(0, 2)}</b>
+          </div>
+          <span>{item.name}</span>
+        </button>
+      )}
+    />
+  ) : (
+    <Empty>No masks found.</Empty>
+  );
+}
+
+function GradeList({ category, query }) {
+  const { applyGradePreset } = useStudio();
+  const ids = query ? COLOR_GRADE_PRESETS.map((g) => g.id) : colorGradeCats[category] || colorGradeCats.All;
+  const list = ids
+    .map((id) => COLOR_GRADE_BY_ID[id])
+    .filter((g) => g && (g.name + ' ' + g.cat).toLowerCase().includes(query));
+  return list.length ? (
+    <>
+      <p className="note">One-click grades apply to the selected clip. Fine-tune with the Adjust sliders.</p>
+      <Windowed
+        className="tile-grid looks-grid"
+        items={list}
+        render={(item) => (
+          <button type="button" key={item.id} className="look" title={item.name} onClick={() => applyGradePreset(item.id)}>
+            <div>
+              <b>{item.cat.slice(0, 2)}</b>
+            </div>
+            <span>{item.name}</span>
+          </button>
+        )}
+      />
+    </>
+  ) : (
+    <Empty>No grading presets found.</Empty>
+  );
+}
 function AudioList({ category, query }) {
-  const { assets, addMedia, askFiles, showModal, pause, playing: timelinePlaying, modal, host } = useStudio();
+  const { assets, addMedia, addSoundFx, askFiles, showModal, pause, playing: timelinePlaying, modal, host } = useStudio();
   const [playing, setPlaying] = useState(null),
     audio = useRef(null);
   function stop() {
@@ -729,6 +977,27 @@ function AudioList({ category, query }) {
         (category === 'Sound FX' && a.effectSound) ||
         (category === 'Imported' && a.custom)),
   );
+  const sfxIds = query || category === 'All' || category === 'Sound FX'
+    ? AUDIO_SFX_PRESETS.map((s) => s.id)
+    : audioSfxCats[category] || [];
+  const sfx = sfxIds
+    .map((id) => AUDIO_SFX_BY_ID[id])
+    .filter((s) => s && (s.name + ' ' + s.cat + ' ' + s.engine).toLowerCase().includes(query));
+  function previewSfx(item) {
+    stop();
+    if (playing === item.id || document.hidden) return;
+    pause();
+    const url = sfxObjectUrl(item.id);
+    const player = new Audio(url);
+    audio.current = player;
+    player.onended = () => {
+      URL.revokeObjectURL(url);
+      if (audio.current === player) stop();
+    };
+    player.play().then(() => {
+      if (audio.current === player) setPlaying(item.id);
+    }).catch(player.onended);
+  }
   return (
     <div className="audio-list">
       <div className="row gap8">
@@ -765,7 +1034,40 @@ function AudioList({ category, query }) {
           />
         </div>
       ))}
-      {!arr.length && <Empty>{category === 'Sound FX' ? 'Choose original sound effects in CLIPEX Library.' : 'Import audio you own or have permission to use.'}</Empty>}
+      {sfx.length > 0 && category !== 'Music' && category !== 'Imported' && (
+        <>
+          <h3 className="preset-subhead">Sound effects & loops ({sfx.length})</h3>
+          <Windowed
+            className="audio-sfx-list"
+            items={sfx}
+            render={(item) => (
+              <div key={item.id} className="audio-line">
+                <Button
+                  label={(playing === item.id ? 'Pause ' : 'Preview ') + item.name}
+                  icon={playing === item.id ? 'Pause' : 'Play'}
+                  filled
+                  onClick={() => previewSfx(item)}
+                />
+                <div>
+                  <strong>{item.name}</strong>
+                  <small>
+                    {item.params.duration.toFixed(2)}s · {item.loop ? 'Loop' : 'One-shot'} · {item.cat}
+                  </small>
+                </div>
+                <Button
+                  icon="Plus"
+                  label={'Add ' + item.name}
+                  onClick={() => {
+                    stop();
+                    addSoundFx(item.id);
+                  }}
+                />
+              </div>
+            )}
+          />
+        </>
+      )}
+      {!arr.length && !sfx.length && <Empty>{category === 'Sound FX' ? 'Choose an original sound effect or import audio you own.' : 'Import audio you own or have permission to use.'}</Empty>}
     </div>
   );
 }
@@ -776,14 +1078,18 @@ export function Library() {
     body = useRef();
   const categories = {
     Media: ['All', 'Project', 'Revisions', 'Imported', 'Videos', 'Images', 'Audio'],
-    Audio: ['All', 'Music', 'Sound FX', 'Imported'],
-    Text: Object.keys(textStyleCats),
+    Audio: ['All', 'Music', 'Sound FX', 'Imported', ...Object.keys(audioSfxCats).filter((c) => c !== 'All')],
+    Text: [...Object.keys(textStyleCats), 'Lockups', ...Object.keys(textTemplateCats).filter((c) => c !== 'All')],
     Stickers: Object.keys(stickerCats),
     Templates: [...templateCats, 'Favorites'],
     Transitions: Object.keys(transitionCats),
     Captions: Object.keys(captionStyleCats),
     Filters: [...Object.keys(filterCats), 'My presets'],
     Effects: Object.keys(effectCats),
+    Animations: Object.keys(animationCats),
+    Overlays: Object.keys(overlayCats),
+    Masks: Object.keys(maskCats),
+    Adjust: Object.keys(colorGradeCats),
   };
   const builtIn = categories[tab] || (tab === 'Text' ? ['Basic text'] : []);
   // Keep the user's ordinary audio import/voiceover and text entry one tap
@@ -829,6 +1135,10 @@ export function Library() {
             {tab === 'Text' && !recipeCategories.includes(value) && <TextList {...props} />}
             {tab === 'Stickers' && <StickerList {...props} />}
             {tab === 'Audio' && !recipeCategories.includes(value) && <AudioList {...props} />}
+            {tab === 'Animations' && <AnimationList {...props} />}
+            {tab === 'Overlays' && <OverlayList {...props} />}
+            {tab === 'Masks' && <MaskList {...props} />}
+            {tab === 'Adjust' && <GradeList {...props} />}
           </div>
         </div>
       </div>

@@ -13,6 +13,7 @@ import {
   clip,
   audioClip,
   overlay,
+  backdrop,
   title,
   clamp,
   time,
@@ -37,6 +38,12 @@ import {
   stickers,
   STICKER_BY_ID,
   CAPTION_STYLE_BY_ID,
+  OVERLAY_BY_ID,
+  TEXT_TEMPLATE_BY_ID,
+  MASK_BY_ID,
+  COLOR_GRADE_BY_ID,
+  sfxWavFile,
+  defaultGrade,
   clearStickerThumbCache,
   local,
   phase,
@@ -418,7 +425,7 @@ export function useStudioState(narrow, session, host) {
     setPicker(null);
     if (name === 'Adjust') {
       if (chosen) choose(chosen.id, 'Adjust');
-      if (mobile) sheet('inspector');
+      if (mobile) sheet('library');
       return;
     }
     if (name === 'Captions') {
@@ -431,8 +438,8 @@ export function useStudioState(narrow, session, host) {
           false,
         );
     }
-    if (['Effects', 'Filters', 'Transitions'].includes(name) && chosen && sel?.kind !== 'video')
-      choose(chosen.id, 'Video');
+    if (['Effects', 'Filters', 'Transitions', 'Animations', 'Masks', 'Adjust'].includes(name) && chosen && sel?.kind !== 'video')
+      choose(chosen.id, name === 'Adjust' ? 'Adjust' : 'Video');
     if (mobile) sheet('library');
   }
   function openPanel(name) {
@@ -615,6 +622,65 @@ export function useStudioState(narrow, session, host) {
     patch(target.id, { transition: name, transitionRecipe: null });
     choose(target.id, 'Transition', true, false);
     seek(finish(target) - Math.min(length(target) * 0.24, target.transLength / 2));
+  }
+  function applyAnimation(name, cat = 'In') {
+    const target = sel && sel.kind !== 'audio' ? sel : chosen;
+    if (!target) return toast('Select a clip or layer first');
+    if (project.locked[lane(target)]) return toast('Unlock this track first');
+    const field = cat === 'Out' ? 'exit' : cat === 'Combo' ? 'motion' : 'enter';
+    patch(target.id, { [field]: name });
+    choose(target.id, 'Animation', true, false);
+    seek(cat === 'Out' ? Math.max(target.start, finish(target) - (target.animLength || 0.55)) : target.start + 0.05);
+  }
+  function addBackdrop(id, at = timeRef.current) {
+    const preset = OVERLAY_BY_ID[id];
+    if (!preset) return;
+    const when = Math.max(0, Math.min(at, Math.max(0, total - 0.5)));
+    addLayer(backdrop(preset, when, Math.min(4.8, Math.max(1.2, total - when || 4))), 'Video', false);
+  }
+  function applyMask(id) {
+    if (!chosen) return toast('Select a clip first');
+    if (project.locked.video) return toast('Unlock video first');
+    const preset = MASK_BY_ID[id];
+    patch(chosen.id, (prev) => ({
+      grade: { ...(prev.grade || defaultGrade()), mask: id, maskSize: preset?.size || 76, feather: preset?.feather || 0 },
+    }));
+    choose(chosen.id, 'Adjust', true, false);
+  }
+  function applyGradePreset(id) {
+    if (!chosen) return toast('Select a clip first');
+    if (project.locked.video) return toast('Unlock video first');
+    const preset = COLOR_GRADE_BY_ID[id];
+    if (!preset) return;
+    patch(chosen.id, (prev) => ({
+      grade: { ...(prev.grade || defaultGrade()), ...preset.grade },
+      filter: preset.filter || prev.filter,
+      lookRecipe: null,
+    }));
+    choose(chosen.id, 'Adjust', true, false);
+  }
+  function addTextTemplate(id, at = timeRef.current) {
+    const preset = TEXT_TEMPLATE_BY_ID[id];
+    if (!preset) return;
+    if (project.locked.text) return toast('Unlock titles first');
+    const when = Math.max(0, Math.min(at, Math.max(0, total - 0.5)));
+    const layers = preset.elements.map((el, i) => ({
+      ...title(el.text, when, 3, el.style),
+      x: el.x || 0,
+      y: el.y || 0,
+      size: el.size || 100,
+      enter: el.enter || 'Fade',
+      start: when + i * 0.04,
+    }));
+    updateProject((p) => ({ ...p, layers: [...p.layers, ...layers] }));
+    choose(layers[0].id, 'Text', false);
+  }
+  async function addSoundFx(id, at = timeRef.current) {
+    try {
+      await importFiles([sfxWavFile(id)], { audio: true, bus: 'sound', effectSound: true }, true, at);
+    } catch (e) {
+      toast(e.message || 'Could not add that sound');
+    }
   }
   function applyLook(name, category = 'Filters', target = chosen) {
     if (!target) return toast('Select a clip first');
@@ -1258,6 +1324,12 @@ export function useStudioState(narrow, session, host) {
     putTemplate,
     applyTransition,
     applyLook,
+    applyAnimation,
+    addBackdrop,
+    applyMask,
+    applyGradePreset,
+    addTextTemplate,
+    addSoundFx,
     captions,
     merge,
     pickMedia,

@@ -1,10 +1,15 @@
-// Deterministic Canvas 2D renderer for all 44 clip-to-clip transitions.
+// Deterministic Canvas 2D renderer for clip-to-clip transitions.
+import { renderExtraTransition } from './transitionEngines.js';
 
 export function renderTransition(ctx, a, b, style, p, bufferFn) {
   const w = a.width;
   const h = a.height;
   const q = p * p * (3 - 2 * p);
   ctx.save();
+  if (renderExtraTransition(ctx, a, b, style, p, bufferFn)) {
+    ctx.restore();
+    return;
+  }
   const place = (image, x = 0, y = 0, scale = 1) =>
     ctx.drawImage(image, x + (w * (1 - scale)) / 2, y + (h * (1 - scale)) / 2, w * scale, h * scale);
 
