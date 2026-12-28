@@ -102,6 +102,7 @@ function BillingDashboard() {
   const checkoutResult = searchParams.get('checkout');
 
   const [data, setData] = useState<BillingMe | null>(null);
+  const free = CLIPEX_FREE || data?.account.free_mode === true;
   const [fetching, setFetching] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [polling, setPolling] = useState(false);
@@ -119,7 +120,7 @@ function BillingDashboard() {
   const [retentionDays, setRetentionDays] = useState(90);
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [invoices, setInvoices] = useState<Array<{ id: string; amount_cents: number; currency: string; status: string; description?: string; created_at: string }>>([]);
-  const [notifications, setNotifications] = useState<Array<{ id: string; title: string; body: string; read_at?: string | null; created_at: string }>>([]);
+  const [notifications, setNotifications] = useState<Array<{ id: string; kind: string; title: string; body: string; read_at?: string | null; created_at: string }>>([]);
   const [tickets, setTickets] = useState<Array<{ id: string; subject: string; status: string; admin_reply?: string | null; created_at: string }>>([]);
   const [ticketSubject, setTicketSubject] = useState('');
   const [ticketMessage, setTicketMessage] = useState('');
@@ -137,7 +138,7 @@ function BillingDashboard() {
       setRetentionDays(res.account.retention_days || 90);
       void Promise.all([
         fetchInvoices().then(setInvoices).catch(() => undefined),
-        fetchNotifications().then((n) => setNotifications(n.items || [])).catch(() => undefined),
+        fetchNotifications().then((n) => setNotifications((CLIPEX_FREE || res.account.free_mode) ? (n.items || []).filter(item => item.kind !== 'credits') : (n.items || []))).catch(() => undefined),
         listSupportTickets().then(setTickets).catch(() => undefined),
       ]);
       return res;
@@ -262,10 +263,10 @@ function BillingDashboard() {
               <WifiOff className="w-5 h-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <Kicker>Account &amp; Billing</Kicker>
-              <h1 className="mt-1.5 text-2xl font-semibold text-white">Billing service is temporarily unreachable</h1>
+              <Kicker>{free ? 'Account' : 'Account & Billing'}</Kicker>
+              <h1 className="mt-1.5 text-2xl font-semibold text-white">{free ? 'Account service is temporarily unreachable' : 'Billing service is temporarily unreachable'}</h1>
               <p className="mt-2 text-[14px] text-zinc-400 leading-relaxed">
-                Account sessions, processing minute quotas, and Stripe billing could not be loaded right now.
+                {free ? 'Account information could not be loaded right now.' : 'Account sessions, processing minute quotas, and Stripe billing could not be loaded right now.'}
                 Please retry in a moment or refresh this page.
               </p>
               <div className="mt-5 flex flex-wrap gap-3">
@@ -322,9 +323,9 @@ function BillingDashboard() {
     <section className="py-12 sm:py-16 px-4 max-w-5xl mx-auto space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <Kicker>Account &amp; Billing</Kicker>
+          <Kicker>{free ? 'Account' : 'Account & Billing'}</Kicker>
           <h1 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-white">
-            Plan, usage &amp; security
+            {free ? 'Account & security' : 'Plan, usage & security'}
           </h1>
           <p className="mt-1.5 text-[14px] text-zinc-400">
             {data.account.display_name ? `${data.account.display_name} · ` : ''}
@@ -340,7 +341,7 @@ function BillingDashboard() {
         </Link>
       </div>
 
-      {checkoutResult === 'success' ? (
+      {(!free || sub) && checkoutResult === 'success' ? (
         <div className="rounded-2xl border border-cyan-400/30 bg-cyan-400/10 p-4 flex items-start gap-3 text-[13px] text-violet-100">
           <CheckCircle2 className="w-5 h-5 shrink-0 text-cyan-300 mt-0.5" />
           <div>
@@ -361,7 +362,7 @@ function BillingDashboard() {
             <div>
               <p className="font-semibold text-white">Payment past due</p>
               <p className="mt-0.5 text-amber-200/90">
-                Your latest Stripe invoice failed. Update your payment method in the Customer Portal to avoid losing paid entitlements.
+                {free ? 'An existing subscription has an unpaid invoice. Review it in the Customer Portal; free Studio access is unaffected.' : 'Your latest Stripe invoice failed. Update your payment method in the Customer Portal to avoid losing paid entitlements.'}
               </p>
             </div>
           </div>
@@ -372,13 +373,13 @@ function BillingDashboard() {
               disabled={portalLoading}
               className="rounded-full bg-amber-300 text-black text-[12px] font-semibold px-4 py-2 hover:bg-amber-200 cursor-pointer"
             >
-              Update payment method
+              {free ? 'Manage existing billing' : 'Update payment method'}
             </button>
           ) : null}
         </div>
       ) : null}
 
-      {!billingConfigured ? (
+      {!free && !billingConfigured ? (
         <div className="rounded-2xl border border-white/[0.1] bg-[#0B0B0F] p-4 flex items-start gap-3 text-[13px] text-zinc-300">
           <CreditCard className="w-4 h-4 shrink-0 text-violet-300 mt-0.5" />
           <p>
@@ -389,8 +390,14 @@ function BillingDashboard() {
         </div>
       ) : null}
 
-      {/* Plan & Usage Row */}
-      <div className="grid md:grid-cols-2 gap-5">
+      {/* Free operation does not require an entitlement purchase. Prior billing is solely historical. */}
+      {free ? <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6 space-y-3">
+        <p className="text-xl font-semibold text-white">Free Studio</p>
+        <p className="text-sm text-zinc-400">No payment is required to use available editing features. File, engine and storage capacity limits still apply.</p>
+        {sub ? <p className="text-sm text-zinc-400">Existing subscription: {sub.status}{periodEndLabel ? ` · ${periodEndLabel}` : ''}. Manage or cancel it separately; free access is unaffected.</p> : null}
+        {data.portal_available && billingConfigured ? <button type="button" onClick={handleOpenPortal} disabled={portalLoading} className="rounded-full border border-white/15 px-4 py-2 text-sm text-white">Manage existing billing</button> : null}
+        {portalError ? <p className="text-sm text-rose-300">{portalError}</p> : null}
+      </div> : <div className="grid md:grid-cols-2 gap-5">
         <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between gap-2">
@@ -481,12 +488,12 @@ function BillingDashboard() {
             </div>
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Included Entitlements */}
       <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6">
         <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-400">
-          Included on {planLabel(data.account.plan)}
+          {free ? 'Included in Free Studio' : `Included on ${planLabel(data.account.plan)}`}
         </p>
         <div className="mt-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           <div className="flex items-center gap-2 text-[13px] text-zinc-200">
@@ -508,8 +515,8 @@ function BillingDashboard() {
         </div>
       </div>
 
-      {/* Usage Ledger */}
-      <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6">
+      {/* Historical usage remains available in exported account data; no counter in free mode. */}
+      {!free ? <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6">
         <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-400">
           Recent usage ledger
         </p>
@@ -554,7 +561,7 @@ function BillingDashboard() {
             </table>
           </div>
         )}
-      </div>
+      </div> : null}
 
       {/* Security Section */}
       <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6">
@@ -701,8 +708,8 @@ function BillingDashboard() {
       </div>
 
       {/* Invoices & Support */}
-      <div className="grid md:grid-cols-2 gap-6">
-        <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6 space-y-3">
+      <div className={`grid ${!free || invoices.length || sub ? 'md:grid-cols-2' : ''} gap-6`}>
+        {!free || invoices.length || sub ? <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6 space-y-3">
           <h2 className="text-[16px] font-semibold text-white">Invoices</h2>
           {invoices.length === 0 ? (
             <p className="text-[12px] text-zinc-500">No invoices yet.</p>
@@ -716,7 +723,7 @@ function BillingDashboard() {
               ))}
             </div>
           )}
-        </div>
+        </div> : null}
 
         <div className="rounded-[24px] border border-white/[0.13] bg-[#0B0B0F] p-6 space-y-3">
           <h2 className="text-[16px] font-semibold text-white">Help &amp; Support</h2>

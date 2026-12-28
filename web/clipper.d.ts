@@ -1,8 +1,2 @@
-import type { ClipperBridge } from '@shared/ipc';
-
-declare global {
-  interface Window {
-    /** Only inside the Windows app. */
-    clipper?: ClipperBridge;
-  }
-}
+// Reuse the canonical desktop bridge declaration.
+import type {} from '@shared/ipc';

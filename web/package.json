@@ -7,18 +7,21 @@
     "build": "next build",
     "start": "next start --port 3000",
     "typecheck": "tsc --noEmit",
-    "test:stale-build": "node --test scripts/test-stale-build.mjs"
+    "test:qr": "node --test scripts/test-qr-signin.mjs",
+    "test:stale-build": "node --test scripts/test-stale-build.mjs",
+    "test:seo": "node --test scripts/test-seo-download.mjs"
   },
   "dependencies": {
+    "@fix-webm-duration/fix": "^1.0.1",
     "@vercel/queue": "0.12.1",
     "lucide-react": "^0.544.0",
     "motion": "^15.0.3",
     "next": "^15.5.0",
     "openid-client": "6.9.1",
+    "qrcode-generator": "2.0.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "zod": "^3.25.76",
-    "@fix-webm-duration/fix": "^1.0.1"
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.11",

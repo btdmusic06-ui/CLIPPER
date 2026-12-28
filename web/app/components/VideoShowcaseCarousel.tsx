@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useInView } from 'motion/react';
 import Link from 'next/link';
+import { WEB_STUDIO_ENABLED } from '../lib/studioAccess';
 import { ArrowRight, Play } from 'lucide-react';
 import { LazyVideo } from './LazyVideo';
 import styles from './homepage-motion.module.css';
@@ -257,7 +258,7 @@ export function VideoShowcaseCarousel() {
           href="/studio"
           className="inline-flex shrink-0 self-start min-h-12 items-center gap-2 rounded-xl bg-white px-6 text-sm font-semibold text-black transition-colors hover:bg-zinc-200 sm:self-auto"
         >
-          Open Studio
+          {WEB_STUDIO_ENABLED ? 'Open Studio' : 'Get Desktop Studio'}
           <ArrowRight className="h-4 w-4" />
         </Link>
       </div>

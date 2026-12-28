@@ -7,13 +7,17 @@ const api = process.env.CLIPPER_API_URL || 'http://127.0.0.1:8000';
 // Gateway mode: on Vercel without CLIPPER_API_URL, the engine routes go to /gpu, which reaches the
 // PC through the queue for approved accounts only. Otherwise they go straight to the engine.
 const gateway = Boolean(process.env.VERCEL && !process.env.CLIPPER_API_URL);
+// Public deployments are desktop-only until the owner explicitly enables browser processing.
+// Local development keeps the existing browser editor, with an explicit override in either direction.
+const webStudioEnabled = process.env.CLIPEX_WEB_STUDIO === '1' ||
+  (process.env.NODE_ENV === 'development' && process.env.CLIPEX_WEB_STUDIO !== '0');
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   outputFileTracingRoot: repoRoot,
   // Built in, so the Studio follows the same mode as the rewrites below (see app/studio/page.tsx).
-  env: { CLIPPER_GATEWAY: gateway ? '1' : '' },
+  env: { CLIPPER_GATEWAY: gateway ? '1' : '', CLIPPER_WEB_STUDIO_ENABLED: webStudioEnabled ? '1' : '0' },
   experimental: {
     middlewareClientMaxBodySize: '4096mb',
   },
@@ -32,9 +36,7 @@ const nextConfig: NextConfig = {
       path.join(__dirname, 'node_modules'),
       'node_modules',
     ];
-    // The shared editor uses Vite's ?raw convention to inject its stylesheet
-    // inside a shadow root. Import that one file as text before Next's normal
-    // CSS loaders; don't extract its rules into the surrounding site.
+    // Shared editor CSS is text for its shadow root, never site-global CSS.
     const cssRules = config.module.rules.find((rule: { oneOf?: unknown[] }) => Array.isArray(rule?.oneOf));
     if (!cssRules) throw new Error('Cannot locate Next CSS rules for the shared workspace');
     cssRules.oneOf.unshift({
@@ -45,7 +47,31 @@ const nextConfig: NextConfig = {
     return config;
   },
   async headers() {
+    const privateApiNoStore = [
+      { key: 'Cache-Control', value: 'private, no-store' },
+      { key: 'CDN-Cache-Control', value: 'no-store' },
+      { key: 'Vercel-CDN-Cache-Control', value: 'no-store' },
+    ];
+    const privateNoStore = [...privateApiNoStore, { key: 'Referrer-Policy', value: 'no-referrer' }];
     return [
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'clipper-wheat.vercel.app' }],
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+      },
+      ...['/health', '/auth/:path*', '/projects/:path*', '/api/:path*', '/publishing/:path*', '/gpu/:path*', '/mcp'].map(
+        (source) => ({ source, headers: privateApiNoStore }),
+      ),
+      { source: '/auth/qr/:path*', headers: privateNoStore },
+      { source: '/auth/session', headers: privateNoStore },
+      { source: '/pair/:path*', headers: [...privateNoStore, { key: 'X-Frame-Options', value: 'DENY' }, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+      { source: '/login', headers: [...privateApiNoStore, { key: 'X-Frame-Options', value: 'DENY' }, { key: 'Referrer-Policy', value: 'no-referrer' }, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+      { source: '/signup', headers: [...privateApiNoStore, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+      { source: '/forgot-password', headers: [...privateApiNoStore, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+      { source: '/reset-password', headers: [...privateApiNoStore, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+      { source: '/account/:path*', headers: [...privateApiNoStore, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+      { source: '/admin', headers: [...privateApiNoStore, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+      { source: '/studio', headers: [...privateApiNoStore, { key: 'X-Robots-Tag', value: 'noindex, follow' }] },
       {
         source: '/media/:path*',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
@@ -53,6 +79,15 @@ const nextConfig: NextConfig = {
       {
         source: '/brand/:path*',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+    ];
+  },
+  async redirects() {
+    return [
+      {
+        source: '/features/ai-producer',
+        destination: '/ai-producer',
+        permanent: true,
       },
     ];
   },

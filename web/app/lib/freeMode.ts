@@ -5,10 +5,10 @@
  */
 export const CLIPEX_FREE = process.env.NEXT_PUBLIC_CLIPEX_FREE !== '0';
 
-/** What every account gets while CLIPEX is free (the Business plan's limits). */
+/** What every account gets while CLIPEX is free (features and technical limits of the Business configuration). */
 export const FREE_OFFER = [
-  'Every feature, including AI Producer, dubbing, FCPXML export, teams and the MCP server',
+  'Available editing tools, including AI Producer, dubbing, FCPXML export, teams and the MCP server where supported',
   'Exports up to 4K, with a small CLIPEX mark',
-  '1,500 processing minutes a month',
+  'No processing credits or subscription required; engine and file limits still apply',
   'No card needed',
 ];

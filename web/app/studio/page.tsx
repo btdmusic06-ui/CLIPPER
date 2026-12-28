@@ -1,11 +1,9 @@
-'use client';
-
-import dynamic from 'next/dynamic';
-import { StudioLaunch } from '@studio/components/StartSplash';
-
-const StudioApp = dynamic(() => import('@studio/App'), { ssr: false });
+import { WEB_STUDIO_ENABLED } from '../lib/studioAccess';
+import { DesktopStudioAccess } from './DesktopStudioAccess';
+import { BrowserStudioEntry } from './BrowserStudioEntry';
 
 export default function StudioPage() {
-  // Set by next.config.ts at build time: '1' when the engine routes go through the /gpu gateway.
-  return <StudioLaunch Studio={StudioApp} gateway={process.env.CLIPPER_GATEWAY === '1'} />;
+  // Never mount the public browser editor, its health probe, or its auth boot
+  // when the public Studio is desktop-only. This is not an authorization layer.
+  return WEB_STUDIO_ENABLED ? <BrowserStudioEntry /> : <DesktopStudioAccess />;
 }

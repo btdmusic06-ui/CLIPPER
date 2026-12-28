@@ -48,6 +48,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { ClipperLogo } from './ClipperLogo';
+import { LanguageSwitcher } from '@studio/components/LanguageSwitcher';
+import { WEB_STUDIO_ENABLED } from '../lib/studioAccess';
 import { useAuth } from './AuthProvider';
 import { normalizePlan, planLabel } from '../lib/authClient';
 import { CLIPEX_FREE } from '../lib/freeMode';
@@ -290,6 +292,7 @@ export function SiteHeader() {
             </div>
           </nav>
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <LanguageSwitcher compact />
             {loading ? (
               <div
                 aria-hidden="true"
@@ -314,7 +317,7 @@ export function SiteHeader() {
                     {account.display_name || account.email}
                   </span>
                   <span className="rounded-full bg-violet-500/15 border border-violet-400/35 px-2 py-0.5 text-[10px] font-mono uppercase text-violet-200">
-                    {planLabel(account.plan)}
+                    {CLIPEX_FREE || account.free_mode ? 'Free' : planLabel(account.plan)}
                   </span>
                   <ChevronDown
                     className={'w-3.5 h-3.5 text-zinc-400 transition-transform ' + (accountMenuOpen ? 'rotate-180' : '')}
@@ -340,7 +343,7 @@ export function SiteHeader() {
                         className="flex items-center gap-2 rounded-[14px] px-3 py-2 text-[13px] text-zinc-200 hover:bg-white/[0.06] hover:text-white"
                       >
                         <LayoutDashboard className="w-4 h-4 text-zinc-400" />
-                        Open Studio
+                        {WEB_STUDIO_ENABLED ? 'Open Studio' : 'Desktop Studio'}
                       </Link>
                       <Link
                         href="/account/billing"
@@ -349,9 +352,9 @@ export function SiteHeader() {
                         className="flex items-center gap-2 rounded-[14px] px-3 py-2 text-[13px] text-zinc-200 hover:bg-white/[0.06] hover:text-white"
                       >
                         <CreditCard className="w-4 h-4 text-zinc-400" />
-                        Billing &amp; Plan
+                        {CLIPEX_FREE || account.free_mode ? 'Account & security' : 'Billing & Plan'}
                       </Link>
-                      {!CLIPEX_FREE && normalizePlan(account.plan) !== 'business' ? (
+                      {!CLIPEX_FREE && !account.free_mode && normalizePlan(account.plan) !== 'business' ? (
                         <Link
                           href="/pricing"
                           role="menuitem"
@@ -386,10 +389,10 @@ export function SiteHeader() {
                   Sign in
                 </Link>
                 <Link
-                  href="/signup"
+                  href={WEB_STUDIO_ENABLED ? '/signup' : '/studio'}
                   className="tap inline-flex min-h-10 items-center rounded-full bg-white text-black text-[13px] font-semibold px-4 hover:bg-zinc-200 whitespace-nowrap"
                 >
-                  Get started free
+                  {WEB_STUDIO_ENABLED ? 'Get started free' : 'Get Desktop Studio'}
                 </Link>
               </>
             )}

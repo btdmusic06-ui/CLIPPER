@@ -19,7 +19,12 @@ const flowCookie = '__Host-clipper_flow';
 const pendingCookie = '__Host-clipper_link';
 const secure = { httpOnly: true, secure: true, path: '/', sameSite: 'lax' as const };
 const topic = 'clipper-gpu-v1';
-const noCache = { 'Cache-Control': 'private, no-store' };
+const noCache = {
+  'Cache-Control': 'private, no-store',
+  'CDN-Cache-Control': 'no-store',
+  'Vercel-CDN-Cache-Control': 'no-store',
+  Vary: 'Cookie, Authorization',
+};
 const key = Buffer.from(process.env.CLIPPER_GPU_KEY?.trim() || '', 'hex');
 type Context = { params: Promise<{ path: string[] }> };
 type Reply = {

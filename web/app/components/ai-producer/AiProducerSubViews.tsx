@@ -525,7 +525,7 @@ export function ProducerApiView() {
       </section>
 
       <PipelineBand
-        i="Upload raw footage or paste a direct downloadable video-file URL with your target prompt and niche preset."
+        i="Upload raw footage or paste a public video link with your target prompt and niche preset."
         e="CLIPEX transcribes speech, tracks the active speaker, applies your Brand Kit, and burns word-timed captions."
         o="Ranked short-form clips with versioned revisions ready for MP4, ZIP, or FCPXML 1.9 export."
       />

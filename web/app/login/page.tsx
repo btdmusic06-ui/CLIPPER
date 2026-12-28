@@ -1,12 +1,14 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { PageShell } from '../components/PageShell';
 import { useAuth } from '../components/AuthProvider';
 import { ApiError, isSafeNextPath, login, register } from '../lib/authClient';
 import { providerLabel } from '@studio/components/ProviderSignIn';
 import { SoftAuthCard } from '@studio/components/SoftAuthCard';
+import { PhoneQrSignIn } from '../components/PhoneQrSignIn';
+import { isPairPath, rememberPairReturn } from '../lib/qrSignIn';
 
 function LoginForm() {
   const router = useRouter();
@@ -19,6 +21,16 @@ function LoginForm() {
   const safeNext = isSafeNextPath(rawNext) ? rawNext : '/studio';
 
   const [statusNote, setStatusNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isPairPath(safeNext)) rememberPairReturn(safeNext);
+  }, [safeNext]);
+
+  async function handlePhoneSignIn() {
+    await refresh();
+    router.replace(safeNext);
+    router.refresh();
+  }
 
   async function handleSignIn(email: string, password: string) {
     setStatusNote(null);
@@ -68,6 +80,7 @@ function LoginForm() {
       allowJoin={!providerName}
       linkProviderLabel={providerName}
       showProviders={!providerName}
+      phoneSignIn={!providerName && !isPairPath(safeNext) ? <PhoneQrSignIn onSignedIn={handlePhoneSignIn} /> : undefined}
       backendOffline={backendOffline}
       oauthError={searchParams.has('oauth')}
       alreadySignedIn={authenticated && account ? { email: account.email, continueHref: safeNext } : null}

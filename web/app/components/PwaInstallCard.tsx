@@ -312,7 +312,7 @@ export function PwaInstallCard() {
               <h2 className="mt-1 text-xl font-semibold text-white">Install CLIPEX on your phone</h2>
               <p className="mt-1.5 text-sm text-zinc-400 leading-relaxed max-w-xl">
                 Run CLIPEX Studio full-screen from your iPhone or Android home screen — clip videos,
-                edit captions, generate faceless videos, and save MP4s straight to Photos or Files.
+                edit captions, generate faceless videos, and save MP4s straight to Photos or Files while the browser processing server is reachable. Installing the home-screen app does not install a local video engine.
               </p>
             </div>
           </div>

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CLIPEX_FREE } from './freeMode';
 
 export const PlanIdSchema = z.enum(['free', 'starter', 'pro', 'business']);
 export type PlanId = z.infer<typeof PlanIdSchema>;
@@ -7,6 +8,7 @@ export const BillingIntervalSchema = z.enum(['month', 'year']);
 export type BillingInterval = z.infer<typeof BillingIntervalSchema>;
 
 export const EntitlementsSchema = z.object({
+  free_mode: z.boolean().optional(),
   plan: z.string(),
   minutes: z.number(),
   max_resolution: z.string(),
@@ -28,6 +30,7 @@ export const SubscriptionSummarySchema = z.object({
 export type SubscriptionSummary = z.infer<typeof SubscriptionSummarySchema>;
 
 export const AccountSchema = z.object({
+  free_mode: z.boolean().optional(),
   email: z.string(),
   display_name: z.string().optional().default(''),
   plan: z.string(),
@@ -68,6 +71,7 @@ export const BillingPlanSchema = z.object({
 export type BillingPlan = z.infer<typeof BillingPlanSchema>;
 
 export const BillingStatusSchema = z.object({
+  free_mode: z.boolean().optional(),
   configured: z.boolean(),
   mode: z.enum(['unconfigured', 'test', 'live']).catch('unconfigured'),
   webhook_configured: z.boolean().optional().default(false),
@@ -470,6 +474,7 @@ export async function createCheckout(
   plan: Exclude<PlanId, 'free'>,
   interval: BillingInterval
 ): Promise<CheckoutResponse> {
+  if (CLIPEX_FREE) throw new Error('CLIPEX is free. Purchases are disabled.');
   const data = await requestJson('/api/billing/checkout', {
     method: 'POST',
     body: JSON.stringify({ plan, interval }),
@@ -512,6 +517,7 @@ export async function updateProfile(payload: { display_name?: string; retention_
 }
 
 export async function createCreditPackCheckout(packId: string, currency = 'usd'): Promise<CheckoutResponse> {
+  if (CLIPEX_FREE) throw new Error('CLIPEX is free. Purchases are disabled.');
   const data = await requestJson('/api/billing/credits/checkout', {
     method: 'POST',
     body: JSON.stringify({ pack_id: packId, currency }),

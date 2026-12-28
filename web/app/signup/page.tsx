@@ -1,5 +1,7 @@
 'use client';
 
+import { CLIPEX_FREE } from '../lib/freeMode';
+
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { PageShell } from '../components/PageShell';
@@ -15,6 +17,7 @@ import {
   type PlanId,
 } from '../lib/authClient';
 import { SoftAuthCard } from '@studio/components/SoftAuthCard';
+import { PhoneQrSignIn } from '../components/PhoneQrSignIn';
 
 function parseRequestedPlan(raw: string | null): Exclude<PlanId, 'free'> | null {
   if (raw === 'starter' || raw === 'pro' || raw === 'business') return raw;
@@ -32,7 +35,7 @@ function SignupForm() {
 
   const rawNext = searchParams.get('next');
   const safeNext = isSafeNextPath(rawNext) ? rawNext : '/studio';
-  const requestedPlan = parseRequestedPlan(searchParams.get('plan'));
+  const requestedPlan = CLIPEX_FREE || billingStatus.free_mode ? null : parseRequestedPlan(searchParams.get('plan'));
   const requestedInterval = parseRequestedInterval(searchParams.get('interval'));
 
   const [statusNote, setStatusNote] = useState<string | null>(null);
@@ -92,16 +95,23 @@ function SignupForm() {
     }
   }
 
+  async function handlePhoneSignIn() {
+    await refresh();
+    router.replace(safeNext);
+    router.refresh();
+  }
+
   const planNotice =
     requestedPlan && billingStatus.configured
       ? `Start free, then continue to ${planLabel(requestedPlan)} (${requestedInterval === 'year' ? 'Annual' : 'Monthly'})`
-      : 'Free plan · 120 min/day · No card required';
+      : (CLIPEX_FREE || billingStatus.free_mode) ? 'Free Studio · No payment required' : 'Free plan · 120 min/day · No card required';
 
   return (
     <SoftAuthCard
       initialMode="join"
       allowJoin
       showProviders
+      phoneSignIn={<PhoneQrSignIn onSignedIn={handlePhoneSignIn} />}
       backendOffline={backendOffline}
       statusNote={statusNote}
       planNotice={planNotice}

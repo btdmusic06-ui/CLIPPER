@@ -752,7 +752,7 @@ export function AiProducerView() {
                   </p>
                   <p className="mt-0.5 text-[11px] text-zinc-400 truncate">
                     {builderMode === 'url'
-                      ? builderUrl.trim() || 'Paste a direct video-file URL or upload in Studio'
+                      ? builderUrl.trim() || 'Paste any public link or pick in Studio'
                       : 'MP4, MOV, MKV, or WebM up to 4 GB'}
                   </p>
                 </div>

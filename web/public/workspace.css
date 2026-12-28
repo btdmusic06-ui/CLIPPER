@@ -1149,6 +1149,20 @@ input[type='range']:hover {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px 9px;
 }
+.style-grid > button,
+.looks-grid > .look,
+.sticker-list > .sticker-item,
+.caption-preset-grid > .caption-preset-card,
+.template-grid > .template-tile {
+  content-visibility: auto;
+  contain-intrinsic-size: 120px 108px;
+}
+.sticker-thumb-slot {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
 .look > div,
 .style-grid > button > div,
 .motion-choice > div {
@@ -1852,6 +1866,18 @@ input[type='range']:hover {
 }
 .motion-choice:hover :is(.anim-rise, .anim-drift-up) {
   animation-name: rise;
+}
+.motion-choice:hover :is(.anim-drop, .anim-drift-down) {
+  transform: translateY(6px);
+}
+.motion-choice:hover :is(.anim-slide-right, .anim-wipe) {
+  transform: translateX(8px);
+}
+.motion-choice:hover :is(.anim-flip, .anim-orbit, .anim-sway) {
+  transform: rotate(8deg);
+}
+.motion-choice:hover :is(.anim-breath, .anim-snap-zoom, .anim-handheld, .anim-pulse) {
+  transform: scale(1.08);
 }
 .motion-choice:hover .anim-blur {
   animation-name: defocus;
@@ -3212,3 +3238,38 @@ kbd {
 .recipe-asset-export [data-effect-export-strip] button:hover:not(:disabled) {border-color:#d9cbb6;}
 .recipe-asset-export [data-effect-export-strip] p {color:#c3baad;font-size:11px;line-height:1.45;}
 .recipe-asset-export select {background:#292c32;color:#f3eee6;border:1px solid #514a40;border-radius:5px;padding:3px 4px;font-size:11px;}
+.caption-preset-grid,
+.animation-grid,
+.audio-sfx-list,
+.grade-preset-grid {
+  content-visibility: auto;
+}
+.looks-grid > .look,
+.style-grid > button,
+.sticker-list > .sticker-item,
+.caption-preset-grid > .caption-preset-card,
+.animation-grid > .motion-choice,
+.audio-sfx-list > .audio-line {
+  content-visibility: auto;
+  contain-intrinsic-size: 120px 108px;
+}
+.load-more {
+  display: block;
+  width: 100%;
+  margin: 10px 0 4px;
+  padding: 8px 10px;
+  border: 1px solid #514a40;
+  border-radius: 7px;
+  background: #33302b;
+  color: #f3eee6;
+  cursor: pointer;
+}
+.text-template-card small {
+  display: block;
+  opacity: 0.75;
+  font-size: 11px;
+}
+.audio-sfx-list {
+  display: grid;
+  gap: 8px;
+}

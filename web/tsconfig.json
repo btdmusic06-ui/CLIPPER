@@ -26,11 +26,11 @@
       "@/*": [
         "./*"
       ],
-      "@studio/*": [
-        "../desktop/src/renderer/src/*"
-      ],
       "@shared/*": [
         "../desktop/src/shared/*"
+      ],
+      "@studio/*": [
+        "../desktop/src/renderer/src/*"
       ],
       "react": [
         "./node_modules/@types/react"

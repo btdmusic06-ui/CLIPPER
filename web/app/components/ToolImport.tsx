@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
+import { WEB_STUDIO_ENABLED } from '../lib/studioAccess';
 
 export function ToolImport({ tool, mode, label = 'Open Studio' }: { tool?: string; mode?: string; label?: string }) {
   const p = new URLSearchParams();
@@ -16,7 +17,7 @@ export function ToolImport({ tool, mode, label = 'Open Studio' }: { tool?: strin
         href={href}
         className="inline-flex items-center gap-2 rounded-full bg-white text-black text-[13.5px] font-semibold px-6 py-2.5 hover:bg-zinc-200 transition-colors shadow-[0_10px_30px_rgba(255,255,255,0.14)]"
       >
-        {label}
+        {WEB_STUDIO_ENABLED ? label : 'Get Desktop Studio'}
         <ArrowRight className="w-4 h-4" />
       </Link>
     </div>

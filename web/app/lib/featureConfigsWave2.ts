@@ -574,13 +574,13 @@ export const WAVE2_CONFIGS: Record<string, FeatureConfig> = {
     liveCapabilities: [
       'Hosted MCP server at https://clipper.chaseros.eu/mcp: sign in with your CLIPEX account, no API key needed',
       'Local stdio server (python -m clipper.mcp_server) for any MCP client, using a Bearer API key',
-      'Hosted server offers 11 CLIPEX tools (import_video, get_project, list_projects, get_clips, search_catalog, edit_clip, produce_clips, render_edit, export_xml, generate_thumbnail, dub_clip); local stdio also offers 16 twistclip_ tools for TwistClip projects, clips, renders, auto-edits, packaging and jobs',
+      '28 tools: 12 CLIPEX tools (search_videos, import_video, get_project, list_projects, get_clips, search_catalog, edit_clip, produce_clips, render_edit, export_xml, generate_thumbnail, dub_clip) and 16 twistclip_ tools for TwistClip projects, clips, renders, auto-edits, packaging and jobs',
       'API keys and AI app connections you can revoke at any time in Studio → MCP & API',
     ],
     plannedCapabilities: [],
     endpoints: ['https://clipper.chaseros.eu/mcp (HTTP, OAuth sign-in)', 'clipper/mcp_server.py (stdio, Authorization: Bearer <key>)'],
     engineNote:
-      'The hosted and local servers offer 11 CLIPEX tools using your account and engine. Local stdio alone also offers 16 twistclip_ tools for the TwistClip app running on the same computer. Scraped video search and platform watch-link downloads are disabled.',
+      'Both servers offer the same 28 tools: 12 CLIPEX tools that call the CLIPEX engine’s own API, so agents can only do what your account can do in Studio, and 16 twistclip_ tools that drive the TwistClip app when it is running on the same computer.',
     bentoEyebrow: 'Agentic Architecture',
     bentoTitle: 'How CLIPEX MCP connects AI assistants to your engine',
     bentoSubtitle:
