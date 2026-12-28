@@ -13,9 +13,9 @@ The Music step keeps the user File/Blob local until Generate. The dedicated
 POST /api/native/faceless/soundtrack-jobs is never sent through the public
 direct-upload helper. Actual origin, loopback host/client, no forwarded
 credentials or bearer/upload token, native-mode flag and authenticated
-cookie are enforced before body collection; Electron additionally requires
-the already established per-launch nonce only injected by the local app
-protocol. The existing local-browser editor remains editor-only and its
+cookie are enforced before body collection; only the Electron app protocol uses
+the already established per-launch nonce. Same-origin HTTP browser requests
+are refused for both soundtrack import and the bounded caption preview. The existing local-browser editor remains editor-only and its
 API allowlist is unchanged. No public backend/marketing site route is
 enabled for this import. Existing plain and imported-photo faceless job
 routes remain unchanged.

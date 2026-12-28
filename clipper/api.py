@@ -87,11 +87,11 @@ def state(id, status, error=None):
 
 @app.middleware('http')
 async def same_origin(request: Request, call_next):
-    if request.url.path == '/api/native/faceless/soundtrack-jobs':
+    if request.url.path in ('/api/native/faceless/soundtrack-jobs','/api/native/faceless-caption-preview'):
         # Reject public/proxied requests before any gateway body buffering.
         try:
-            _require_local_soundtrack(request)
-            length=request.headers.get('content-length')
+            _require_native_faceless(request)
+            length=request.headers.get('content-length') if request.url.path=='/api/native/faceless/soundtrack-jobs' else None
             if length is not None and (not length.isascii() or not length.isdecimal()):
                 raise HTTPException(400,'Invalid upload length.')
             if length is not None and int(length)>faceless_soundtrack.MAX_TOTAL_BYTES:
@@ -3400,30 +3400,28 @@ class LocalSoundtrackJobRequest(FacelessJobRequest):
     soundtrack_ducking: bool = Field(default=True,strict=True)
 
 
-def _require_local_soundtrack(request: Request):
-    hosts=('127.0.0.1','localhost','::1')
-    origin=request.headers.get('origin','')
-    # Installer-only, same-origin local UI. Never accept a public gateway, key
-    # or delegated upload token. Electron has its private per-launch proof.
+def _require_native_faceless(request: Request):
+    # Both protected Faceless operations belong to the desktop protocol only.
+    # A same-origin HTTP browser, cookie, or caller-supplied Origin is not a
+    # native bridge: require the actual per-launch credential on exact routes.
     if (not provider_routes.native_enabled() or
             os.environ.get('CLIPPER_REQUIRE_GATEWAY_HMAC','0').strip().lower() in ('1','true','yes')):
-        raise HTTPException(404,'Soundtrack import is available on your local CLIPEX engine.')
+        raise HTTPException(404,'Use this Faceless feature inside your local CLIPEX app.')
     if (not request.client or request.client.host not in ('127.0.0.1','::1')
-            or request.url.hostname not in hosts
-            or any(request.headers.get(name) for name in ('forwarded','x-forwarded-for','x-forwarded-host','cf-connecting-ip','authorization','x-clipper-upload-token'))):
-        raise HTTPException(403,'Use soundtrack import on this computer, not a public connection.')
-    if origin=='app://clipper':
-        supplied=request.headers.get('x-clipex-native-ai-token','')
-        if (not re.fullmatch(r'[0-9a-f]{64}',_NATIVE_CLOUD_TOKEN)
-                or not re.fullmatch(r'[0-9a-f]{64}',supplied)
-                or not hmac.compare_digest(_NATIVE_CLOUD_TOKEN,supplied)):
-            raise HTTPException(403,'Open soundtrack import inside your local Windows app.')
-    elif origin != 'http://'+request.headers.get('host',''):
-        raise HTTPException(403,'Open soundtrack import in the local CLIPEX browser.')
+            or request.url.hostname not in ('127.0.0.1','localhost','::1')
+            or any(request.headers.get(name) for name in ('forwarded','x-forwarded-for','x-forwarded-host','x-forwarded-proto','cf-connecting-ip','authorization','x-clipper-upload-token'))
+            or any(len(request.headers.getlist(name))>1 for name in ('origin','host','x-clipex-native-ai-token'))):
+        raise HTTPException(403,'Use this Faceless feature inside your local CLIPEX app.')
+    supplied=request.headers.get('x-clipex-native-ai-token','')
+    if (request.headers.get('origin')!='app://clipper'
+            or not re.fullmatch(r'[0-9a-f]{64}',_NATIVE_CLOUD_TOKEN)
+            or not re.fullmatch(r'[0-9a-f]{64}',supplied)
+            or not hmac.compare_digest(_NATIVE_CLOUD_TOKEN,supplied)):
+        raise HTTPException(403,'Open this Faceless feature inside your local Windows app.')
 
 
-def _native_soundtrack_owner(request: Request):
-    _require_local_soundtrack(request)
+def _native_faceless_owner(request: Request):
+    _require_native_faceless(request)
     token=request.cookies.get(COOKIE)
     account=accounts.session_account(db_path(),token) if token else None
     if not account:
@@ -3432,7 +3430,7 @@ def _native_soundtrack_owner(request: Request):
 
 
 @app.post('/api/native/faceless/soundtrack-jobs', status_code=202)
-async def api_faceless_soundtrack_job(request: Request, owner=Depends(_native_soundtrack_owner)):
+async def api_faceless_soundtrack_job(request: Request, owner=Depends(_native_faceless_owner)):
     # Manually parse after local authorization. The one globally bounded memory
     # lane and stream counter prevent upload spooling or unbounded body parsing.
     if not faceless_soundtrack.UPLOAD_LANE.acquire(blocking=False):
@@ -3468,7 +3466,7 @@ async def api_faceless_soundtrack_job(request: Request, owner=Depends(_native_so
                 # Revalidate the cookie under the same lock used for account
                 # deletion: no stale authenticated request can queue after it.
                 with faceless_soundtrack.JOB_LOCK:
-                    if _native_soundtrack_owner(request)!=owner:
+                    if _native_faceless_owner(request)!=owner:
                         raise HTTPException(409,'Your local workspace account changed. Try again.')
                     return faceless.create_job(db_path(),ROOT,owner,**fields,
                                                soundtrack=normalized,imported_images=images or None)
@@ -3605,12 +3603,8 @@ def api_faceless_picture(body: FacelessPictureRequest, account: dict = Depends(c
 
 
 @app.get('/api/native/faceless-caption-preview')
-def api_faceless_caption_preview(request: Request, style: str, color: str, ratio: str, owner=Depends(_native_settings_owner)):
-    # Only the native app may request this bounded, synthetic local CPU preview.
-    if (not request.client or request.client.host not in ('127.0.0.1', '::1')
-            or request.url.hostname not in ('127.0.0.1', 'localhost', '::1')
-            or any(request.headers.get(name) for name in ('forwarded','x-forwarded-for','x-forwarded-host','cf-connecting-ip'))):
-        raise HTTPException(403, 'Use the local desktop app')
+def api_faceless_caption_preview(request: Request, style: str, color: str, ratio: str, owner=Depends(_native_faceless_owner)):
+    # Exact native protocol authentication precedes bounded CPU preview work.
     from clipper import faceless_captions
     if style not in faceless.CAPTION_STYLES or style == faceless.NO_CAPTIONS_STYLE or color not in faceless.HIGHLIGHT_COLORS or ratio not in faceless.ASPECT_RATIOS:
         raise HTTPException(422, 'Invalid caption preview selection')

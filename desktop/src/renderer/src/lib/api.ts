@@ -899,11 +899,8 @@ export async function createFacelessSoundtrackJob(
   story: Parameters<typeof createFacelessJob>[0],
   track: File, rights: boolean, volume: number, ducking: boolean, photos: File[] = [],
 ): Promise<FacelessJob> {
-  const local = typeof window !== 'undefined' && (
-    (window.location.protocol === 'app:' && window.location.hostname === 'clipper') ||
-    (window.location.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(window.location.hostname))
-  );
-  if (!local) throw new ApiError(403, 'Import soundtracks on your own local CLIPEX engine.');
+  const local = typeof window !== 'undefined' && window.location.protocol === 'app:' && window.location.host === 'clipper';
+  if (!local) throw new ApiError(403, 'Import soundtracks inside your local CLIPEX desktop app.');
   if (!rights) throw new ApiError(422, 'Confirm that you own or have permission to use this soundtrack.');
   const data = new FormData();
   data.append('story', JSON.stringify({ ...story, soundtrack_rights: rights, soundtrack_volume: volume, soundtrack_ducking: ducking }));

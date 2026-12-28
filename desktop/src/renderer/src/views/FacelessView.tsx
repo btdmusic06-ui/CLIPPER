@@ -260,10 +260,7 @@ export function FacelessView({
   const [storyboard, setStoryboard] = useState<ScriptDraftScene[]>([]);
   const briefStarted = useRef(false);
 
-  const soundtrackLocal = typeof window !== 'undefined' && (
-    (window.location.protocol === 'app:' && window.location.hostname === 'clipper') ||
-    (window.location.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(window.location.hostname))
-  );
+  const soundtrackLocal = typeof window !== 'undefined' && window.location.protocol === 'app:' && window.location.host === 'clipper';
   const soundtrackAvailable=Boolean(soundtrackLocal && options.soundtrack_import_available);
   useEffect(()=>{
     if(!soundtrack){setSoundtrackPreview('');return}

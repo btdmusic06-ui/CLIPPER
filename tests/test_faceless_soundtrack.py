@@ -13,6 +13,8 @@ from fastapi.testclient import TestClient
 
 from clipper import accounts,faceless as f,faceless_desk,faceless_soundtrack as m,media_env
 
+FIXTURE_NONCE='a'*64
+
 pytestmark=pytest.mark.skipif(not media_env.find_binary('ffmpeg') or not media_env.find_binary('ffprobe'),reason='FFmpeg required')
 
 
@@ -43,6 +45,7 @@ class FixtureUpload:
 def env(tmp_path,monkeypatch):
     from clipper import api
     monkeypatch.setattr(api,'ROOT',tmp_path)
+    monkeypatch.setattr(api,'_NATIVE_CLOUD_TOKEN',FIXTURE_NONCE)
     monkeypatch.setenv('CLIPEX_NATIVE_AI_SETTINGS','1')
     monkeypatch.delenv('CLIPPER_REQUIRE_GATEWAY_HMAC',raising=False)
     monkeypatch.setattr(f.media_env,'capabilities',lambda:{'nvenc':{'available':False}})
@@ -68,7 +71,7 @@ def request(client,**kwargs):
            'soundtrack_rights':True,'soundtrack_volume':40,'soundtrack_ducking':True}
     story.update(kwargs.pop('story',{}))
     track=kwargs.pop('track',('test.wav',wav_fixture(),'audio/wav'))
-    headers={'Origin':'http://127.0.0.1:8000',**kwargs.pop('headers',{})}
+    headers={'Origin':'app://clipper','X-CLIPEX-Native-AI-Token':FIXTURE_NONCE,**kwargs.pop('headers',{})}
     return client.post('/api/native/faceless/soundtrack-jobs',data={'story':json.dumps(story)},
                files=[('soundtrack',track),('photos',('test.png',pixels(),'image/png'))],
                headers=headers,**kwargs)
@@ -90,7 +93,11 @@ def test_endpoint_real_local_render_and_owner_isolation(env):
     api,client,a,b,root=env
     assert request(client()).status_code==401
     assert request(client(a),headers={'X-Forwarded-For':'203.0.113.1'}).status_code==403
-    assert request(client(a),headers={'Origin':'app://clipper'}).status_code==403
+    assert request(client(a),headers={'X-CLIPEX-Native-AI-Token':''}).status_code==403
+    assert request(client(a),headers={'X-CLIPEX-Native-AI-Token':'b'*64}).status_code==403
+    assert request(client(a),headers={'Origin':'http://127.0.0.1:8000'}).status_code==403
+    assert request(client(a),headers={'Origin':'https://example.invalid'}).status_code==403
+    assert client(a).post('/api/native/faceless/soundtrack-jobs').status_code==403
     assert request(client(a),story={'soundtrack_rights':False}).status_code==422
     assert request(client(a),story={'soundtrack_url':'https://example.test/no-fetch'}).status_code==422
     assert request(client(a),track=('bad.mp3',b'not an audio stream','audio/mpeg')).status_code==422
@@ -169,7 +176,7 @@ def test_rejected_imports_cleanup_and_active_delete_guard(env,monkeypatch):
     api,client,a,b,root=env
     me=client(a)
     too_big=client(a).post('/api/native/faceless/soundtrack-jobs',
-       headers={'Origin':'http://127.0.0.1:8000','Content-Length':str(m.MAX_TOTAL_BYTES+1)})
+       headers={'Origin':'app://clipper','X-CLIPEX-Native-AI-Token':FIXTURE_NONCE,'Content-Length':str(m.MAX_TOTAL_BYTES+1)})
     assert too_big.status_code==413
     with m.scratch(root) as stage:
         with pytest.raises(m.ImportRejected):

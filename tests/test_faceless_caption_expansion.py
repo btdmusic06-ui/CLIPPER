@@ -62,6 +62,8 @@ def test_real_ass_presets_have_no_overlapping_cues_or_markup_injection():
 
 def test_preview_is_native_loopback_session_only_and_rejects_bad_options(tmp_path, monkeypatch):
     monkeypatch.setenv('CLIPEX_NATIVE_AI_SETTINGS', '1')
+    monkeypatch.setattr(api, '_NATIVE_CLOUD_TOKEN', 'a'*64)
+    monkeypatch.delenv('CLIPPER_REQUIRE_GATEWAY_HMAC',raising=False)
     monkeypatch.setattr(api, 'ROOT', tmp_path)
     monkeypatch.setattr(api, 'db_path', lambda: tmp_path/'mock.sqlite')
     monkeypatch.setattr(api.accounts, 'session_account', lambda _db, session: {'id': 'fixture'} if session == 'fixture' else None)
@@ -73,10 +75,15 @@ def test_preview_is_native_loopback_session_only_and_rejects_bad_options(tmp_pat
     c = TestClient(api.app, base_url='http://127.0.0.1:17845', client=('127.0.0.1', 12345))
     path='/api/native/faceless-caption-preview'
     params={'style':'comic-outline','color':'#4ADE80','ratio':'9:16'}
-    headers={'Origin':'app://clipper'}
+    headers={'Origin':'app://clipper','X-CLIPEX-Native-AI-Token':'a'*64}
     cookies={api.COOKIE:'fixture'}
     assert c.get(path, params=params, headers=headers).status_code==401
-    assert c.get(path, params=params, headers={'Origin':'https://example.invalid'}, cookies=cookies).status_code==403
+    assert c.get(path, params=params, cookies=cookies).status_code==403
+    assert c.get(path, params=params, headers={'Origin':'app://clipper'}, cookies=cookies).status_code==403
+    assert c.get(path, params=params, headers={**headers,'X-CLIPEX-Native-AI-Token':'b'*64}, cookies=cookies).status_code==403
+    assert c.get(path, params=params, headers={**headers,'Origin':'http://127.0.0.1:17845'}, cookies=cookies).status_code==403
+    assert c.get(path, params=params, headers={**headers,'Origin':'https://example.invalid'}, cookies=cookies).status_code==403
+    assert captured==[]
     assert c.get(path, params=params, headers={**headers, 'x-forwarded-for':'192.0.2.1'},cookies=cookies).status_code==403
     assert c.get(path, params={**params,'style':'none'},headers=headers,cookies=cookies).status_code==422
     assert c.get(path, params={**params,'color':'invalid'},headers=headers,cookies=cookies).status_code==422

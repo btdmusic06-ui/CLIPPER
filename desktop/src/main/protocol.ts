@@ -5,7 +5,7 @@ import { existsSync, statSync } from 'node:fs';
 import { enginePort } from './paths';
 import { forwardProxyResponse, privateApiResponse, proxyCancellation, type ProxyCancellation } from './proxyResponse';
 import { logger } from './log';
-import { nativeAiToken, NATIVE_AI_HEADER } from './nativeAi';
+import { attachNativeAiHeader } from './nativeAi';
 
 const API_PREFIXES = ['/auth', '/projects', '/api', '/health', '/publishing'];
 
@@ -97,10 +97,8 @@ export async function installAppProtocol(rendererRoot: string): Promise<void> {
       const target = `${engineUrl()}${pathname}${url.search}`;
       const headers = new Headers(request.headers);
       headers.delete('host');
-      // Only our local protocol handler adds the nonce to BYOK and local soundtrack routes.
-      headers.delete(NATIVE_AI_HEADER);
-      const nativeCloud = pathname === '/api/native/cloud-ai' || pathname.startsWith('/api/native/cloud-ai/') || pathname === '/api/native/faceless/soundtrack-jobs';
-      if (nativeCloud && url.hostname === 'clipper') headers.set(NATIVE_AI_HEADER, nativeAiToken);
+      // Only the trusted app proxy adds the nonce for explicit protected paths.
+      const nativeCloud = attachNativeAiHeader(headers, pathname, url.host);
       headers.set('origin', 'app://clipper');
       // Chromium net.fetch has its own HTTP cache. Renderer cache modes alone cannot
       // protect a private URL shared by two accounts on the same computer.

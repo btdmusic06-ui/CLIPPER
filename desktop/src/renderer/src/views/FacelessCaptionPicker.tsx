@@ -26,12 +26,14 @@ export function FacelessCaptionPicker({ options, enabled, style, color, ratio, n
     return out;
   }, [options.caption_styles, options.caption_style_details]);
 
+  const localPreview = nativePreview && typeof window !== 'undefined' && window.location.protocol === 'app:' && window.location.host === 'clipper';
   const [sample, setSample] = useState('');
   const [status, setStatus] = useState('');
   useEffect(() => { setSample(''); setStatus(''); }, [style, color, ratio, enabled]);
   const selected = options.caption_style_details?.find(item => item.id === style);
   const title = selected?.label || labelFor(style);
   const preview = () => {
+    if (!localPreview) return;
     const query = new URLSearchParams({ style, color: color.toUpperCase(), ratio });
     const path = '/api/native/faceless-caption-preview?' + query.toString();
     if (sample === path) return;
@@ -72,7 +74,7 @@ export function FacelessCaptionPicker({ options, enabled, style, color, ratio, n
         <div className="rounded-xl border border-white/10 bg-layer-2 p-3 space-y-3">
           <h4 className="text-xs font-medium text-zinc-100">{title}</h4>
           {selected?.description && <p className="fd-status">{selected.description}</p>}
-          {enabled && nativePreview && <button type="button" onClick={preview}
+          {enabled && localPreview && <button type="button" onClick={preview}
               className="rounded-lg border border-white/15 bg-layer-3 px-3 py-2 text-xs font-medium text-zinc-100 hover:border-white/35">
             Preview selected style
           </button>}
@@ -82,7 +84,7 @@ export function FacelessCaptionPicker({ options, enabled, style, color, ratio, n
               onLoad={() => setStatus('Sample uses the same local ASS render as your export.')}
               onError={() => { setSample(''); setStatus('Local preview unavailable. Check your local engine and try again.'); }} />}
           {status && <p role="status" className="fd-status">{status}</p>}
-          <p className="fd-status">{nativePreview ? 'Preview uses fixed sample words, your selected aspect ratio and accent; no footage or audio uploaded.' : 'Burn-in caption styles apply to local video renders.'}</p>
+          <p className="fd-status">{localPreview ? 'Preview uses fixed sample words, your selected aspect ratio and accent; no footage or audio uploaded.' : 'Burn-in caption styles apply to local video renders.'}</p>
         </div>
       </div>
     </div>
