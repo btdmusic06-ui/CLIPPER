@@ -85,11 +85,27 @@ def state(id, status, error=None):
         c.execute('UPDATE jobs SET status=?,error=? WHERE id=?', (status, error, id))
 
 
+_NATIVE_FACELESS_METHODS = {
+    '/api/native/faceless/soundtrack-jobs': 'POST',
+    '/api/native/faceless-caption-preview': 'GET',
+}
+
+
 @app.middleware('http')
 async def same_origin(request: Request, call_next):
-    if request.url.path in ('/api/native/faceless/soundtrack-jobs','/api/native/faceless-caption-preview'):
+    if request.url.path in _NATIVE_FACELESS_METHODS:
         # Reject public/proxied requests before any gateway body buffering.
         try:
+            if request.method == 'OPTIONS':
+                # Chromium performs a credentialless preflight before sending
+                # the trusted native header. This exact, read-free exception
+                # only negotiates CORS; never authorize or parse an actual job.
+                _require_native_faceless_preflight(request)
+                response = await call_next(request)
+                response.headers['Cache-Control'] = 'private, no-store'
+                response.headers['Vary'] = 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers'
+                response.headers['Access-Control-Allow-Methods'] = _NATIVE_FACELESS_METHODS[request.url.path]
+                return gateway_security.apply_security_headers(response)
             _require_native_faceless(request)
             length=request.headers.get('content-length') if request.url.path=='/api/native/faceless/soundtrack-jobs' else None
             if length is not None and (not length.isascii() or not length.isdecimal()):
@@ -3400,22 +3416,49 @@ class LocalSoundtrackJobRequest(FacelessJobRequest):
     soundtrack_ducking: bool = Field(default=True,strict=True)
 
 
-def _require_native_faceless(request: Request):
-    # Both protected Faceless operations belong to the desktop protocol only.
-    # A same-origin HTTP browser, cookie, or caller-supplied Origin is not a
-    # native bridge: require the actual per-launch credential on exact routes.
+def _require_native_faceless_transport(request: Request):
+    # Shared context validation. Even preflight requires the exact app origin,
+    # installed local engine, trusted loopback host/client and no gateway.
     if (not provider_routes.native_enabled() or
             os.environ.get('CLIPPER_REQUIRE_GATEWAY_HMAC','0').strip().lower() in ('1','true','yes')):
         raise HTTPException(404,'Use this Faceless feature inside your local CLIPEX app.')
     if (not request.client or request.client.host not in ('127.0.0.1','::1')
             or request.url.hostname not in ('127.0.0.1','localhost','::1')
             or any(request.headers.get(name) for name in ('forwarded','x-forwarded-for','x-forwarded-host','x-forwarded-proto','cf-connecting-ip','authorization','x-clipper-upload-token'))
-            or any(len(request.headers.getlist(name))>1 for name in ('origin','host','x-clipex-native-ai-token'))):
+            or any(len(request.headers.getlist(name))>1 for name in ('origin','host','x-clipex-native-ai-token'))
+            or request.headers.get('origin')!='app://clipper'
+            or not re.fullmatch(r'[0-9a-f]{64}',_NATIVE_CLOUD_TOKEN)):
         raise HTTPException(403,'Use this Faceless feature inside your local CLIPEX app.')
+
+
+def _require_native_faceless_preflight(request: Request):
+    _require_native_faceless_transport(request)
+    expected = _NATIVE_FACELESS_METHODS.get(request.url.path)
+    # Chromium supplies the requested header NAMES, not the credentials.
+    # Limit negotiation to the single expected method and harmless proxy
+    # headers, with no cookie, actual nonce, transfer framing or body.
+    names = request.headers.get('access-control-request-headers','')
+    requested = [name.strip().lower() for name in names.split(',')]
+    permitted = {'x-clipex-native-ai-token','cache-control','pragma','content-type','accept','accept-language','content-language'}
+    if (request.method!='OPTIONS' or expected is None
+            or len(request.headers.getlist('access-control-request-method'))!=1
+            or len(request.headers.getlist('access-control-request-headers'))!=1
+            or request.headers.get('access-control-request-method')!=expected
+            or not names or len(names)>512 or len(requested)!=len(set(requested))
+            or 'x-clipex-native-ai-token' not in requested or not set(requested)<=permitted
+            or 'cookie' in request.headers or 'x-clipex-native-ai-token' in request.headers
+            or 'transfer-encoding' in request.headers
+            or len(request.headers.getlist('content-length'))>1
+            or request.headers.get('content-length','0')!='0'):
+        raise HTTPException(403,'Invalid local Faceless preflight.')
+
+
+def _require_native_faceless(request: Request):
+    # A same-origin HTTP browser, cookie, or caller-supplied Origin is not a
+    # native bridge. Every actual request requires the per-launch credential.
+    _require_native_faceless_transport(request)
     supplied=request.headers.get('x-clipex-native-ai-token','')
-    if (request.headers.get('origin')!='app://clipper'
-            or not re.fullmatch(r'[0-9a-f]{64}',_NATIVE_CLOUD_TOKEN)
-            or not re.fullmatch(r'[0-9a-f]{64}',supplied)
+    if (not re.fullmatch(r'[0-9a-f]{64}',supplied)
             or not hmac.compare_digest(_NATIVE_CLOUD_TOKEN,supplied)):
         raise HTTPException(403,'Open this Faceless feature inside your local Windows app.')
 

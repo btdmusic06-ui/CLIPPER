@@ -98,6 +98,47 @@ def test_preview_is_native_loopback_session_only_and_rejects_bad_options(tmp_pat
     assert c.get(path, params=params, headers=headers,cookies=cookies).status_code==404
 
 
+def test_exact_native_faceless_preflight_is_credentialless_and_never_authenticates(tmp_path, monkeypatch):
+    monkeypatch.setenv('CLIPEX_NATIVE_AI_SETTINGS','1')
+    monkeypatch.delenv('CLIPPER_REQUIRE_GATEWAY_HMAC',raising=False)
+    monkeypatch.setattr(api,'_NATIVE_CLOUD_TOKEN','a'*64)
+    monkeypatch.setattr(api,'ROOT',tmp_path)
+    def never(*args,**kwargs):
+        raise AssertionError('Preflight or unauthorized request must not read account, upload or render')
+    monkeypatch.setattr(api.accounts,'session_account',never)
+    monkeypatch.setattr(cp,'preview_gif',never)
+    monkeypatch.setattr(api.faceless_soundtrack,'read_form',never)
+    c=TestClient(api.app,base_url='http://127.0.0.1:17845',client=('127.0.0.1',12345))
+    remote=TestClient(api.app,base_url='http://127.0.0.1:17845',client=('192.0.2.20',12345))
+    for path,method in [('/api/native/faceless-caption-preview','GET'),('/api/native/faceless/soundtrack-jobs','POST')]:
+        h={'Origin':'app://clipper','Access-Control-Request-Method':method,
+           'Access-Control-Request-Headers':'cache-control, pragma, x-clipex-native-ai-token'+(', content-type' if method=='POST' else '')}
+        r=c.options(path,headers=h)
+        assert r.status_code==200,r.text
+        assert r.text=='OK'
+        assert r.headers.get('access-control-allow-origin')=='app://clipper'
+        assert r.headers.get('access-control-allow-methods')==method
+        assert 'x-clipex-native-ai-token' in r.headers.get('access-control-allow-headers','').lower()
+        assert 'no-store' in r.headers.get('cache-control','')
+        assert c.options(path).status_code==403
+        assert c.options(path,headers={**h,'Origin':'http://127.0.0.1:17845'}).status_code==403
+        assert c.options(path,headers={**h,'Origin':'https://example.invalid'}).status_code==403
+        assert c.options(path,headers={**h,'Access-Control-Request-Method':'DELETE'}).status_code==403
+        assert c.options(path,headers={**h,'Access-Control-Request-Headers':'pragma'}).status_code==403
+        assert c.options(path,headers={**h,'Access-Control-Request-Headers':'x-clipex-native-ai-token, authorization'}).status_code==403
+        assert c.options(path,headers={**h,'Access-Control-Request-Headers':'x-clipex-native-ai-token,x-clipex-native-ai-token'}).status_code==403
+        assert c.options(path,headers={**h,'X-Forwarded-For':'192.0.2.1'}).status_code==403
+        assert c.options(path,headers={**h,'Cookie':'irrelevant=fixture'}).status_code==403
+        assert c.options(path,headers={**h,'X-CLIPEX-Native-AI-Token':'a'*64}).status_code==403
+        assert c.request('OPTIONS',path,headers=h,content=b'x').status_code==403
+        assert remote.options(path,headers=h).status_code==403
+        # A successful negotiation cannot authorize the subsequent request.
+        assert c.request(method,path,headers={'Origin':'app://clipper'},cookies={api.COOKIE:'fixture'}).status_code==403
+    monkeypatch.setenv('CLIPEX_NATIVE_AI_SETTINGS','0')
+    assert c.options('/api/native/faceless-caption-preview',headers={
+        'Origin':'app://clipper','Access-Control-Request-Method':'GET','Access-Control-Request-Headers':'x-clipex-native-ai-token'}).status_code==404
+
+
 def test_actual_ffmpeg_h264_styles_decode_to_distinct_frames_and_gif(tmp_path):
     ff = media_env.ffmpeg_bin()
     width, height = 1080,1920
