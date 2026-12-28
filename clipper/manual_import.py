@@ -111,7 +111,8 @@ def prepare(project: Path, probe: dict, reason: str, caption_mode: str) -> tuple
     if end < 0.5:
         raise RuntimeError('Editable preview is too short.')
     title = 'Original video — manual edit' if not limited else 'First 120 seconds — manual edit'
-    message = ('No audio track detected.' if reason == 'no_audio' else
+    message = ('Speech analysis was skipped in AI settings.' if reason == 'manual_preference' else
+               'No audio track detected.' if reason == 'no_audio' else
                'No speech detected in the source audio.')
     ratio = rendered['width'] / rendered['height']
     choices = {'9:16': 9/16, '1:1': 1.0, '16:9': 16/9, '4:5': 4/5}

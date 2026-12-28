@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from clipper import media_env
 from clipper import ingestion, manual_import, editor_assets, editor_media
-from clipper import vision
+from clipper import vision, provider_routes
 from clipper import faceless
 from clipper import caption_translate, creative_video, cutout, script_writer, trends, video_tools, voice_studio
 from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, social, social_api, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
@@ -739,7 +739,8 @@ def _complete_manual_import(id, qid, source_probe, transcription_meta, req_data,
     if queue_worker.is_canceled(qdb, qid):
         state(id, 'canceled', 'Canceled by user')
         return
-    reason = 'no_audio' if source_probe.get('has_audio') is False else 'no_speech'
+    reason = ('manual_preference' if transcription_meta.get('engine') == 'manual_by_choice'
+              else 'no_audio' if source_probe.get('has_audio') is False else 'no_speech')
     queue_worker.update_progress(qdb, qid, progress_pct=55, step='manual_editing',
                                  message='Preparing original footage for manual editing without automatic captions')
     t0 = time.perf_counter()
@@ -749,7 +750,7 @@ def _complete_manual_import(id, qid, source_probe, transcription_meta, req_data,
         return
     timings['manual_preview_s'] = round(time.perf_counter() - t0, 3)
     timings['total_s'] = round(time.perf_counter() - started, 3)
-    transcription_meta = {**transcription_meta, 'word_count': 0, 'speech_detected': False,
+    transcription_meta = {**transcription_meta, 'word_count': 0, 'speech_detected': None if reason == 'manual_preference' else False,
                           'reason': reason}
     if req_data.get('auto_edit'):
         manual_info['auto_edit_skipped'] = True
@@ -801,8 +802,11 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
                 timings['download_s'] = round(time.perf_counter() - t_dl, 3)
         source_probe = manual_import.valid_source(p / 'source.mp4')
         transcription_meta = {'engine': 'provided'}
+        native_routes = provider_routes.read(qdb, _owner_of(id)) if provider_routes.native_enabled() else None
         if words is None:
-            if req_data.get('manual_no_speech_recovery'):
+            if native_routes and native_routes['captions'] == 'manual':
+                words, transcription_meta = [], {'engine': 'manual_by_choice'}
+            elif req_data.get('manual_no_speech_recovery'):
                 # Existing failed project was explicitly retried from its saved, valid source.
                 words, transcription_meta = [], {'engine': 'manual_recovery'}
             elif source_probe.get('has_audio') is False:
@@ -857,9 +861,11 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         if 0 < total_span < min_d:
             min_d = max(1.0, round(total_span * 0.5, 2))
 
-        semantic = os.environ.get('CLIPPER_SEMANTIC') == '1' and bool(query)
+        # Semantic embedding selection is an operator feature, never an implicit desktop provider.
+        use_reasoning = (native_routes['highlights'] == 'ollama') if native_routes else os.environ.get('CLIPPER_OLLAMA') == '1'
+        semantic = native_routes is None and os.environ.get('CLIPPER_SEMANTIC') == '1' and bool(query)
         clips = []
-        if os.environ.get('CLIPPER_OLLAMA') == '1':
+        if use_reasoning:
             queue_worker.update_progress(qdb, qid, progress_pct=42, step='picking_moments', message='AI is choosing the best moments')
             clips = pick_moments(words, query=query, min_duration=min_d, max_duration=max_d)
             rank(clips, query)  # adds relevance fields; the AI order is kept
@@ -876,7 +882,7 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         timings['pick_s'] = round(time.perf_counter() - t_pick, 3)
         if not clips:
             raise ValueError('No eligible clips')
-        if os.environ.get('CLIPPER_OLLAMA') == '1':
+        if use_reasoning:
             queue_worker.update_progress(qdb, qid, progress_pct=50, step='titling_clips', message='AI is writing clip titles')
             t_titles = time.perf_counter()
             suggest_titles(clips)
@@ -1099,6 +1105,32 @@ def _sanitize_capabilities_for_public(caps: dict) -> dict:
     if isinstance(caps.get('render_engines'), dict):
         out['render_engines'] = render_engines.sanitize_render_engines_for_public(caps['render_engines'])
     return out
+
+
+def _native_settings_owner(request: Request):
+    if not provider_routes.native_enabled():
+        raise HTTPException(404, 'Desktop settings only')
+    if request.headers.get('origin') != 'app://clipper' or request.headers.get('authorization'):
+        raise HTTPException(403, 'Use AI settings inside the desktop app')
+    token = request.cookies.get(COOKIE)
+    account = accounts.session_account(db_path(), token) if token else None
+    if not account:
+        raise HTTPException(401, 'Sign in to your local workspace first')
+    return account['id']
+
+
+@app.get('/api/native/ai-settings')
+def read_native_ai_settings(owner=Depends(_native_settings_owner)):
+    return JSONResponse({'routes': provider_routes.read(db_path(), owner), 'social': provider_routes.social_summary(db_path(), owner)}, headers={'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Origin'})
+
+
+@app.put('/api/native/ai-settings')
+def save_native_ai_settings(body: dict, owner=Depends(_native_settings_owner)):
+    try:
+        routes = provider_routes.save(db_path(), owner, body)
+    except ValueError:
+        raise HTTPException(422, 'Only the listed on-device routes are supported')
+    return JSONResponse(routes, headers={'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Origin'})
 
 
 @app.get('/api/capabilities')

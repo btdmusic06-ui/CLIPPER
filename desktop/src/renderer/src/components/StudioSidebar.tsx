@@ -2,6 +2,7 @@ import { isFreeMode } from '../lib/freeMode';
 import { useEffect, useState } from 'react';
 import {
   ArrowLeftToLine,
+  SlidersHorizontal,
   Captions,
   Eraser,
   MonitorPlay,
@@ -48,6 +49,7 @@ export type StudioView =
   | 'assets'
   | 'effects'
   | 'calendar'
+  | 'aiSettings'
   | 'analytics'
   | 'socials'
   | 'labs'
@@ -198,6 +200,7 @@ export function StudioSidebar({
         { id: 'creative', label: 'Creative Studio', icon: Layers, targetView: 'creative', dot: true },
         { id: 'faceless', label: 'Faceless video', icon: Clapperboard, targetView: 'faceless' },
         { id: 'brand', label: 'Brand kit', icon: Layers, targetView: 'brand', crown: true, dot: true },
+        ...(desktopBridge ? [{id:'aiSettings', label:'AI settings', icon:SlidersHorizontal, targetView:'aiSettings' as const}] : []),
         { id: 'assets', label: 'Asset library', icon: Library, targetView: 'assets' },
       ],
     },

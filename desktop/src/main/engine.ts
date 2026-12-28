@@ -109,6 +109,9 @@ export class EngineSupervisor {
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       CLIPPER_DATA: process.env.CLIPPER_DATA || dataRoot(),
+      CLIPEX_NATIVE_AI_SETTINGS: '1',
+      CLIPPER_NO_REMOTE_AI: '1',
+      CLIPPER_OLLAMA_URL: 'http://127.0.0.1:11434',
       CLIPPER_ORIGIN: 'app://clipper',
       CLIPPER_CORS_ORIGINS: 'app://clipper,http://127.0.0.1:5273,http://localhost:5273',
     };
