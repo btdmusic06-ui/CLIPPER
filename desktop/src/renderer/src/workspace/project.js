@@ -98,6 +98,19 @@ const assertOwner = (session, account) => {
   if (!session?.authenticated || !/^[a-f0-9]{64}$/.test(owner || '') || owner !== account?.creative_owner_id) throw sessionChanged();
   return owner;
 };
+// Verify an identity on each side of the private requests. A network
+// failure or deadline is also an unverified identity, not permission to
+// retain an old title or draft in the opening panel.
+async function verifyOpeningOwner(signal, account) {
+  try {
+    const current = await stage(signal, 6000, 'Cannot verify the current account.', s => api.getSession(s));
+    signal.throwIfAborted();
+    return assertOwner(current, account);
+  } catch {
+    signal.throwIfAborted();
+    throw sessionChanged();
+  }
+}
 const durationForOpening = p => {
   const total = p.clips.reduce((n, c) => n + length(c), 0);
   return total || Math.max(0, ...p.layers.map(finish));
@@ -105,11 +118,12 @@ const durationForOpening = p => {
 export async function openProject(props, signal, urls, onOpening = () => {}) {
   const { projectId: pid, index, caps, account } = props;
   if (!safeId(pid) || !Number.isInteger(index) || index < 1) throw Error('Unknown project or clip.');
-  const [project, clips, auth] = await stage(signal, 10000, 'Could not load clip details. Check the local engine and retry.', s => Promise.all([
-    api.getProject(pid, s), api.getClips(pid, s), api.getSession(s),
+  const owner = await verifyOpeningOwner(signal, account);
+  const [project, clips] = await stage(signal, 10000, 'Could not load clip details. Check the local engine and retry.', s => Promise.all([
+    api.getProject(pid, s), api.getClips(pid, s),
   ]));
+  await verifyOpeningOwner(signal, account);
   signal.throwIfAborted();
-  const owner = assertOwner(auth, account);
   if (project?.id !== pid) throw Error('This project is not available. Return to clips.');
   const source = clips[index - 1];
   if (!source || !Number.isFinite(source.start) || !Number.isFinite(source.end) || source.start < 0 || source.end <= source.start)
@@ -128,8 +142,11 @@ export async function openProject(props, signal, urls, onOpening = () => {}) {
   const previewTask = sourceMeta(original).catch(() => null);
   const optional = (work, ms = 5000) => stage(signal, ms, 'Optional project details timed out.', work).catch(() => []);
   const priorTask = stage(signal, 9000, 'Could not read the saved draft. It is unchanged. Retry or return to clips.', () => readDraft(key))
-    .then(prior => {
+    .then(async prior => {
       const local = prior?.project;
+      // Do not display private IndexedDB fields if the account changed while
+      // its draft/files were loading.
+      if (local) await verifyOpeningOwner(signal, account);
       const seconds = local && durationForOpening(local);
       publish({ draft: local ? { name: local.name || name, segments: local.clips.map(c => length(c)), layers: local.layers.length, seconds } : null,
         phase: 'Checking the original video' });
@@ -168,19 +185,30 @@ export async function openProject(props, signal, urls, onOpening = () => {}) {
   // waiting on optional clean-source processing.
   const needsClean = !preview || Math.abs(preview.duration - sourceDuration) > 0.23 || captionsNeedClean;
   const wantClean = local ? prior.clean : needsClean;
+  if (wantClean && !cleanSupported)
+    throw Error('The local engine could not verify a clean editing source. Reconnect to a supported engine and retry, or return to clips to use your original export. Your saved work is unchanged.');
   if (wantClean && cleanSupported) {
-    publish({ phase: 'Preparing the clean editing source', canUseOriginal: !!preview && !local && !props.restoreRevision,
-      useOriginal: () => skip.abort() });
+    const canUseOriginal = !!preview && !local && !props.restoreRevision;
+    publish({ phase: 'Preparing the clean editing source', canUseOriginal,
+      useOriginal: canUseOriginal ? () => skip.abort() : undefined });
     const result = await (cleanTask || prepareClean());
     signal.throwIfAborted();
     if (result.metadata && !skip.signal.aborted) {
+      // The clean proxy is the editable source clock, not a generic preview.
+      // Never restore trim offsets or captions against a different length.
+      if (Math.abs(result.metadata.duration - sourceDuration) > 0.23)
+        throw Error('The clean editing source length does not match the clip. Your saved work is unchanged. Retry or return to clips.');
       metadata = result.metadata;
       src = clean;
+    } else if (skip.signal.aborted && canUseOriginal) {
+      // A deliberate, verified original-export choice keeps baked captions
+      // and does not seed the source transcript onto a different clock.
+      metadata = preview;
     } else {
       if (prior?.clean) throw Error('The saved draft needs its original clean source. Your draft is unchanged. Retry when the engine is ready.');
-      // The original was verified independently; captions are kept baked in
-      // and the unaligned transcript is not seeded into it.
-      metadata = preview;
+      if (props.restoreRevision) throw Error('The requested revision needs the verified clean source. Your revision is unchanged. Retry or return to clips.');
+      if (!preview) throw Error('Unable to load the clip. Retry or return to clips. Your saved work is unchanged.');
+      throw Error('The clean editing source could not be prepared. Retry, or choose Edit original export instead while it is being prepared. Your clip is unchanged.');
     }
   }
   signal.throwIfAborted();
@@ -260,7 +288,7 @@ export async function openProject(props, signal, urls, onOpening = () => {}) {
   }
   // Recheck identity after source preparation; a logout/account switch may
   // have happened while the engine was rendering the proxy.
-  assertOwner(await stage(signal, 6000, 'Cannot verify the current account. Retry.', s => api.getSession(s)), account);
+  await verifyOpeningOwner(signal, account);
   signal.throwIfAborted();
   return {
     pid,

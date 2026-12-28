@@ -417,6 +417,7 @@ export function App(host) {
       })
       .catch((e) => {
         if (!signal.aborted) {
+          controller.abort();
           for (const url of urls) URL.revokeObjectURL(url);
           urls.clear();
           if (e.code === 'SESSION_CHANGED') setOpening(null);
