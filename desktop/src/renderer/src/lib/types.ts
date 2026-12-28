@@ -820,6 +820,7 @@ export interface FacelessVisualMode {
 
 export interface FacelessOptions {
   available: boolean;
+  soundtrack_import_available?: boolean;
   tts_primary: string | null;
   tts_fallback: string | null;
   neural_voice?: { available: boolean; reason: string; timing: 'estimated' | 'whisper-if-matched';
@@ -855,6 +856,10 @@ export interface FacelessJob {
   highlight_color: string;
   aspect_ratio: '9:16' | '16:9' | '1:1';
   ambient_music: boolean;
+  soundtrack_imported?: boolean;
+  soundtrack_volume?: number;
+  soundtrack_ducking?: boolean;
+  soundtrack_duration?: number | null;
   visual_mode?: FacelessVisualModeId;
   visual_engine?: string | null;
   render_engine?: RenderEngineId;

@@ -893,6 +893,27 @@ export async function createFacelessJob(payload: {
   return jsonRequest('/api/faceless/jobs', 'POST', payload);
 }
 
+/** Local-only soundtrack request. Never use request(FormData), which can
+ * choose a remote DIRECT_API_URL for ordinary website media uploads. */
+export async function createFacelessSoundtrackJob(
+  story: Parameters<typeof createFacelessJob>[0],
+  track: File, rights: boolean, volume: number, ducking: boolean, photos: File[] = [],
+): Promise<FacelessJob> {
+  const local = typeof window !== 'undefined' && (
+    (window.location.protocol === 'app:' && window.location.hostname === 'clipper') ||
+    (window.location.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(window.location.hostname))
+  );
+  if (!local) throw new ApiError(403, 'Import soundtracks on your own local CLIPEX engine.');
+  if (!rights) throw new ApiError(422, 'Confirm that you own or have permission to use this soundtrack.');
+  const data = new FormData();
+  data.append('story', JSON.stringify({ ...story, soundtrack_rights: rights, soundtrack_volume: volume, soundtrack_ducking: ducking }));
+  data.append('soundtrack', track);
+  photos.forEach(photo => data.append('photos', photo));
+  const result = await fetch('/api/native/faceless/soundtrack-jobs', { method:'POST', body:data, credentials:'include', redirect:'error' });
+  if (!result.ok) throw new ApiError(result.status, await parseError(result));
+  return result.json() as Promise<FacelessJob>;
+}
+
 export async function getFacelessJob(jobId: string): Promise<FacelessJob> {
   return request("/api/faceless/jobs/" + encodeURIComponent(jobId));
 }

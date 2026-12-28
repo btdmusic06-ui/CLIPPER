@@ -12,13 +12,13 @@ from typing import Literal
 from concurrent.futures import ThreadPoolExecutor
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request, Response, Depends
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 from starlette.concurrency import run_in_threadpool
 
 from clipper import media_env
 from clipper import ingestion, manual_import, editor_assets, editor_media
 from clipper import cloud_script, vision, provider_routes
-from clipper import faceless, faceless_desk
+from clipper import faceless, faceless_desk, faceless_soundtrack
 from clipper import caption_translate, creative_video, cutout, script_writer, trends, video_tools, voice_studio
 from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, social, social_api, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
 from clipper.engine import candidates
@@ -87,6 +87,17 @@ def state(id, status, error=None):
 
 @app.middleware('http')
 async def same_origin(request: Request, call_next):
+    if request.url.path == '/api/native/faceless/soundtrack-jobs':
+        # Reject public/proxied requests before any gateway body buffering.
+        try:
+            _require_local_soundtrack(request)
+            length=request.headers.get('content-length')
+            if length is not None and (not length.isascii() or not length.isdecimal()):
+                raise HTTPException(400,'Invalid upload length.')
+            if length is not None and int(length)>faceless_soundtrack.MAX_TOTAL_BYTES:
+                raise HTTPException(413,'Soundtrack and pictures exceed the local upload limit.')
+        except HTTPException as exc:
+            return JSONResponse({'detail':exc.detail},status_code=exc.status_code,headers={'Cache-Control':'private, no-store'})
     if request.method == 'POST' and re.fullmatch(r'/projects/[a-f0-9]{32}/editor-assets', request.url.path):
         length = request.headers.get('content-length')
         if length is not None:
@@ -1688,6 +1699,11 @@ def recover_interrupted():
         creative_video.cleanup_expired(qdb, ROOT, default_days=max(1, int(os.environ.get('CLIPPER_RETENTION_DAYS') or 90)))
     except Exception:
         pass
+    if provider_routes.native_enabled():
+        try:
+            faceless.recover_soundtrack_inputs(qdb, ROOT)
+        except Exception:
+            logging.getLogger('uvicorn.error').warning('Could not complete local soundtrack input recovery')
     recovered_set: set[str] = set()
     try:
         def _resubmit(item: dict):
@@ -3377,6 +3393,101 @@ class FacelessJobRequest(BaseModel):
     visual_anchor: str = Field(default='', max_length=220)
 
 
+class LocalSoundtrackJobRequest(FacelessJobRequest):
+    model_config=ConfigDict(extra='forbid')
+    soundtrack_rights: bool = Field(strict=True)
+    soundtrack_volume: int = Field(default=20,ge=0,le=100,strict=True)
+    soundtrack_ducking: bool = Field(default=True,strict=True)
+
+
+def _require_local_soundtrack(request: Request):
+    hosts=('127.0.0.1','localhost','::1')
+    origin=request.headers.get('origin','')
+    # Installer-only, same-origin local UI. Never accept a public gateway, key
+    # or delegated upload token. Electron has its private per-launch proof.
+    if (not provider_routes.native_enabled() or
+            os.environ.get('CLIPPER_REQUIRE_GATEWAY_HMAC','0').strip().lower() in ('1','true','yes')):
+        raise HTTPException(404,'Soundtrack import is available on your local CLIPEX engine.')
+    if (not request.client or request.client.host not in ('127.0.0.1','::1')
+            or request.url.hostname not in hosts
+            or any(request.headers.get(name) for name in ('forwarded','x-forwarded-for','x-forwarded-host','cf-connecting-ip','authorization','x-clipper-upload-token'))):
+        raise HTTPException(403,'Use soundtrack import on this computer, not a public connection.')
+    if origin=='app://clipper':
+        supplied=request.headers.get('x-clipex-native-ai-token','')
+        if (not re.fullmatch(r'[0-9a-f]{64}',_NATIVE_CLOUD_TOKEN)
+                or not re.fullmatch(r'[0-9a-f]{64}',supplied)
+                or not hmac.compare_digest(_NATIVE_CLOUD_TOKEN,supplied)):
+            raise HTTPException(403,'Open soundtrack import inside your local Windows app.')
+    elif origin != 'http://'+request.headers.get('host',''):
+        raise HTTPException(403,'Open soundtrack import in the local CLIPEX browser.')
+
+
+def _native_soundtrack_owner(request: Request):
+    _require_local_soundtrack(request)
+    token=request.cookies.get(COOKIE)
+    account=accounts.session_account(db_path(),token) if token else None
+    if not account:
+        raise HTTPException(401,'Sign in to your local workspace first.')
+    return account['id']
+
+
+@app.post('/api/native/faceless/soundtrack-jobs', status_code=202)
+async def api_faceless_soundtrack_job(request: Request, owner=Depends(_native_soundtrack_owner)):
+    # Manually parse after local authorization. The one globally bounded memory
+    # lane and stream counter prevent upload spooling or unbounded body parsing.
+    if not faceless_soundtrack.UPLOAD_LANE.acquire(blocking=False):
+        raise HTTPException(429,'Another soundtrack import is being prepared. Try again.')
+    form=None
+    try:
+        form=await faceless_soundtrack.read_form(request)
+        from starlette.datastructures import UploadFile as FormFile
+        fields=form.multi_items()
+        if any(name not in ('story','soundtrack','photos') for name,_ in fields):
+            raise faceless_soundtrack.ImportRejected('Unexpected soundtrack input.')
+        stories=form.getlist('story');tracks=form.getlist('soundtrack');photos=form.getlist('photos')
+        if len(stories)!=1 or not isinstance(stories[0],str) or len(tracks)!=1 or not isinstance(tracks[0],FormFile):
+            raise faceless_soundtrack.ImportRejected('Choose exactly one soundtrack and a storyboard.')
+        try:
+            body=LocalSoundtrackJobRequest.model_validate_json(stories[0])
+        except ValueError:
+            raise faceless_soundtrack.ImportRejected('Invalid soundtrack or storyboard settings.') from None
+        if body.soundtrack_rights is not True:
+            raise faceless_soundtrack.ImportRejected('Confirm that you own or have permission to use this soundtrack.')
+        if body.visual_mode=='owned_stills':
+            if (not 1<=len(photos)<=6 or len(photos)!=len(body.scene_visuals) or body.engine!='ffmpeg'
+                    or any(not isinstance(f,FormFile) or not f.size or f.size>faceless_soundtrack.MAX_PHOTO_BYTES for f in photos)):
+                raise faceless_soundtrack.ImportRejected('Each storyboard shot needs one valid local picture.')
+        elif photos:
+            raise faceless_soundtrack.ImportRejected('Pictures are only used in My own pictures mode.')
+        def prepare_and_submit():
+            with faceless_soundtrack.scratch(ROOT) as folder:
+                normalized=faceless_soundtrack.normalize(tracks[0],folder)
+                images=[faceless_desk.normalized_still(f.file.read(faceless_soundtrack.MAX_PHOTO_BYTES+1)) for f in photos]
+                fields=body.model_dump(exclude={'soundtrack_rights'})
+                fields['ambient_music']=False
+                # Revalidate the cookie under the same lock used for account
+                # deletion: no stale authenticated request can queue after it.
+                with faceless_soundtrack.JOB_LOCK:
+                    if _native_soundtrack_owner(request)!=owner:
+                        raise HTTPException(409,'Your local workspace account changed. Try again.')
+                    return faceless.create_job(db_path(),ROOT,owner,**fields,
+                                               soundtrack=normalized,imported_images=images or None)
+        item=await run_in_threadpool(prepare_and_submit)
+        return JSONResponse(item,status_code=202,headers={'Cache-Control':'private, no-store','Vary':'Cookie, Origin'})
+    except faceless_soundtrack.UploadTooLarge as exc:
+        raise HTTPException(413,str(exc)) from None
+    except faceless_soundtrack.Busy as exc:
+        raise HTTPException(429,str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from None
+    finally:
+        try:
+            if form is not None:
+                await form.close()
+        finally:
+            faceless_soundtrack.UPLOAD_LANE.release()
+
+
 class ScriptDraftRequest(BaseModel):
     scene_count: int | None = Field(default=None, ge=3, le=6)
     description: str = Field(min_length=1, max_length=4000)
@@ -3597,7 +3708,10 @@ def api_faceless_media(
 
 @app.delete('/api/faceless/jobs/{job_id}')
 def api_faceless_delete(job_id: str, account: dict = Depends(current_account)):
-    ok = faceless.delete_job(db_path(), ROOT, job_id, account['id'])
+    try:
+        ok = faceless.delete_job(db_path(), ROOT, job_id, account['id'])
+    except faceless_soundtrack.Busy as exc:
+        raise HTTPException(409,str(exc)) from None
     if not ok:
         raise HTTPException(404, 'Faceless video job not found')
     return {'deleted': True, 'id': job_id}
@@ -3719,7 +3833,8 @@ def api_delete_account(body: DeleteAccountRequest, response: Response, account: 
     if not accounts.verify_by_id(db_path(), aid, body.password):
         raise HTTPException(401, 'Password confirmation failed')
     qdb = db_path()
-    with creative_video.account_deletion(qdb, ROOT, aid):
+    with faceless.soundtrack_account_deletion(qdb, ROOT, aid) as purge_soundtrack, creative_video.account_deletion(qdb, ROOT, aid):
+        purge_soundtrack()
         social.forget_owner(qdb, aid)
         cloud_script.erase_owner(qdb, aid)
         with closing(db()) as c:

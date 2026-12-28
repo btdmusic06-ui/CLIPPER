@@ -97,9 +97,9 @@ export async function installAppProtocol(rendererRoot: string): Promise<void> {
       const target = `${engineUrl()}${pathname}${url.search}`;
       const headers = new Headers(request.headers);
       headers.delete('host');
-      // Only our local protocol handler adds the nonce, and only for the BYOK routes.
+      // Only our local protocol handler adds the nonce to BYOK and local soundtrack routes.
       headers.delete(NATIVE_AI_HEADER);
-      const nativeCloud = pathname === '/api/native/cloud-ai' || pathname.startsWith('/api/native/cloud-ai/');
+      const nativeCloud = pathname === '/api/native/cloud-ai' || pathname.startsWith('/api/native/cloud-ai/') || pathname === '/api/native/faceless/soundtrack-jobs';
       if (nativeCloud && url.hostname === 'clipper') headers.set(NATIVE_AI_HEADER, nativeAiToken);
       headers.set('origin', 'app://clipper');
       // Chromium net.fetch has its own HTTP cache. Renderer cache modes alone cannot

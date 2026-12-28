@@ -227,6 +227,14 @@ export function FacelessView({
   const [step, setStep] = useState<DeskStep>('Topic');
   const [count, setCount] = useState(4);
   const [pictures,setPictures]=useState<Record<number,File>>({});
+  const [soundtrack,setSoundtrack]=useState<File|null>(null);
+  const [soundtrackRights,setSoundtrackRights]=useState(false);
+  const [soundtrackVolume,setSoundtrackVolume]=useState(20);
+  const [soundtrackDucking,setSoundtrackDucking]=useState(true);
+  const [soundtrackPreview,setSoundtrackPreview]=useState('');
+  const [soundtrackPreviewError,setSoundtrackPreviewError]=useState('');
+  const soundtrackAudio=useRef<HTMLAudioElement|null>(null);
+  const soundtrackInput=useRef<HTMLInputElement|null>(null);
   const [pictureVisited,setPictureVisited]=useState(false);
   const [category, setCategory] = useState('Everyday');
   const [checked, setChecked] = useState(false);
@@ -251,6 +259,39 @@ export function FacelessView({
   const [visualAnchor, setVisualAnchor] = useState('');
   const [storyboard, setStoryboard] = useState<ScriptDraftScene[]>([]);
   const briefStarted = useRef(false);
+
+  const soundtrackLocal = typeof window !== 'undefined' && (
+    (window.location.protocol === 'app:' && window.location.hostname === 'clipper') ||
+    (window.location.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(window.location.hostname))
+  );
+  const soundtrackAvailable=Boolean(soundtrackLocal && options.soundtrack_import_available);
+  useEffect(()=>{
+    if(!soundtrack){setSoundtrackPreview('');return}
+    const url=URL.createObjectURL(soundtrack);
+    setSoundtrackPreview(url);setSoundtrackPreviewError('');
+    return ()=>{soundtrackAudio.current?.pause();URL.revokeObjectURL(url)};
+  },[soundtrack]);
+  useEffect(()=>{
+    if(soundtrackAudio.current)soundtrackAudio.current.volume=soundtrackVolume/100;
+  },[soundtrackVolume,soundtrackPreview]);
+  useEffect(()=>{
+    if(step!=='Music')soundtrackAudio.current?.pause();
+  },[step]);
+  function clearSoundtrack(){
+    soundtrackAudio.current?.pause();
+    setSoundtrack(null);setSoundtrackRights(false);setSoundtrackPreviewError('');
+    if(soundtrackInput.current)soundtrackInput.current.value='';
+  }
+  function chooseSoundtrack(file: File|null){
+    clearSoundtrack();
+    if(!file)return;
+    if(!soundtrackAvailable || !file.size || file.size>32*1024*1024 ||
+       !/\.(wav|mp3|m4a|aac|flac|ogg|opus)$/i.test(file.name)){
+      setError('Choose a local WAV, MP3, M4A, AAC, FLAC, OGG or Opus file up to 32 MiB.');
+      return;
+    }
+    setError('');setSoundtrack(file);
+  }
 
   const selectedJob = useMemo(
     () => jobs.find((j) => j.id === selectedId) ?? jobs[0] ?? null,
@@ -444,7 +485,10 @@ export function FacelessView({
         ...(visualAnchor.trim() ? { visual_anchor: visualAnchor.trim() } : {}),
       };
       let created:FacelessJob;
-      if(visualMode==='owned_stills'){
+      if(soundtrack){
+        const photos=visualMode==='owned_stills'?storyboard.map((_,i)=>pictures[i]!):[];
+        created=await api.createFacelessSoundtrackJob(params,soundtrack,soundtrackRights,soundtrackVolume,soundtrackDucking,photos);
+      }else if(visualMode==='owned_stills'){
         const data=new FormData();data.append('story',JSON.stringify(params));
         storyboard.forEach((_,i)=>data.append('photos',pictures[i]!));
         created=await api.request<FacelessJob>('/api/faceless/imported-jobs',{method:'POST',body:data});
@@ -508,6 +552,7 @@ export function FacelessView({
     finally{setCheckingVoices(false);}
   };
   const problems=[
+    ...(soundtrack&&(!soundtrackAvailable||!soundtrackRights)?['Confirm your local soundtrack rights in Music, or remove the track.']:[]),
     ...(offline?['Start the local CLIPEX engine to render.']:!checked?['Local engine capabilities have not been verified.']:[]),
     ...(!localVoices.some(v=>v.id===voice)?['Select an installed offline voice in Voice.']:[]),
     ...((script.trim()||hook.trim()).length<8?['Add a script of at least eight characters in Topic.']:[]),
@@ -1039,10 +1084,30 @@ export function FacelessView({
             color={highlightColor} ratio={aspectRatio} nativePreview={nativeCloud && !offline}
             onStyle={setCaptionStyle} onColor={setHighlightColor} />
 
-          </div><section hidden={step!=='Music'} className="fd-plan"><p className="fd-kicker">SOUNDTRACK</p><h2><Music2 className="mr-2 inline h-4 w-4"/>No added music</h2><p className="fd-status">This render has no background music. To add your own track, save the finished MP4, open it in the CLIPEX editor, then use Audio to import your file. No bundled songs or generated soundtrack are added.</p></section>
+          </div><section hidden={step!=='Music'} className="fd-plan">
+            <p className="fd-kicker">SOUNDTRACK</p>
+            <h2><Music2 className="mr-2 inline h-4 w-4"/>{soundtrack?'Your soundtrack':'No added music'}</h2>
+            <p className="fd-status">Use your own licensed audio file. It stays on this computer and is mixed into your video only when you render. No bundled, generated or downloaded songs.</p>
+            {!soundtrackAvailable?<p className="fd-status">Soundtrack import requires the installed local CLIPEX engine with FFmpeg.</p>:<>
+              <label className="mt-4 block text-sm font-medium text-zinc-100" htmlFor="faceless-soundtrack">Choose audio</label>
+              <input ref={soundtrackInput} id="faceless-soundtrack" type="file" accept=".wav,.mp3,.m4a,.aac,.flac,.ogg,.opus" disabled={submitting} onChange={e=>chooseSoundtrack(e.target.files?.[0]??null)} className="mt-2 block w-full text-sm text-zinc-200"/>
+              <p className="fd-status">Audio only · maximum 32 MiB and 10 minutes.</p>
+              {soundtrack&&<div className="mt-4 space-y-3">
+                <p className="break-all text-sm font-semibold text-zinc-100">{soundtrack.name} · {formatBytes(soundtrack.size)}</p>
+                {soundtrackPreview&&<audio key={soundtrackPreview} ref={soundtrackAudio} src={soundtrackPreview} controls preload="metadata" className="w-full" onError={()=>setSoundtrackPreviewError('This browser cannot preview the file. The local renderer will validate its audio before export.')}/>}
+                {soundtrackPreviewError&&<p role="status" className="fd-status">{soundtrackPreviewError}</p>}
+                <label className="block text-sm text-zinc-100" htmlFor="soundtrack-volume">Background volume: {soundtrackVolume}%</label>
+                <input id="soundtrack-volume" aria-label="Soundtrack volume" type="range" min={0} max={100} value={soundtrackVolume} disabled={submitting} onChange={e=>setSoundtrackVolume(Number(e.target.value))} className="w-full"/>
+                <label className="flex items-start gap-2 text-sm text-zinc-200"><input type="checkbox" checked={soundtrackDucking} disabled={submitting} onChange={e=>setSoundtrackDucking(e.target.checked)}/> Lower music when narration is speaking</label>
+                <p className="fd-status">Preview plays the original track at your chosen volume; ducking is applied during rendering. Longer tracks are trimmed; shorter ones end naturally without looping. The narration sets the video length.</p>
+                <label className="flex items-start gap-2 text-sm text-zinc-100"><input type="checkbox" checked={soundtrackRights} disabled={submitting} onChange={e=>setSoundtrackRights(e.target.checked)}/> I own this audio or have permission to use it in the video.</label>
+                <button type="button" className="rounded-lg border border-white/15 px-3 py-2 text-sm" disabled={submitting} onClick={clearSoundtrack}>Remove soundtrack</button>
+              </div>}
+            </>}
+          </section>
           <div hidden={step!=='Finish'}><div className="fd-plan"><p className="fd-kicker">LOCAL EXPORT</p><h2>Ready to render?</h2>
             {problems.length?<ul>{problems.map(v=><li key={v}>{v}</li>)}</ul>:<p className="fd-status">Your local tools are configured. Hardware availability is checked during rendering.</p>}
-            <p className="fd-status">{voice||'No voice selected'} · {aspectRatio} · {captionsEnabled ? captionStyle + ' captions' : 'No narration captions'} · no soundtrack</p></div>
+            <p className="fd-status">{voice||'No voice selected'} · {aspectRatio} · {captionsEnabled ? captionStyle + ' captions' : 'No narration captions'} · {soundtrack ? 'Imported soundtrack ('+soundtrackVolume+'%)' : 'No soundtrack'}</p></div>
           {error ? (
             <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-4 text-xs text-rose-200">
               {error}

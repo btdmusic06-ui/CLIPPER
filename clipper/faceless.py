@@ -28,14 +28,14 @@ import urllib.request
 import uuid
 import wave
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from PIL import Image, ImageOps
 
-from clipper import faceless_desk, faceless_kokoro, faceless_captions, branding, media_env, render_engines, watermark
+from clipper import faceless_desk, faceless_kokoro, faceless_captions, faceless_soundtrack, branding, media_env, render_engines, watermark
 from clipper.offline_worker_runtime import trusted_python, worker_env, PYTHON_FLAGS
 from clipper.faceless_themes import ADDITIONAL_THEMES
 
@@ -264,6 +264,12 @@ def init_db(db_path: Path | str) -> None:
             '''
         )
         cols = {row[1] for row in c.execute('PRAGMA table_info(faceless_jobs)').fetchall()}
+        for name, spec in (('soundtrack_imported','INTEGER NOT NULL DEFAULT 0'),
+                           ('soundtrack_volume','INTEGER NOT NULL DEFAULT 20'),
+                           ('soundtrack_ducking','INTEGER NOT NULL DEFAULT 1'),
+                           ('soundtrack_duration','REAL')):
+            if name not in cols:
+                c.execute(f'ALTER TABLE faceless_jobs ADD COLUMN {name} {spec}')
         if 'visual_mode' not in cols:
             c.execute("ALTER TABLE faceless_jobs ADD COLUMN visual_mode TEXT NOT NULL DEFAULT 'ai_scenes'")
         if 'visual_engine' not in cols:
@@ -284,6 +290,8 @@ def init_db(db_path: Path | str) -> None:
 def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
     d = dict(row)
     d['ambient_music'] = bool(d.get('ambient_music', 1))
+    d['soundtrack_imported'] = bool(d.get('soundtrack_imported', False))
+    d['soundtrack_ducking'] = bool(d.get('soundtrack_ducking', True))
     d['captions_enabled'] = normalize_caption_style(d.get('caption_style')) != NO_CAPTIONS_STYLE
     d['visual_mode'] = d.get('visual_mode') or 'ai_scenes'
     d['render_engine'] = d.get('render_engine') or 'ffmpeg'
@@ -343,6 +351,8 @@ def get_options() -> dict[str, Any]:
         'nvenc': bool(caps.get('nvenc', {}).get('available')),
         'visual_modes': visual_modes,
         'default_visual_mode': 'ai_scenes',
+        'soundtrack_import_available': bool(os.environ.get('CLIPEX_NATIVE_AI_SETTINGS')=='1'
+            and caps.get('ffmpeg',{}).get('available') and caps.get('ffprobe',{}).get('available')),
         'render_engines': reng_info,
         'render_templates': render_engines.list_render_templates(),
         'default_render_engine': render_engines.DEFAULT_ENGINE,
@@ -387,17 +397,52 @@ def get_job(db_path: Path | str, job_id: str, owner: str) -> dict[str, Any] | No
     return _row_to_dict(row) if row else None
 
 
-def delete_job(db_path: Path | str, data_root: Path, job_id: str, owner: str) -> bool:
+def delete_job(db_path: Path | str, data_root: Path, job_id: str, owner: str, *, _discard_unstarted: bool = False) -> bool:
     init_db(db_path)
-    with _DB_LOCK, closing(_connect(db_path)) as c, c:
+    with faceless_soundtrack.JOB_LOCK, _DB_LOCK, closing(_connect(db_path)) as c, c:
+        row=c.execute('SELECT status,soundtrack_imported FROM faceless_jobs WHERE id=? AND owner=?',(job_id,owner)).fetchone()
+        if not row:return False
+        if row['soundtrack_imported'] and row['status'] in ('queued','processing') and not _discard_unstarted:
+            raise faceless_soundtrack.Busy('Wait for your soundtrack video render to finish before deleting it.')
         cur = c.execute('DELETE FROM faceless_jobs WHERE id=? AND owner=?', (job_id, owner))
         deleted = cur.rowcount > 0
     if deleted:
-        job_dir = data_root / 'faceless' / job_id
+        job_dir = faceless_soundtrack._job_folder(data_root, job_id) if row['soundtrack_imported'] else data_root / 'faceless' / job_id
         if job_dir.is_dir():
             shutil.rmtree(job_dir, ignore_errors=True)
     return deleted
 
+
+@contextmanager
+def soundtrack_account_deletion(db_path: Path | str, root: Path, owner: str):
+    """Serialize soundtrack submission with deleting its owner's local account."""
+    init_db(db_path)
+    with faceless_soundtrack.JOB_LOCK:
+        with closing(_connect(db_path)) as c:
+            rows=c.execute('SELECT id,status FROM faceless_jobs WHERE owner=? AND soundtrack_imported=1',(owner,)).fetchall()
+        if any(row['status'] in ('queued','processing') for row in rows):
+            from fastapi import HTTPException
+            raise HTTPException(409,'Wait for your soundtrack video render to finish before deleting your account.')
+        def purge():
+            for row in rows:
+                folder=faceless_soundtrack._job_folder(root,row['id'])
+                if folder.is_dir():shutil.rmtree(folder)
+            with _DB_LOCK,closing(_connect(db_path)) as c,c:
+                c.execute('DELETE FROM faceless_jobs WHERE owner=? AND soundtrack_imported=1',(owner,))
+        yield purge
+
+
+def recover_soundtrack_inputs(db_path: Path | str, root: Path):
+    # Single local engine startup only; an interrupted render does not retain
+    # soundtrack input indefinitely or pretend a replacement track was used.
+    init_db(db_path)
+    with faceless_soundtrack.JOB_LOCK, _DB_LOCK, closing(_connect(db_path)) as c,c:
+        rows=c.execute('SELECT id,status FROM faceless_jobs WHERE soundtrack_imported=1').fetchall()
+        for row in rows:
+            faceless_soundtrack.remove_source(root,row['id'])
+            if row['status'] in ('queued','processing'):
+                c.execute("UPDATE faceless_jobs SET status='failed',stage='failed',progress=100,message='Render interrupted',error='Reimport your soundtrack and render again.',updated_at=? WHERE id=?",(time.time(),row['id']))
+    faceless_soundtrack.cleanup_stale_uploads(root)
 
 def resolve_job_media(
     db_path: Path | str,
@@ -1331,6 +1376,9 @@ def _compose_faceless_video(
     out_mp4: Path,
     job_dir: Path,
     use_nvenc: bool,
+    *,
+    soundtrack_volume: int = 20,
+    soundtrack_ducking: bool = False,
 ) -> str:
     """Stitch scene clips with 0.35s crossfades, readability gradient, ASS captions, and audio mix."""
     cmd = [ff, '-v', 'error', '-y']
@@ -1342,7 +1390,8 @@ def _compose_faceless_video(
     narr_idx = grad_idx + 1
     cmd += ['-i', str(narration_path.resolve())]
     amb_idx: int | None = None
-    if ambient_wav is not None and ambient_wav.is_file():
+    if ambient_wav is not None:
+        if not ambient_wav.is_file():raise RuntimeError('The selected soundtrack is missing. Reimport it.')
         amb_idx = narr_idx + 1
         cmd += ['-i', str(ambient_wav.resolve())]
 
@@ -1374,11 +1423,19 @@ def _compose_faceless_video(
         fc_parts.append(f'{v_chain}null[vout]')
 
     if amb_idx is not None:
-        fc_parts.append(
-            f'[{narr_idx}:a]aresample=48000,volume=1.0[va];'
-            f'[{amb_idx}:a]aresample=48000,volume=0.14[ba];'
-            f'[va][ba]amix=inputs=2:duration=first:dropout_transition=1.5[aout]'
-        )
+        if type(soundtrack_volume) is not int or not 0 <= soundtrack_volume <= 100:
+            raise ValueError('Choose a soundtrack volume from 0 to 100 percent.')
+        # Narration remains the timing master. Do not loop or silently replace
+        # music: longer audio is trimmed at export, shorter audio pads silence.
+        audio_format='aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=N/SR/TB'
+        fc_parts.append(f'[{narr_idx}:a]{audio_format}[voice]')
+        fc_parts.append(f'[{amb_idx}:a]{audio_format},volume={soundtrack_volume/100:.3f},apad[bed]')
+        if soundtrack_ducking:
+            fc_parts += ['[voice]asplit=2[main][key]',
+                         '[bed][key]sidechaincompress=threshold=0.025:ratio=8:attack=15:release=250[ducked]',
+                         '[main][ducked]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95:level=0:latency=1[aout]']
+        else:
+            fc_parts.append('[voice][bed]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95:level=0:latency=1[aout]')
         audio_map = '[aout]'
     else:
         audio_map = f'{narr_idx}:a'
@@ -1434,6 +1491,7 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
     t0 = time.perf_counter()
     job_dir = data_root / 'faceless' / job_id
     job_dir.mkdir(parents=True, exist_ok=True)
+    soundtrack_expected=False
     try:
         with closing(_connect(db_path)) as c:
             row = c.execute('SELECT * FROM faceless_jobs WHERE id=?', (job_id,)).fetchone()
@@ -1449,7 +1507,11 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
         highlight_color = job['highlight_color'].upper() if str(job['highlight_color']).upper() in HIGHLIGHT_COLORS else theme['accent_hex']
         aspect_ratio = job['aspect_ratio'] if job['aspect_ratio'] in ASPECT_RATIOS else '9:16'
         width, height = ASPECT_RATIOS[aspect_ratio]
-        ambient_music = bool(job['ambient_music'])
+        soundtrack_expected=bool(job.get('soundtrack_imported',False))
+        soundtrack_volume=int(job.get('soundtrack_volume',20))
+        soundtrack_ducking=bool(job.get('soundtrack_ducking',True)) and voice != 'local:captions'
+        # Fail before any voice or AI work if the selected local source was lost.
+        imported_track=faceless_soundtrack.source_path(data_root,job_id) if soundtrack_expected else None
         visual_mode = job.get('visual_mode') if job.get('visual_mode') in (_VISUAL_MODE_IDS | {'owned_stills'}) else 'ai_scenes'
         render_engine = render_engines.validate_engine(job.get('render_engine') or 'ffmpeg')
         render_template = str(job.get('render_template') or '').strip()
@@ -1506,10 +1568,8 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
         caps = media_env.capabilities()
         prefer_nvenc = bool(caps.get('nvenc', {}).get('available'))
 
-        ambient_wav: Path | None = None
-        if ambient_music:
-            ambient_wav = job_dir / 'ambient.wav'
-            _generate_ambient_bed(ambient_wav, duration_s)
+        ambient_wav: Path | None = imported_track
+        mix_options={'soundtrack_volume':soundtrack_volume,'soundtrack_ducking':soundtrack_ducking} if soundtrack_expected else {}
 
         ass_path: Path | None = None
         if captions_enabled:
@@ -1605,14 +1665,14 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
         try:
             encoder_used = _compose_faceless_video(
                 ff, scene_clips, width, height, narration_path, ambient_wav,
-                ass_path, grad_png, out_mp4, job_dir, use_nvenc=prefer_nvenc,
+                ass_path, grad_png, out_mp4, job_dir, use_nvenc=prefer_nvenc, **mix_options,
             )
         except Exception:
             if not prefer_nvenc:
                 raise
             encoder_used = _compose_faceless_video(
                 ff, scene_clips, width, height, narration_path, ambient_wav,
-                ass_path, grad_png, out_mp4, job_dir, use_nvenc=False,
+                ass_path, grad_png, out_mp4, job_dir, use_nvenc=False, **mix_options,
             )
 
         shutil.rmtree(clips_dir, ignore_errors=True)
@@ -1645,9 +1705,14 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
             'file_size': file_size,
             'elapsed_s': elapsed,
             'has_audio': bool(probe.get('has_audio', True)),
+            'soundtrack_imported':soundtrack_expected,
+            'soundtrack_volume':soundtrack_volume if soundtrack_expected else None,
+            'soundtrack_ducking':soundtrack_ducking if soundtrack_expected else False,
         }
         (job_dir / 'meta.json').write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding='utf-8')
 
+        if soundtrack_expected:
+            faceless_soundtrack.remove_source(data_root,job_id)
         _update_job(
             db_path, job_id,
             status='complete', stage='complete', progress=100,
@@ -1658,6 +1723,9 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
             error=None,
         )
     except Exception as exc:
+        if soundtrack_expected:
+            try:faceless_soundtrack.remove_source(data_root,job_id)
+            except Exception:logger.warning('Could not clean failed soundtrack input, retry at startup')
         logger.exception('Faceless job %s failed', job_id)
         _update_job(
             db_path, job_id,
@@ -1688,9 +1756,15 @@ def create_job(
     visual_anchor: str = '',
     run_async: bool = True,
     imported_images: list[bytes] | None = None,
+    soundtrack: faceless_soundtrack.Imported | None = None,
+    soundtrack_volume: int = 20,
+    soundtrack_ducking: bool = True,
 ) -> dict[str, Any]:
-    # New renders are import-only for music. Historical outputs and metadata remain unchanged.
+    # New renders are import-only; never generate or substitute soundtrack music.
     ambient_music = False
+    if (type(soundtrack_volume) is not int or not 0<=soundtrack_volume<=100 or type(soundtrack_ducking) is not bool
+            or (soundtrack is not None and not isinstance(soundtrack,faceless_soundtrack.Imported))):
+        raise ValueError('Invalid soundtrack settings.')
     init_db(db_path)
     clean_hook = _clean_text(hook)[:MAX_HOOK_CHARS]
     clean_script = _normalize_raw_script(script)
@@ -1724,32 +1798,41 @@ def create_job(
     now = time.time()
     job_id = uuid.uuid4().hex
 
-    with _DB_LOCK, closing(_connect(db_path)) as c, c:
-        c.execute(
-            '''
-            INSERT INTO faceless_jobs (
-                id, owner, status, stage, progress, message, error,
-                hook, script, theme, voice, caption_style, highlight_color,
-                aspect_ratio, ambient_music, visual_mode, render_engine, render_template,
-                scene_visuals_json, visual_anchor, created_at, updated_at
-            ) VALUES (?, ?, 'queued', 'queued', 0, 'Queued for faceless generation', NULL,
-                      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ''',
-            (job_id, owner, clean_hook, clean_script, theme_id, voice_id, cap_style, hl, ar, 1 if ambient_music else 0, vmode, eff_engine, eff_template, sv_json, clean_anchor, now, now),
-        )
-
-    if vmode == 'owned_stills':
+    with faceless_soundtrack.JOB_LOCK:
+        with _DB_LOCK, closing(_connect(db_path)) as c, c:
+            if soundtrack is not None:
+                active=c.execute("SELECT COUNT(*) FROM faceless_jobs WHERE soundtrack_imported=1 AND status IN ('queued','processing')").fetchone()[0]
+                own=c.execute("SELECT COUNT(*) FROM faceless_jobs WHERE owner=? AND soundtrack_imported=1 AND status IN ('queued','processing')",(owner,)).fetchone()[0]
+                if own or active>=2:
+                    raise faceless_soundtrack.Busy('Wait for the current soundtrack render to finish.')
+            c.execute(
+                """
+                INSERT INTO faceless_jobs (
+                    id, owner, status, stage, progress, message, error,
+                    hook, script, theme, voice, caption_style, highlight_color,
+                    aspect_ratio, ambient_music, visual_mode, render_engine, render_template,
+                    scene_visuals_json, visual_anchor, created_at, updated_at,
+                    soundtrack_imported,soundtrack_volume,soundtrack_ducking,soundtrack_duration
+                ) VALUES (?, ?, 'queued', 'queued', 0, 'Queued for faceless generation', NULL,
+                          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (job_id, owner, clean_hook, clean_script, theme_id, voice_id, cap_style, hl, ar, 0, vmode, eff_engine, eff_template, sv_json, clean_anchor, now, now,
+                 int(soundtrack is not None),soundtrack_volume,int(soundtrack_ducking),soundtrack.duration if soundtrack is not None else None),
+            )
         try:
-            dest = data_root / 'faceless' / job_id / 'imported-stills'
-            dest.mkdir(parents=True, exist_ok=False)
-            for i, image in enumerate(imported_images or []):
-                (dest / f'shot-{i:02d}.jpg').write_bytes(image)
+            if soundtrack is not None:
+                faceless_soundtrack.copy_into(data_root,job_id,soundtrack)
+            if vmode == 'owned_stills':
+                dest = data_root / 'faceless' / job_id / 'imported-stills'
+                dest.mkdir(parents=True, exist_ok=False)
+                for i, image in enumerate(imported_images or []):
+                    (dest / f'shot-{i:02d}.jpg').write_bytes(image)
+            if run_async:
+                _POOL.submit(_render_job, db_path, data_root, job_id)
         except Exception:
-            delete_job(db_path, data_root, job_id, owner)
+            delete_job(db_path, data_root, job_id, owner, _discard_unstarted=True)
             raise
-    if run_async:
-        _POOL.submit(_render_job, db_path, data_root, job_id)
-    else:
+    if not run_async:
         _render_job(db_path, data_root, job_id)
 
     return get_job(db_path, job_id, owner) or {'id': job_id, 'status': 'queued'}
