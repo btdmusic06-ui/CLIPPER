@@ -49,6 +49,7 @@ import {
 } from 'lucide-react';
 import { ClipperLogo } from './ClipperLogo';
 import { LanguageSwitcher } from '@studio/components/LanguageSwitcher';
+import { WEB_STUDIO_ENABLED } from '../lib/studioAccess';
 import { useAuth } from './AuthProvider';
 import { normalizePlan, planLabel } from '../lib/authClient';
 import { CLIPEX_FREE } from '../lib/freeMode';
@@ -342,7 +343,7 @@ export function SiteHeader() {
                         className="flex items-center gap-2 rounded-[14px] px-3 py-2 text-[13px] text-zinc-200 hover:bg-white/[0.06] hover:text-white"
                       >
                         <LayoutDashboard className="w-4 h-4 text-zinc-400" />
-                        Open Studio
+                        {WEB_STUDIO_ENABLED ? 'Open Studio' : 'Desktop Studio'}
                       </Link>
                       <Link
                         href="/account/billing"
@@ -388,10 +389,10 @@ export function SiteHeader() {
                   Sign in
                 </Link>
                 <Link
-                  href="/signup"
+                  href={WEB_STUDIO_ENABLED ? '/signup' : '/studio'}
                   className="tap inline-flex min-h-10 items-center rounded-full bg-white text-black text-[13px] font-semibold px-4 hover:bg-zinc-200 whitespace-nowrap"
                 >
-                  Get started free
+                  {WEB_STUDIO_ENABLED ? 'Get started free' : 'Get Desktop Studio'}
                 </Link>
               </>
             )}

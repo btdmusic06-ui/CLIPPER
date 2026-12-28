@@ -1,8 +1,9 @@
 export const SITE_ORIGIN = 'https://clipper.chaseros.eu';
 export const SITE_NAME = 'CLIPEX';
-export const DEFAULT_TITLE = 'CLIPEX — Free AI Video Clipping Studio for Windows & Web';
+const WEB_STUDIO_ENABLED = process.env.CLIPPER_WEB_STUDIO_ENABLED === '1';
+export const DEFAULT_TITLE = 'CLIPEX — Free AI Video Clipping Studio for Windows' + (WEB_STUDIO_ENABLED ? ' & Web' : '');
 export const DEFAULT_DESCRIPTION =
-  'CLIPEX is a free local AI video clipping studio and short-form video editor for Windows and the web. Turn long recordings into captioned vertical clips for YouTube Shorts, TikTok, and Reels with Faster-Whisper, active-speaker reframing, and up to 4K export.';
+  'CLIPEX is a free local AI video clipping studio and short-form video editor for Windows' + (WEB_STUDIO_ENABLED ? ' and the web' : '') + '. Turn long recordings into captioned vertical clips for YouTube Shorts, TikTok, and Reels with Faster-Whisper, active-speaker reframing, and up to 4K export.';
 export const DEFAULT_OG_IMAGE = {
   url: '/opengraph-image',
   width: 1200,

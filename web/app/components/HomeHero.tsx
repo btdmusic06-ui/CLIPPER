@@ -3,6 +3,7 @@
 import { useState, type CSSProperties } from 'react';
 import { CalendarDays, Captions, Crop, Film, Palette, RotateCcw, Scissors } from 'lucide-react';
 import { HeroImport } from './HeroImport';
+import { WEB_STUDIO_ENABLED } from '../lib/studioAccess';
 import styles from './homepage-motion.module.css';
 
 const MODES = [
@@ -167,12 +168,12 @@ export function HomeHero() {
           </p>
           <div className={styles.heroActions}>
             <HeroImport compact align="left" />
-            <p className="mt-3 max-w-[31rem] text-sm leading-relaxed text-slate-300">Desktop Studio edits and exports on your own Windows PC after first-time setup, even when Web Studio is unavailable. Web Studio needs a reachable processing server.</p>
+            <p className="mt-3 max-w-[31rem] text-sm leading-relaxed text-slate-300">Edit and export on your own Windows PC after first-time setup. {WEB_STUDIO_ENABLED ? 'Web Studio needs a reachable processing server.' : 'Windows Desktop is the supported editor for now.'}</p>
             <figure id="hero-phone-qr" aria-labelledby="hero-phone-qr-title" className="mt-5 flex w-full max-w-[25rem] items-center gap-3 rounded-xl border border-sky-200/20 bg-[#111724] p-3 sm:gap-4">
               <img src="/brand/clipex-site-qr.png" alt="QR code for https://clipper.chaseros.eu/" width={330} height={330} className="block h-[132px] w-[132px] shrink-0 bg-white [image-rendering:pixelated]" decoding="async" />
               <figcaption className="min-w-0">
-                <h2 id="hero-phone-qr-title" className="text-sm font-semibold leading-snug text-white">Scan to open CLIPEX on your phone</h2>
-                <p className="mt-1 text-xs leading-relaxed text-slate-300">Open in your mobile browser.</p>
+                <h2 id="hero-phone-qr-title" className="text-sm font-semibold leading-snug text-white">Scan to visit the CLIPEX website</h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-300">{WEB_STUDIO_ENABLED ? 'Open in your mobile browser.' : 'Explore the website on your phone. Editing happens on your Windows PC.'}</p>
                 <a href="https://clipper.chaseros.eu/" className="mt-1 inline-flex min-h-11 max-w-full items-center rounded-md text-xs font-medium text-sky-200 underline underline-offset-4 [overflow-wrap:anywhere] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-300">
                   https://clipper.chaseros.eu/
                 </a>

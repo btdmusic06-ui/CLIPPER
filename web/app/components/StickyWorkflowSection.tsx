@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { WEB_STUDIO_ENABLED } from '../lib/studioAccess';
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'motion/react';
 import { AudioLines, Captions, Check, Clapperboard, Film, Globe2, Palette, Workflow } from 'lucide-react';
 import { LazyVideo } from './LazyVideo';
@@ -199,7 +200,7 @@ export function StickyWorkflowSection() {
                   );
                 })}
               </ol>
-              <Link href="/studio" className={styles.workflowCta}>Start for free</Link>
+              <Link href="/studio" className={styles.workflowCta}>{WEB_STUDIO_ENABLED ? 'Start for free' : 'Get Desktop Studio'}</Link>
             </div>
 
             <WorkflowPreview step={WORKFLOW_STEPS[activeIndex]} reduced={reduced} />

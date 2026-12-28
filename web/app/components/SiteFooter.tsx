@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Youtube } from 'lucide-react';
 import { ClipperLogo } from './ClipperLogo';
+import { WEB_STUDIO_ENABLED } from '../lib/studioAccess';
 import { AI_PRODUCER_NAV, BUSINESS_NAV, FEATURES, RESOURCES, SOLUTIONS } from '../lib/catalog';
 
 const FEATURE_LINKS = FEATURES.filter((item) => item.slug !== 'ai-producer');
@@ -13,7 +14,7 @@ export function SiteFooter() {
           <div>
             <ClipperLogo />
             <p className="mt-3 max-w-md text-sm text-zinc-400">
-              Free local AI video clipping studio for Windows and the web. Clip, caption, reframe, and export up to 4K on your own machine.
+              Free local AI video clipping studio for Windows{WEB_STUDIO_ENABLED ? ' and the web' : ''}. Clip, caption, reframe, and export up to 4K on your own machine.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -27,7 +28,7 @@ export function SiteFooter() {
               href="/studio"
               className="inline-flex min-h-11 items-center rounded-full bg-white px-4 py-2 text-sm font-semibold text-black transition-colors hover:bg-sky-50"
             >
-              Open Studio
+              {WEB_STUDIO_ENABLED ? 'Open Studio' : 'Studio access'}
             </Link>
           </div>
         </div>

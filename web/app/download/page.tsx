@@ -4,6 +4,7 @@ import { ArrowUpRight, CheckCircle2, Download, ExternalLink, Laptop, ShieldCheck
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { PwaInstallCard } from '../components/PwaInstallCard';
+import { WEB_STUDIO_ENABLED } from '../lib/studioAccess';
 import { FeatureVideo } from '../components/features/FeatureVideo';
 import { DownloadButton } from '../components/DownloadButton';
 import { CopyChecksumButton } from '../components/CopyChecksumButton';
@@ -20,9 +21,11 @@ import '../movento.css';
 export const revalidate = 600;
 
 export const metadata: Metadata = buildPublicMetadata({
-  title: 'Download CLIPEX for Windows, iPhone & Android',
+  title: WEB_STUDIO_ENABLED ? 'Download CLIPEX for Windows, iPhone & Android' : 'Download CLIPEX Desktop for Windows',
   description:
-    'Free download for CLIPEX AI video clipping studio. Get the Windows 10/11 64-bit desktop installer or portable app, install the mobile web app on iPhone and Android, or edit on macOS and Linux in Web Studio.',
+    WEB_STUDIO_ENABLED
+    ? 'Free download for CLIPEX AI video clipping studio. Get the Windows installer or use Web Studio.'
+    : 'Get the free CLIPEX Windows 10/11 64-bit desktop installer or portable app. Edit and export on your own PC.',
   path: '/download',
 });
 
@@ -46,7 +49,7 @@ export default async function DownloadPage() {
     url: `${SITE_ORIGIN}/download`,
     downloadUrl: `${SITE_ORIGIN}/download/windows`,
     description:
-      'Free local AI video clipping studio for Windows and the web. Auto-clip long footage, track active speakers in 9:16, add word-timed captions, and export up to 4K MP4 or FCPXML.',
+      'Free local AI video clipping studio for Windows. Auto-clip long footage, track active speakers in 9:16, add word-timed captions, and export up to 4K MP4 or FCPXML.',
     offers: {
       '@type': 'Offer',
       price: '0',
@@ -65,13 +68,13 @@ export default async function DownloadPage() {
       <SiteHeader />
       <main className="marketing-main relative mx-auto max-w-5xl px-5 py-16 sm:px-8" data-tone="download">
         <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-sky-300">
-          Windows 10/11 x64 · iPhone (iOS) · Android · Web Studio
+          {WEB_STUDIO_ENABLED ? 'Windows 10/11 x64 · iPhone (iOS) · Android · Web Studio' : 'Windows 10/11 x64 · Desktop Studio'}
         </p>
         <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight mt-3">
-          Download CLIPEX on every device.
+          {WEB_STUDIO_ENABLED ? 'Download CLIPEX on every device.' : 'Download CLIPEX for Windows.'}
         </h1>
         <p className="mt-4 text-zinc-400 leading-relaxed max-w-2xl">
-          Download the free Windows desktop app to edit and export on your own PC after first-time setup, without relying on Web Studio. The iPhone and Android home-screen app and Web Studio on macOS or Linux need a reachable browser processing server.
+          Download the free Windows desktop app to edit and export on your own PC after first-time setup, without relying on a public processing server. {WEB_STUDIO_ENABLED ? 'Browser and mobile processing need a reachable engine.' : 'Public web and mobile editing are not available for now.'}
         </p>
 
         <section className="mt-8 rounded-3xl border border-white/[0.13] bg-[#141417] p-6 sm:p-8">
@@ -162,7 +165,7 @@ export default async function DownloadPage() {
           </details>
         </section>
 
-        <section className="mt-6 rounded-3xl border border-white/[0.13] bg-[#141417] p-6 sm:p-8">
+        {WEB_STUDIO_ENABLED ? <section className="mt-6 rounded-3xl border border-white/[0.13] bg-[#141417] p-6 sm:p-8">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-start gap-3">
               <div className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-white/15 bg-white/[0.04] text-zinc-200">
@@ -188,9 +191,12 @@ export default async function DownloadPage() {
               <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
-        </section>
+        </section> : <section className="mt-6 rounded-3xl border border-white/[0.13] bg-[#141417] p-6 sm:p-8" aria-labelledby="other-devices-title">
+          <h2 id="other-devices-title" className="text-xl font-semibold">Availability on other devices</h2>
+          <p className="mt-2 text-sm leading-relaxed text-zinc-400">The public Studio is currently available as a Windows desktop app only. This website can be viewed on iPhone, Android, macOS and Linux, but it does not offer a hosted editor or a native install for those devices.</p>
+        </section>}
 
-        <PwaInstallCard />
+        {WEB_STUDIO_ENABLED && <PwaInstallCard />}
 
         <div className="mt-8">
           <FeatureVideo
@@ -224,7 +230,7 @@ export default async function DownloadPage() {
         </section>
 
         <p className="mt-8 text-sm text-zinc-400">
-          Prefer to start right away in your browser? <Link className="text-white underline" href="/studio">Open CLIPEX Studio</Link> or <Link href="/" className="text-white underline">return to home</Link>.
+          {WEB_STUDIO_ENABLED ? <>Prefer to start right away in your browser? <Link className="text-white underline" href="/studio">Open CLIPEX Studio</Link> or </> : <>Need help getting started? <Link className="text-white underline" href="/studio">View Desktop Studio access</Link> or </>}<Link href="/" className="text-white underline">return to home</Link>.
         </p>
       </main>
       <SiteFooter />

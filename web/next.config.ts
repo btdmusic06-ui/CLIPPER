@@ -7,13 +7,17 @@ const api = process.env.CLIPPER_API_URL || 'http://127.0.0.1:8000';
 // Gateway mode: on Vercel without CLIPPER_API_URL, the engine routes go to /gpu, which reaches the
 // PC through the queue for approved accounts only. Otherwise they go straight to the engine.
 const gateway = Boolean(process.env.VERCEL && !process.env.CLIPPER_API_URL);
+// Public deployments are desktop-only until the owner explicitly enables browser processing.
+// Local development keeps the existing browser editor, with an explicit override in either direction.
+const webStudioEnabled = process.env.CLIPEX_WEB_STUDIO === '1' ||
+  (process.env.NODE_ENV === 'development' && process.env.CLIPEX_WEB_STUDIO !== '0');
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   outputFileTracingRoot: repoRoot,
   // Built in, so the Studio follows the same mode as the rewrites below (see app/studio/page.tsx).
-  env: { CLIPPER_GATEWAY: gateway ? '1' : '' },
+  env: { CLIPPER_GATEWAY: gateway ? '1' : '', CLIPPER_WEB_STUDIO_ENABLED: webStudioEnabled ? '1' : '0' },
   experimental: {
     middlewareClientMaxBodySize: '4096mb',
   },

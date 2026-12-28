@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { studioHref } from '../lib/studioHref';
 import { DownloadButton } from './DownloadButton';
+import { WEB_STUDIO_ENABLED } from '../lib/studioAccess';
 
 export function HeroImport({
   compact = false,
@@ -24,7 +25,7 @@ export function HeroImport({
           href={studioHref({ autoEdit: false })}
           className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-white/[0.16] bg-white/[0.05] backdrop-blur-xl text-white text-sm font-medium px-6 hover:bg-white/[0.1] transition-colors"
         >
-          Open Studio
+          {WEB_STUDIO_ENABLED ? 'Open Studio' : 'Studio access'}
           <ArrowRight className="w-4 h-4" />
         </Link>
         {!compact && (
