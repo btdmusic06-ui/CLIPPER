@@ -1,5 +1,6 @@
 """Gaming highlights: synthetic geometry and diagnostic-tone fixtures only."""
 import json
+import io
 import subprocess
 import sys
 import types
@@ -8,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from PIL import Image
 from fastapi.testclient import TestClient
 
 from clipper import accounts, gaming_highlights as g, media_env
@@ -185,6 +187,55 @@ def test_native_entry_preview_owner_and_zero_ai(media, tmp_path, monkeypatch):
         assert other.get(f'/projects/{pid}/clips/{i}/download').status_code==404
     assert other.get('/projects/'+pid).status_code==404
     assert not list(tmp_path.glob('.local-upload-*'))
+
+    # Cross-feature regression: the *same* admitted gaming upload and existing
+    # suggested source-clock clip must open the private manual layout tool,
+    # then save a real portrait revision without another import or an AI score.
+    layout={'facecam':{'x':0.0,'y':0.0,'w':.30,'h':.30},
+            'gameplay':{'x':.34,'y':.32,'w':.64,'h':.66},'facecam_share':.35}
+    saved_manifest=(tmp_path/pid/'manifest.json').read_bytes()
+    c=clips[0]
+    start=max(float(c['start']),min(float(c['activity']['peak_time']),float(c['end'])-1.0))
+    end=start+1.0
+    offset=start-float(c['start'])+.20
+    clip_base=f'/projects/{pid}/clips/1'
+    local={'Origin':'app://clipper'}
+    raw=me.get(clip_base+'/gaming-frame',params={'offset':offset},headers=local)
+    preview=me.get(clip_base+'/gaming-frame',params={'offset':offset,'layout':json.dumps(layout)},headers=local)
+    assert raw.status_code==preview.status_code==200,(raw.status_code,preview.status_code)
+    assert 'no-store' in raw.headers['cache-control'] and 'no-store' in preview.headers['cache-control']
+    assert Image.open(io.BytesIO(raw.content)).size==(960,540)
+    portrait=Image.open(io.BytesIO(preview.content)).convert('RGB')
+    assert portrait.size==(360,640)
+    assert portrait.getpixel((180,112))[0]>90
+    assert other.get(clip_base+'/gaming-frame',headers=local).status_code==404
+    assert client().get(clip_base+'/gaming-frame',headers=local).status_code==401
+    body={'start':start,'end':end,'ratio':'9:16','resolution':'1080p','encoder':'libx264',
+          'caption_mode':c['caption_mode'],'reframe':{'mode':'gaming_split','gaming':layout}}
+    result=me.post(clip_base+'/edits',json=body,headers=local)
+    assert result.status_code==200,result.text
+    edit=result.json()
+    saved=tmp_path/pid/f"edit-{edit['revision']}.mp4"
+    assert me.get(edit['download']).content==saved.read_bytes()
+    assert other.get(edit['download']).status_code==404
+    final=media_env.probe_media(saved,local_only=True)
+    assert (final['width'],final['height'])==(1080,1920) and final['video_codec']=='h264' and final['has_audio']
+    assert abs(final['duration']-1)<.27
+    stored=json.loads(saved.with_suffix('.json').read_text())
+    assert stored['reframe']['gaming']==layout and stored['start']==start and stored['end']==end
+    # Rendering can populate only the bounded source-caption evidence cache.
+    # The persistent suggested clips and their actual activity scores stay put.
+    after_clips=me.get('/projects/'+pid+'/clips').json()
+    assert (tmp_path/pid/'manifest.json').read_bytes()==saved_manifest
+    assert [{k:v for k,v in item.items() if k!='source_has_captions'} for item in after_clips]==[
+        {k:v for k,v in item.items() if k!='source_has_captions'} for item in clips]
+    assert (tmp_path/pid/'source.mp4').read_bytes()==source.read_bytes()
+    (tmp_path/'integrated-layout-preview.png').write_bytes(preview.content)
+    (tmp_path/'integrated-gaming-proof.json').write_text(json.dumps({
+        'project_id':pid,'suggested_clip':c,'layout':layout,'trim':[start,end],
+        'revision':edit['revision'],'probe':final,'mp4':str(saved),
+        'preview':str(tmp_path/'integrated-layout-preview.png'),
+    },indent=2),encoding='utf-8')
     static=submit(me,media[2])
     assert static.status_code==202,static.text
     pid2=static.json()['id']
