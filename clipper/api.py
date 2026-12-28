@@ -780,26 +780,11 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         ingestion.validate_saved_source(req_data)
         state(id, 'processing')
         queue_worker.mark_running(qdb, qid, 'Starting video clipping pipeline')
-        if not (p / 'source.mp4').is_file():
-            url = req_data.get('source_url')
-            source_meta = req_data.get('source_meta') if isinstance(req_data.get('source_meta'), dict) else None
-            if url:
-                queue_worker.update_progress(qdb, qid, progress_pct=6, step='downloading', message='Downloading source video')
-                t_dl = time.perf_counter()
-                last_dl = {'pct': 6, 'ts': 0.0}
-
-                def _dl_progress(frac: float, message: str = 'Downloading source video') -> None:
-                    now = time.monotonic()
-                    pct = 6 + int(max(0.0, min(1.0, float(frac))) * 8)
-                    if pct > last_dl['pct'] or now - last_dl['ts'] >= 0.5:
-                        last_dl['pct'] = pct
-                        last_dl['ts'] = now
-                        queue_worker.update_progress(qdb, qid, progress_pct=pct, step='downloading', message=message)
-
-                with tempfile.TemporaryDirectory(dir=p) as tmp:
-                    downloaded, _ = ingestion.download_remote_media(url, Path(tmp), meta=source_meta, on_progress=_dl_progress)
-                    shutil.move(str(downloaded), str(p / 'source.mp4'))
-                timings['download_s'] = round(time.perf_counter() - t_dl, 3)
+        if not (p / 'source.mp4').is_file() and req_data.get('source_url'):
+            # Every admitted direct import stages and verifies its original
+            # before enqueue. A missing/legacy source must not trigger a new
+            # network fetch outside the bounded admission window.
+            raise ingestion.MediaPolicyError('This project needs its original video file. Upload the original file to start a new project.')
         source_probe = manual_import.valid_source(p / 'source.mp4')
         transcription_meta = {'engine': 'provided'}
         native_routes = provider_routes.read(qdb, _owner_of(id)) if provider_routes.native_enabled() else None
@@ -1147,6 +1132,35 @@ def api_capabilities(request: Request, refresh: int = 0):
     return _sanitize_capabilities_for_public(caps)
 
 
+def _import_direct_project(url: str, *, account: dict, **kwargs):
+    """Admit and stage one verified direct import on the configured project volume."""
+    try:
+        safe = ingestion.validate_media_url(url)
+        with ingestion.direct_import_admission(account['id']):
+            if accounts.free_mode():
+                # Advisory early check avoids expensive transfers for a full
+                # queue. The final enqueue still holds BEGIN IMMEDIATE and
+                # performs its own authoritative admission check.
+                with closing(db()) as c:
+                    queue_worker.require_free_clip_slot(c, account['id'])
+            ingestion.require_direct_space(ROOT)
+            with tempfile.TemporaryDirectory(prefix='.direct-import-', dir=ROOT) as tmp:
+                downloaded, meta = ingestion.download_remote_media(safe, Path(tmp))
+                ingestion.require_direct_space(ROOT, staged=downloaded.stat().st_size, incoming=0)
+                return _enqueue_project(downloaded, account=account, source_meta=meta, source_url=meta['url'], **kwargs)
+    except (ingestion.DirectImportBusy, queue_worker.QueueCapacityError) as exc:
+        raise HTTPException(429, str(exc)) from exc
+    except ingestion.DirectImportSpace as exc:
+        raise HTTPException(507, str(exc)) from exc
+    except ingestion.UnsafeURLError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(507, 'Could not stage the video on the project data drive. Check available space.') from exc
+    except (ValueError, subprocess.TimeoutExpired) as exc:
+        raise HTTPException(422, _public_error_message(
+            exc, context='url_import', default=ingestion.DIRECT_MEDIA_ONLY)) from exc
+
+
 @app.post('/projects', status_code=202)
 def create(
     video: UploadFile | None = File(None),
@@ -1176,20 +1190,11 @@ def create(
             raise HTTPException(403, 'Viewer role cannot create team projects')
 
     if url and url.strip():
-        try:
-            ingestion.validate_media_url(url.strip())
-            with tempfile.TemporaryDirectory() as tmp:
-                downloaded, meta = ingestion.download_remote_media(url.strip(), Path(tmp))
-                return _enqueue_project(
-                    downloaded, account=account, words=words, query=query,
-                    language=clean_lang, target_length=target_length, source_meta=meta,
-                    auto_edit=run_auto_edit, team_id=clean_team_id, source_url=meta['url'], caption_mode=caption_mode,
-                )
-        except ingestion.UnsafeURLError as exc:
-            raise HTTPException(422, str(exc))
-        except (ValueError, subprocess.TimeoutExpired) as exc:
-            raise HTTPException(422, _public_error_message(
-                exc, context='url_import', default=ingestion.DIRECT_MEDIA_ONLY))
+        return _import_direct_project(
+            url.strip(), account=account, words=words, query=query,
+            language=clean_lang, target_length=target_length,
+            auto_edit=run_auto_edit, team_id=clean_team_id, caption_mode=caption_mode,
+        )
 
     if video is None:
         raise HTTPException(422, 'Either video file or URL is required')
@@ -1220,22 +1225,11 @@ def create(
 
 @app.post('/projects/import-url', status_code=202)
 def import_url(body: UrlImportRequest, account: dict = Depends(current_account)):
-    # The actual video file is verified locally before quota is charged or a
-    # project is queued. A webpage extractor must never inspect or download it.
-    try:
-        ingestion.validate_media_url(body.url)
-        with tempfile.TemporaryDirectory() as tmp:
-            downloaded, meta = ingestion.download_remote_media(body.url, Path(tmp))
-            return _enqueue_project(
-                downloaded, account=account, words=None, query=body.query,
-                language=body.language, target_length=body.target_length, source_meta=meta,
-                auto_edit=body.auto_edit, source_url=meta['url'], caption_mode=body.caption_mode,
-            )
-    except ingestion.UnsafeURLError as exc:
-        raise HTTPException(422, str(exc))
-    except (ValueError, subprocess.TimeoutExpired) as exc:
-        raise HTTPException(422, _public_error_message(
-            exc, context='url_import', default=ingestion.DIRECT_MEDIA_ONLY))
+    return _import_direct_project(
+        body.url, account=account, words=None, query=body.query,
+        language=body.language, target_length=body.target_length,
+        auto_edit=body.auto_edit, caption_mode=body.caption_mode,
+    )
 
 
 @app.get('/api/video-search')
@@ -3715,7 +3709,7 @@ def api_retry_job(job_id: str, account: dict = Depends(current_account)):
                 raise ingestion.MediaPolicyError(existing.get('error') or ingestion.DIRECT_MEDIA_ONLY)
             if req_file and req_file.is_file():
                 ingestion.validate_saved_source(json.loads(req_file.read_text()))
-        except ingestion.MediaPolicyError as exc:
+        except ingestion.UnsafeURLError as exc:
             if pid:
                 state(pid, 'needs_source', str(exc))
             queue_worker.mark_needs_source(db_path(), job_id, str(exc))
