@@ -63,7 +63,7 @@ export async function inspectVideo(src, signal, count = 1) {
 const safeId = (s) => typeof s === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(s);
 export const revisionAsset = (pid, r) => ({
   id: 'revision-' + r.revision,
-  name: 'Revision ' + r.revision.slice(0, 8),
+  name: (r.spec?.reframe?.mode === 'gaming_split' ? 'Gaming Split · ' : '') + 'Revision ' + r.revision.slice(0, 8),
   custom: true,
   kind: 'video',
   src: '/projects/' + pid + '/edits/' + r.revision + '/download',
@@ -324,7 +324,7 @@ export async function openProject(props, signal, urls, onOpening = () => {}) {
 // immutable saved MP4 is a separately labeled recovery path for other edits.
 export function compatibleRevision(session, a, assets) {
   const spec = a.revisionSpec;
-  if (!spec || !spec.editor_draft) return null;
+  if (!spec || !spec.editor_draft || spec.reframe?.mode === 'gaming_split') return null;
   const media = Object.values(assets).filter((x) => x.assetId).map((x) => ({ ...x, id: x.assetId }));
   const saved = readSavedEditorDraft({ revision: a.revision, spec }, session.source, media);
   if (!saved || saved.captionMode !== 'source' || saved.transition !== 'cut' ||

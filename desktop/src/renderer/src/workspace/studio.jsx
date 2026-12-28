@@ -741,21 +741,23 @@ export function useStudioState(narrow, session, host) {
   }
   const sourceFrameLock = useRef(false);
   const [framingPending, setFramingPending] = useState(false);
-  async function saveFramingTake(c, mode) {
-    if (sourceFrameLock.current) return;
+  async function saveFramingTake(c, mode, gaming = null) {
+    if (sourceFrameLock.current) return false;
     sourceFrameLock.current = true;
     setFramingPending(true);
     try {
-      const result = await makeFramingTake(api, session, c, mode);
-      if (!active.current) return;
+      const result = await makeFramingTake(api, session, c, mode, gaming);
+      if (!active.current) return false;
       const asset = revisionAsset(session.pid, result);
       asset.sourceFraming = true;
-      asset.name = (mode === 'split' ? 'Two-person split' : 'Speaker focus') + ' · ' + asset.name;
+      asset.name = (mode === 'gaming_split' ? 'Gaming Split' : mode === 'split' ? 'Two-person split' : 'Speaker focus') + ' · ' + asset.name;
       setAssets(old => ({...old, [asset.id]:asset}));
       dialog({type:'asset', id:asset.id});
       toast('Portrait revision saved. Your timeline is unchanged.');
+      return true;
     } catch (e) {
       if (active.current) toast(e.message || 'Framing failed. Your timeline is unchanged.');
+      return false;
     } finally {
       sourceFrameLock.current = false;
       if (active.current) setFramingPending(false);

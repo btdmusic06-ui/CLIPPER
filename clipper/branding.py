@@ -106,9 +106,11 @@ def ffmpeg_export_args(
     brand = Brand(**clip.get('brand', {}))
     mark = f',{watermark.chain(w, h, brand)}' if marked else ''
     ff = media_env.ffmpeg_bin()
+    gaming = (clip.get('reframe') or {}).get('mode') == 'gaming_split'
     base = [
         ff, '-v', 'error', '-y',
         '-ss', str(clip['start']),
+        *(['-protocol_whitelist', 'file,pipe', '-copyts', '-start_at_zero'] if gaming else []),
         '-i', str(source),
     ]
     dur_args = ['-t', f"{clip['end'] - clip['start']:.6f}"]
@@ -119,7 +121,17 @@ def ffmpeg_export_args(
     base_reframe = reframe_vf or f'scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h},setsar=1'
 
     if reframe_split_fc:
-        fc_parts = [reframe_split_fc.replace('[in_v]', '[0:v]'), f'[reframed]ass={ass_name}{mark}[v]']
+        if gaming:
+            # The first decoded timestamp can be after the seek. Enforce an
+            # end-exclusive source-clock trim before the portrait graph, using
+            # the same interval for original audio and the existing captions.
+            start, end = float(clip['start']), float(clip['end'])
+            bound = f'trim=start={start:.8f}:end={end:.8f},setpts=PTS-{start:.8f}/TB'
+            fc_parts = [f'[0:v:0]{bound}[gaming_in]', reframe_split_fc.replace('[in_v]', '[gaming_in]'), f'[reframed]ass={ass_name}{mark}[v]']
+            if has_audio:
+                fc_parts.append(f'[0:a:0]atrim=start={start:.8f}:end={end:.8f},asetpts=PTS-{start:.8f}/TB[gaming_audio]')
+        else:
+            fc_parts = [reframe_split_fc.replace('[in_v]', '[0:v]'), f'[reframed]ass={ass_name}{mark}[v]']
         extra_inputs: list[str] = []
         out_label = '[v]'
         logo = resolve_logo_asset(clip, marked=marked)
@@ -130,7 +142,7 @@ def ffmpeg_export_args(
             fc_parts.append(f'[v][wm]overlay={ox}:{oy}[out]')
             out_label = '[out]'
         fc = ';'.join(fc_parts)
-        map_audio = ['-map', '0:a?'] if has_audio else []
+        map_audio = (['-map', '[gaming_audio]'] if gaming else ['-map', '0:a?']) if has_audio else []
         return base + extra_inputs + ['-filter_complex', fc, '-map', out_label] + map_audio + dur_args + fps_args + v_enc + a_args + [out.name]
 
     video_vf = f'{base_reframe},ass={ass_name}{mark}'

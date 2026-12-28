@@ -458,7 +458,7 @@ function AssetModal({ id, close }) {
       ) : (
         <audio ref={media} src={a.src} controls />
       )}
-      {a.revision && (a.sourceFraming || a.revisionSpec?.reframe?.require_detected) && (
+      {a.revision && (a.sourceFraming || a.revisionSpec?.reframe?.require_detected || a.revisionSpec?.reframe?.mode === 'gaming_split') && (
         <a className="button subtle full" href={a.src} download={filename(a.name) + '.mp4'}>Download this portrait MP4</a>
       )}
       {a.revision && (

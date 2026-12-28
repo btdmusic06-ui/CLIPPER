@@ -5,7 +5,8 @@ import math
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+from clipper.gaming_split import GamingSplit, filter_graph as gaming_filter_graph
 
 SAFE_ZONES = {
     '9:16': {'top': 0.14, 'bottom': 0.22, 'left': 0.06, 'right': 0.16},
@@ -16,11 +17,21 @@ SAFE_ZONES = {
 
 
 class ReframeOptions(BaseModel):
-    mode: str = Field(default='auto', pattern=r'^(auto|manual|split|fit)$')
+    mode: str = Field(default='auto', pattern=r'^(auto|manual|split|fit|gaming_split)$')
     require_detected: bool = False  # Explicit tracking revisions never silently become centre crops.
     offset_x: float = Field(default=0.0, ge=-1.0, le=1.0)
     offset_y: float = Field(default=0.0, ge=-1.0, le=1.0)
     zoom: float = Field(default=1.0, ge=1.0, le=2.0)
+    gaming: GamingSplit | None = None
+
+    @model_validator(mode='after')
+    def gaming_mode(self):
+        if self.mode == 'gaming_split':
+            if self.gaming is None or self.require_detected:
+                raise ValueError('Gaming Split needs two manual regions, not face detection.')
+        elif self.gaming is not None:
+            raise ValueError('Gaming Split regions require gaming_split mode.')
+        return self
 
 
 def _load_cascades(cv2):
@@ -415,6 +426,11 @@ def build_reframe_filter(
     expecting `[in_v]` and producing `[reframed]`.
     """
     opts = reframe if isinstance(reframe, ReframeOptions) else ReframeOptions(**(reframe or {}))
+
+    if opts.mode == 'gaming_split':
+        if out_h * 9 != out_w * 16:
+            raise ValueError('Gaming Split requires the 9:16 portrait canvas.')
+        return gaming_filter_graph(opts.gaming, out_w, out_h), True
 
     if opts.mode == 'fit':
         vf = (

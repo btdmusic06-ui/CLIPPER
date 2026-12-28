@@ -10,6 +10,7 @@ import {
 import { createPortal } from 'react-dom';
 import { OpeningWorkspace, type OpeningDetails } from './OpeningWorkspace';
 import workspaceStyles from '../../../../../web/public/workspace.css?raw';
+import gamingStyles from './gaming-split.css?raw';
 import type { Account, Capabilities } from '../lib/types';
 import { App } from './App';
 
@@ -49,7 +50,7 @@ function Surface({ children, pending }: { children: ReactNode; pending: ReactNod
     // No external stylesheet load event can strand the opening screen.
     const css = document.createElement('style'), mount = document.createElement('div');
     mount.id = 'root';
-    css.textContent = workspaceStyles;
+    css.textContent = workspaceStyles + '\n' + gamingStyles;
     root.replaceChildren(css, mount);
     setTarget(mount);
     const previous = document.body.style.overflow;

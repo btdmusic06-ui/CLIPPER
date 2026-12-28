@@ -1,4 +1,5 @@
 import {RecipeInspector} from './RecipeLibrary';
+import GamingSplit from './GamingSplit';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Button,
@@ -216,6 +217,7 @@ function Transform({ c }) {
               <Button className="subtle full" disabled={framingPending} onClick={() => saveFramingTake(c, 'split')}>Save two-person split revision</Button>
             </>
           )}
+          {c.asset === 'source' && session?.aligned && session.features?.gaming_split_v1 && <GamingSplit c={c} />}
           <p className="note">Add a horizontal pan, then adjust the keyframes to follow your subject.</p>
           <Button
             className="subtle full"

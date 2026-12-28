@@ -72,6 +72,11 @@ def prepare(original, e):
         raise HTTPException(422, 'Invalid trim or ratio')
     if e.reframe and e.reframe.require_detected and e.end - e.start > 120:
         raise HTTPException(422, 'Select a source segment no longer than two minutes for tracked framing.')
+    if e.reframe and e.reframe.mode == 'gaming_split':
+        if e.ratio != '9:16' or e.end - e.start > 120:
+            raise HTTPException(422, 'Gaming Split needs a 9:16 source segment from half a second to two minutes.')
+        if e.audio is not None or e.broll_asset or e.broll_ranges or e.use_intro or e.use_outro or e.transition != 'cut':
+            raise HTTPException(422, 'Save the original-audio Gaming Split before editing audio, transitions or extra media.')
     if e.words and len(e.words) != len(original['words']):
         raise HTTPException(422, 'Caption count must match original')
     # A revision keeps the full source-clock draft, including words outside the
@@ -104,7 +109,7 @@ def prepare(original, e):
     if e.encoder:
         spec['requested_encoder'] = e.encoder
     if e.reframe is not None:
-        spec['reframe'] = e.reframe.model_dump(exclude=set() if e.reframe.require_detected else {'require_detected'})
+        spec['reframe'] = e.reframe.model_dump(exclude=set() if e.reframe.require_detected else {'require_detected'}, exclude_none=True)
     if e.audio is not None:
         audio = e.audio.model_dump()
         window_start = audio['source_start'] if audio['source_start'] is not None else original['start']
@@ -144,6 +149,10 @@ def _resolve_reframe(source, clip, w, h):
     if not ref_raw:
         return None, None
     opts = ReframeOptions(**ref_raw)
+    if opts.mode == 'gaming_split':
+        # Manual rectangles are checked before any face or OpenCV probing.
+        frag, _ = build_reframe_filter(0, 0, w, h, opts)
+        return None, frag
     tracking = clip.get('tracking')
     probe = media_env.probe_media(source)
     sw = int(probe.get('width') or (tracking.get('source_width') if tracking else 0) or 0)
@@ -318,7 +327,9 @@ def export(source, clip, out, *, marked: bool | None = None):
         .replace('PlayResY: 1920', f'PlayResY: {bh}'),
         encoding='utf8',
     )
-    has_audio = media_env.has_audio_stream(source)
+    has_audio = (bool(media_env.probe_media(source, local_only=True).get('has_audio'))
+                 if (clip.get('reframe') or {}).get('mode') == 'gaming_split'
+                 else media_env.has_audio_stream(source))
     af = build_audio_filter(audio_opts) if (audio_opts and has_audio) else None
     fps = clip.get('fps')
 

@@ -16,7 +16,7 @@ _A = _P + r'/editor-assets/[a-f0-9]{32}'
 _GET = tuple(re.compile(p) for p in (
     r'/health', r'/auth/(?:session|me)', r'/api/capabilities', r'/projects', _P,
     _P+r'/(?:clips|revisions|editor-assets|transcript)',
-    _C+r'/(?:download|caption-preview|tracking|captions[.](?:srt|vtt)|dubs)',
+    _C+r'/(?:download|caption-preview|tracking|captions[.](?:srt|vtt)|dubs|gaming-frame)',
     _R+r'/(?:download|captions[.](?:srt|vtt))', _A+r'/media',
     _P+r'/dubs/[a-f0-9]{32}/download',
 ))
@@ -26,7 +26,7 @@ _POST = tuple(re.compile(p) for p in (
 ))
 _LOCAL_FEATURES = {
     'timeline_media', 'source_audio_regions', 'manual_caption_cues', 'animated_captions',
-    'libass_captions', 'source_framing_revision_v1', 'face_reframe', 'active_speaker_reframe',
+    'libass_captions', 'source_framing_revision_v1', 'gaming_split_v1', 'face_reframe', 'active_speaker_reframe',
     'reframe_modes', 'aspect_ratios', 'resolutions', 'fps_options',
 }
 _CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
@@ -36,7 +36,7 @@ _CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'
 
 
 def local_browser_capabilities():
-    from clipper import media_env, ingestion
+    from clipper import media_env, ingestion, provider_routes
     # Do not call the general capability probe here: unrelated AI runtimes,
     # drivers, and optional model workers do not belong on the browser's
     # initial editor path. Probe only installed local editing tools, no GPU.
@@ -54,6 +54,7 @@ def local_browser_capabilities():
     timeline=bool(libass and media_env._timeline_media_ready())
     features={'timeline_media':timeline,'source_audio_regions':libass,'manual_caption_cues':libass,
               'animated_captions':libass,'libass_captions':libass,'source_framing_revision_v1':cv and libass,
+              'gaming_split_v1':bool(libass and provider_routes.native_enabled()),
               'face_reframe':cv,'active_speaker_reframe':cv,
               'reframe_modes':['auto','manual','split'] if cv else ['manual','split'],
               'aspect_ratios':['9:16','1:1','4:5','16:9'],'resolutions':['720p','1080p','1440p','4k'],

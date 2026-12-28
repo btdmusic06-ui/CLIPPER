@@ -10,7 +10,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Literal
 from concurrent.futures import ThreadPoolExecutor
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request, Response, Depends
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request, Response, Depends, Query
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, ConfigDict
 from starlette.concurrency import run_in_threadpool
@@ -1598,8 +1598,93 @@ app.mount('/assets', StaticFiles(directory=Path(__file__).parent / 'web'), name=
 from clipper.editor import Edit, prepare, export
 
 
+def _require_local_gaming_transport(request: Request | None):
+    # The browser shell has a same-origin guard; native Electron uses its
+    # trusted app proxy. Never expose the raw frame endpoint through a relay,
+    # gateway, bearer key or a non-local browser.
+    if (request is None or not provider_routes.native_enabled() or
+            os.environ.get('CLIPPER_REQUIRE_GATEWAY_HMAC', '0').strip().lower() in ('1', 'true', 'yes')):
+        raise HTTPException(404, 'Open Gaming Split on your own computer in CLIPEX Studio.')
+    if (not request.client or request.client.host not in ('127.0.0.1', '::1')
+            or request.url.hostname not in ('127.0.0.1', 'localhost', '::1')
+            or any(request.headers.get(name) for name in ('forwarded','x-forwarded-for','x-forwarded-host','x-forwarded-proto','cf-connecting-ip','authorization','x-clipper-upload-token'))
+            or any(len(request.headers.getlist(name)) > 1 for name in ('origin','host','cookie','sec-fetch-site'))):
+        raise HTTPException(403, 'Gaming Split requires a private local Studio connection.')
+    origin = request.headers.get('origin')
+    site = request.headers.get('sec-fetch-site')
+    if origin == 'app://clipper':
+        return
+    local_origin = f'{request.url.scheme}://{request.url.netloc}'
+    if site != 'same-origin' or origin not in (None, local_origin):
+        raise HTTPException(403, 'Gaming Split requires a same-origin local Studio connection.')
+
+
+@app.get('/projects/{id}/clips/{index}/gaming-frame')
+def gaming_frame(id: str, index: int, request: Request,
+                 offset: float = Query(0.0, ge=0),
+                 layout: str | None = Query(None, max_length=512),
+                 account: dict = Depends(current_account)):
+    from clipper import gaming_split
+    _require_local_gaming_transport(request)
+    def allowed_clip():
+        try:
+            items = clip_list(id, account['id'], require_write=True)
+        except HTTPException as exc:
+            if exc.status_code == 403:
+                raise HTTPException(404, 'Project not found') from None
+            raise
+        if not 1 <= index <= len(items):
+            raise HTTPException(404, 'Clip not found')
+        return items[index-1]
+    clip = allowed_clip()
+    if (set(request.query_params.keys()) - {'offset','layout'} or
+            any(len(request.query_params.getlist(key)) != 1 for key in request.query_params.keys())):
+        raise HTTPException(422, 'Use only one clip-relative time and optional layout.')
+    try:
+        # Fixed path to the admitted original, not a path or URL from the request.
+        directory = ROOT.resolve() / id
+        src = ROOT / id / 'source.mp4'
+        if src.is_symlink() or src.resolve(strict=True).parent != directory or not src.is_file():
+            raise FileNotFoundError()
+        before = src.stat()
+        start, end = float(clip['start']), float(clip['end'])
+        if not all(math.isfinite(v) for v in (start, end, offset)) or start < 0 or not 0 <= offset < end-start:
+            raise ValueError('Select a time inside this clip.')
+        selected = gaming_split.GamingSplit.model_validate_json(layout) if layout is not None else None
+        with gaming_split.preview_slot(str(account['id'])):
+            data = gaming_split.render_frame(src, start, end, offset, selected)
+        # Recheck the session, clip bounds and file identity after decoding so
+        # a revoked account, changed source or deleted project cannot get pixels.
+        current = current_account(request)
+        if current['id'] != account['id']:
+            raise HTTPException(401, 'Your Studio account changed. Retry.')
+        after_clip = allowed_clip()
+        after = src.stat()
+        if (float(after_clip['start']),float(after_clip['end'])) != (start,end) or (
+            before.st_dev,before.st_ino,before.st_size,before.st_mtime_ns) != (
+            after.st_dev,after.st_ino,after.st_size,after.st_mtime_ns):
+            raise HTTPException(409, 'Source changed. Reopen this clip.')
+    except HTTPException:
+        raise
+    except FileNotFoundError:
+        raise HTTPException(404, 'Original source is unavailable.') from None
+    except gaming_split.PreviewBusy as exc:
+        raise HTTPException(429, 'Too many layout preview requests. Try again shortly.',
+                            headers={'Retry-After':str(exc.retry_after)}) from None
+    except ValueError:
+        raise HTTPException(422, 'Choose a valid clip time and two separate regions inside the frame.') from None
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        raise HTTPException(503, 'Local layout preview could not be decoded. Retry.') from None
+    return Response(data, media_type='image/png', headers={
+        'Cache-Control':'private, no-store', 'Vary':'Cookie, Authorization',
+        'X-Content-Type-Options':'nosniff', 'X-Frame-Options':'DENY',
+    })
+
+
 @app.post('/projects/{id}/clips/{index}/edits')
-def edit_clip(id: str, index: int, edit: Edit, account: dict = Depends(current_account)):
+def edit_clip(id: str, index: int, edit: Edit, account: dict = Depends(current_account), request: Request = None):
+    if edit.reframe and edit.reframe.mode == 'gaming_split':
+        _require_local_gaming_transport(request)
     auth.enforce_resolution(account, edit.resolution)
     info = job(id, account['id'], require_write=True)
     original = clip_list(id, account['id'], require_write=True)
@@ -1796,6 +1881,8 @@ def editor_asset_media(id: str, asset_id: str, account: dict = Depends(current_a
 
 @app.post('/projects/{id}/clips/{index}/timeline')
 def timeline_edit(id: str, index: int, timeline: Timeline, account: dict = Depends(current_account)):
+    if timeline.reframe and timeline.reframe.mode == 'gaming_split':
+        raise HTTPException(422, 'Save Gaming Split as a source revision before adding it to a timeline.')
     auth.enforce_resolution(account, timeline.resolution)
     originals = clip_list(id, account['id'], require_write=True)
     if not 1 <= index <= len(originals):
