@@ -5,6 +5,7 @@ import {
   acceptHandoff, allowedOrigins, beginHandoff, bindCookie, loginCookies, originOf, receiveIdentity, returnIdentity, sealer,
 } from '../handoff';
 import { begin, describeProviderError, enabledProviders, finish, site, type Identity, type Provider } from '../providers';
+import { isGeneratorRelayPath, offlinePayload } from '../../lib/engineRelay';
 
 // The domains sign-in may start on and return to (see handoff.ts).
 const signinOrigins = allowedOrigins(process.env.CLIPPER_SIGNIN_ORIGINS, site);
@@ -86,6 +87,9 @@ const allowed = [
   /^GET \/projects\/[a-f0-9]{32}(\/(clips|transcript|revisions|poster|clips\/1\/download))?$/,
   /^GET \/api\/(voice-studio\/voices|cutout\/status)$/,
   /^POST \/api\/(voice-studio\/speak|cutout)$/,
+  /^POST \/mcp$/,
+  /^GET \/api\/generator\/(presets|jobs\/[a-f0-9]{32}(\/frames\/[0-3])?)$/,
+  /^POST \/api\/generator\/(storyboards|shorts|batches|quote|youtube|jobs\/[a-f0-9]{32}\/shots\/[0-3]\/regenerate)$/,
 ];
 // Signed-in requests to these paths may carry more than the default 4 KB body.
 const bodyLimits: Record<string, number> = {
@@ -109,14 +113,18 @@ function signIn(response: NextResponse, login: string) {
 }
 
 async function handle(req: NextRequest, ctx: Context) {
-  if (key.length !== 32) return json({ detail: 'GPU bridge unavailable' }, 503);
   let path = '/' + (await ctx.params).path.join('/');
+  if (key.length !== 32) {
+    if (isGeneratorRelayPath(path)) return json(offlinePayload(false), 200);
+    return json({ detail: 'GPU bridge unavailable' }, 503);
+  }
   const oauth = path.startsWith('/oauth/');
   const callback = oauth && path.endsWith('/callback');
   // Host is the domain the browser is on. Any domain attached to the project reaches this route,
   // even one nobody owns yet, so only allowed domains are trusted with a sign-in result.
   const here = originOf(req.headers.get('host'), signinOrigins) || site;
   let home = here;
+  let queuedRelay = false;
   try {
     const queue = new PollingQueueClient({ region: 'iad1' });
     if (path === '/worker') return await worker(req, queue);
@@ -155,7 +163,8 @@ async function handle(req: NextRequest, ctx: Context) {
       }
       path = '/auth/login';
     }
-    if (req.method !== 'GET' && req.headers.get('origin') !== here) {
+    const relay = isGeneratorRelayPath(path);
+    if (!relay && req.method !== 'GET' && req.headers.get('origin') !== here) {
       return json({ detail: 'Use the production Studio to submit requests.' }, 403);
     }
     if (path === '/auth/register') return json({ detail: 'Access is by approval only. Ask the owner to provision your account locally.' }, 403);
@@ -165,14 +174,16 @@ async function handle(req: NextRequest, ctx: Context) {
     }
     let token = '';
     try { token = open(req.cookies.get(cookie)?.value || '', cookie); } catch { /* signed out */ }
+    const bearer = (req.headers.get('authorization') || '').toLowerCase().startsWith('bearer ');
     if (!token && path === '/auth/session') return json({ authenticated: false, account: null });
-    if (!token && path !== '/health' && path !== '/auth/login') {
+    if (!token && path !== '/health' && path !== '/auth/login' && !(relay && bearer)) {
       return json({ detail: 'Sign in with an approved account.' }, 401);
     }
     const type = req.headers.get('content-type') || '';
     if (path === '/auth/login' && !callback && !type.startsWith('application/json')) return json({}, 415);
     const data = callback ? Buffer.alloc(0) : Buffer.from(await req.arrayBuffer());
-    if (data.length > ((token && bodyLimits[path]) || 4096)) {
+    const bodyCap = bodyLimits[path] || (relay ? 512000 : 4096);
+    if (data.length > (token || relay ? bodyCap : 4096)) {
       return json({ detail: 'Upload too large.' }, 413);
     }
     if (!callback && path === '/auth/login' && req.headers.has('x-clipper-link')) {
@@ -187,15 +198,17 @@ async function handle(req: NextRequest, ctx: Context) {
       }
     }
     const id = randomBytes(16).toString('hex');
-    const expires = Date.now() + 18000;
+    const expires = Date.now() + (relay ? 86400000 : 18000);
     const message = {
       id, expires, method, path, token, type, body: data.toString('base64'), identity,
+      authorization: req.headers.get('authorization') || '',
       variant: req.nextUrl.searchParams.get('variant') || 'output',
       range: req.headers.get('range') || '',
       ip: req.headers.get('x-real-ip') || 'web',
     };
-    await queue.send(topic, seal(message, topic), { retentionSeconds: 60, idempotencyKey: id });
-    const first = await waitForPart(queue, id, 0, path === '/health' ? expires : Date.now() + 65000);
+    await queue.send(topic, seal(message, topic), { retentionSeconds: relay ? 86400 : 60, idempotencyKey: id });
+    queuedRelay = relay;
+    const first = await waitForPart(queue, id, 0, path === '/health' ? expires : Date.now() + (relay ? 25000 : 65000));
     if (callback && identity) {
       if (first.status === 409) {
         const response = redirect('/login?link=' + identity.provider + '&next=/studio%3Ftool%3Dvideo-gen', here);
@@ -232,8 +245,11 @@ async function handle(req: NextRequest, ctx: Context) {
   } catch (e) {
     console.error('GPU request failed', describeProviderError(e));
     if (oauth) return redirect('/login?oauth=failed', home);
+    if (isGeneratorRelayPath(path)) {
+      return json(offlinePayload(queuedRelay), 200);
+    }
     return json({ detail: 'The GPU worker is offline or busy. Please try again shortly.' }, 503);
   }
 }
 
-export { handle as GET, handle as POST, handle as DELETE };
+export { handle, handle as GET, handle as POST, handle as DELETE };

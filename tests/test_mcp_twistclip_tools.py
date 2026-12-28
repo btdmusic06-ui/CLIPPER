@@ -6,7 +6,9 @@ import httpx
 from clipper.mcp_server import TOOLS, TWISTCLIP_TOOLS, ClipperMCPServer
 
 CLIPEX_TOOLS = {'list_projects', 'get_clips', 'search_catalog', 'produce_clips', 'render_edit', 'export_xml',
-                'generate_thumbnail', 'dub_clip', 'import_video', 'get_project', 'edit_clip'}
+                'generate_thumbnail', 'dub_clip', 'import_video', 'get_project', 'edit_clip',
+                'list_generation_presets', 'create_storyboard', 'generate_short', 'generate_batch',
+                'get_generation_job', 'schedule_youtube_short'}
 
 
 def _call(server, name, args=None):
@@ -18,7 +20,7 @@ def _call(server, name, args=None):
 def test_tools_list_has_clipex_and_twistclip_tools():
     resp = ClipperMCPServer(api_key='k').handle_message({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'})
     names = [t['name'] for t in resp['result']['tools']]
-    assert len(names) == len(set(names)) == 27
+    assert len(names) == len(set(names)) == 33
     assert CLIPEX_TOOLS <= set(names)
     assert len(TWISTCLIP_TOOLS) == 16 and all(t['name'].startswith('twistclip_') for t in TWISTCLIP_TOOLS)
     delete = next(t for t in TOOLS if t['name'] == 'twistclip_delete_project')

@@ -228,6 +228,7 @@ test('robots config allows root, disallows private/API paths, and points to cano
     '/pair/',
     '/forgot-password',
     '/reset-password',
+    '/create',
   ]) {
     assert(
       cfg.rules[0].disallow.includes(requiredDisallow),

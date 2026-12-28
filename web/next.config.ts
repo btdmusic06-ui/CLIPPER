@@ -72,6 +72,7 @@ const nextConfig: NextConfig = {
       { source: '/account/:path*', headers: [...privateApiNoStore, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
       { source: '/admin', headers: [...privateApiNoStore, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
       { source: '/studio', headers: [...privateApiNoStore, { key: 'X-Robots-Tag', value: 'noindex, follow' }] },
+      { source: '/create', headers: [...privateApiNoStore, { key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
       {
         source: '/media/:path*',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],

@@ -17,7 +17,7 @@ from clipper.generator.timing import FPS, FRAMES_PER_SHOT
 def choose_provider(mode: str = 'auto'):
     """Pick a visual backend. `auto` never selects a paid cloud provider."""
     selected = (mode or 'auto').strip().lower().replace('-', '_')
-    if selected in {'cpu', 'local_rig', 'puppet'}:
+    if selected in {'cpu', 'local_rig', 'puppet', 'free', 'local'}:
         return LocalRigProvider()
     if selected in {'comfy', 'local_comfy'}:
         provider = LocalComfyProvider()

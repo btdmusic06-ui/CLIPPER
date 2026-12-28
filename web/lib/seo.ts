@@ -108,6 +108,7 @@ export const ROBOTS_DISALLOW_PATHS: string[] = [
   '/pair/',
   '/forgot-password',
   '/reset-password',
+  '/create',
 ];
 
 export interface SitemapSpec {

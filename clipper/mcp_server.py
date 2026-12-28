@@ -231,9 +231,109 @@ TWISTCLIP_TOOLS: list[dict[str, Any]] = [
     {'name': 'twistclip_cancel_job', 'description': 'TwistClip: cancel a job.', 'inputSchema': _JID},
 ]
 TWISTCLIP_TOOL_NAMES = {t['name'] for t in TWISTCLIP_TOOLS}
+
+GENERATOR_TOOLS: list[dict[str, Any]] = [
+    {
+        'name': 'list_generation_presets',
+        'description': 'List Shorts style presets, including ricks_clips_stickman, local and cloud providers, cloud_revana status, and GPU/engine readiness. The default tier is $0 free local.',
+        'inputSchema': {'type': 'object', 'properties': {}, 'additionalProperties': False},
+    },
+    {
+        'name': 'create_storyboard',
+        'description': 'Plan a 4-shot stickman storyboard and voice timing preview before any render.',
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'title': {'type': 'string'},
+                'lane': {'type': 'string', 'enum': ['comedy', 'lessons', 'games']},
+                'hook': {'type': 'string'},
+                'premise': {'type': 'string'},
+                'takeaway': {'type': 'string'},
+                'style_preset': {'type': 'string', 'default': 'ricks_clips_stickman'},
+                'target_duration_s': {'type': 'number'},
+            },
+            'required': ['title', 'lane', 'hook', 'premise', 'takeaway'],
+        },
+    },
+    {
+        'name': 'generate_short',
+        'description': 'Start a job that generates, QA-checks, and renders one vertical Short. Returns job_id and project_id. Default provider_mode is free ($0 local).',
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'storyboard_id': {'type': 'string'},
+                'prompt': {'type': 'string'},
+                'title': {'type': 'string'},
+                'lane': {'type': 'string'},
+                'hook': {'type': 'string'},
+                'premise': {'type': 'string'},
+                'takeaway': {'type': 'string'},
+                'style_preset': {'type': 'string', 'default': 'ricks_clips_stickman'},
+                'provider_mode': {'type': 'string', 'default': 'free'},
+                'voice': {'type': 'string'},
+                'qa_strict': {'type': 'boolean', 'default': True},
+            },
+        },
+    },
+    {
+        'name': 'generate_batch',
+        'description': 'Run a resumable Shorts batch with per-video checkpoints. Pass concepts or a manifest_path inside the data directory.',
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'manifest_path': {'type': 'string'},
+                'concepts': {'type': 'array', 'items': {'type': 'object'}},
+                'style_preset': {'type': 'string', 'default': 'ricks_clips_stickman'},
+                'concurrency': {'type': 'integer', 'default': 2},
+                'limit': {'type': 'integer'},
+                'provider_mode': {'type': 'string', 'default': 'free'},
+                'export_dir': {'type': 'string'},
+                'auto_schedule_youtube': {'type': 'boolean', 'default': False},
+                'made_for_kids': {
+                    'type': 'boolean',
+                    'default': False,
+                    'description': 'Defaults to false (general audience) so comments and subscriber notifications stay enabled.',
+                },
+            },
+        },
+    },
+    {
+        'name': 'get_generation_job',
+        'description': 'Live progress for a generation job: stage, shot_index, qa_retries, mp4_path, qa_report, and project_id.',
+        'inputSchema': {'type': 'object', 'properties': {'job_id': {'type': 'string'}}, 'required': ['job_id']},
+    },
+    {
+        'name': 'schedule_youtube_short',
+        'description': 'Upload a Short with native publishAt scheduling. Enforces the 6 uploads/day free quota and writes youtube_video_id plus youtube_url back to the manifest. made_for_kids defaults to false.',
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'project_id': {'type': 'string'},
+                'mp4_path': {'type': 'string'},
+                'manifest_path': {'type': 'string'},
+                'concept_id': {'type': 'string'},
+                'title': {'type': 'string'},
+                'description': {'type': 'string'},
+                'tags': {'type': 'array', 'items': {'type': 'string'}},
+                'publish_at': {'type': 'string', 'description': 'RFC 3339 timestamp with a timezone offset.'},
+                'made_for_kids': {
+                    'type': 'boolean',
+                    'default': False,
+                    'description': 'Defaults to false. Set true only when the Short is made for kids.',
+                },
+            },
+            'required': ['publish_at'],
+        },
+    },
+]
+GENERATOR_TOOL_NAMES = {tool['name'] for tool in GENERATOR_TOOLS}
+TOOLS.extend(GENERATOR_TOOLS)
 TOOLS.extend(TWISTCLIP_TOOLS)
-READ_ONLY |= {'twistclip_status', 'twistclip_list_projects', 'twistclip_get_project', 'twistclip_list_clips',
-              'twistclip_get_clip', 'twistclip_get_job'}
+READ_ONLY |= {
+    'twistclip_status', 'twistclip_list_projects', 'twistclip_get_project', 'twistclip_list_clips',
+    'twistclip_get_clip', 'twistclip_get_job', 'list_generation_presets', 'get_generation_job',
+}
+ONLINE |= {'schedule_youtube_short'}
 DESTRUCTIVE = {'twistclip_delete_project'}
 
 
@@ -388,6 +488,42 @@ class ClipperMCPServer:
             return self._twistclip('POST', f"/jobs/{a['job_id']}/cancel", {})
         return {'error': f'Unknown tool: {name}'}, True
 
+    def _generator_response(self, resp) -> tuple[Any, bool]:
+        try:
+            payload = resp.json()
+        except Exception:
+            payload = {'text': resp.text}
+        if isinstance(payload, dict) and payload.get('status') == 'engine_offline':
+            return payload, False
+        if 200 <= resp.status_code < 300:
+            return self._tidy(payload), False
+        return {'status_code': resp.status_code, 'error': payload}, True
+
+    def _call_generator(self, name: str, args: dict[str, Any]) -> tuple[Any, bool]:
+        try:
+            if name == 'list_generation_presets':
+                resp = self._request('GET', '/api/generator/presets')
+            elif name == 'create_storyboard':
+                resp = self._request('POST', '/api/generator/storyboards', json_body=args)
+            elif name == 'generate_short':
+                resp = self._request('POST', '/api/generator/shorts', json_body=args)
+            elif name == 'generate_batch':
+                body = dict(args)
+                body['made_for_kids'] = args.get('made_for_kids') is True
+                resp = self._request('POST', '/api/generator/batches', json_body=body)
+            elif name == 'get_generation_job':
+                resp = self._request('GET', f"/api/generator/jobs/{args['job_id']}")
+            elif name == 'schedule_youtube_short':
+                body = dict(args)
+                # Missing means a general audience. Comments and notifications stay on.
+                body['made_for_kids'] = args.get('made_for_kids') is True
+                resp = self._request('POST', '/api/generator/youtube', json_body=body)
+            else:
+                return {'error': f'Unknown tool: {name}'}, True
+        except httpx.TransportError:
+            return {'status': 'engine_offline', 'queued': True}, False
+        return self._generator_response(resp)
+
     def _call_tool(self, name: str, args: dict[str, Any]) -> tuple[Any, bool]:
         if name in TWISTCLIP_TOOL_NAMES:
             if not self.allow_twistclip:
@@ -453,6 +589,8 @@ class ClipperMCPServer:
         elif name == 'edit_clip':
             body = {k: args[k] for k in ('prompt', 'clip_index', 'aspect_ratio', 'resolution') if args.get(k)}
             resp = self._request('POST', f"/projects/{args['project_id']}/auto-edit", json_body=body)
+        elif name in GENERATOR_TOOL_NAMES:
+            return self._call_generator(name, args)
         else:
             return {'error': f'Unknown tool: {name}'}, True
 
@@ -484,7 +622,7 @@ class ClipperMCPServer:
                 'result': {
                     'protocolVersion': asked if asked in SUPPORTED_PROTOCOLS else PROTOCOL_VERSION,
                     'capabilities': {'tools': {}, 'prompts': {}},
-                    'serverInfo': {'name': 'clipper-mcp', 'title': 'CLIPPER', 'version': '1.1.0'},
+                    'serverInfo': {'name': 'clipper-mcp', 'title': 'CLIPPER', 'version': '1.2.0'},
                     'instructions': INSTRUCTIONS + (TWISTCLIP_INSTRUCTIONS if self.allow_twistclip else ''),
                 },
             }

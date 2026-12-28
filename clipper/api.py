@@ -1723,6 +1723,16 @@ def recover_interrupted():
             state(id, 'failed', 'Recovery metadata unavailable')
     publishing.start_scheduler_worker(db_path, poll_interval=5.0)
     social.start_social_worker(db_path, lambda: ROOT, poll_interval=10.0)
+    try:
+        def _drain_generator_queue():
+            try:
+                from clipper.generator.offline_queue import drain_into_app
+                drain_into_app(ROOT)
+            except Exception:
+                logging.getLogger('uvicorn.error').warning('generator offline queue drain failed')
+        threading.Thread(target=_drain_generator_queue, name='clipex-generator-queue', daemon=True).start()
+    except Exception:
+        pass
 
 
 @app.on_event('shutdown')
@@ -2076,6 +2086,9 @@ def _apply_caption_override(project_dir: Path, clip: dict, index: int) -> dict:
 # --- 1. API Keys & Webhooks ---
 
 remote_mcp.install(app, db_path=db_path, cookie=COOKIE, client_ip=_client_ip)
+
+from clipper.generator.routes import router as generator_router
+app.include_router(generator_router)
 social_api.install(app, db_path=db_path, root_dir=lambda: ROOT, current_account=current_account, clip_list=clip_list)
 
 

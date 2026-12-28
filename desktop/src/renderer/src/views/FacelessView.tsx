@@ -220,6 +220,7 @@ export function FacelessView({
   const [category, setCategory] = useState('Everyday');
   const [checked, setChecked] = useState(false);
   const [visualMode, setVisualMode] = useState<FacelessVisualModeId>('ai_scenes');
+  const [stickmanTier, setStickmanTier] = useState<'free' | 'budget_cloud' | 'cinematic_cloud'>('free');
   const [renderEngine, setRenderEngine] = useState<RenderEngineId>('ffmpeg');
   const [renderTemplate, setRenderTemplate] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
@@ -863,6 +864,30 @@ export function FacelessView({
           </div>
 
           </div><div hidden={step!=='Motion'} className="space-y-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="block text-xs font-medium text-zinc-200">Stickman Shorts tier</span>
+              <span className="font-mono text-[10px] text-zinc-400">Default $0</span>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {([
+                ['free', '$0 Free / Local'],
+                ['budget_cloud', 'Budget Cloud'],
+                ['cinematic_cloud', 'Cinematic Cloud'],
+              ] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setStickmanTier(id)}
+                  className={`rounded-xl border px-3 py-2 text-left text-xs ${stickmanTier === id ? 'border-orange-400/70 bg-orange-500/15 text-white' : 'border-white/[0.08] bg-layer-2 text-zinc-300'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="fd-status">Faceless Studio still renders on the local engine. Cloud tiers apply to AI Creator stickman Shorts and stay off until a Revana key is saved. This video is not sent to a paid model.</p>
+          </div>
+
           {/* Visual Mode Toggle */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
