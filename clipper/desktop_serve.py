@@ -181,7 +181,20 @@ def main() -> None:
     with listener:
         print(f"CLIPEX_ENGINE_PORT={port}", flush=True)
         print(f"CLIPEX_ENGINE_PORT_FALLBACK={'1' if used_fallback else '0'}", flush=True)
-        config = uvicorn.Config("clipper.api:app", host="127.0.0.1", port=port, workers=1)
+        api_app = "clipper.api:app"
+        if "--browser-studio" in sys.argv:
+            from clipper import media_env
+            import tempfile
+            directory = Path(sys.argv[sys.argv.index("--browser-studio") + 1])
+            work = media_env.default_data_dir() / '.browser-temp'
+            work.mkdir(parents=True, exist_ok=True)
+            tempfile.tempdir = str(work)
+            os.environ["CLIPPER_COOKIE_SECURE"] = "0"
+            from clipper import api
+            from clipper.local_browser import LoopbackBrowserStudio
+            api_app = LoopbackBrowserStudio(api.app, directory, port)
+            print(f"CLIPEX_BROWSER_STUDIO=http://127.0.0.1:{port}/local-studio/", flush=True)
+        config = uvicorn.Config(api_app, host="127.0.0.1", port=port, workers=1, proxy_headers=False)
         DesktopServer(config, _watch_pid()).run(sockets=[listener])
 
 

@@ -8,12 +8,15 @@ directories:
 
 files:
   - out/**/*
+  - '!out/local-browser/**'
   - package.json
   - '!**/*.map'
   - '!**/*.ts'
   - '!**/*.tsx'
 
 extraResources:
+  - from: out/local-browser
+    to: local-browser
   - from: ../clipper
     to: engine/clipper
     filter: ['**/*', '!**/__pycache__/**', '!**/*.pyc', '!**/.env*']

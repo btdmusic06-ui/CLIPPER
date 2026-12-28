@@ -680,7 +680,7 @@ function StickerList({ category, query }) {
   );
 }
 function AudioList({ category, query }) {
-  const { assets, addMedia, askFiles, showModal, pause, playing: timelinePlaying, modal } = useStudio();
+  const { assets, addMedia, askFiles, showModal, pause, playing: timelinePlaying, modal, host } = useStudio();
   const [playing, setPlaying] = useState(null),
     audio = useRef(null);
   function stop() {
@@ -735,10 +735,10 @@ function AudioList({ category, query }) {
         <Button className="subtle" icon="Plus" onClick={() => askFiles({ audio: true, bus: category === 'Music' ? 'music' : 'voice' })}>
           Import
         </Button>
-        <Button icon="Mic" className="subtle" onClick={() => showModal('voice')}>
+        {!host?.localBrowser && <><Button icon="Mic" className="subtle" onClick={() => showModal('voice')}>
           Voiceover
         </Button>
-        <Button className="subtle" onClick={() => showModal('dub')}>AI Dub</Button>
+        <Button className="subtle" onClick={() => showModal('dub')}>AI Dub</Button></>}
       </div>
       {arr.map((a) => (
         <div key={a.id} className="audio-line" draggable onDragStart={(e) => dragData(e, 'media', a.id)}>

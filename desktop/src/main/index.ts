@@ -7,7 +7,7 @@ import { installAssistantReview } from './assistantIpc';
 import { translateTexts } from './translator';
 import type { AppInfo, DesktopPrefs } from '@shared/ipc';
 import { registerAppScheme, installAppProtocol } from './protocol';
-import { EngineSupervisor } from './engine';
+import { EngineSupervisor, browserStudioRequested } from './engine';
 import { ensureEngine } from './setupWindow';
 import { initLogging, logger } from './log';
 import { dataRoot, logsDir } from './paths';
@@ -130,8 +130,13 @@ async function main(): Promise<void> {
   installEffects();
   installAssistantReview(() => mainWindow);
 
+  let browserOpened = false;
   engine.onStatus((status) => {
     mainWindow?.webContents.send('engine:status', status);
+    if (!browserOpened && browserStudioRequested() && status.state === 'ready' && /^http:\/\/127[.]0[.]0[.]1:[0-9]+$/.test(status.baseUrl)) {
+      browserOpened = true;
+      void shell.openExternal(status.baseUrl + '/local-studio/').catch(error => logger.warn('Local browser could not be opened',error));
+    }
   });
 
   mainWindow = createWindow();

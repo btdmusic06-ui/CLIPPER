@@ -495,7 +495,7 @@ def _validate_transcript(transcript: str):
         raise HTTPException(422, 'Invalid transcript')
 
 
-def _enqueue_project(media_file: Path | None, *, account: dict, words, query: str, language: str | None = None, target_length: str = 'auto', source_meta: dict | None = None, auto_edit: bool = False, team_id: str | None = None, source_url: str | None = None, caption_mode: CaptionMode = 'auto'):
+def _enqueue_project(media_file: Path | None, *, account: dict, words, query: str, language: str | None = None, target_length: str = 'auto', source_meta: dict | None = None, auto_edit: bool = False, team_id: str | None = None, source_url: str | None = None, caption_mode: CaptionMode = 'auto', manual_import_only: bool = False):
     probe = (source_meta or {}).get('probe') if (source_meta or {}).get('import_kind') == ingestion.DIRECT_IMPORT_KIND else None
     if not isinstance(probe, dict):
         probe = media_env.probe_media(media_file) if media_file else {'duration': (source_meta or {}).get('duration')}
@@ -549,6 +549,7 @@ def _enqueue_project(media_file: Path | None, *, account: dict, words, query: st
             'auto_edit': bool(auto_edit),
             'source_url': source_url,
             'caption_mode': caption_mode,
+            'manual_import_only': bool(manual_import_only),
         }
         (p / 'request.json').write_text(json.dumps(req_payload))
         with closing(db()) as c, c:
@@ -795,7 +796,7 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
         transcription_meta = {'engine': 'provided'}
         native_routes = provider_routes.read(qdb, _owner_of(id)) if provider_routes.native_enabled() else None
         if words is None:
-            if native_routes and native_routes['captions'] == 'manual':
+            if req_data.get('manual_import_only') or (native_routes and native_routes['captions'] == 'manual'):
                 words, transcription_meta = [], {'engine': 'manual_by_choice'}
             elif req_data.get('manual_no_speech_recovery'):
                 # Existing failed project was explicitly retried from its saved, valid source.
@@ -1279,28 +1280,43 @@ def create(
     if video is None:
         raise HTTPException(422, 'Either video file or URL is required')
 
-    with tempfile.TemporaryDirectory() as tmp:
+    return _stage_local_video(
+        video, account=account, words=words, query=query,
+        language=clean_lang, target_length=target_length, auto_edit=run_auto_edit, team_id=clean_team_id, caption_mode=caption_mode,
+    )
+
+
+def _stage_local_video(video: UploadFile, **enqueue):
+    # Local browser/manual and ordinary desktop file imports share one
+    # authorized staging path, under the configured data volume.
+    try:
+        if enqueue.get('manual_import_only'):
+            ingestion.require_direct_space(ROOT)
+    except ingestion.DirectImportSpace as exc:
+        raise HTTPException(507, str(exc)) from exc
+    with tempfile.TemporaryDirectory(prefix='.local-upload-', dir=ROOT) as tmp:
         suffix = Path(video.filename or '').suffix.lower() or '.mp4'
         upload = Path(tmp) / f'upload{suffix}'
         try:
             with upload.open('wb') as f:
                 size = 0
                 while chunk := video.file.read(1024 * 1024):
-                    size += len(chunk)
-                    if size > ingestion.max_upload_bytes():
+                    if size + len(chunk) > ingestion.max_upload_bytes():
                         raise HTTPException(413, f'Upload exceeds {ingestion.max_upload_bytes() // (1024 * 1024)} MiB')
+                    if enqueue.get('manual_import_only'):
+                        ingestion.require_direct_space(ROOT, staged=size, incoming=len(chunk))
+                    size += len(chunk)
                     f.write(chunk)
             if not size:
                 raise HTTPException(422, 'Empty upload')
             gateway_security.validate_uploaded_media(upload, video.filename)
+        except ingestion.DirectImportSpace as exc:
+            raise HTTPException(507, str(exc)) from exc
         except HTTPException:
             raise
         except Exception:
             raise HTTPException(400, 'Invalid upload')
-        return _enqueue_project(
-            upload, account=account, words=words, query=query,
-            language=clean_lang, target_length=target_length, auto_edit=run_auto_edit, team_id=clean_team_id, caption_mode=caption_mode,
-        )
+        return _enqueue_project(upload, **enqueue)
 
 
 @app.post('/projects/import-url', status_code=202)

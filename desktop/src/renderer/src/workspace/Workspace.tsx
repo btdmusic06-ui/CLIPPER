@@ -18,6 +18,7 @@ export type EditorProps = {
   initialClipIndex?: number;
   restoreRevision?: string;
   initialTool?: 'Effects';
+  localBrowser?: boolean;
   caps: Capabilities | null;
   account?: Account | null;
   onBack: () => void;

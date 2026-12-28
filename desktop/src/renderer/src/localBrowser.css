@@ -1,0 +1,12 @@
+html,body,#root{margin:0;min-height:100%;background:#191816;color:#f3eee6;font:14px/1.5 system-ui,sans-serif}
+.lb-shell{min-height:100vh;background:#191816;color:#f3eee6}
+.lb-header{display:flex;align-items:center;gap:18px;padding:20px 5vw;border-bottom:1px solid #3d3933;position:sticky;top:0;background:#191816;z-index:2}
+.lb-header strong{font-size:20px;letter-spacing:-.7px}.lb-status{margin-left:auto;color:#8eb999}
+.lb-body{max-width:980px;margin:40px auto;padding:0 24px}.lb-body h1{font-size:clamp(28px,5vw,46px);margin:0 0 12px}.lb-lead{color:#c3baad;max-width:660px}
+.lb-card{padding:24px;margin:20px 0;background:#22211e;border:1px solid #3d3933;border-radius:12px;display:grid;gap:12px}
+.lb-card h2{margin:0;font-size:19px}.lb-card p{color:#c3baad;margin:0}
+.lb-card label{display:grid;gap:5px;color:#c3baad}.lb-shell input:not([type=file]){background:#191816;border:1px solid #51483b;color:#f3eee6;padding:10px;border-radius:6px;max-width:520px}
+.lb-shell button{border:1px solid #d9cbb6;background:#d9cbb6;color:#1c1a17;font-weight:650;padding:9px 16px;border-radius:7px;cursor:pointer;width:fit-content}
+.lb-shell button:disabled{opacity:.5;cursor:default}.lb-shell button.secondary{background:none;color:#f3eee6;border-color:#51483b}
+.lb-project{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #3d3933;padding:10px 0}.lb-project p{font-size:12px}
+.lb-error{color:#f3b4ac;background:#422b28;border-radius:7px;padding:12px}

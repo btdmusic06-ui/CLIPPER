@@ -490,7 +490,7 @@ function AssetModal({ id, close }) {
   );
 }
 function RevisionActions({ close }) {
-  const { completed, saveState } = useStudio();
+  const { completed, saveState, host } = useStudio();
   return (
     <>
       <p>
@@ -502,14 +502,14 @@ function RevisionActions({ close }) {
       <a className="button primary full" href={completed.download} download>
         Download MP4
       </a>
-      <div className="row gap8">
+      {!host?.localBrowser && <div className="row gap8">
         <Button className="subtle grow" icon="Send" onClick={() => close('immediate')}>
           Publish
         </Button>
         <Button className="subtle grow" icon="CalendarDays" onClick={() => close('scheduled')}>
           Schedule
         </Button>
-      </div>
+      </div>}
       <Button onClick={() => close(null)} className="full">
         Done
       </Button>
@@ -650,7 +650,7 @@ function Export({ close, srt }) {
     return [r.id, r.label + (d ? ' · ' + d.width + '×' + d.height : '')];
   });
 
-  if (publishing && completed?.revision)
+  if (publishing && completed?.revision && !host?.localBrowser)
     return createPortal(
       <div className="studio-ui" style={{ position: 'fixed', inset: 0, zIndex: 90 }}>
         <SocialPublishModal
@@ -974,14 +974,14 @@ function Voice({ close }) {
   );
 }
 export function Dialogs() {
-  const { modal, dialog, project, session, updateProject, chooseTab } = useStudio();
+  const { modal, dialog, project, session, updateProject, chooseTab, host } = useStudio();
   const close = () => dialog(null);
   if (!modal) return null;
   if (modal.type === 'template') return <TemplateModal name={modal.name} close={close} />;
   if (modal.type === 'asset') return <AssetModal id={modal.id} close={close} />;
   if (modal === 'export' || modal === 'srt') return <Export close={close} srt={modal === 'srt'} />;
-  if (modal === 'voice') return <Voice close={close} />;
-  if (modal === 'dub') return <Dubbing key={session.pid + ':' + session.index} close={close} />;
+  if (modal === 'voice' && !host?.localBrowser) return <Voice close={close} />;
+  if (modal === 'dub' && !host?.localBrowser) return <Dubbing key={session.pid + ':' + session.index} close={close} />;
   if (modal === 'ratio')
     return (
       <Modal title="Aspect ratio" close={close}>

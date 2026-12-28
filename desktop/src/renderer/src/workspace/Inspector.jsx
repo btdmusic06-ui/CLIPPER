@@ -1285,7 +1285,7 @@ function Details() {
   );
 }
 export function Inspector() {
-  const { sel: c, project, panel, openPanel, choose, patch, mobile, sheet } = useStudio();
+  const { sel: c, project, panel, openPanel, choose, patch, mobile, sheet, host } = useStudio();
   const body = useRef();
   useEffect(() => {
     if (body.current) body.current.scrollTop = 0;
@@ -1297,7 +1297,7 @@ export function Inspector() {
     ? isAudio
       ? ['Basic', 'Voice changer', 'Speed']
       : isText
-        ? [...(c.kind === 'caption' ? ['Captions'] : []), 'Text', 'Animation', 'Text to speech']
+        ? [...(c.kind === 'caption' ? ['Captions'] : []), 'Text', 'Animation', ...(host?.localBrowser ? [] : ['Text to speech'])]
         : c.kind === 'sticker'
           ? ['Sticker', 'Animation']
           : isTrack

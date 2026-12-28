@@ -10,6 +10,8 @@ import { logger } from './log';
 import { nativeAiToken } from './nativeAi';
 
 const baseUrl = () => `http://127.0.0.1:${enginePort()}`;
+export const browserStudioRoot = () => join(process.resourcesPath, 'local-browser');
+export const browserStudioRequested = () => app.isPackaged && process.argv.includes('--local-browser') && existsSync(join(browserStudioRoot(),'local-browser.html'));
 
 function killProcessTree(child: ChildProcess): void {
   if (process.platform === 'win32' && child.pid) {
@@ -145,7 +147,7 @@ export class EngineSupervisor {
       const child = spawn(
         python.command,
         app.isPackaged
-          ? [...python.argsPrefix, '-m', 'clipper.desktop_serve', '--watch-pid', String(process.pid)]
+          ? [...python.argsPrefix, '-m', 'clipper.desktop_serve', '--watch-pid', String(process.pid), ...(browserStudioRequested() ? ['--browser-studio', browserStudioRoot()] : [])]
           : [...python.argsPrefix, '-m', 'uvicorn', 'clipper.api:app', '--host', '127.0.0.1', '--port', String(enginePort()), '--workers', '1'],
         {
           cwd: app.isPackaged ? enginePaths().source : repoRoot(),
