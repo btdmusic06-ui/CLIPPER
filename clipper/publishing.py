@@ -120,46 +120,13 @@ def cancel(path, id, owner=None):
 
 
 def _dispatch_webhooks_for_plan(path, plan: dict[str, Any], event_names: tuple[str, ...]) -> list[dict[str, Any]]:
-    if not _has_audience(plan):
-        return []
-    owner = plan.get('owner')
-    if not owner:
-        return []
-    payload = {
-        'plan_id': plan['id'],
-        'project_id': plan['project'],
-        'clip_index': plan['clip'],
-        'platform': plan['platform'],
-        'caption': plan['caption'],
-        'scheduled_at': plan['scheduled_at'],
-        'status': plan['status'],
-    }
-    if plan['platform'] == 'youtube':
-        payload['made_for_kids'] = bool(plan['made_for_kids'])
-    deliveries: list[dict[str, Any]] = []
-    with closing(api_keys.connect(path)) as c:
-        rows = c.execute(
-            'SELECT id, owner, url, secret, events, enabled FROM webhooks WHERE owner=? AND enabled=1',
-            (owner,),
-        ).fetchall()
-    for r in rows:
-        events = json.loads(r['events'])
-        matched = next((ev for ev in event_names if ev in events or '*' in events), None)
-        if matched:
-            wh = {
-                'id': r['id'],
-                'owner': r['owner'],
-                'url': r['url'],
-                'secret': r['secret'],
-                'events': events,
-                'enabled': True,
-            }
-            deliveries.append(api_keys.deliver_webhook(path, wh, matched, payload))
-    return deliveries
+    # Keep scheduler state independent from disabled webhook delivery.
+    return []
+
 
 
 def dispatch_now(path, plan_id: str, owner: str) -> dict[str, Any] | None:
-    """Mark a planned/ready post dispatched and deliver signed webhook payloads to subscribed account webhooks."""
+    """Mark a planned/ready post dispatched locally, without outbound webhook delivery."""
     now = datetime.now(timezone.utc).isoformat()
     with closing(connect(path)) as c, c:
         r = c.execute('SELECT * FROM publishing WHERE id=? AND owner=?', (plan_id, owner)).fetchone()
@@ -183,7 +150,7 @@ def dispatch_now(path, plan_id: str, owner: str) -> dict[str, Any] | None:
 
 
 def sweep_due_plans(path) -> list[dict[str, Any]]:
-    """Idempotently transition due planned posts to ready_manual and dispatch publishing.ready webhooks."""
+    """Idempotently transition due planned posts to ready_manual without outgoing webhooks."""
     now = datetime.now(timezone.utc)
     due: list[dict[str, Any]] = []
     with closing(connect(path)) as c, c:

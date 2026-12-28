@@ -17,9 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-import httpx
-
-from clipper import accounts, ingestion
+from clipper import accounts
 
 # Only the CLIPEX app's own sign-in creates keys with this scope. It opens nothing but /api/social/link.
 SOCIAL_LINK_SCOPE = 'social'
@@ -232,17 +230,12 @@ class SlidingWindowLimiter:
 rate_limiter = SlidingWindowLimiter()
 
 
+WEBHOOKS_PAUSED = 'Webhooks paused pending secure delivery'
+
+
 def validate_webhook_url(url: str) -> str:
-    clean = (url or '').strip()
-    if not clean:
-        raise ValueError('Webhook URL is required')
-    parsed = urlparse(clean)
-    if parsed.scheme not in ('http', 'https') or not parsed.hostname:
-        raise ValueError('Webhook URL must use http or https with a valid host')
-    allow_local = os.environ.get('CLIPPER_ALLOW_LOCAL_WEBHOOKS', '').strip().lower() in ('1', 'true', 'yes', 'on')
-    if allow_local and parsed.hostname.lower() in ('127.0.0.1', 'localhost', '::1'):
-        return clean
-    return ingestion.validate_public_url(clean, resolve_dns=True)
+    """No registration or DNS lookups until a safe delivery transport exists."""
+    raise RuntimeError(WEBHOOKS_PAUSED)
 
 
 def create_webhook(
@@ -253,26 +246,20 @@ def create_webhook(
     secret: str | None = None,
     enabled: bool = True,
 ) -> dict[str, Any]:
-    clean_url = validate_webhook_url(url)
-    clean_events = [str(e).strip() for e in (events or ['project.completed']) if str(e).strip()]
-    if not clean_events:
-        clean_events = ['project.completed']
-    wh_secret = (secret or '').strip() or f'whsec_{secrets.token_hex(24)}'
-    wh_id = uuid.uuid4().hex
-    now = _utc_now()
-    with closing(connect(path)) as c, c:
-        c.execute(
-            'INSERT INTO webhooks (id, owner, url, secret, events, enabled, created_at) VALUES (?,?,?,?,?,?,?)',
-            (wh_id, owner, clean_url, wh_secret, json.dumps(clean_events), 1 if enabled else 0, now),
-        )
-    return {
-        'id': wh_id,
-        'url': clean_url,
-        'secret': wh_secret,
-        'events': clean_events,
-        'enabled': bool(enabled),
-        'created_at': now,
-    }
+    # Deliberately unconditional: no override, DNS lookup, or secret persistence.
+    raise RuntimeError(WEBHOOKS_PAUSED)
+
+
+def _redacted_webhook_endpoint(url: str) -> str:
+    # Old endpoint paths, queries, fragments and userinfo may contain credentials.
+    try:
+        parts = urlparse(url)
+        if parts.scheme in ('http', 'https') and parts.hostname:
+            host = parts.hostname
+            return f'{parts.scheme}://{host}' + (f':{parts.port}' if parts.port else '')
+    except (TypeError, ValueError):
+        pass
+    return 'Saved endpoint'
 
 
 def list_webhooks(path: Path | str, owner: str) -> list[dict[str, Any]]:
@@ -284,9 +271,9 @@ def list_webhooks(path: Path | str, owner: str) -> list[dict[str, Any]]:
     return [
         {
             'id': r['id'],
-            'url': r['url'],
+            'url': _redacted_webhook_endpoint(r['url']),
             'events': json.loads(r['events']),
-            'enabled': bool(r['enabled']),
+            'enabled': False,
             'created_at': r['created_at'],
         }
         for r in rows
@@ -294,22 +281,8 @@ def list_webhooks(path: Path | str, owner: str) -> list[dict[str, Any]]:
 
 
 def get_webhook(path: Path | str, owner: str, webhook_id: str) -> dict[str, Any] | None:
-    with closing(connect(path)) as c:
-        r = c.execute(
-            'SELECT id, owner, url, secret, events, enabled, created_at FROM webhooks WHERE id=? AND owner=?',
-            (webhook_id, owner),
-        ).fetchone()
-    if not r:
-        return None
-    return {
-        'id': r['id'],
-        'owner': r['owner'],
-        'url': r['url'],
-        'secret': r['secret'],
-        'events': json.loads(r['events']),
-        'enabled': bool(r['enabled']),
-        'created_at': r['created_at'],
-    }
+    # Metadata only; do not select legacy plaintext signing secrets.
+    return next((row for row in list_webhooks(path, owner) if row['id'] == webhook_id), None)
 
 
 def delete_webhook(path: Path | str, owner: str, webhook_id: str) -> bool:
@@ -331,66 +304,9 @@ def deliver_webhook(
     *,
     timeout: float = 5.0,
 ) -> dict[str, Any]:
-    delivery_id = uuid.uuid4().hex
-    now = _utc_now()
-    body = {
-        'id': delivery_id,
-        'event': event,
-        'timestamp': now,
-        'data': data,
-    }
-    payload_str = json.dumps(body, separators=(',', ':'), sort_keys=True)
-    payload_bytes = payload_str.encode('utf-8')
-    signature = sign_payload(webhook['secret'], payload_bytes)
-    headers = {
-        'Content-Type': 'application/json',
-        'X-Clipper-Event': event,
-        'X-Clipper-Delivery': delivery_id,
-        'X-Clipper-Signature': signature,
-    }
-    status_code: int | None = None
-    response_body = ''
-    success = False
-    error_msg: str | None = None
-    try:
-        validate_webhook_url(webhook['url'])
-        resp = httpx.post(webhook['url'], content=payload_bytes, headers=headers, timeout=timeout)
-        status_code = resp.status_code
-        response_body = (resp.text or '')[:1000]
-        success = 200 <= resp.status_code < 300
-    except Exception as exc:
-        error_msg = str(exc)[:300]
+    # Fail before touching supplied signing material, database, DNS, HTTP or logs.
+    raise RuntimeError(WEBHOOKS_PAUSED)
 
-    with closing(connect(path)) as c, c:
-        c.execute(
-            '''INSERT INTO webhook_deliveries
-               (id, webhook_id, owner, event, payload, signature, status_code, response_body, success, error, delivered_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
-            (
-                delivery_id,
-                webhook['id'],
-                webhook['owner'],
-                event,
-                payload_str,
-                signature,
-                status_code,
-                response_body,
-                1 if success else 0,
-                error_msg,
-                now,
-            ),
-        )
-    return {
-        'delivery_id': delivery_id,
-        'webhook_id': webhook['id'],
-        'event': event,
-        'signature': signature,
-        'status_code': status_code,
-        'response_body': response_body,
-        'success': success,
-        'error': error_msg,
-        'delivered_at': now,
-    }
 
 
 def list_deliveries(path: Path | str, owner: str, webhook_id: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
@@ -421,22 +337,5 @@ def list_deliveries(path: Path | str, owner: str, webhook_id: str | None = None,
 
 
 def dispatch_event(path: Path | str, owner: str, event: str, data: dict[str, Any]) -> list[dict[str, Any]]:
-    with closing(connect(path)) as c:
-        rows = c.execute(
-            'SELECT id, owner, url, secret, events, enabled FROM webhooks WHERE owner=? AND enabled=1',
-            (owner,),
-        ).fetchall()
-    results: list[dict[str, Any]] = []
-    for r in rows:
-        events = json.loads(r['events'])
-        if '*' in events or event in events:
-            wh = {
-                'id': r['id'],
-                'owner': r['owner'],
-                'url': r['url'],
-                'secret': r['secret'],
-                'events': events,
-                'enabled': True,
-            }
-            results.append(deliver_webhook(path, wh, event, data))
-    return results
+    # Keep project/social operations working without querying saved webhooks.
+    return []

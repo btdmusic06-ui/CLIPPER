@@ -4,14 +4,10 @@ Inspiration Gallery, and Social Scheduler worker + webhook HMAC + zip bundle.
 """
 from __future__ import annotations
 
-import hashlib
-import hmac
-import http.server
 import io
 import json
 import sqlite3
 import subprocess
-import threading
 import time
 import zipfile
 from contextlib import closing
@@ -388,60 +384,30 @@ def test_inspiration_gallery_and_social_scheduler_worker_bundle(env):
         assert {'manifest.json', 'social_copy.json', 'captions.srt', 'clip-1.mp4'} <= names
         assert len(zf.read('clip-1.mp4')) > 1000
 
-    # Local webhook receiver for dispatch-now + background worker sweep
-    received: list[dict] = []
+    # Outbound webhooks are paused even when legacy subscriptions exist.
+    assert client.post('/api/webhooks',json={'url':'https://example.invalid/hook'}).status_code == 403
+    from test_webhook_pause import seed_legacy_webhook
+    with closing(publishing.connect(api.db_path())) as c:
+        owner=c.execute('SELECT owner FROM publishing WHERE id=?',(plan_id,)).fetchone()['owner']
+    webhook_id=seed_legacy_webhook(api.db_path(),owner)
+    disp=client.post(f'/publishing/{plan_id}/dispatch-now')
+    assert disp.status_code == 200, disp.text
+    assert disp.json()['plan']['status'] == 'dispatched'
+    assert disp.json()['dispatched_count'] == 0
 
-    class Handler(http.server.BaseHTTPRequestHandler):
-        def do_POST(self):
-            length = int(self.headers.get('Content-Length', '0'))
-            raw = self.rfile.read(length)
-            received.append({'body': raw, 'headers': dict(self.headers)})
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(b'ok')
-
-        def log_message(self, format, *args):
-            pass
-
-    server = http.server.HTTPServer(('127.0.0.1', 0), Handler)
-    port = server.server_address[1]
-    th = threading.Thread(target=server.serve_forever, daemon=True)
-    th.start()
-    try:
-        wh_secret = 'sched_hmac_secret_99'
-        wh = client.post(
-            '/api/webhooks',
-            json={'url': f'http://127.0.0.1:{port}/pub', 'events': ['publishing.dispatched', 'publishing.ready'], 'secret': wh_secret},
+    # Background worker still handles due posts without automatically sending a webhook.
+    past=(datetime.now(timezone.utc)-timedelta(seconds=5)).isoformat()
+    with closing(publishing.connect(api.db_path())) as c,c:
+        c.execute(
+            'INSERT INTO publishing(id,project,clip,platform,caption,scheduled_at,status,owner,dispatched_at,last_error,made_for_kids) VALUES(?,?,?,?,?,?,?,?,NULL,NULL,0)',
+            ('dueplan0000000000000000000000001',pid,1,'youtube','Due post',past,'planned',owner),
         )
-        assert wh.status_code == 201
-
-        disp = client.post(f'/publishing/{plan_id}/dispatch-now')
-        assert disp.status_code == 200, disp.text
-        assert disp.json()['plan']['status'] == 'dispatched'
-        assert disp.json()['dispatched_count'] == 1
-        assert len(received) == 1
-
-        exp_sig = 'sha256=' + hmac.new(wh_secret.encode(), received[0]['body'], hashlib.sha256).hexdigest()
-        got_sig = received[0]['headers'].get('X-Clipper-Signature') or received[0]['headers'].get('x-clipper-signature')
-        assert hmac.compare_digest(exp_sig, got_sig)
-
-        # Background worker test: insert a past-due planned post & verify worker sweeps it automatically
-        past = (datetime.now(timezone.utc) - timedelta(seconds=5)).isoformat()
-        with closing(publishing.connect(api.db_path())) as c, c:
-            owner_row = c.execute('SELECT owner FROM publishing WHERE id=?', (plan_id,)).fetchone()
-            c.execute(
-                'INSERT INTO publishing(id,project,clip,platform,caption,scheduled_at,status,owner,dispatched_at,last_error,made_for_kids) VALUES(?,?,?,?,?,?,?,?,NULL,NULL,0)',
-                ('dueplan0000000000000000000000001', pid, 1, 'youtube', 'Due post', past, 'planned', owner_row['owner']),
-            )
-        publishing.start_scheduler_worker(api.db_path, poll_interval=0.1)
-        deadline = time.time() + 3.0
-        while time.time() < deadline and len(received) < 2:
+    publishing.start_scheduler_worker(api.db_path,poll_interval=0.1)
+    try:
+        deadline=time.time()+3.0
+        while time.time()<deadline and publishing.get_plan(api.db_path(),'dueplan0000000000000000000000001')['status']!='ready_manual':
             time.sleep(0.1)
-        publishing.stop_scheduler_worker()
-        assert len(received) >= 2
-        due_plan = publishing.get_plan(api.db_path(), 'dueplan0000000000000000000000001')
-        assert due_plan['status'] == 'ready_manual'
+        assert publishing.get_plan(api.db_path(),'dueplan0000000000000000000000001')['status']=='ready_manual'
+        assert api_keys.list_deliveries(api.db_path(),owner,webhook_id=webhook_id)==[]
     finally:
         publishing.stop_scheduler_worker()
-        server.shutdown()
-        server.server_close()

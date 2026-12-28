@@ -1,12 +1,8 @@
 """Platform-owner entitlement tests: server-side role, audit, premium access and revocation."""
 from __future__ import annotations
 
-import hashlib
-import hmac
-import http.server
 import json
 import sqlite3
-import threading
 from pathlib import Path
 
 import pytest
@@ -74,21 +70,6 @@ def _personal_audit(path: Path, account_id: str) -> list[dict]:
             item['details'] = {}
         out.append(item)
     return out
-
-
-class _WebhookReceiver(http.server.BaseHTTPRequestHandler):
-    received: list[dict] = []
-
-    def do_POST(self):
-        length = int(self.headers.get('Content-Length', '0'))
-        raw = self.rfile.read(length)
-        type(self).received.append({'body': raw, 'headers': dict(self.headers)})
-        self.send_response(200)
-        self.end_headers()
-        self.wfile.write(b'owner-hook-ok')
-
-    def log_message(self, format, *args):
-        pass
 
 
 def test_owner_gets_premium_features_and_api_key_mcp_webhook_lifecycle(owner_env, monkeypatch):
@@ -168,32 +149,12 @@ def test_owner_gets_premium_features_and_api_key_mcp_webhook_lifecycle(owner_env
     assert response.headers['X-RateLimit-Remaining'] == '299'
     assert bearer.get('/api/keys', headers={'Authorization': f'Bearer {raw_key}'}).status_code == 200
 
-    # Event webhook creation + signed test delivery for the owner.
-    _WebhookReceiver.received.clear()
-    server = http.server.HTTPServer(('127.0.0.1', 0), _WebhookReceiver)
-    port = server.server_address[1]
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        wh_secret = 'owner_test_webhook_secret_123'
-        webhook = owner_client.post('/api/webhooks', json={
-            'url': f'http://127.0.0.1:{port}/hook',
-            'events': ['project.completed', 'webhook.test'],
-            'secret': wh_secret,
-        })
-        assert webhook.status_code == 201, webhook.text
-        webhook_id = webhook.json()['id']
-        delivery = owner_client.post(f'/api/webhooks/{webhook_id}/test')
-        assert delivery.status_code == 200, delivery.text
-        assert delivery.json()['success'] is True and delivery.json()['status_code'] == 200
-        assert len(_WebhookReceiver.received) == 1
-        expected = 'sha256=' + hmac.new(wh_secret.encode(), _WebhookReceiver.received[0]['body'], hashlib.sha256).hexdigest()
-        received_headers = {k.lower(): v for k, v in _WebhookReceiver.received[0]['headers'].items()}
-        assert hmac.compare_digest(expected, received_headers['x-clipper-signature'])
-        assert owner_client.delete(f'/api/webhooks/{webhook_id}').status_code == 200
-    finally:
-        server.shutdown()
-        server.server_close()
+    # Even owners cannot use unsafe outbound webhooks. Existing subscriptions remain removable.
+    assert owner_client.post('/api/webhooks',json={'url':'https://example.invalid/hook'}).status_code == 403
+    from test_webhook_pause import seed_legacy_webhook
+    webhook_id=seed_legacy_webhook(path,owner_id)
+    assert owner_client.post(f'/api/webhooks/{webhook_id}/test').status_code == 403
+    assert owner_client.delete(f'/api/webhooks/{webhook_id}').status_code == 200
 
     # MCP OAuth connection for the owner: consent, token exchange, tools/list, then revocation.
     mcp_token = _connect(owner_client)
@@ -211,7 +172,7 @@ def test_owner_gets_premium_features_and_api_key_mcp_webhook_lifecycle(owner_env
     # Personal audit trail includes API key and webhook lifecycle; MCP key creation is attributed.
     audit_actions = [entry['action'] for entry in _personal_audit(path, owner_id)]
     assert audit_actions.count('api_key.created') >= 2
-    assert 'webhook.created' in audit_actions and 'webhook.deleted' in audit_actions
+    assert 'webhook.created' not in audit_actions and 'webhook.deleted' in audit_actions
     mcp_audit = [e for e in _personal_audit(path, owner_id)
                  if e['action'] == 'api_key.created' and e['details'].get('source') == 'oauth_mcp']
     assert len(mcp_audit) == 1

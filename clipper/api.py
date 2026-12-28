@@ -1923,13 +1923,6 @@ class ApiKeyCreateRequest(BaseModel):
     scopes: list[str] = Field(default_factory=lambda: ['read', 'write'], max_length=10)
 
 
-class WebhookCreateRequest(BaseModel):
-    url: str = Field(min_length=8, max_length=2048)
-    events: list[str] = Field(default_factory=lambda: ['project.completed'], max_length=20)
-    secret: str | None = Field(default=None, max_length=128)
-    enabled: bool = True
-
-
 class ThumbnailGenerateRequest(BaseModel):
     headline: str = Field(default='', max_length=140)
     aspect_ratio: Literal['16:9', '9:16', '1:1'] = '16:9'
@@ -2039,22 +2032,9 @@ def webhooks_list(account: dict = Depends(current_account)):
 
 
 @app.post('/api/webhooks', status_code=201)
-def webhooks_create(body: WebhookCreateRequest, account: dict = Depends(current_account)):
-    auth.enforce_feature(account, 'api_keys')
-    try:
-        created = api_keys.create_webhook(
-            db_path(), account['id'], body.url, events=body.events, secret=body.secret, enabled=body.enabled
-        )
-    except (ValueError, ingestion.UnsafeURLError) as exc:
-        raise HTTPException(422, str(exc))
-    try:
-        teams.log_audit(
-            db_path(), account['id'], 'webhook.created', 'webhook', created['id'],
-            {'events': created.get('events', []), 'enabled': bool(created.get('enabled', True))},
-        )
-    except Exception:
-        pass
-    return created
+def webhooks_create(account: dict = Depends(current_account)):
+    # No request body or signing secret is accepted or stored.
+    raise HTTPException(403, api_keys.WEBHOOKS_PAUSED)
 
 
 @app.delete('/api/webhooks/{webhook_id}')
@@ -2070,15 +2050,8 @@ def webhooks_delete(webhook_id: str, account: dict = Depends(current_account)):
 
 @app.post('/api/webhooks/{webhook_id}/test')
 def webhooks_test(webhook_id: str, account: dict = Depends(current_account)):
-    wh = api_keys.get_webhook(db_path(), account['id'], webhook_id)
-    if not wh:
-        raise HTTPException(404, 'Webhook not found')
-    return api_keys.deliver_webhook(
-        db_path(),
-        wh,
-        'webhook.test',
-        {'webhook_id': webhook_id, 'account_id': account['id'], 'message': 'CLIPPER webhook test delivery'},
-    )
+    # Do not fetch a subscription (even for owners) or attempt delivery.
+    raise HTTPException(403, api_keys.WEBHOOKS_PAUSED)
 
 
 # --- 2. Thumbnail Generator ---
