@@ -2,7 +2,7 @@ r"""Isolated CUDA worker for CLIPPER Faceless Video scene generation.
 
 Supports two visual modes inside the ChaserClip-VideoGen CUDA venv:
   - ai_scenes : Local SDXL-Turbo (fp16, 4 steps) generating crisp per-scene PNGs (~1-1.5s/scene on RTX 5070)
-  - ai_motion : Local LTX-Video 2B v0.9.5 (bfloat16, CPU T5 + model CPU offload) generating animated per-scene MP4 clips
+  - ai_motion : Local LTX-Video 2B v0.9.5 (bfloat16, subprocess CPU T5 + model CPU offload) generating animated per-scene MP4 clips
 
 Invoked as a subprocess by clipper.faceless:
     G:\AI\ChaserClip-VideoGen\.venv\Scripts\python.exe -u clipper/faceless_visual_worker.py --config job_config.json
@@ -18,6 +18,7 @@ import argparse
 import gc
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -101,7 +102,7 @@ def run_ai_scenes(cfg: dict[str, Any]) -> None:
         'progress': 36,
         'scene': 0,
         'total_scenes': total,
-        'message': f'Loading {model_id.split("/")[-1]} on CUDA GPU…',
+        'message': f'Loading {model_id.split("/")[-1]} on CUDA GPU\u2026',
     })
 
     # Prefer local cache first for fast startup; auto-download once if not cached yet.
@@ -119,7 +120,7 @@ def run_ai_scenes(cfg: dict[str, Any]) -> None:
             'progress': 38,
             'scene': 0,
             'total_scenes': total,
-            'message': f'Downloading {model_id} (one-time local cache)…',
+            'message': f'Downloading {model_id} (one-time local cache)\u2026',
         })
         pipe = AutoPipelineForText2Image.from_pretrained(
             model_id,
@@ -146,7 +147,7 @@ def run_ai_scenes(cfg: dict[str, Any]) -> None:
             'progress': min(82, pct),
             'scene': idx + 1,
             'total_scenes': total,
-            'message': f'Rendering AI scene {idx + 1}/{total}…',
+            'message': f'Rendering AI scene {idx + 1}/{total}\u2026',
         })
 
         with torch.inference_mode():
@@ -177,37 +178,23 @@ def run_ai_scenes(cfg: dict[str, Any]) -> None:
     })
 
 
-def run_ai_motion(cfg: dict[str, Any]) -> None:
+def run_encode_prompts(cfg: dict[str, Any]) -> None:
+    """Encode all scene prompts and negative prompt with T5 in an isolated process.
+
+    T5-XXL (~9.5 GB in bfloat16) does not reliably return freed heap pages to the OS on
+    Windows after del/gc.collect(). Running it in a short-lived child process that writes
+    the resulting embeddings to disk and exits guarantees the RAM is reclaimed before
+    LTXConditionPipeline loads.
+    """
     import torch
-    from diffusers import LTXConditionPipeline
     from transformers import T5EncoderModel, T5Tokenizer
 
-    if not torch.cuda.is_available():
-        raise RuntimeError('CUDA GPU is not available inside the video-gen environment.')
-
-    t0 = time.perf_counter()
     model_id = str(cfg.get('model_id') or 'Lightricks/LTX-Video-0.9.5')
-    aspect_ratio = str(cfg.get('aspect_ratio') or '9:16')
-    width, height = LTX_DIMS.get(aspect_ratio, (480, 832))
-    scenes = list(cfg.get('scenes') or [])
-    out_dir = Path(cfg['out_dir'])
-    out_dir.mkdir(parents=True, exist_ok=True)
-    ffmpeg_bin = str(cfg.get('ffmpeg_bin') or 'ffmpeg')
-    negative_prompt = str(cfg.get('negative_prompt') or DEFAULT_NEGATIVE_PROMPT)
-    steps = int(cfg.get('steps') or 24)
-    guidance_scale = float(cfg.get('guidance_scale') or 3.5)
-    fps = int(cfg.get('fps') or 24)
     local_only = bool(cfg.get('local_files_only', True))
-    total = max(1, len(scenes))
-
-    emit({
-        'type': 'progress',
-        'stage': 'encoding_prompts',
-        'progress': 36,
-        'scene': 0,
-        'total_scenes': total,
-        'message': f'Encoding {total} scene prompt(s) on CPU for LTX-Video 2B…',
-    })
+    scenes = list(cfg.get('scenes') or [])
+    negative_prompt = str(cfg.get('negative_prompt') or DEFAULT_NEGATIVE_PROMPT)
+    embeds_path = Path(cfg['embeds_path'])
+    embeds_path.parent.mkdir(parents=True, exist_ok=True)
 
     tokenizer = T5Tokenizer.from_pretrained(model_id, subfolder='tokenizer', local_files_only=local_only)
     text_encoder = T5EncoderModel.from_pretrained(
@@ -233,43 +220,130 @@ def run_ai_motion(cfg: dict[str, Any]) -> None:
             emb = text_encoder(ti.input_ids, attention_mask=mask)[0]
         return emb.to(dtype=torch.bfloat16, device='cpu').contiguous(), mask.to(device='cpu').contiguous()
 
-    scene_embeds: list[tuple[torch.Tensor, torch.Tensor]] = []
-    for sc in scenes:
-        scene_embeds.append(encode_cpu(str(sc.get('prompt') or 'cinematic atmospheric motion scene')))
-    neg_embeds, neg_mask = encode_cpu(negative_prompt)
+    scene_embeds = [
+        encode_cpu(str(sc.get('prompt') or 'cinematic atmospheric motion scene'))
+        for sc in scenes
+    ]
+    neg_tuple = encode_cpu(negative_prompt)
+    torch.save({'scenes': scene_embeds, 'neg': neg_tuple}, embeds_path)
 
-    del text_encoder
-    del tokenizer
-    gc.collect()
 
-    emit({
-        'type': 'progress',
-        'stage': 'loading_visual_model',
-        'progress': 42,
-        'scene': 0,
-        'total_scenes': total,
-        'message': 'Loading LTX-Video 2B transformer & VAE with CPU offload…',
-    })
+def _encode_prompts_subprocess(
+    cfg: dict[str, Any],
+    embeds_path: Path,
+    work_dir: Path,
+) -> None:
+    """Invoke this worker in --encode-prompts mode so T5 RAM is reclaimed on process exit."""
+    enc_cfg = {
+        'mode': 'encode_prompts',
+        'model_id': str(cfg.get('model_id') or 'Lightricks/LTX-Video-0.9.5'),
+        'local_files_only': bool(cfg.get('local_files_only', True)),
+        'scenes': list(cfg.get('scenes') or []),
+        'negative_prompt': str(cfg.get('negative_prompt') or DEFAULT_NEGATIVE_PROMPT),
+        'embeds_path': str(embeds_path),
+    }
+    enc_cfg_path = work_dir / 'encode_prompts_config.json'
+    enc_cfg_path.write_text(json.dumps(enc_cfg, ensure_ascii=False), encoding='utf-8')
 
-    pipe = LTXConditionPipeline.from_pretrained(
-        model_id,
-        text_encoder=None,
-        tokenizer=None,
-        torch_dtype=torch.bfloat16,
-        low_cpu_mem_usage=True,
-        local_files_only=local_only,
+    env = dict(os.environ)
+    env['PYTHONUTF8'] = '1'
+    env['PYTHONIOENCODING'] = 'utf-8'
+
+    cmd = [
+        sys.executable,
+        '-u',
+        str(Path(__file__).resolve()),
+        '--encode-prompts',
+        '--config',
+        str(enc_cfg_path),
+    ]
+    proc = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        errors='replace',
+        env=env,
+        check=False,
     )
-    pipe.vae.enable_tiling()
-    pipe.enable_model_cpu_offload()
-    pipe.set_progress_bar_config(disable=True)
+    if proc.returncode != 0 or not embeds_path.is_file():
+        detail = (proc.stderr or proc.stdout or '').strip()[-800:]
+        raise RuntimeError(
+            f'T5 prompt-encoding subprocess failed (exit {proc.returncode}): {detail or "no embeddings written"}'
+        )
 
-    torch.cuda.empty_cache()
-    neg_embeds_cuda = neg_embeds.to('cuda')
-    neg_mask_cuda = neg_mask.to('cuda')
 
-    files: list[str] = []
+def run_ai_motion(cfg: dict[str, Any]) -> None:
+    import torch
+    from diffusers import LTXConditionPipeline
+
+    if not torch.cuda.is_available():
+        raise RuntimeError('CUDA GPU is not available inside the video-gen environment.')
+
+    t0 = time.perf_counter()
+    model_id = str(cfg.get('model_id') or 'Lightricks/LTX-Video-0.9.5')
+    aspect_ratio = str(cfg.get('aspect_ratio') or '9:16')
+    width, height = LTX_DIMS.get(aspect_ratio, (480, 832))
+    scenes = list(cfg.get('scenes') or [])
+    out_dir = Path(cfg['out_dir'])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    ffmpeg_bin = str(cfg.get('ffmpeg_bin') or 'ffmpeg')
+    steps = int(cfg.get('steps') or 24)
+    guidance_scale = float(cfg.get('guidance_scale') or 3.5)
+    fps = int(cfg.get('fps') or 24)
+    local_only = bool(cfg.get('local_files_only', True))
+    total = max(1, len(scenes))
+
     work_dir = Path(tempfile.mkdtemp(prefix='clipper_faceless_ltx_'))
+    pipe = None
+    neg_embeds_cuda = None
+    neg_mask_cuda = None
+    files: list[str] = []
     try:
+        emit({
+            'type': 'progress',
+            'stage': 'encoding_prompts',
+            'progress': 36,
+            'scene': 0,
+            'total_scenes': total,
+            'message': f'Encoding {total} scene prompt(s) in isolated CPU process for LTX-Video 2B\u2026',
+        })
+
+        embeds_path = work_dir / 'prompt_embeds.pt'
+        _encode_prompts_subprocess(cfg, embeds_path, work_dir)
+        embed_data = torch.load(embeds_path, map_location='cpu')
+        scene_embeds: list[tuple[torch.Tensor, torch.Tensor]] = list(embed_data['scenes'])
+        neg_embeds, neg_mask = embed_data['neg']
+        try:
+            embeds_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+        emit({
+            'type': 'progress',
+            'stage': 'loading_visual_model',
+            'progress': 42,
+            'scene': 0,
+            'total_scenes': total,
+            'message': 'Loading LTX-Video 2B transformer & VAE with CPU offload\u2026',
+        })
+
+        pipe = LTXConditionPipeline.from_pretrained(
+            model_id,
+            text_encoder=None,
+            tokenizer=None,
+            torch_dtype=torch.bfloat16,
+            low_cpu_mem_usage=True,
+            local_files_only=local_only,
+        )
+        pipe.vae.enable_tiling()
+        pipe.enable_model_cpu_offload()
+        pipe.set_progress_bar_config(disable=True)
+
+        torch.cuda.empty_cache()
+        neg_embeds_cuda = neg_embeds.to('cuda')
+        neg_mask_cuda = neg_mask.to('cuda')
+
         for idx, sc in enumerate(scenes):
             dur_s = float(sc.get('duration_s') or 4.0)
             num_frames = int(sc.get('num_frames') or (49 if dur_s < 3.2 else 73))
@@ -283,7 +357,7 @@ def run_ai_motion(cfg: dict[str, Any]) -> None:
                 'progress': min(82, pct),
                 'scene': idx + 1,
                 'total_scenes': total,
-                'message': f'Generating LTX-Video motion clip {idx + 1}/{total} ({num_frames} frames)…',
+                'message': f'Generating LTX-Video motion clip {idx + 1}/{total} ({num_frames} frames)\u2026',
             })
 
             emb_cuda = scene_embeds[idx][0].to('cuda')
@@ -315,9 +389,13 @@ def run_ai_motion(cfg: dict[str, Any]) -> None:
             del emb_cuda, mask_cuda, result, frames
             torch.cuda.empty_cache()
     finally:
-        import shutil
         shutil.rmtree(work_dir, ignore_errors=True)
-        del pipe, neg_embeds_cuda, neg_mask_cuda
+        if pipe is not None:
+            del pipe
+        if neg_embeds_cuda is not None:
+            del neg_embeds_cuda
+        if neg_mask_cuda is not None:
+            del neg_mask_cuda
         gc.collect()
         torch.cuda.empty_cache()
 
@@ -332,14 +410,28 @@ def run_ai_motion(cfg: dict[str, Any]) -> None:
 
 
 def main() -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, 'reconfigure'):
+            try:
+                stream.reconfigure(encoding='utf-8', errors='replace')
+            except Exception:
+                pass
+
     parser = argparse.ArgumentParser(description='CLIPPER Faceless CUDA visual worker')
     parser.add_argument('--config', required=True, help='Path to JSON job config')
+    parser.add_argument(
+        '--encode-prompts',
+        action='store_true',
+        help='Run isolated T5 text encoding only and exit so OS memory is reclaimed',
+    )
     args = parser.parse_args()
 
     try:
         cfg = json.loads(Path(args.config).read_text(encoding='utf-8'))
         mode = str(cfg.get('mode') or 'ai_scenes')
-        if mode == 'ai_motion':
+        if args.encode_prompts or mode == 'encode_prompts':
+            run_encode_prompts(cfg)
+        elif mode == 'ai_motion':
             run_ai_motion(cfg)
         else:
             run_ai_scenes(cfg)
