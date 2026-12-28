@@ -56,6 +56,7 @@ export type StudioView =
   | 'producer'
   | 'videogen'
   | 'faceless'
+  | 'stickman'
   | 'openmotion'
   | 'teams'
   | 'gallery'
@@ -90,6 +91,7 @@ const CREATE_MENU: Array<{
     items: [
       { label: 'Shorts from a long video', icon: Film, view: 'home' },
       { label: 'Faceless video', icon: Clapperboard, view: 'faceless' },
+      { label: 'Stickman Creator', icon: Film, view: 'stickman' },
       { label: 'AI video', icon: Sparkles, view: 'videogen' },
       { label: 'Voiceover', icon: Mic, view: 'voice' },
     ],
@@ -122,6 +124,7 @@ export interface StudioSidebarProps {
   onOpenQuickTour: () => void;
   onLogout: () => Promise<void>;
   onOpenUpgrade?: () => void;
+  nativeStickman?: boolean;
   desktopBridge?: {
     openDataDir: () => Promise<unknown>;
     openLogsDir: () => Promise<unknown>;
@@ -144,6 +147,7 @@ export function StudioSidebar({
   onLogout,
   onOpenUpgrade,
   desktopBridge,
+  nativeStickman = false,
 }: StudioSidebarProps) {
   const [teams, setTeams] = useState<TeamItem[]>([]);
   const [workspaceId, setWorkspaceId] = useState<string>('personal');
@@ -199,6 +203,7 @@ export function StudioSidebar({
         { id: 'tools', label: 'All tools', icon: LayoutGrid, targetView: 'tools' },
         { id: 'creative', label: 'Creative Studio', icon: Layers, targetView: 'creative', dot: true },
         { id: 'faceless', label: 'Faceless video', icon: Clapperboard, targetView: 'faceless' },
+        ...(nativeStickman ? [{ id: 'stickman', label: 'Stickman Creator', icon: Film, targetView: 'stickman' as const }] : []),
         { id: 'brand', label: 'Brand kit', icon: Layers, targetView: 'brand', crown: true, dot: true },
         ...(desktopBridge ? [{id:'aiSettings', label:'AI settings', icon:SlidersHorizontal, targetView:'aiSettings' as const}] : []),
         { id: 'assets', label: 'Asset library', icon: Library, targetView: 'assets' },
@@ -525,7 +530,7 @@ export function StudioSidebar({
                 {CREATE_MENU.map((group) => (
                   <div key={group.heading} className="py-1">
                     <p className="px-2 pb-1 text-[10.5px] font-medium uppercase tracking-wide text-zinc-500">{group.heading}</p>
-                    {group.items.map((entry) => {
+                    {group.items.filter(entry => entry.view !== 'stickman' || nativeStickman).map((entry) => {
                       const EntryIcon = entry.icon;
                       return (
                         <button
