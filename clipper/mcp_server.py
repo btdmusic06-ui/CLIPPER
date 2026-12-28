@@ -27,7 +27,10 @@ INSTRUCTIONS = (
 )
 TWISTCLIP_INSTRUCTIONS = ' Tools starting with twistclip_ drive the local TwistClip engine on this computer: start with twistclip_status.'
 
-READ_ONLY = {'list_projects', 'get_clips', 'get_project', 'search_catalog', 'export_xml'}
+READ_ONLY = {
+    'list_projects', 'get_clips', 'get_project', 'search_catalog', 'export_xml',
+    'list_generation_presets', 'get_generation_job',
+}
 ONLINE = {'import_video'}
 # Bulky per-word timing that an assistant has no use for.
 DROPPED_FIELDS = {'words', 'tracking'}
@@ -172,6 +175,88 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
 ]
+
+GENERATOR_TOOLS: list[dict[str, Any]] = [
+    {
+        'name': 'list_generation_presets',
+        'description': 'List AI Creator style presets, local/cloud providers, and whether the free local engine is ready.',
+        'inputSchema': {'type': 'object', 'properties': {}, 'additionalProperties': False},
+    },
+    {
+        'name': 'create_storyboard',
+        'description': 'Plan a 4-shot storyboard JSON from a concept before spending render time.',
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'title': {'type': 'string'},
+                'lane': {'type': 'string', 'enum': ['comedy', 'lessons', 'games']},
+                'hook': {'type': 'string'},
+                'premise': {'type': 'string'},
+                'takeaway': {'type': 'string'},
+                'prompt': {'type': 'string'},
+                'style_preset': {'type': 'string'},
+                'target_duration_s': {'type': 'number'},
+            },
+        },
+    },
+    {
+        'name': 'generate_short',
+        'description': 'Start an async job that plans, QA-checks, and renders one 1080x1920 Stickman Short. Returns job_id and project_id.',
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'storyboard_id': {'type': 'string'},
+                'prompt': {'type': 'string'},
+                'title': {'type': 'string'},
+                'lane': {'type': 'string', 'enum': ['comedy', 'lessons', 'games']},
+                'style_preset': {'type': 'string'},
+                'provider_mode': {'type': 'string', 'enum': ['auto', 'local_rig', 'local_comfy']},
+                'voice': {'type': 'string'},
+                'qa_strict': {'type': 'boolean'},
+            },
+        },
+    },
+    {
+        'name': 'generate_batch',
+        'description': 'Run a resumable batch of Shorts from a manifest or concept list, with per-video checkpoints.',
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'manifest_path': {'type': 'string'},
+                'concepts': {'type': 'array', 'items': {'type': 'object'}},
+                'style_preset': {'type': 'string'},
+                'concurrency': {'type': 'integer'},
+                'provider_mode': {'type': 'string'},
+                'auto_schedule_youtube': {'type': 'boolean'},
+            },
+        },
+    },
+    {
+        'name': 'get_generation_job',
+        'description': 'Live progress for a generation job: stage, shot_index, qa_retries, mp4_path, qa_report, project_id.',
+        'inputSchema': {'type': 'object', 'properties': {'job_id': {'type': 'string'}}, 'required': ['job_id']},
+    },
+    {
+        'name': 'schedule_youtube_short',
+        'description': 'Schedule a Short on YouTube with publishAt and madeForKids. Enforces the 6 uploads/day free quota and writes youtube_video_id back to the manifest.',
+        'inputSchema': {
+            'type': 'object',
+            'properties': {
+                'project_id': {'type': 'string'},
+                'mp4_path': {'type': 'string'},
+                'manifest_path': {'type': 'string'},
+                'concept_id': {'type': 'string'},
+                'title': {'type': 'string'},
+                'description': {'type': 'string'},
+                'tags': {'type': 'array', 'items': {'type': 'string'}},
+                'publish_at': {'type': 'string'},
+                'made_for_kids': {'type': 'boolean'},
+            },
+            'required': ['title', 'publish_at', 'made_for_kids'],
+        },
+    },
+]
+TOOLS.extend(GENERATOR_TOOLS)
 
 # ---- TwistClip engine tools -------------------------------------------------
 # TwistClip's MCP tools (twistclip/mcp/bridge.py), proxied to the local TwistClip
@@ -453,6 +538,18 @@ class ClipperMCPServer:
         elif name == 'edit_clip':
             body = {k: args[k] for k in ('prompt', 'clip_index', 'aspect_ratio', 'resolution') if args.get(k)}
             resp = self._request('POST', f"/projects/{args['project_id']}/auto-edit", json_body=body)
+        elif name == 'list_generation_presets':
+            resp = self._request('GET', '/api/generator/presets')
+        elif name == 'create_storyboard':
+            resp = self._request('POST', '/api/generator/storyboards', json_body=args)
+        elif name == 'generate_short':
+            resp = self._request('POST', '/api/generator/shorts', json_body=args)
+        elif name == 'generate_batch':
+            resp = self._request('POST', '/api/generator/batches', json_body=args)
+        elif name == 'get_generation_job':
+            resp = self._request('GET', f"/api/generator/jobs/{args['job_id']}")
+        elif name == 'schedule_youtube_short':
+            resp = self._request('POST', '/api/generator/youtube', json_body=args)
         else:
             return {'error': f'Unknown tool: {name}'}, True
 

@@ -168,13 +168,14 @@ test('formatBytes and formatReleaseDate format values cleanly', () => {
   assert.equal(formatReleaseDate('not-a-date'), null);
 });
 
-test('sitemap emits exact 47 unique public URLs and matches catalog slugs without duplicates or private paths', () => {
+test('sitemap emits exact 48 unique public URLs and matches catalog slugs without duplicates or private paths', () => {
   const specs = getPublicSitemapSpecs();
   const paths = specs.map((s) => s.path);
   const uniquePaths = new Set(paths);
 
-  assert.equal(paths.length, 47);
-  assert.equal(uniquePaths.size, 47);
+  assert.equal(paths.length, 48);
+  assert.equal(uniquePaths.size, 48);
+  assert.ok(paths.includes('/create'));
 
   // Catalog parity check
   assert.deepEqual(

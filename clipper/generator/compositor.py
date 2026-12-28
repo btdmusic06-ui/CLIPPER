@@ -190,11 +190,18 @@ def render_foundation(
             line, str(output_dir / f'beat_{index}.wav'), offline=offline_tts,
         )
         segments.append(_load_wav(Path(spoken.path)))
-        for word in spoken.words:
+        window_start, window_end = BEAT_WINDOWS[index]
+        # Keep this beat's captions inside its spoken window so a long take
+        # cannot push the payoff line past the frame-audit samples.
+        span = max(0.4, window_end - window_start - 0.08)
+        beat_words = list(spoken.words)
+        end = beat_words[-1].end if beat_words else 0.0
+        scale = min(1.0, span / end) if end else 1.0
+        for word in beat_words:
             words.append(WordBoundary(
                 word.text,
-                round(word.start + starts[index], 4),
-                round(word.end + starts[index], 4),
+                round(window_start + word.start * scale, 4),
+                round(window_start + min(span, word.end * scale), 4),
             ))
     if clips is None:
         colors = ('0xF4A261', '0x2A9D8F', '0xE76F51', '0x264653')
