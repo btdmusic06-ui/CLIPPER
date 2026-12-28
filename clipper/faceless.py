@@ -161,7 +161,17 @@ ASPECT_RATIOS: dict[str, tuple[int, int]] = {
     '1:1': (1080, 1080),
 }
 
-CAPTION_STYLES = [*branding.CAPTION_PRESETS, "documentary-subtitles"]
+NO_CAPTIONS_STYLE = 'none'
+CAPTION_STYLES = [*branding.CAPTION_PRESETS, "documentary-subtitles", NO_CAPTIONS_STYLE]
+
+
+def normalize_caption_style(caption_style: str | None, captions_enabled: bool = True) -> str:
+    if not captions_enabled:
+        return NO_CAPTIONS_STYLE
+    raw = str(caption_style or '').strip()
+    if raw.lower() in ('none', 'off', 'disabled'):
+        return NO_CAPTIONS_STYLE
+    return raw if raw in CAPTION_STYLES else 'karaoke'
 
 FPS = 24
 CROSSFADE_S = 0.35
@@ -267,6 +277,7 @@ def init_db(db_path: Path | str) -> None:
 def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
     d = dict(row)
     d['ambient_music'] = bool(d.get('ambient_music', 1))
+    d['captions_enabled'] = normalize_caption_style(d.get('caption_style')) != NO_CAPTIONS_STYLE
     d['visual_mode'] = d.get('visual_mode') or 'ai_scenes'
     d['render_engine'] = d.get('render_engine') or 'ffmpeg'
     d['render_template'] = d.get('render_template') or ''
@@ -1301,7 +1312,7 @@ def _compose_faceless_video(
     height: int,
     narration_path: Path,
     ambient_wav: Path | None,
-    ass_path: Path,
+    ass_path: Path | None,
     grad_png: Path,
     out_mp4: Path,
     job_dir: Path,
@@ -1339,9 +1350,14 @@ def _compose_faceless_video(
             cum_dur = offset + scene_clips[i][1]
         v_chain = cur_label
 
-    fc_parts.append(f'{v_chain}[{grad_idx}:v]overlay=0:0[vg]')
-    mark = f',{watermark.chain(width, height)}' if watermark.enabled() else ''
-    fc_parts.append(f'[vg]ass={ass_path.name}{mark}[vout]')
+    if ass_path is not None:
+        fc_parts.append(f'{v_chain}[{grad_idx}:v]overlay=0:0[vg]')
+        mark = f',{watermark.chain(width, height)}' if watermark.enabled() else ''
+        fc_parts.append(f'[vg]ass={ass_path.name}{mark}[vout]')
+    elif watermark.enabled():
+        fc_parts.append(f'{v_chain}{watermark.chain(width, height)}[vout]')
+    else:
+        fc_parts.append(f'{v_chain}null[vout]')
 
     if amb_idx is not None:
         fc_parts.append(
@@ -1414,7 +1430,8 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
         raw_script = _normalize_raw_script(job['script'])
         theme = _THEME_MAP.get(job['theme'], THEMES[0])
         voice = str(job['voice'])
-        caption_style = job['caption_style'] if job['caption_style'] in CAPTION_STYLES else 'karaoke'
+        caption_style = normalize_caption_style(job.get('caption_style'))
+        captions_enabled = caption_style != NO_CAPTIONS_STYLE
         highlight_color = job['highlight_color'].upper() if str(job['highlight_color']).upper() in HIGHLIGHT_COLORS else theme['accent_hex']
         aspect_ratio = job['aspect_ratio'] if job['aspect_ratio'] in ASPECT_RATIOS else '9:16'
         width, height = ASPECT_RATIOS[aspect_ratio]
@@ -1480,9 +1497,11 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
             ambient_wav = job_dir / 'ambient.wav'
             _generate_ambient_bed(ambient_wav, duration_s)
 
-        ass_text = _build_ass_captions(words, duration_s, width, height, caption_style, highlight_color)
-        ass_path = job_dir / 'captions.ass'
-        ass_path.write_text(ass_text, encoding='utf-8')
+        ass_path: Path | None = None
+        if captions_enabled:
+            ass_text = _build_ass_captions(words, duration_s, width, height, caption_style, highlight_color)
+            ass_path = job_dir / 'captions.ass'
+            ass_path.write_text(ass_text, encoding='utf-8')
 
         grad_png = _build_readability_gradient(job_dir / 'readability_grad.png', width, height)
         poster_path = job_dir / 'poster.jpg'
@@ -1597,6 +1616,7 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
             'voice': voice,
             'tts_engine': tts_engine,
             'caption_style': caption_style,
+            'captions_enabled': captions_enabled,
             'highlight_color': highlight_color,
             'aspect_ratio': aspect_ratio,
             'width': probe.get('width') or width,
@@ -1643,6 +1663,7 @@ def create_job(
     theme: str = 'electric_cyber',
     voice: str = 'local:captions',
     caption_style: str = 'karaoke',
+    captions_enabled: bool = True,
     highlight_color: str = '',
     aspect_ratio: str = '9:16',
     ambient_music: bool = False,
@@ -1674,7 +1695,7 @@ def create_job(
     if voice not in local_ids:
         raise ValueError('Choose an available offline voice or explicitly choose timed captions with no voice.')
     voice_id = voice
-    cap_style = caption_style if caption_style in CAPTION_STYLES else 'karaoke'
+    cap_style = normalize_caption_style(caption_style, captions_enabled=captions_enabled)
     ar = aspect_ratio if aspect_ratio in ASPECT_RATIOS else '9:16'
     hl = highlight_color.upper() if highlight_color and highlight_color.upper() in HIGHLIGHT_COLORS else _THEME_MAP[theme_id]['accent_hex']
     vmode = visual_mode if visual_mode in (_VISUAL_MODE_IDS | {'owned_stills'}) else 'ai_scenes'

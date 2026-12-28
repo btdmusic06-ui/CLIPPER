@@ -142,3 +142,98 @@ def test_create_job_preserves_newlines_and_visual_mode(tmp_path: Path):
     assert 'visual_mode' in cols
     assert 'visual_engine' in cols
     assert faceless._normalize_raw_script('Line 1\r\nLine 2\n\nLine 3') == 'Line 1\nLine 2\n\nLine 3'
+
+
+def test_captions_off_options_and_normalization():
+    assert 'none' in faceless.CAPTION_STYLES
+    assert 'documentary-subtitles' in faceless.CAPTION_STYLES
+    assert faceless.normalize_caption_style('none') == 'none'
+    assert faceless.normalize_caption_style('off') == 'none'
+    assert faceless.normalize_caption_style('karaoke', captions_enabled=False) == 'none'
+    assert faceless.normalize_caption_style('karaoke', captions_enabled=True) == 'karaoke'
+    assert faceless.normalize_caption_style('documentary-subtitles') == 'documentary-subtitles'
+    assert faceless.normalize_caption_style('unknown-preset', captions_enabled=True) == 'karaoke'
+
+
+def test_compose_faceless_video_skips_ass_filter_when_captions_disabled(monkeypatch, tmp_path: Path):
+    captured_cmds: list[list[str]] = []
+
+    def fake_run(cmd, **_kwargs):
+        captured_cmds.append(list(cmd))
+        return type('P', (), {'returncode': 0, 'stdout': '', 'stderr': ''})()
+
+    monkeypatch.setattr(faceless.subprocess, 'run', fake_run)
+    monkeypatch.setattr(faceless.watermark, 'enabled', lambda: False)
+
+    clip = tmp_path / 'clip_000.mp4'
+    clip.write_bytes(b'clip')
+    narr = tmp_path / 'narration.mp3'
+    narr.write_bytes(b'narr')
+    grad = tmp_path / 'grad.png'
+    grad.write_bytes(b'grad')
+    out_mp4 = tmp_path / 'output.mp4'
+
+    faceless._compose_faceless_video(
+        'ffmpeg',
+        [(clip, 3.0)],
+        1080,
+        1920,
+        narr,
+        None,
+        None,
+        grad,
+        out_mp4,
+        tmp_path,
+        use_nvenc=False,
+    )
+    fc_no_caps = captured_cmds[-1][captured_cmds[-1].index('-filter_complex') + 1]
+    assert 'ass=' not in fc_no_caps
+    assert '[vout]' in fc_no_caps
+
+    ass_path = tmp_path / 'captions.ass'
+    ass_path.write_text('[Script Info]\n', encoding='utf-8')
+    faceless._compose_faceless_video(
+        'ffmpeg',
+        [(clip, 3.0)],
+        1080,
+        1920,
+        narr,
+        None,
+        ass_path,
+        grad,
+        out_mp4,
+        tmp_path,
+        use_nvenc=False,
+    )
+    fc_with_caps = captured_cmds[-1][captured_cmds[-1].index('-filter_complex') + 1]
+    assert 'ass=captions.ass' in fc_with_caps
+
+
+def test_create_job_supports_captions_off(monkeypatch, tmp_path: Path):
+    db = tmp_path / 'faceless.db'
+    monkeypatch.setattr(faceless, '_render_job', lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(faceless.faceless_desk, 'voices', lambda: [])
+
+    job_via_flag = faceless.create_job(
+        db,
+        tmp_path,
+        'owner-1',
+        script='A short cinematic story about the midnight train.',
+        caption_style='karaoke',
+        captions_enabled=False,
+        run_async=False,
+    )
+    assert job_via_flag['caption_style'] == 'none'
+    assert job_via_flag['captions_enabled'] is False
+    assert job_via_flag['ambient_music'] is False
+
+    job_via_style = faceless.create_job(
+        db,
+        tmp_path,
+        'owner-1',
+        script='Another short cinematic story about the midnight train.',
+        caption_style='none',
+        run_async=False,
+    )
+    assert job_via_style['caption_style'] == 'none'
+    assert job_via_style['captions_enabled'] is False

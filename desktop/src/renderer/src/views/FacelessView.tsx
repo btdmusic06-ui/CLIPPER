@@ -209,6 +209,7 @@ export function FacelessView({
   const [theme, setTheme] = useState('electric_cyber');
   const [voice, setVoice] = useState('');
   const [captionStyle, setCaptionStyle] = useState('karaoke');
+  const [captionsEnabled, setCaptionsEnabled] = useState(true);
   const [highlightColor, setHighlightColor] = useState('#38BDF8');
   const [aspectRatio, setAspectRatio] = useState<'9:16' | '16:9' | '1:1'>('9:16');
   const [mode, setMode] = useState<'video'|'picture'>('video');
@@ -418,7 +419,8 @@ export function FacelessView({
         script: cleanScript || cleanHook,
         theme,
         voice,
-        caption_style: captionStyle,
+        caption_style: captionsEnabled ? captionStyle : 'none',
+        captions_enabled: captionsEnabled,
         highlight_color: highlightColor,
         aspect_ratio: aspectRatio,
         ambient_music: false,
@@ -980,17 +982,23 @@ export function FacelessView({
           })()}
 
           </div><div hidden={step!=='Captions'} className="space-y-3">
+          <label className="flex items-center justify-between rounded-xl border border-white/10 bg-layer-2 px-4 py-3">
+            <span>Burn narration captions into video</span>
+            <input type="checkbox" checked={captionsEnabled} onChange={e=>setCaptionsEnabled(e.target.checked)} />
+          </label>
+          {!captionsEnabled&&<p className="fd-status">Narration captions are disabled. Text that belongs to a visual template may remain. A no-voice render will be silent.</p>}
           {/* Caption Style + Highlight Color */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
             <div className="space-y-1.5">
               <span className="block text-xs font-medium text-zinc-200">Caption Style</span>
               <div className="flex flex-wrap gap-2">
-                {options.caption_styles.map((style) => {
+                {options.caption_styles.filter(style=>style!=='none').map((style) => {
                   const active = captionStyle === style;
                   return (
                     <button
                       key={style}
                       type="button"
+                      disabled={!captionsEnabled}
                       onClick={() => setCaptionStyle(style)}
                       className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium capitalize transition-colors ${
                         active
@@ -1036,7 +1044,7 @@ export function FacelessView({
           </div><section hidden={step!=='Music'} className="fd-plan"><p className="fd-kicker">SOUNDTRACK</p><h2><Music2 className="mr-2 inline h-4 w-4"/>No added music</h2><p className="fd-status">This render has no background music. To add your own track, save the finished MP4, open it in the CLIPEX editor, then use Audio to import your file. No bundled songs or generated soundtrack are added.</p></section>
           <div hidden={step!=='Finish'}><div className="fd-plan"><p className="fd-kicker">LOCAL EXPORT</p><h2>Ready to render?</h2>
             {problems.length?<ul>{problems.map(v=><li key={v}>{v}</li>)}</ul>:<p className="fd-status">Your local tools are configured. Hardware availability is checked during rendering.</p>}
-            <p className="fd-status">{voice||'No voice selected'} · {aspectRatio} · {captionStyle} captions · no soundtrack</p></div>
+            <p className="fd-status">{voice||'No voice selected'} · {aspectRatio} · {captionsEnabled ? captionStyle + ' captions' : 'No narration captions'} · no soundtrack</p></div>
           {error ? (
             <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-4 text-xs text-rose-200">
               {error}

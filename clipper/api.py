@@ -3366,6 +3366,7 @@ class FacelessJobRequest(BaseModel):
     theme: str = Field(default='electric_cyber', max_length=40)
     voice: str = Field(default='local:captions', max_length=64)
     caption_style: str = Field(default='karaoke', max_length=32)
+    captions_enabled: bool = True
     highlight_color: str = Field(default='', max_length=16)
     aspect_ratio: Literal['9:16', '16:9', '1:1'] = '9:16'
     ambient_music: bool = False
@@ -3514,6 +3515,7 @@ def api_faceless_create(body: FacelessJobRequest, account: dict = Depends(curren
             theme=body.theme,
             voice=body.voice,
             caption_style=body.caption_style,
+            captions_enabled=body.captions_enabled,
             highlight_color=body.highlight_color,
             aspect_ratio=body.aspect_ratio,
             ambient_music=body.ambient_music,
