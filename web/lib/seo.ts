@@ -126,7 +126,6 @@ export function getPublicSitemapSpecs(): SitemapSpec[] {
     { path: '/', changeFrequency: 'weekly', priority: 1.0 },
     { path: '/download', changeFrequency: 'weekly', priority: 0.95 },
     { path: '/ai-producer', changeFrequency: 'weekly', priority: 0.9 },
-    { path: '/create', changeFrequency: 'weekly', priority: 0.9 },
     { path: '/pricing', changeFrequency: 'weekly', priority: 0.85 },
     { path: '/business', changeFrequency: 'weekly', priority: 0.85 },
     ...AI_PRODUCER_SLUGS.map((slug) => ({

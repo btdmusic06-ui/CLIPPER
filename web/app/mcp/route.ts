@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { offlineJsonRpc, persistOfflineJob } from '../../lib/engineOffline';
+import { offlineJsonRpc } from '../../lib/engineOffline';
+import { guardPublicMcp } from '../../lib/retiredCreator';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,15 +9,18 @@ function apiBase() {
 }
 
 function offline(body: string) {
-  const queued = persistOfflineJob(body);
-  return NextResponse.json(offlineJsonRpc(body, queued), {
-    status: 200,
+  return NextResponse.json(offlineJsonRpc(body), {
+    status: 503,
     headers: { 'Cache-Control': 'private, no-store' },
   });
 }
 
 async function proxy(req: NextRequest) {
   const body = req.method === 'GET' ? '' : await req.text();
+  if (req.method !== 'GET') {
+    const denied = guardPublicMcp(body);
+    if (denied) return denied;
+  }
   try {
     const headers = new Headers();
     const auth = req.headers.get('authorization');

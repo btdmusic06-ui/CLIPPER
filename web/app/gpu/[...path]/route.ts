@@ -1,13 +1,14 @@
 import { PollingQueueClient } from '@vercel/queue';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { guardPublicMcp, isNoncanonicalMcpPath, isRetiredCreatorPath, retiredCreatorResponse } from '../../../lib/retiredCreator';
 import {
   acceptHandoff, allowedOrigins, beginHandoff, bindCookie, loginCookies, originOf, receiveIdentity, returnIdentity, sealer,
 } from '../handoff';
 import { begin, describeProviderError, enabledProviders, finish, site, type Identity, type Provider } from '../providers';
 
-function isGeneratorRelayPath(pathname: string) {
-  return pathname === '/mcp' || pathname.startsWith('/api/generator');
+function isMcpRelayPath(pathname: string) {
+  return pathname === '/mcp';
 }
 
 function offlinePayload(queued: boolean) {
@@ -58,6 +59,12 @@ async function worker(req: NextRequest, queue: PollingQueueClient) {
     const messages: unknown[] = [];
     await queue.receive(topic, 'lilchaser', (s) => {
       const job = open(String(s), topic);
+      // Do not hand previously queued website creator requests to a returning PC.
+      // Existing unrelated jobs retain their current expiry and dispatch behavior.
+      if (typeof job.path !== 'string' || isRetiredCreatorPath(job.path) || isNoncanonicalMcpPath(job.path)) return;
+      if (job.path === '/mcp' && job.method === 'POST') {
+        if (typeof job.body !== 'string' || guardPublicMcp(Buffer.from(job.body, 'base64').toString('utf8'))) return;
+      }
       if (job.expires > Date.now()) messages.push(job);
     }, { limit: 3 });
     return json(messages);
@@ -95,8 +102,6 @@ const allowed = [
   /^GET \/api\/(voice-studio\/voices|cutout\/status)$/,
   /^POST \/api\/(voice-studio\/speak|cutout)$/,
   /^POST \/mcp$/,
-  /^GET \/api\/generator\/(presets|jobs\/[a-f0-9]{32}(\/frames\/[0-3])?)$/,
-  /^POST \/api\/generator\/(storyboards|shorts|batches|quote|youtube|jobs\/[a-f0-9]{32}\/shots\/[0-3]\/regenerate)$/,
 ];
 // Signed-in requests to these paths may carry more than the default 4 KB body.
 const bodyLimits: Record<string, number> = {
@@ -121,8 +126,13 @@ function signIn(response: NextResponse, login: string) {
 
 async function handle(req: NextRequest, ctx: Context) {
   let path = '/' + (await ctx.params).path.join('/');
+  if (isRetiredCreatorPath(path) || isNoncanonicalMcpPath(path)) return retiredCreatorResponse();
+  if (path === '/mcp' && req.method === 'POST') {
+    const denied = guardPublicMcp(await req.clone().text());
+    if (denied) return denied;
+  }
   if (key.length !== 32) {
-    if (isGeneratorRelayPath(path)) return json(offlinePayload(false), 200);
+    if (isMcpRelayPath(path)) return json(offlinePayload(false), 503);
     return json({ detail: 'GPU bridge unavailable' }, 503);
   }
   const oauth = path.startsWith('/oauth/');
@@ -170,7 +180,7 @@ async function handle(req: NextRequest, ctx: Context) {
       }
       path = '/auth/login';
     }
-    const relay = isGeneratorRelayPath(path);
+    const relay = isMcpRelayPath(path);
     if (!relay && req.method !== 'GET' && req.headers.get('origin') !== here) {
       return json({ detail: 'Use the production Studio to submit requests.' }, 403);
     }
@@ -252,11 +262,11 @@ async function handle(req: NextRequest, ctx: Context) {
   } catch (e) {
     console.error('GPU request failed', describeProviderError(e));
     if (oauth) return redirect('/login?oauth=failed', home);
-    if (isGeneratorRelayPath(path)) {
+    if (isMcpRelayPath(path)) {
       return json(offlinePayload(queuedRelay), 200);
     }
     return json({ detail: 'The GPU worker is offline or busy. Please try again shortly.' }, 503);
   }
 }
 
-export { handle, handle as GET, handle as POST, handle as DELETE };
+export { handle as GET, handle as POST, handle as DELETE };
