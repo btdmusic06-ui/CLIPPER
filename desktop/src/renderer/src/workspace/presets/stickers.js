@@ -2,6 +2,7 @@
 // Scales razor-sharp at 2K and 4K export with zero external URLs and zero raw HTML/SVG strings.
 
 import { STICKER_EXTRAS } from '../../lib/studio-presets/stickers.extra.js';
+import { STICKER_WAVE2 } from '../../lib/studio-presets/stickers.wave2.js';
 
 const STICKER_BASE = [
   // --- 1. Social & Engagement (12) ---
@@ -121,7 +122,7 @@ const STICKER_BASE = [
   { id: 'utensils-food', name: 'Food Plate', cat: 'Lifestyle & Travel', kind: 'plate', color: '#fb923c' },
 ];
 
-export const STICKER_PRESETS = [...STICKER_BASE, ...STICKER_EXTRAS];
+export const STICKER_PRESETS = [...STICKER_BASE, ...STICKER_EXTRAS, ...STICKER_WAVE2];
 
 export const STICKER_BY_ID = Object.fromEntries(STICKER_PRESETS.map((s) => [s.id, s]));
 

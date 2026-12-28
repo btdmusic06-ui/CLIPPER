@@ -2,6 +2,7 @@
 // Preserves all legacy template names and supports safe non-destructive application onto user clips.
 
 import { TEMPLATE_EXTRAS } from '../../lib/studio-presets/templates.extra.js';
+import { TEMPLATE_WAVE2 } from '../../lib/studio-presets/templates.wave2.js';
 
 const TEMPLATE_BASE = [
   // --- Legacy 12 (enhanced with rich multi-layer metadata) ---
@@ -569,7 +570,7 @@ const TEMPLATE_BASE = [
   },
 ];
 
-export const TEMPLATE_PRESETS = [...TEMPLATE_BASE, ...TEMPLATE_EXTRAS];
+export const TEMPLATE_PRESETS = [...TEMPLATE_BASE, ...TEMPLATE_EXTRAS, ...TEMPLATE_WAVE2];
 
 export const templates = TEMPLATE_PRESETS;
 

@@ -5,6 +5,9 @@ import { drawFilterOverlay } from './presets/filters.js';
 import { prepareEffect, applyEffectOverlay } from './presets/effectRenderer.js';
 import { renderTransition } from './presets/transitionRenderer.js';
 import { drawRichLabel } from './presets/labelRenderer.js';
+import { applyComboAnimation, applyInOutAnimation } from './presets/animationEngines.js';
+import { drawMaskPath } from './presets/maskEngines.js';
+import { drawOverlayPreset } from './presets/overlayRenderer.js';
 
 const caches = new Map(),
   rendered = new Map(),
@@ -79,68 +82,18 @@ function animate(c, t) {
     y = blend(from.y, to.y, v);
     rotate = blend(from.rotate, to.rotate, v);
   }
-  switch (c.motion) {
-    case 'Push in':
-      scale *= 1 + u * 0.14;
-      break;
-    case 'Pull out':
-      scale *= 1 + (1 - u) * 0.14;
-      break;
-    case 'Pan left':
-    case 'Pan right':
-      scale *= 1.22;
-      x += (c.motion === 'Pan left' ? 1 : -1) * (0.5 - u) * 20;
-      break;
-    case 'Drift up':
-      scale *= 1.16;
-      y += (0.5 - u) * 14;
-      break;
-    case 'Drift down':
-      scale *= 1.16;
-      y += (u - 0.5) * 14;
-      break;
-    case 'Pulse':
-      scale *= 1 + 0.04 * (1 - Math.cos(4 * Math.PI * u));
-      break;
-    case 'Sway':
-      scale *= 1.13;
-      rotate += Math.sin(Math.PI * 2 * u) * 3;
-      break;
-    case 'Orbit':
-      scale *= 1.12;
-      x += Math.cos(Math.PI * 2 * u) * 8;
-      y += Math.sin(Math.PI * 2 * u) * 6;
-      break;
-    case 'Breath':
-      scale *= 1 + 0.05 * Math.sin(Math.PI * u);
-      break;
-    case 'Handheld':
-      scale *= 1.08;
-      x += Math.sin(u * 18) * 1.6;
-      y += Math.cos(u * 13) * 1.4;
-      rotate += Math.sin(u * 9) * 1.2;
-      break;
-    case 'Snap zoom':
-      scale *= 1 + Math.max(0, 1 - u * 3) * 0.18;
-      break;
-  }
+  const motionState = { x, y, scale, rotate, opacity, blur };
+  applyComboAnimation(c.motion, u, motionState);
+  ({ x, y, scale, rotate, opacity, blur } = motionState);
   for (const [which, remain] of [
     [c.enter, t - c.start],
     [c.exit, finish(c) - t],
   ]) {
     const s = clamp(remain / Math.min(life * 0.49, c.animLength || 0.5), 0, 1);
     if (s >= 1 || which === 'None') continue;
-    opacity *= s;
-    if (which === 'Pop') scale *= 0.55 + 0.45 * s + 0.22 * Math.sin(Math.PI * s);
-    if (which === 'Zoom') scale *= 1 + (1 - s) * 0.4;
-    if (which === 'Rise') y += (1 - s) * 15;
-    if (which === 'Drop') y -= (1 - s) * 15;
-    if (which === 'Slide') x -= (1 - s) * 30;
-    if (which === 'Slide right') x += (1 - s) * 30;
-    if (which === 'Spin') rotate += 90 * (1 - s);
-    if (which === 'Flip') rotate += 180 * (1 - s);
-    if (which === 'Wipe') x -= (1 - s) * 18;
-    if (which === 'Blur') blur += 10 * (1 - s);
+    const state = { x, y, scale, rotate, opacity, blur };
+    applyInOutAnimation(which, s, state);
+    ({ x, y, scale, rotate, opacity, blur } = state);
   }
   return { x, y, scale, rotate, opacity, blur };
 }
@@ -193,12 +146,10 @@ function maskLayer(ctx, w, h, g) {
   mg.save();
   mg.beginPath();
   mg.filter = g.feather ? 'blur(' + Math.round((g.feather * h) / 500) + 'px)' : 'none';
-  const s = (g.maskSize || 76) / 100;
-  if (g.mask === 'Circle') mg.arc(w / 2, h / 2, (Math.min(w, h) * s) / 2, 0, Math.PI * 2);
-  if (g.mask === 'Rectangle') mg.rect((w * (1 - s)) / 2, (h * (1 - s)) / 2, w * s, h * s);
-  if (g.mask === 'Horizontal') mg.rect(-w * 0.5, (h * (1 - s)) / 2, w * 2, h * s);
-  if (g.mask === 'Vertical') mg.rect((w * (1 - s)) / 2, -h * 0.5, w * s, h * 2);
-  if (g.mask === 'Split') mg.rect(-w, -h, w * (1 + s), 3 * h);
+  if (!drawMaskPath(mg, w, h, g.mask, g.maskSize || 76)) {
+    mg.restore();
+    return;
+  }
   mg.fill();
   mg.restore();
   ctx.save();
@@ -267,6 +218,17 @@ export function render(canvas, p, assets, t, players, icons) {
     if (c.kind === 'overlay') {
       const ov = buffer('overlay', w, h);
       ready = drawVisual(ov, c, t, assets, players) && ready;
+      ctx.drawImage(ov, 0, 0);
+    } else if (c.kind === 'backdrop') {
+      const ov = buffer('backdrop', w, h);
+      const g = ov.getContext('2d');
+      g.clearRect(0, 0, w, h);
+      const s = animate(c, t);
+      g.save();
+      setTransform(g, w, h, s);
+      g.translate(-w / 2, -h / 2);
+      drawOverlayPreset(g, w, h, c.backdrop, t - c.start);
+      g.restore();
       ctx.drawImage(ov, 0, 0);
     } else if (c.titleRecipe) frameRecipe(ctx,c.titleRecipe,'titles',local(c,t));
     else drawRichLabel(ctx, c, t, icons, animate, setTransform);

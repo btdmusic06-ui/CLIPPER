@@ -98,11 +98,11 @@ export function Player() {
         const wide =
           a.kind === 'sticker'
             ? 10
-            : a.kind === 'overlay'
-              ? a.scale / 2
+            : a.kind === 'overlay' || a.kind === 'backdrop'
+              ? (a.kind === 'backdrop' ? 50 : a.scale / 2)
               : Math.min(44, Math.max(14, a.text?.length * (a.style === 'Cinematic' ? 5.8 : 2.4)));
         const high =
-          a.kind === 'sticker' ? 12 : a.kind === 'overlay' ? a.scale / 2 : a.style === 'Cinematic' ? 15 : 7;
+          a.kind === 'sticker' ? 12 : a.kind === 'overlay' || a.kind === 'backdrop' ? (a.kind === 'backdrop' ? 50 : a.scale / 2) : a.style === 'Cinematic' ? 15 : 7;
         return Math.abs(x - a.x) < wide && Math.abs(y - a.y) < high;
       }) || current;
     if (!hit || project.locked[lane(hit)]) return;
