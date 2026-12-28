@@ -1,6 +1,8 @@
-// 56 polished text style presets across 10 categories.
-// Preserves all 8 legacy names (Cinematic, Classic, Editorial, Bold, Highlight, Subtitle, Outline, Karaoke).
+// Original text style presets. Preserves all 8 legacy names and the first 57 styles.
+// Extra catalog lives in lib/studio-presets so the library can grow without bloating views.
 // Uses safe bundled/system CSS font stacks — zero external URLs.
+
+import { TEXT_STYLE_EXTRAS } from '../../lib/studio-presets/textStyles.extra.js';
 
 const SANS = 'Archivo, Inter, Arial, sans-serif';
 const CLEAN = 'Inter, system-ui, -apple-system, sans-serif';
@@ -10,7 +12,7 @@ const MONO = '"JetBrains Mono", Consolas, "Courier New", monospace';
 const SCRIPT = '"Segoe Script", "Brush Script MT", Georgia, cursive';
 const COMIC = '"Trebuchet MS", "Arial Black", sans-serif';
 
-export const TEXT_STYLE_PRESETS = [
+const TEXT_STYLE_BASE = [
   // --- Legacy & Featured (8 legacy preserved) ---
   {
     id: 'Cinematic',
@@ -766,6 +768,8 @@ export const TEXT_STYLE_PRESETS = [
   },
 ];
 
+export const TEXT_STYLE_PRESETS = [...TEXT_STYLE_BASE, ...TEXT_STYLE_EXTRAS];
+
 export const TEXT_STYLE_BY_ID = Object.fromEntries(TEXT_STYLE_PRESETS.map((s) => [s.id, s]));
 
 export const textStyles = TEXT_STYLE_PRESETS.map((s) => s.id);
@@ -783,9 +787,12 @@ export const textStyleCats = (() => {
     'Comic & 3D': [],
     'Boxed & Pill': [],
     'Tech & News': [],
+    'Script & Hand': [],
+    'Sports & Energy': [],
   };
   for (const s of TEXT_STYLE_PRESETS) {
-    if (map[s.cat]) map[s.cat].push(s.id);
+    if (!map[s.cat]) map[s.cat] = [];
+    map[s.cat].push(s.id);
   }
   return map;
 })();

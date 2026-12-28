@@ -1,7 +1,9 @@
-// 34 smooth clip-to-clip transitions across 8 categories.
-// Preserves all 15 legacy transition names for full draft compatibility.
+// Original clip-to-clip transitions. Extra engines live in lib/studio-presets.
+// Preserves all legacy transition names for full draft compatibility.
 
-export const TRANSITION_PRESETS = [
+import { TRANSITION_EXTRAS } from '../../lib/studio-presets/transitions.extra.js';
+
+const TRANSITION_BASE = [
   // --- Basic & Fade ---
   { id: 'Dissolve', cat: 'Basic & Fade', trending: true, cls: 'dissolve' },
   { id: 'Fade black', cat: 'Basic & Fade', trending: true, cls: 'fade-black' },
@@ -61,11 +63,14 @@ export const TRANSITION_PRESETS = [
   { id: 'Ripple Wave', cat: 'Blur & Wave', cls: 'blur' },
 ];
 
+export const TRANSITION_PRESETS = [...TRANSITION_BASE, ...TRANSITION_EXTRAS];
+
 export const TRANSITION_BY_ID = Object.fromEntries(TRANSITION_PRESETS.map((t) => [t.id, t]));
 
 export const transitionCats = (() => {
   const map = {
     Trending: TRANSITION_PRESETS.filter((t) => t.trending).map((t) => t.id),
+    Retro: TRANSITION_PRESETS.filter((t) => t.cat === 'Glitch & Retro' || t.retro).map((t) => t.id),
     'Basic & Fade': [],
     'Light & Flash': [],
     'Slide & Push': [],
@@ -75,7 +80,8 @@ export const transitionCats = (() => {
     'Blur & Wave': [],
   };
   for (const t of TRANSITION_PRESETS) {
-    if (map[t.cat]) map[t.cat].push(t.id);
+    if (!map[t.cat]) map[t.cat] = [];
+    if (!map[t.cat].includes(t.id)) map[t.cat].push(t.id);
   }
   return map;
 })();

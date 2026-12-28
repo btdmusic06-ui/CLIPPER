@@ -95,12 +95,33 @@ function animate(c, t) {
       scale *= 1.16;
       y += (0.5 - u) * 14;
       break;
+    case 'Drift down':
+      scale *= 1.16;
+      y += (u - 0.5) * 14;
+      break;
     case 'Pulse':
       scale *= 1 + 0.04 * (1 - Math.cos(4 * Math.PI * u));
       break;
     case 'Sway':
       scale *= 1.13;
       rotate += Math.sin(Math.PI * 2 * u) * 3;
+      break;
+    case 'Orbit':
+      scale *= 1.12;
+      x += Math.cos(Math.PI * 2 * u) * 8;
+      y += Math.sin(Math.PI * 2 * u) * 6;
+      break;
+    case 'Breath':
+      scale *= 1 + 0.05 * Math.sin(Math.PI * u);
+      break;
+    case 'Handheld':
+      scale *= 1.08;
+      x += Math.sin(u * 18) * 1.6;
+      y += Math.cos(u * 13) * 1.4;
+      rotate += Math.sin(u * 9) * 1.2;
+      break;
+    case 'Snap zoom':
+      scale *= 1 + Math.max(0, 1 - u * 3) * 0.18;
       break;
   }
   for (const [which, remain] of [
@@ -113,8 +134,12 @@ function animate(c, t) {
     if (which === 'Pop') scale *= 0.55 + 0.45 * s + 0.22 * Math.sin(Math.PI * s);
     if (which === 'Zoom') scale *= 1 + (1 - s) * 0.4;
     if (which === 'Rise') y += (1 - s) * 15;
+    if (which === 'Drop') y -= (1 - s) * 15;
     if (which === 'Slide') x -= (1 - s) * 30;
+    if (which === 'Slide right') x += (1 - s) * 30;
     if (which === 'Spin') rotate += 90 * (1 - s);
+    if (which === 'Flip') rotate += 180 * (1 - s);
+    if (which === 'Wipe') x -= (1 - s) * 18;
     if (which === 'Blur') blur += 10 * (1 - s);
   }
   return { x, y, scale, rotate, opacity, blur };

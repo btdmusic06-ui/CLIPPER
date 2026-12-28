@@ -1,4 +1,5 @@
-// Deterministic Canvas 2D renderer for all 49 visual effects with intensity & speed support.
+// Deterministic Canvas 2D renderer for visual effects with intensity & speed support.
+import { prepareExtraEffect, applyExtraEffectOverlay } from './effectEngines.js';
 
 function hash(n) {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
@@ -10,6 +11,7 @@ function hash(n) {
  */
 export function prepareEffect(effect, s, filters, t, h, strength = 70, speed = 1) {
   if (!effect || effect === 'None') return;
+  if (prepareExtraEffect(effect, s, filters, t, h, strength, speed)) return;
   const f = Math.max(0, Math.min(1, Number(strength ?? 70) / 100));
   if (f <= 0.001) return;
   const sp = Math.max(0.25, Math.min(3, Number(speed || 1)));
@@ -115,6 +117,7 @@ export function prepareEffect(effect, s, filters, t, h, strength = 70, speed = 1
  */
 export function applyEffectOverlay(cv, effect, t, strength = 70, speed = 1, bufferFn) {
   if (!effect || effect === 'None') return;
+  if (applyExtraEffectOverlay(cv, effect, t, strength, speed, bufferFn)) return;
   const f = Math.max(0, Math.min(1, Number(strength ?? 70) / 100));
   if (f <= 0.001) return;
   const sp = Math.max(0.25, Math.min(3, Number(speed || 1)));

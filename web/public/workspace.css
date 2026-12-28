@@ -1149,6 +1149,20 @@ input[type='range']:hover {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px 9px;
 }
+.style-grid > button,
+.looks-grid > .look,
+.sticker-list > .sticker-item,
+.caption-preset-grid > .caption-preset-card,
+.template-grid > .template-tile {
+  content-visibility: auto;
+  contain-intrinsic-size: 120px 108px;
+}
+.sticker-thumb-slot {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
 .look > div,
 .style-grid > button > div,
 .motion-choice > div {
@@ -1852,6 +1866,18 @@ input[type='range']:hover {
 }
 .motion-choice:hover :is(.anim-rise, .anim-drift-up) {
   animation-name: rise;
+}
+.motion-choice:hover :is(.anim-drop, .anim-drift-down) {
+  transform: translateY(6px);
+}
+.motion-choice:hover :is(.anim-slide-right, .anim-wipe) {
+  transform: translateX(8px);
+}
+.motion-choice:hover :is(.anim-flip, .anim-orbit, .anim-sway) {
+  transform: rotate(8deg);
+}
+.motion-choice:hover :is(.anim-breath, .anim-snap-zoom, .anim-handheld, .anim-pulse) {
+  transform: scale(1.08);
 }
 .motion-choice:hover .anim-blur {
   animation-name: defocus;

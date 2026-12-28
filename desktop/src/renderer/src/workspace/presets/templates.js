@@ -1,7 +1,9 @@
-// 28 ready-to-apply multi-layer editor templates across 10 categories.
-// Preserves all 12 legacy template names and supports safe non-destructive application onto user clips.
+// Ready-to-apply multi-layer editor templates. Extra looks live in lib/studio-presets.
+// Preserves all legacy template names and supports safe non-destructive application onto user clips.
 
-export const TEMPLATE_PRESETS = [
+import { TEMPLATE_EXTRAS } from '../../lib/studio-presets/templates.extra.js';
+
+const TEMPLATE_BASE = [
   // --- Legacy 12 (enhanced with rich multi-layer metadata) ---
   {
     name: 'City Lights',
@@ -566,6 +568,8 @@ export const TEMPLATE_PRESETS = [
     sticker: 'battery-full',
   },
 ];
+
+export const TEMPLATE_PRESETS = [...TEMPLATE_BASE, ...TEMPLATE_EXTRAS];
 
 export const templates = TEMPLATE_PRESETS;
 

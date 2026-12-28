@@ -1,7 +1,9 @@
-// 96 original, crisp vector Canvas 2D stickers across 10 categories.
+// Original crisp vector Canvas 2D stickers. Extra catalog lives in lib/studio-presets.
 // Scales razor-sharp at 2K and 4K export with zero external URLs and zero raw HTML/SVG strings.
 
-export const STICKER_PRESETS = [
+import { STICKER_EXTRAS } from '../../lib/studio-presets/stickers.extra.js';
+
+const STICKER_BASE = [
   // --- 1. Social & Engagement (12) ---
   { id: 'like-badge', name: 'Like', cat: 'Social & Engagement', kind: 'pill', label: 'LIKE', bg: '#ff2e63', fg: '#ffffff', icon: 'heart' },
   { id: 'share-pill', name: 'Share', cat: 'Social & Engagement', kind: 'pill', label: 'SHARE', bg: '#2563eb', fg: '#ffffff', icon: 'arrow' },
@@ -119,10 +121,15 @@ export const STICKER_PRESETS = [
   { id: 'utensils-food', name: 'Food Plate', cat: 'Lifestyle & Travel', kind: 'plate', color: '#fb923c' },
 ];
 
+export const STICKER_PRESETS = [...STICKER_BASE, ...STICKER_EXTRAS];
+
 export const STICKER_BY_ID = Object.fromEntries(STICKER_PRESETS.map((s) => [s.id, s]));
 
 export const stickerCats = (() => {
-  const map = { All: STICKER_PRESETS.map((s) => s.id) };
+  const map = {
+    All: STICKER_PRESETS.map((s) => s.id),
+    Featured: STICKER_PRESETS.filter((_, i) => i < 18).map((s) => s.id),
+  };
   for (const s of STICKER_PRESETS) {
     if (!map[s.cat]) map[s.cat] = [];
     map[s.cat].push(s.id);

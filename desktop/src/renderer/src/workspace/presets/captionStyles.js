@@ -1,5 +1,7 @@
-// 32 distinct caption style presets across 6 categories + 10 caption animation modes.
+// Original caption style presets plus extra catalog from lib/studio-presets.
 // Preserves Karaoke and Subtitle compatibility and never touches caption_translation guards.
+
+import { CAPTION_STYLE_EXTRAS } from '../../lib/studio-presets/captionStyles.extra.js';
 
 const SANS = 'Archivo, Inter, Arial, sans-serif';
 const CLEAN = 'Inter, system-ui, -apple-system, sans-serif';
@@ -20,7 +22,7 @@ export const CAPTION_ANIMATIONS = [
   { id: 'Wave', label: 'Wave' },
 ];
 
-export const CAPTION_STYLE_PRESETS = [
+const CAPTION_STYLE_BASE = [
   // --- Viral & Pop ---
   {
     id: 'Viral Pop',
@@ -469,6 +471,8 @@ export const CAPTION_STYLE_PRESETS = [
   },
 ];
 
+export const CAPTION_STYLE_PRESETS = [...CAPTION_STYLE_BASE, ...CAPTION_STYLE_EXTRAS];
+
 export const CAPTION_STYLE_BY_ID = Object.fromEntries(CAPTION_STYLE_PRESETS.map((s) => [s.id, s]));
 
 export const captionStyleCats = (() => {
@@ -480,9 +484,11 @@ export const captionStyleCats = (() => {
     'Neon & Gradient': [],
     'Boxed & Pill': [],
     'Retro & Broadcast': [],
+    'Soft & Story': [],
   };
   for (const s of CAPTION_STYLE_PRESETS) {
-    if (map[s.cat]) map[s.cat].push(s.id);
+    if (!map[s.cat]) map[s.cat] = [];
+    map[s.cat].push(s.id);
   }
   return map;
 })();
