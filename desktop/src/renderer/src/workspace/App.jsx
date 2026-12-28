@@ -420,7 +420,7 @@ export function App(host) {
           controller.abort();
           for (const url of urls) URL.revokeObjectURL(url);
           urls.clear();
-          if (e.code === 'SESSION_CHANGED') setOpening(null);
+          setOpening(null); // Never retain private opening metadata after a failed open.
           fail(e.message || 'The clip could not be opened.');
         }
       }).finally(() => clearTimeout(finish));
