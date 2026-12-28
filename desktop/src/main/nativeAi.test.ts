@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { attachNativeAiHeader, nativeAiToken, NATIVE_AI_HEADER } from './nativeAi';
 
 describe('trusted native AI nonce header routing', () => {
-  const paths = ['/api/native/faceless/soundtrack-jobs', '/api/native/faceless-caption-preview'];
-  it('uses the actual per-launch token on both exact Faceless paths, replacing renderer value', () => {
+  const paths = ['/api/native/faceless/soundtrack-jobs', '/api/native/faceless-caption-preview', '/api/native/gaming-projects'];
+  it('uses the actual per-launch token on the exact native media paths, replacing renderer value', () => {
     for (const path of paths) {
       const headers = new Headers({ [NATIVE_AI_HEADER]: 'renderer-forgery' });
       expect(attachNativeAiHeader(headers, path, 'clipper')).toBe(true);

@@ -291,6 +291,21 @@ export async function uploadProject(form: FormData): Promise<{ id: string; statu
   return request('/projects', { method: 'POST', body: form });
 }
 
+/** Exact native route: do not use the remote direct-upload helper. */
+export async function uploadGamingProject(file: File, options: {facecam:string; seconds:number; audio_events:boolean}, transcript: string, captionMode: CaptionMode): Promise<{ id: string; status: string; billed_minutes: number }> {
+  if (typeof window === 'undefined' || window.location.protocol !== 'app:' || window.location.host !== 'clipper') {
+    throw new ApiError(403, 'Use Gaming highlights inside your local CLIPEX desktop app.');
+  }
+  const form = new FormData();
+  form.set('video', file);
+  form.set('options', JSON.stringify(options));
+  if (transcript.trim()) form.set('transcript', transcript.trim());
+  form.set('caption_mode', captionMode);
+  const response = await fetch('/api/native/gaming-projects', {method:'POST', body:form, credentials:'include', redirect:'error'});
+  if (!response.ok) throw new ApiError(response.status, await parseError(response));
+  return response.json();
+}
+
 export async function importUrl(payload: {
   url: string;
   caption_mode?: CaptionMode;

@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, ConfigDict
 from starlette.concurrency import run_in_threadpool
 
 from clipper import media_env
-from clipper import ingestion, manual_import, editor_assets, editor_media
+from clipper import ingestion, manual_import, editor_assets, editor_media, gaming_highlights
 from clipper import cloud_script, vision, provider_routes
 from clipper import faceless, faceless_desk, faceless_soundtrack
 from clipper import caption_translate, creative_video, cutout, script_writer, trends, video_tools, voice_studio
@@ -88,6 +88,7 @@ def state(id, status, error=None):
 _NATIVE_FACELESS_METHODS = {
     '/api/native/faceless/soundtrack-jobs': 'POST',
     '/api/native/faceless-caption-preview': 'GET',
+    '/api/native/gaming-projects': 'POST',
 }
 
 
@@ -522,9 +523,19 @@ def _validate_transcript(transcript: str):
         raise HTTPException(422, 'Invalid transcript')
 
 
-def _enqueue_project(media_file: Path | None, *, account: dict, words, query: str, language: str | None = None, target_length: str = 'auto', source_meta: dict | None = None, auto_edit: bool = False, team_id: str | None = None, source_url: str | None = None, caption_mode: CaptionMode = 'auto', manual_import_only: bool = False):
+def _enqueue_project(media_file: Path | None, *, account: dict, words, query: str, language: str | None = None, target_length: str = 'auto', source_meta: dict | None = None, auto_edit: bool = False, team_id: str | None = None, source_url: str | None = None, caption_mode: CaptionMode = 'auto', manual_import_only: bool = False, gaming_options: dict | None = None):
     probe = (source_meta or {}).get('probe') if (source_meta or {}).get('import_kind') == ingestion.DIRECT_IMPORT_KIND else None
-    if not isinstance(probe, dict):
+    if gaming_options is not None:
+        if source_url or not media_file or auto_edit:
+            raise HTTPException(422, 'Gaming highlights uses an uploaded local video only.')
+        try:
+            gaming_highlights.GamingOptions.model_validate(gaming_options)
+            probe = gaming_highlights.probe(media_file)
+        except gaming_highlights.GamingError as exc:
+            raise HTTPException(422, str(exc)) from None
+        except ValueError:
+            raise HTTPException(422, 'Invalid gaming highlight settings.') from None
+    elif not isinstance(probe, dict):
         probe = media_env.probe_media(media_file) if media_file else {'duration': (source_meta or {}).get('duration')}
     w, h = probe.get('width') or 0, probe.get('height') or 0
     if media_file is not None and probe.get('valid') is False:
@@ -577,6 +588,7 @@ def _enqueue_project(media_file: Path | None, *, account: dict, words, query: st
             'source_url': source_url,
             'caption_mode': caption_mode,
             'manual_import_only': bool(manual_import_only),
+            **({'gaming_options': gaming_options} if gaming_options is not None else {}),
         }
         (p / 'request.json').write_text(json.dumps(req_payload))
         with closing(db()) as c, c:
@@ -620,7 +632,7 @@ def _enqueue_project(media_file: Path | None, *, account: dict, words, query: st
             project_id=id,
             job_type='clip_project',
             plan=accounts.entitlement_plan(account.get('plan')),
-            gpu_required=True,
+            gpu_required=gaming_options is None,
             payload={'query': query, 'language': language, 'target_length': target_length, 'auto_edit': bool(auto_edit)},
             job_id=id,
         )
@@ -740,7 +752,7 @@ def _enrich_clip_metadata(clip: dict, index: int) -> dict:
     return clip
 
 
-def _complete_project(id, qid, clips, *, manual=False):
+def _complete_project(id, qid, clips, *, manual=False, local_only=False):
     qdb = db_path()
     state(id, 'complete')
     message = 'Video ready for manual editing (no automatic captions or score)' if manual else f'Generated {len(clips)} clip(s)'
@@ -761,10 +773,11 @@ def _complete_project(id, qid, clips, *, manual=False):
             )
         except Exception:
             pass
-        try:
-            api_keys.dispatch_event(qdb, owner_id, 'project.completed', {'project_id': id, 'clip_count': len(clips)})
-        except Exception:
-            pass
+        if not local_only:
+            try:
+                api_keys.dispatch_event(qdb, owner_id, 'project.completed', {'project_id': id, 'clip_count': len(clips)})
+            except Exception:
+                pass
 
 
 def _complete_manual_import(id, qid, source_probe, transcription_meta, req_data, timings, started):
@@ -799,6 +812,57 @@ def _complete_manual_import(id, qid, source_probe, transcription_meta, req_data,
     _complete_project(id, qid, [clip], manual=True)
 
 
+def _process_gaming_project(id, qid, words, req_data, started):
+    # The whole opt-in route stays offline: do not call Ollama, speech or
+    # diarization engines, auto-edit, tracking models, or outgoing webhooks.
+    project = ROOT / id
+    qdb = db_path()
+    options = gaming_highlights.GamingOptions.model_validate(req_data['gaming_options'])
+    if req_data.get('source_url') or req_data.get('auto_edit'):
+        raise gaming_highlights.GamingError('Gaming highlights requires a saved local recording.')
+    source = project / 'source.mp4'
+    probe = gaming_highlights.probe(source)
+    words = words if isinstance(words, list) else req_data.get('words') or []
+    canceled = lambda: queue_worker.is_canceled(qdb, qid)
+    def progress(fraction):
+        queue_worker.update_progress(qdb, qid, progress_pct=10 + int(55 * fraction),
+            step='gaming_activity', message='Analyzing gameplay motion and local audio energy')
+    queue_worker.update_progress(qdb, qid, progress_pct=10, step='gaming_activity',
+                                 message='Scanning the local recording (no transcript required)')
+    metadata = {}
+    rows = gaming_highlights.scan(source, probe, options, progress=progress, canceled=canceled, metadata=metadata)
+    clips = gaming_highlights.select(rows, duration=probe['duration'], options=options, words=words)
+    count = len(clips)
+    if not clips:
+        # Keep a playable non-scored review range instead of fabricating highlights.
+        clips = [{'start': 0.0, 'end': min(60.0, probe['duration']), 'words': [],
+                  'title': 'Original video - manual review', 'reasons': ['No sustained gameplay motion found.'],
+                  'scoring_mode': manual_import.SCORING_MODE, 'score_is_estimate': False}]
+    for index, clip in enumerate(clips, 1):
+        if canceled():
+            raise gaming_highlights.GamingCancelled()
+        queue_worker.update_progress(qdb, qid, progress_pct=65 + int(30 * index / len(clips)),
+            step='rendering_clips', message=f'Preparing original-frame review clip {index}/{len(clips)}')
+        # Existing native-aspect manual editor/download flow; activity is a
+        # separate score, never a fake AI engagement score or fake tracking.
+        clip['analysis_mode'] = gaming_highlights.SCORING_MODE
+        clip['scoring_mode'] = manual_import.SCORING_MODE
+        clip['caption_mode'] = req_data.get('caption_mode', 'auto')
+        gaming_highlights.render_preview(source, project / f'clip-{index}.mp4', probe, clip)
+    if canceled():
+        raise gaming_highlights.GamingCancelled()
+    transcription = {'engine': 'provided' if words else 'not_requested', 'word_count': len(words)}
+    (project / 'transcript.json').write_text(json.dumps({'words': words, 'meta': transcription}), encoding='utf-8')
+    (project / 'manifest.json').write_text(json.dumps(clips), encoding='utf-8')
+    (project / 'meta.json').write_text(json.dumps({
+        'origin': gaming_highlights.SCORING_MODE, 'source': probe, 'transcription': transcription,
+        'clip_count': len(clips), 'timings': {'total_s': round(time.perf_counter() - started, 3)},
+        'gaming_highlights': {'suggestions': count, 'facecam': options.facecam,
+            'seconds': options.seconds, 'audio_present': probe['has_audio'], **metadata},
+    }), encoding='utf-8')
+    _complete_project(id, qid, clips, local_only=True)
+
+
 def process(id, words, query, language=None, target_length='auto', auto_edit=False, job_id=None):
     p = ROOT / id
     qid = job_id or id
@@ -819,6 +883,9 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
             # before enqueue. A missing/legacy source must not trigger a new
             # network fetch outside the bounded admission window.
             raise ingestion.MediaPolicyError('This project needs its original video file. Upload the original file to start a new project.')
+        if 'gaming_options' in req_data:
+            _process_gaming_project(id, qid, words, req_data, t_pipeline_start)
+            return
         source_probe = manual_import.valid_source(p / 'source.mp4')
         transcription_meta = {'engine': 'provided'}
         native_routes = provider_routes.read(qdb, _owner_of(id)) if provider_routes.native_enabled() else None
@@ -969,6 +1036,8 @@ def process(id, words, query, language=None, target_length='auto', auto_edit=Fal
             queue_worker.update_progress(qdb, qid, progress_pct=92, step='auto_editing', message='Applying auto-edit pass')
             _auto_edit_first_clip(id, clips[0])
         _complete_project(id, qid, clips)
+    except gaming_highlights.GamingCancelled:
+        state(id, 'canceled', 'Canceled by user')
     except ingestion.UnsafeURLError as exc:
         state(id, 'needs_source', str(exc))
         queue_worker.mark_needs_source(qdb, qid, str(exc))
@@ -1233,6 +1302,9 @@ def api_capabilities(request: Request, refresh: int = 0):
         'source_import_max_seconds': ingestion.MAX_DURATION_SECONDS,
         'source_import_max_bytes': ingestion.max_upload_bytes(),
         'extended_recordings_enabled': False,
+        'gaming_highlights': bool(accounts.free_mode() and provider_routes.native_enabled() and caps.get('ffmpeg', {}).get('available')
+                                  and caps.get('ffprobe', {}).get('available')),
+        'gaming_audio_events': bool(provider_routes.native_enabled() and gaming_highlights.audio_events_configured()),
     }}
     acct = _optional_account(request)
     if acct and accounts.is_admin_account(acct):
@@ -3557,6 +3629,57 @@ def _native_faceless_owner(request: Request):
     if not account:
         raise HTTPException(401,'Sign in to your local workspace first.')
     return account['id']
+
+
+
+@app.post('/api/native/gaming-projects', status_code=202)
+async def native_gaming_project(request: Request, owner=Depends(_native_faceless_owner)):
+    # Read a bounded multipart stream only after trusted native transport and
+    # session authorization. Same staged-file path/admission as normal upload.
+    form = None
+    if not accounts.free_mode():
+        raise HTTPException(503, 'Gaming highlights is only available in the free local Studio.')
+    if not gaming_highlights.UPLOAD_LANE.acquire(blocking=False):
+        raise HTTPException(429, 'Another gaming recording is being imported. Try again.')
+    try:
+        try:
+            form = await gaming_highlights.read_form(request, ROOT, ingestion.max_upload_bytes())
+            from starlette.datastructures import UploadFile as FormFile
+            fields = form.multi_items()
+            if any(k not in ('video', 'options', 'transcript', 'caption_mode') for k, _ in fields):
+                raise ValueError()
+            videos, settings = form.getlist('video'), form.getlist('options')
+            transcripts, captions = form.getlist('transcript'), form.getlist('caption_mode')
+            if (len(videos) != 1 or not isinstance(videos[0], FormFile) or len(settings) != 1
+                    or not isinstance(settings[0], str) or len(transcripts) > 1 or len(captions) > 1
+                    or transcripts and not isinstance(transcripts[0], str)
+                    or captions and captions[0] not in ('auto', 'source', 'generate')):
+                raise ValueError()
+            if not videos[0].size or videos[0].size > min(gaming_highlights.MAX_UPLOAD, ingestion.max_upload_bytes()):
+                raise gaming_highlights.UploadTooLarge()
+            opts = gaming_highlights.GamingOptions.model_validate_json(settings[0])
+            words = _validate_transcript(transcripts[0] if transcripts else '')
+            caption_mode = captions[0] if captions else 'auto'
+        except gaming_highlights.UploadTooLarge:
+            raise HTTPException(413, 'Gaming recording exceeds the local upload limit.') from None
+        except gaming_highlights.GamingError as exc:
+            raise HTTPException(422, str(exc)) from None
+        except ValueError:
+            raise HTTPException(422, 'Invalid gaming recording or settings.') from None
+        # Recheck the same session after the potentially lengthy upload.
+        token = request.cookies.get(COOKIE)
+        def submit():
+            account = accounts.session_account(db_path(), token) if token else None
+            if not account or account['id'] != owner:
+                raise HTTPException(401, 'Sign in to your local workspace first.')
+            return _stage_local_video(videos[0], account=account, words=words, query='',
+                caption_mode=caption_mode, target_length='auto', gaming_options=opts.model_dump())
+        result = await run_in_threadpool(submit)
+        return JSONResponse(result, status_code=202, headers={'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Origin'})
+    finally:
+        if form is not None:
+            await form.close()
+        gaming_highlights.UPLOAD_LANE.release()
 
 
 @app.post('/api/native/faceless/soundtrack-jobs', status_code=202)

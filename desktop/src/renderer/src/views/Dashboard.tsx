@@ -119,6 +119,12 @@ export function Dashboard({
   const [recipeOpen, setRecipeOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [autoEdit, setAutoEdit] = useState(initialAutoEdit);
+  const [gamingMode, setGamingMode] = useState(false);
+  const [gamingFacecam, setGamingFacecam] = useState('none');
+  const [gamingSeconds, setGamingSeconds] = useState(30);
+  const [gamingEvents, setGamingEvents] = useState(false);
+  const gamingAvailable = Boolean(caps?.features.gaming_highlights && typeof window !== 'undefined' &&
+    window.location.protocol === 'app:' && window.location.host === 'clipper');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [dragOver, setDragOver] = useState(false);
@@ -128,6 +134,7 @@ export function Dashboard({
   const [previewAction, setPreviewAction] = useState<(() => void) | null>(null);
   const [recipeScrolled, setRecipeScrolled] = useState(false);
   const [mode, setMode] = useState<HomeMode>(() => (initialUrl ? 'link' : readHomeMode()));
+  const useGaming = gamingAvailable && gamingMode && mode === 'clip' && !!file;
   const [makeAs, setMakeAs] = useState<MakeAs>(() => readMakeAs());
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -195,6 +202,7 @@ export function Dashboard({
     if (next === 'link' && file) { setFile(null); setValue(''); }
     if (next === 'clip' && looksLikeUrl) setValue('');
     setMode(next);
+    if (next !== 'clip') setGamingMode(false);
     saveHomeMode(next);
     setError('');
   }
@@ -202,7 +210,7 @@ export function Dashboard({
   function onValueChange(next: string) {
     setValue(next);
     if (file && next !== file.name) setFile(null);
-    if (mode !== 'link' && /^https?:\/\//i.test(next.trim())) setMode('link');
+    if (mode !== 'link' && /^https?:\/\//i.test(next.trim())) { setMode('link'); setGamingMode(false); }
   }
 
   function scrollTrack(ref: React.RefObject<HTMLDivElement | null>, delta: number) {
@@ -233,6 +241,7 @@ export function Dashboard({
       onNavigate(recipe.navigateView, recipe.producerTab);
       return;
     }
+    setGamingMode(false);
     setActiveRecipeLabel(recipe.label);
     if (recipe.target) setTarget(recipe.target);
     if (recipe.query !== undefined) setQuery(recipe.query);
@@ -263,6 +272,10 @@ export function Dashboard({
   async function submit(event?: FormEvent) {
     event?.preventDefault();
     if (busy) return;
+    if (gamingMode && mode === 'clip' && !useGaming) {
+      setError('Gaming highlights requires a local video file and available desktop engine.');
+      return;
+    }
     const action = routeHomePrompt({ mode, makeAs, text: value, hasFile: Boolean(file) });
     if (action.kind === 'error') {
       setError(action.message);
@@ -283,7 +296,13 @@ export function Dashboard({
     setBusy(true);
     setError('');
     try {
-      if (file) {
+      if (file && useGaming) {
+        const result = await api.uploadGamingProject(file, {
+          facecam: gamingFacecam, seconds: gamingSeconds,
+          audio_events: gamingEvents && Boolean(caps?.features.gaming_audio_events),
+        }, transcript, captionMode);
+        await onCreated(result.id);
+      } else if (file) {
         const form = new FormData();
         form.set('video', file);
         if (caps?.features.source_caption_policy) form.set('caption_mode', captionMode);
@@ -313,6 +332,8 @@ export function Dashboard({
       setFile(null);
       setValue('');
       setCaptionMode('auto');
+      setGamingMode(false);
+      setGamingEvents(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Import failed');
     } finally {
@@ -464,7 +485,7 @@ export function Dashboard({
               disabled={busy || Boolean(linkError) || (mode === 'link' && !caps?.features.url_import)}
               className="studio-cta whitespace-nowrap rounded-xl bg-white px-6 py-2.5 text-[14px] sm:text-[13.5px] font-semibold text-canvas transition-colors hover:bg-zinc-200 disabled:opacity-60"
             >
-              {busy ? (file ? 'Uploading and verifying...' : 'Downloading and verifying...') : mode === 'describe' ? 'Make video' : mode === 'ideas' ? 'Find ideas' : 'Find AI clips'}
+              {busy ? (file ? 'Uploading and verifying...' : 'Downloading and verifying...') : mode === 'describe' ? 'Make video' : mode === 'ideas' ? 'Find ideas' : gamingMode && mode === 'clip' ? 'Find gaming highlights' : 'Find AI clips'}
             </button>
           </div>
 
@@ -507,7 +528,48 @@ export function Dashboard({
             : <div role="status" className="rounded-xl border border-amber-400/25 bg-amber-400/10 px-3 py-2.5 text-xs leading-relaxed text-amber-100">{linkError}</div>)}
           {mode === 'link' && !caps?.features.url_import && <p role="status" className="text-xs text-amber-100">Direct link import is unavailable on this engine. Upload your original file instead.</p>}
           {caps?.features.source_caption_policy && <CaptionLayerControl mode={captionMode} onChange={setCaptionMode} disabled={busy} />}
-          {mode === 'clip' && file && <PhoneFrameCheck file={file} captionStyle={captionStyle} captionMode={caps?.features.source_caption_policy ? captionMode : 'auto'} />}
+          {mode === 'clip' && gamingAvailable && (
+            <section className="space-y-2 rounded-xl border border-white/10 bg-layer-2/50 p-3 text-xs" aria-label="Highlight analysis mode">
+              <div className="flex flex-wrap gap-2">
+                <button type="button" aria-pressed={!gamingMode} disabled={busy} onClick={() => setGamingMode(false)}
+                  className={'rounded-lg border px-3 py-2 ' + (!gamingMode ? 'bg-white text-canvas' : 'border-white/10 text-zinc-300')}>Standard clips</button>
+                <button type="button" aria-pressed={gamingMode} disabled={busy} onClick={() => {setGamingMode(true);setAutoEdit(false);setRecipeOpen(false);}}
+                  className={'rounded-lg border px-3 py-2 ' + (gamingMode ? 'bg-white text-canvas' : 'border-white/10 text-zinc-300')}>Gaming highlights</button>
+              </div>
+              {gamingMode && <>
+                <p className="text-zinc-300">Find up to five review clips using sustained gameplay motion, facecam motion and source audio energy. No speech required. The activity score is not a prediction of views. Local original video only, up to 60 minutes and 2 GiB.</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label className="space-y-1 text-zinc-300">Facecam corner (approx. 30% width and height)
+                    <select aria-label="Gaming facecam corner" disabled={busy} value={gamingFacecam} onChange={e => setGamingFacecam(e.target.value)}
+                      className="block w-full rounded-lg border border-white/15 bg-layer-1 p-2 text-white">
+                      <option value="none">No facecam / full frame</option>
+                      <option value="top-left">Top left</option><option value="top-right">Top right</option>
+                      <option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option>
+                    </select>
+                  </label>
+                  <label className="space-y-1 text-zinc-300">Suggested clip length
+                    <select aria-label="Gaming highlight length" disabled={busy} value={gamingSeconds} onChange={e => setGamingSeconds(Number(e.target.value))}
+                      className="block w-full rounded-lg border border-white/15 bg-layer-1 p-2 text-white">
+                      {[15,30,45,60].map(sec=><option key={sec} value={sec}>{sec} seconds</option>)}
+                    </select>
+                  </label>
+                </div>
+                {caps?.features.gaming_audio_events ? <label className="flex items-start gap-2 text-zinc-300">
+                  <input type="checkbox" checked={gamingEvents} disabled={busy} onChange={e=>setGamingEvents(e.target.checked)} />
+                  Try the configured local sound classifier (experimental). Exact assets are checked on use; labels are suggestions, not confirmed gameplay events.
+                </label> : <p className="text-zinc-400">Sound classification not configured; motion and measured audio energy still work.</p>}
+                <details className="text-zinc-300">
+                  <summary className="cursor-pointer">Optional existing transcript (JSON word timings)</summary>
+                  <textarea rows={3} value={transcript} onChange={e=>setTranscript(e.target.value)} disabled={busy}
+                    placeholder='[{"start":0,"end":1.5,"text":"Hello"}]' aria-label="Existing gaming transcript"
+                    className="mt-2 w-full rounded-lg border border-white/15 bg-layer-1 p-2 font-mono text-white" />
+                  <p>No transcription or caption generation is requested. Existing pauses are used only if provided.</p>
+                </details>
+                <p className="text-zinc-400">Review clips preserve the whole original frame and original audio. Open Editor for vertical cropping, layout and captions.</p>
+              </>}
+            </section>
+          )}
+          {mode === 'clip' && file && !gamingMode && <PhoneFrameCheck file={file} captionStyle={captionStyle} captionMode={caps?.features.source_caption_policy ? captionMode : 'auto'} />}
           <div className="space-y-2 rounded-xl border border-white/[0.08] bg-layer-2/50 px-3 py-2.5 text-xs leading-relaxed text-zinc-300">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-white">Find highlights in a recording</span>
@@ -565,7 +627,7 @@ export function Dashboard({
 
 
           {/* Expandable Recipe Configuration Panel */}
-          {recipeOpen ? (
+          {recipeOpen && !gamingMode ? (
             <div className="mt-2 space-y-4 rounded-2xl border border-white/[0.09] bg-layer-2 p-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 text-xs font-semibold text-white">

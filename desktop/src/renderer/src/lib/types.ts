@@ -49,6 +49,7 @@ export interface ProjectSummary {
     source?: { duration?: number; width?: number; height?: number };
     transcription?: Record<string, unknown>;
     auto_edit_error?: string;
+    gaming_highlights?: { suggestions: number; facecam: string; seconds: number; audio_present: boolean; audio_events?: 'off' | 'completed' | 'unavailable' | 'requested' };
     manual_import?: {
       reason: 'no_audio' | 'no_speech';
       source_duration_s: number;
@@ -75,6 +76,9 @@ export interface Clip {
   end: number;
   score?: number;
   rank?: number;
+  activity_score?: number;
+  analysis_mode?: string;
+  activity?: { peak_time: number; gameplay_motion: number; facecam_motion: number; audio_rms: number; audio_peak: number; audio_events?: Array<{label:string; start:number; end:number; score:number; source:'yamnet-local'}> };
   words: Word[];
   reasons?: string[];
   hook_window?: [number, number] | number[];
@@ -143,6 +147,8 @@ export interface Capabilities {
     youtube_media_import_disabled?: boolean;
     direct_media_url_only?: boolean;
     scraped_video_search_disabled?: boolean;
+    gaming_highlights?: boolean;
+    gaming_audio_events?: boolean;
     auto_transcription: boolean;
     semantic_scoring: boolean;
     ollama_scoring: boolean;

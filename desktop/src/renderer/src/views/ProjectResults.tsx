@@ -347,7 +347,7 @@ export function ProjectResults({
     filtered.sort((a, b) => {
       if (sortBy === 'time') return a.clip.start - b.clip.start;
       if (sortBy === 'duration') return (b.clip.end - b.clip.start) - (a.clip.end - a.clip.start);
-      return (b.clip.score ?? b.clip.rank ?? 0) - (a.clip.score ?? a.clip.rank ?? 0);
+      return (b.clip.activity_score ?? b.clip.score ?? b.clip.rank ?? 0) - (a.clip.activity_score ?? a.clip.score ?? a.clip.rank ?? 0);
     });
     return filtered;
   }, [clips, reactions, filterMode, showDisliked, searchMatches, sortBy]);
@@ -650,6 +650,13 @@ export function ProjectResults({
           {project.meta.manual_import.auto_edit_skipped ? <p className="mt-1">Auto-edit was skipped so the original audio and visuals stay intact.</p> : null}
         </div>
       ) : null}
+      {project.meta?.gaming_highlights ? <div className="rounded-xl border border-sky-400/25 bg-sky-400/10 px-4 py-3 text-xs leading-relaxed text-sky-100">
+        <p className="font-semibold">Gaming highlights · {project.meta.gaming_highlights.suggestions} local activity suggestions</p>
+        <p>{project.meta.gaming_highlights.suggestions ? 'Review each cut before editing. The score measures relative media activity, not engagement or virality.' : 'No sustained gameplay motion met the threshold. Your source is preserved and a manual review is available.'}</p>
+        <p>Original framing and audio preserved; no automatic transcription or publishing.</p>
+        {project.meta.gaming_highlights.audio_events === 'unavailable' ? <p>Optional sound classifier was unavailable; ranking used motion and measured audio energy only.</p> : null}
+        {project.meta.gaming_highlights.audio_events === 'completed' ? <p>Optional local sound model labels are suggestions only, not verified events.</p> : null}
+      </div> : null}
       {/* Filter / Re-Search Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -725,7 +732,7 @@ export function ProjectResults({
             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
             className="rounded-xl border border-white/10 bg-layer-1 px-3 py-1.5 text-xs text-white outline-none"
           >
-            {!project.meta?.manual_import && <option value="score">Sort: AI Engagement Estimate</option>}
+            {!project.meta?.manual_import && <option value="score">{project.meta?.gaming_highlights ? "Sort: Activity" : "Sort: AI Engagement Estimate"}</option>}
             <option value="time">Sort: Chronological</option>
             <option value="duration">Sort: Duration</option>
           </select>
@@ -860,9 +867,10 @@ export function ProjectResults({
                         <p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.14em] opacity-80">
                           AI Estimate
                         </p>
-                      </div> : <span className="text-[11px] text-zinc-400">Not scored</span>}
+                      </div> : <span className="text-[11px] text-zinc-400">{clip.activity_score != null ? "Activity "+clip.activity_score+"/100" : "Not scored"}</span>}
                     </div>
 
+                    {clip.analysis_mode === 'gaming_activity' && clip.activity?.audio_events?.length ? <p className="text-xs text-zinc-400">Sound model suggestions (not confirmed events): {clip.activity.audio_events.map(e=>e.label).join(', ')}</p> : null}
                     {/* 4-Pillar Virality Breakdown */}
                     {breakdown && tone ? <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {([
@@ -1158,9 +1166,14 @@ export function ProjectResults({
                     className={`absolute right-2 bottom-9 rounded-full border px-2 py-0.5 font-mono text-[11px] font-bold backdrop-blur-md ${tone.badge}`}
                   >
                     {breakdown.overall}
-                  </span> : <span className="absolute right-2 bottom-9 rounded-full bg-black/70 px-2 py-0.5 text-[11px] text-zinc-300">Not scored</span>}
+                  </span> : <span className="absolute right-2 bottom-9 rounded-full bg-black/70 px-2 py-0.5 text-[11px] text-zinc-300">{clip.activity_score != null ? "Activity "+clip.activity_score+"/100" : "Not scored"}</span>}
                 </div>
                 <p className="line-clamp-2 text-xs font-semibold text-white">{clipHookTitle(clip)}</p>
+                {clip.analysis_mode === 'gaming_activity' && <div className="text-[10px] text-zinc-300 space-y-1">
+                  <p>{formatClock(clip.start)} - {formatClock(clip.end)}</p>
+                  <p>{clip.reasons?.join(' · ')}</p>
+                  {clip.activity?.audio_events?.length ? <p>Sound model suggestions: {clip.activity.audio_events.map(e=>e.label).join(', ')}</p> : null}
+                </div>}
                 <div className="mt-auto flex items-center gap-2">
                   <button
                     type="button"
