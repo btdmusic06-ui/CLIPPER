@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { createClippaMotion, HOLD_FRAME, INTRO_SECONDS } from './clippaMotion';
 import './StartSplash.css';
 
@@ -19,9 +19,11 @@ function shouldPlay() {
 export function StudioLaunch({
   Studio,
   gateway = false,
+  renderPhoneSignIn,
 }: {
-  Studio: ComponentType<{ onReady?: () => void; gateway?: boolean }>;
+  Studio: ComponentType<{ onReady?: () => void; gateway?: boolean; renderPhoneSignIn?: (onSignedIn: () => Promise<void>) => ReactNode }>;
   gateway?: boolean;
+  renderPhoneSignIn?: (onSignedIn: () => Promise<void>) => ReactNode;
 }) {
   const [ready, setReady] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -92,7 +94,7 @@ export function StudioLaunch({
   return (
     <>
       <div style={{ display: 'contents' }} inert={!hidden}>
-        <Studio onReady={onReady} gateway={gateway} />
+        <Studio onReady={onReady} gateway={gateway} renderPhoneSignIn={renderPhoneSignIn} />
       </div>
       {!hidden && (
         <button

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -27,6 +27,8 @@ export interface SoftAuthCardProps {
   allowJoin?: boolean;
   linkProviderLabel?: string | null;
   showProviders?: boolean;
+  /** Optional hosted-web-only phone sign-in; omitted by the native desktop renderer. */
+  phoneSignIn?: ReactNode;
   backendOffline?: boolean;
   backendStarting?: boolean;
   onRetryEngine?: () => void;
@@ -52,6 +54,7 @@ export function SoftAuthCard({
   allowJoin = true,
   linkProviderLabel = null,
   showProviders = false,
+  phoneSignIn,
   backendOffline = false,
   backendStarting = false,
   onRetryEngine,
@@ -493,6 +496,9 @@ export function SoftAuthCard({
             <div className={styles.providersWrap}>
               <ProviderSignIn theme={theme} />
             </div>
+          ) : null}
+          {phoneSignIn && mode === 'signin' && !linkProviderLabel && !alreadySignedIn && phase === 'idle' ? (
+            <div className={styles.providersWrap}>{phoneSignIn}</div>
           ) : null}
         </section>
       </div>
