@@ -23,7 +23,6 @@ import socket
 import sys
 import tempfile
 import time
-import traceback
 from pathlib import Path
 from typing import Any
 
@@ -87,7 +86,9 @@ def run_ai_scenes(cfg: dict[str, Any]) -> None:
         raise RuntimeError('CUDA GPU is not available inside the video-gen environment.')
 
     t0 = time.perf_counter()
-    model_id = str(cfg.get('model_id') or 'stabilityai/sdxl-turbo')
+    model_id = str(cfg.get('model_id') or '')
+    if model_id.startswith(('\\\\', '//')) or not Path(model_id).is_absolute() or not Path(model_id).is_dir():
+        raise RuntimeError('Select a local SDXL snapshot.')
     aspect_ratio = str(cfg.get('aspect_ratio') or '9:16')
     width, height = SDXL_DIMS.get(aspect_ratio, (576, 1024))
     scenes = list(cfg.get('scenes') or [])
@@ -107,7 +108,7 @@ def run_ai_scenes(cfg: dict[str, Any]) -> None:
 
     # Desktop rendering never downloads weights or sends prompts to a hosted model.
     pipe = AutoPipelineForText2Image.from_pretrained(
-        model_id, torch_dtype=torch.float16, variant='fp16', local_files_only=True,
+        model_id, torch_dtype=torch.float16, variant='fp16', local_files_only=True, use_safetensors=True,
     )
 
     pipe.to('cuda')
@@ -168,7 +169,9 @@ def run_ai_motion(cfg: dict[str, Any]) -> None:
         raise RuntimeError('CUDA GPU is not available inside the video-gen environment.')
 
     t0 = time.perf_counter()
-    model_id = str(cfg.get('model_id') or 'Lightricks/LTX-Video-0.9.5')
+    model_id = str(cfg.get('model_id') or '')
+    if model_id.startswith(('\\\\', '//')) or not Path(model_id).is_absolute() or not Path(model_id).is_dir():
+        raise RuntimeError('Select a local LTX snapshot.')
     aspect_ratio = str(cfg.get('aspect_ratio') or '9:16')
     width, height = LTX_DIMS.get(aspect_ratio, (480, 832))
     scenes = list(cfg.get('scenes') or [])
@@ -179,7 +182,7 @@ def run_ai_motion(cfg: dict[str, Any]) -> None:
     steps = int(cfg.get('steps') or 24)
     guidance_scale = float(cfg.get('guidance_scale') or 3.5)
     fps = int(cfg.get('fps') or 24)
-    local_only = bool(cfg.get('local_files_only', True))
+    local_only = True
     total = max(1, len(scenes))
 
     emit({
@@ -191,13 +194,15 @@ def run_ai_motion(cfg: dict[str, Any]) -> None:
         'message': f'Encoding {total} scene prompt(s) on CPU for LTX-Video 2B…',
     })
 
-    tokenizer = T5Tokenizer.from_pretrained(model_id, subfolder='tokenizer', local_files_only=local_only)
+    tokenizer = T5Tokenizer.from_pretrained(model_id, subfolder='tokenizer', local_files_only=local_only, trust_remote_code=False)
     text_encoder = T5EncoderModel.from_pretrained(
         model_id,
         subfolder='text_encoder',
         torch_dtype=torch.bfloat16,
         low_cpu_mem_usage=True,
         local_files_only=local_only,
+        use_safetensors=True,
+        trust_remote_code=False,
     )
     text_encoder.eval()
 
@@ -240,6 +245,7 @@ def run_ai_motion(cfg: dict[str, Any]) -> None:
         torch_dtype=torch.bfloat16,
         low_cpu_mem_usage=True,
         local_files_only=local_only,
+        use_safetensors=True,
     )
     pipe.vae.enable_tiling()
     pipe.enable_model_cpu_offload()
@@ -320,7 +326,8 @@ def main() -> int:
 
     try:
         cfg = json.loads(Path(args.config).read_text(encoding='utf-8'))
-        if cfg.get('local_files_only', True):
+        cfg['local_files_only'] = True
+        if cfg['local_files_only']:
             os.environ['HF_HUB_OFFLINE'] = '1'
             os.environ['TRANSFORMERS_OFFLINE'] = '1'
             os.environ['HF_HUB_DISABLE_TELEMETRY'] = '1'
@@ -335,11 +342,10 @@ def main() -> int:
         else:
             run_ai_scenes(cfg)
         return 0
-    except Exception as exc:
+    except Exception:
         emit({
             'type': 'error',
-            'message': f'{type(exc).__name__}: {exc}',
-            'traceback': traceback.format_exc()[-1500:],
+            'message': 'Local visual worker failed. Check the trusted runtime and model.',
         })
         return 1
 

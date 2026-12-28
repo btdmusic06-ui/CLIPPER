@@ -9,14 +9,17 @@ optional resources. No network voice, paid AI, reference-cloning or music is ena
 The engine operator can set the following **local process environment** variables,
 using already installed trusted software and compatible model files. They are never
 accepted as browser/job request parameters and are never returned by status endpoints.
-Do not place keys in these values or use network shares. Restart only the affected
+Do not place keys in these values or use network shares. Select only model files,
+voice packs, Python executables and dependency directories whose source you trust. Restart only the affected
 engine after configuring it.
 
 - `CLIPPER_SDXL_MODEL_DIR`: absolute directory containing a compatible local SDXL-Turbo
   Diffusers snapshot (model index, tokenizer/scheduler folders and FP16 safetensors).
   If unset, CLIPEX chooses an installed complete snapshot under the configured
   `CLIPPER_VIDEOGEN_HF_HOME` cache. `CLIPPER_VIDEOGEN_PYTHON` still selects the optional
-  local CUDA runtime. The cache is never downloaded or rewritten by this feature.
+  local CUDA runtime. Existing supported built-in pipelines use local snapshots
+  with safetensors weights; no custom pipeline import, model download or cache
+  migration is performed here.
 - `CLIPPER_KOKORO_MODEL`: absolute path to the compatible Kokoro v1 ONNX model.
 - `CLIPPER_KOKORO_VOICES`: absolute path to its standard local NPZ voice-pack file
   (the pack may use a .bin extension).
@@ -58,3 +61,20 @@ Readiness checks do not load large models. If rendering fails due to hardware or
 incompatible files, the user sees a generic local setup failure without any private
 paths or raw subprocess messages. Keep the existing renderer and caption-only
 workflow available while optional hardware/dependency problems are resolved.
+
+## Trust boundary
+
+Optional workers are launched with Python isolated mode, a restricted set of OS
+and runtime environment variables, and engine-owned scratch/cache paths where
+supplied. Inherited Python module paths, app/session/provider variables and
+implicit Hugging Face tokens are not passed to workers. The engine operator's
+explicitly configured Python/ONNX/CUDA packages and model files remain trusted
+inputs. The local-file and safetensors checks establish a usable file layout,
+not the authenticity or provenance of weights.
+
+Python-level socket guards and offline loader flags help prevent accidental
+network use. They are **not an OS sandbox**: native extensions, trusted local
+executables or compromised dependencies are not confined by these Python
+guards. For strict network isolation, run the engine/workers in an independently
+configured OS-level restricted environment. The Studio has no browser endpoint
+for selecting arbitrary executables or server file paths.

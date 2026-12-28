@@ -31,12 +31,15 @@ def test_picture_contract_returns_actual_png_and_cleans_scratch(tmp_path,monkeyp
     for name in ['unet','vae','text_encoder','text_encoder_2','tokenizer','tokenizer_2','scheduler']:
         (root/name).mkdir(parents=True)
     for name in ['unet','vae','text_encoder','text_encoder_2']:
-        (root/name/'test.fp16.safetensors').touch()
-    (root/'model_index.json').touch()
+        (root/name/'test.fp16.safetensors').write_bytes(b'test-only')
+    (root/'model_index.json').write_text(json.dumps({
+        '_class_name': 'StableDiffusionXLPipeline',
+        **{key: [library, sorted(classes)[0]] for key, (library, classes) in d._MODEL_COMPONENTS['sdxl'].items()}
+    }), encoding='utf-8')
     assert d.picture_status(worker,tmp_path/'hf')['available']
     def renderer(argv,**kw):
         cfg=json.loads(Path(argv[-1]).read_text())
-        assert cfg['local_files_only'] and kw['env']['HF_HUB_OFFLINE']=='1'
+        assert cfg['local_files_only'] and kw['env']['HF_HUB_OFFLINE']=='1' and '-I' in argv
         assert cfg['scenes'][0]['prompt']=='An amber window'
         Path(cfg['out_dir'],'scene_000.png').write_bytes(pixels(dims=d.PICTURE_DIMS[cfg['aspect_ratio']]))
         return type('R',(),{'returncode':0})()

@@ -23,38 +23,99 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 from clipper import faceless_kokoro
+from clipper.offline_worker_runtime import local_path, trusted_python, worker_env, PYTHON_FLAGS
 
 PICTURE_DIMS = {'9:16': (576, 1024), '1:1': (768, 768), '16:9': (1024, 576)}
 _picture_lock = threading.Lock()
 
 
-def sdxl_snapshot(hf_home):
-    """Select a complete explicitly configured local directory, or cached snapshot.
-    Never pass a remote model name when local model selection succeeds.
-    """
-    def compatible(path):
-        return (path and (path / 'model_index.json').is_file()
-                and all(any((path / comp).glob('*fp16*.safetensors')) for comp in ('unet', 'vae', 'text_encoder', 'text_encoder_2'))
-                and all((path / name).is_dir() for name in ('tokenizer', 'tokenizer_2', 'scheduler')))
+_MODEL_COMPONENTS = {
+    'sdxl': {
+        'scheduler': ('diffusers', {'EulerAncestralDiscreteScheduler', 'EulerDiscreteScheduler', 'DDIMScheduler', 'DPMSolverMultistepScheduler'}),
+        'text_encoder': ('transformers', {'CLIPTextModel'}),
+        'text_encoder_2': ('transformers', {'CLIPTextModelWithProjection'}),
+        'tokenizer': ('transformers', {'CLIPTokenizer'}),
+        'tokenizer_2': ('transformers', {'CLIPTokenizer'}),
+        'unet': ('diffusers', {'UNet2DConditionModel'}),
+        'vae': ('diffusers', {'AutoencoderKL'}),
+    },
+    'ltx': {
+        'scheduler': ('diffusers', {'FlowMatchEulerDiscreteScheduler'}),
+        'text_encoder': ('transformers', {'T5EncoderModel'}),
+        'tokenizer': ('transformers', {'T5Tokenizer'}),
+        'transformer': ('diffusers', {'LTXVideoTransformer3DModel'}),
+        'vae': ('diffusers', {'AutoencoderKLLTXVideo'}),
+    },
+}
 
+
+def _compatible_snapshot(path, kind):
+    """Recognize the expected built-in pipelines; require local safetensors.
+    This file-layout check is not a trust or cryptographic authenticity proof.
+    """
+    if not path:
+        return False
+    components = _MODEL_COMPONENTS[kind]
+    try:
+        index = local_path(str(path / 'model_index.json'))
+        if not index or index.stat().st_size > 64*1024:
+            return False
+        obj = json.loads(index.read_text(encoding='utf-8'))
+        expected = 'StableDiffusionXLPipeline' if kind == 'sdxl' else 'LTXPipeline'
+        if (not isinstance(obj, dict) or obj.get('_class_name') != expected
+                or any(key in obj for key in ('custom_pipeline', 'custom_revision', 'auto_map', 'trust_remote_code'))):
+            return False
+        for key, (library, classes) in components.items():
+            value = obj.get(key)
+            if (not isinstance(value, list) or len(value) != 2 or value[0] != library
+                    or not isinstance(value[1], str) or value[1] not in classes
+                    or not local_path(str(path/key), directory=True)):
+                return False
+        # Reject custom component import specifications. Standard optional
+        # null components and scalar pipeline configuration are fine.
+        for key, value in obj.items():
+            if key not in components and isinstance(value, (list, dict)):
+                if key not in ('feature_extractor', 'image_encoder') or value != [None, None]:
+                    return False
+        required = ('unet', 'vae', 'text_encoder', 'text_encoder_2') if kind == 'sdxl' else ('transformer', 'vae', 'text_encoder')
+        pattern = '*fp16*.safetensors' if kind == 'sdxl' else '*.safetensors'
+        for part in required:
+            files = [local_path(str(file)) for file in (path/part).glob(pattern)]
+            if not files or not all(file and file.stat().st_size > 0 for file in files):
+                return False
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def _cached_snapshot(hf_home, kind):
+    cache = local_path(str(hf_home), directory=True)
+    if cache:
+        folder = 'models--stabilityai--sdxl-turbo' if kind == 'sdxl' else 'models--Lightricks--LTX-Video-0.9.5'
+        snapshots = local_path(str(cache/'hub'/folder/'snapshots'), directory=True)
+        if snapshots:
+            for snap in sorted(snapshots.glob('*')):
+                path = local_path(str(snap), directory=True)
+                if _compatible_snapshot(path, kind):
+                    return path
+    return None
+
+
+def sdxl_snapshot(hf_home):
     configured = os.environ.get('CLIPPER_SDXL_MODEL_DIR', '').strip()
     if configured:
-        path = faceless_kokoro.local_path(configured, directory=True)
-        return path if compatible(path) else None
+        path = local_path(configured, directory=True)
+        return path if _compatible_snapshot(path, 'sdxl') else None
+    return _cached_snapshot(hf_home, 'sdxl')
 
-    cache = faceless_kokoro.local_path(str(hf_home), directory=True)
-    if cache:
-        snapshots = cache / 'hub' / 'models--stabilityai--sdxl-turbo' / 'snapshots'
-        for snap in sorted(snapshots.glob('*')):
-            path = faceless_kokoro.local_path(str(snap), directory=True)
-            if compatible(path):
-                return path
-    return None
+
+def ltx_snapshot(hf_home):
+    return _cached_snapshot(hf_home, 'ltx')
 
 
 def picture_status(worker, hf_home):
     reason = 'Install the local CUDA picture runtime and restart CLIPEX. No model will be downloaded here.'
-    if worker and Path(worker).is_file():
+    if worker and trusted_python(str(worker)):
         if sdxl_snapshot(hf_home):
             return {'available': True, 'engine': 'SDXL-Turbo',
                     'reason': 'Local runtime and cached model files found. Compatibility and CUDA are checked at render time.'}
@@ -79,21 +140,26 @@ def render_picture(worker, hf_home, root, prompt, shape):
                    'aspect_ratio': shape, 'out_dir': tmp, 'scenes': [{'prompt': prompt.strip(), 'seed': secrets.randbelow(2**30)+1}]}
             conf = out / 'request.json'
             conf.write_text(json.dumps(cfg), encoding='utf-8')
-            env = dict(os.environ, HF_HOME=str(hf_home), HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1',
-                       HF_HUB_DISABLE_TELEMETRY='1', HF_HUB_DISABLE_PROGRESS_BARS='1', PYTHONIOENCODING='utf-8')
+            env = worker_env(scratch=out)
             try:
-                result = subprocess.run([str(worker), '-u', str(Path(__file__).with_name('faceless_visual_worker.py')),
-                                         '--config', str(conf)], capture_output=True, timeout=300, env=env)
-            except subprocess.TimeoutExpired as exc:
-                raise RuntimeError('The local picture worker timed out. Check GPU availability.') from exc
-            output = out / 'scene_000.png'
-            if result.returncode or not output.is_file() or output.stat().st_size > 12*1024**2:
+                runtime = trusted_python(str(worker))
+                if not runtime:
+                    raise RuntimeError('The local picture runtime is unavailable.')
+                result = subprocess.run([str(runtime), *PYTHON_FLAGS, '-u', str(Path(__file__).with_name('faceless_visual_worker.py')),
+                                         '--config', str(conf)], capture_output=True, timeout=300, env=env,
+                                        cwd=out, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            except subprocess.TimeoutExpired:
+                raise RuntimeError('The local picture worker timed out. Check GPU availability.') from None
+            output = local_path(str(out / 'scene_000.png'))
+            if result.returncode or not output or output.parent != out.resolve() or output.name != 'scene_000.png' or output.stat().st_size > 12*1024**2:
                 raise RuntimeError('The local picture worker could not render. Check the CUDA runtime, cached model and free GPU memory.')
             with Image.open(output) as image:
                 if image.format != 'PNG' or image.size != PICTURE_DIMS[shape]:
                     raise RuntimeError('The picture worker returned an unexpected image.')
                 image.verify()
             return output.read_bytes()
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError, subprocess.SubprocessError):
+        raise RuntimeError('The local picture worker failed. Check the trusted runtime, model and scratch storage.') from None
     finally:
         _picture_lock.release()
 

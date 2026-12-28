@@ -36,6 +36,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from clipper import faceless_desk, faceless_kokoro, branding, media_env, render_engines, watermark
+from clipper.offline_worker_runtime import trusted_python, worker_env, PYTHON_FLAGS
 
 logger = logging.getLogger(__name__)
 
@@ -175,11 +176,12 @@ LEGACY_HF_HOME = Path(r'E:\AI-Models\VideoGen\hf')
 
 def _resolve_worker_python() -> Path | None:
     env_py = os.environ.get('CLIPPER_VIDEOGEN_PYTHON', '').strip()
-    if env_py and Path(env_py).is_file():
-        return Path(env_py)
+    if env_py:
+        return trusted_python(env_py)
     for cand in (DEFAULT_WORKER_PY, LEGACY_WORKER_PY):
-        if cand.is_file():
-            return cand
+        runtime = trusted_python(str(cand))
+        if runtime:
+            return runtime
     return None
 
 
@@ -194,8 +196,7 @@ def _resolve_hf_home() -> Path:
 
 
 def _has_ltx_cache(hf_home: Path) -> bool:
-    ltx_dir = hf_home / 'hub' / 'models--Lightricks--LTX-Video-0.9.5'
-    return ltx_dir.is_dir() and any(ltx_dir.rglob('*.safetensors'))
+    return bool(faceless_desk.ltx_snapshot(hf_home))
 
 
 def _connect(db_path: Path | str) -> sqlite3.Connection:
@@ -1127,92 +1128,80 @@ def _run_visual_worker(
             'The optional CUDA image runtime is not configured. Select an installed runtime or import pictures.'
         )
     hf_home = _resolve_hf_home()
-    try:
-        hf_home.mkdir(parents=True, exist_ok=True)
-    except OSError as exc:
-        raise RuntimeError('The local visual cache directory is unavailable.') from exc
-    worker_script = Path(__file__).resolve().parent / 'faceless_visual_worker.py'
+    model_dir = (faceless_desk.sdxl_snapshot(hf_home) if visual_mode == 'ai_scenes'
+                 else faceless_desk.ltx_snapshot(hf_home))
+    if not model_dir:
+        raise RuntimeError('The selected local visual model is not cached or compatible. Configure it or choose imported pictures.')
+    worker_script = Path(__file__).resolve().with_name('faceless_visual_worker.py')
     scenes_dir = job_dir / 'scenes'
-    scenes_dir.mkdir(parents=True, exist_ok=True)
-
-    selected_model = 'Lightricks/LTX-Video-0.9.5'
-    if visual_mode == 'ai_scenes':
-        model_dir = faceless_desk.sdxl_snapshot(hf_home)
-        if not model_dir:
-            raise RuntimeError('The selected local SDXL image model is not cached. Configure it or choose imported pictures.')
-        selected_model = str(model_dir)
-
-    cfg = {
-        'mode': visual_mode,
-        'aspect_ratio': aspect_ratio,
-        'scenes': scenes,
-        'out_dir': str(scenes_dir),
-        'ffmpeg_bin': media_env.ffmpeg_bin(),
-        'fps': FPS,
-        'model_id': selected_model,
-        'local_files_only': True,
+    stage_messages = {
+        'encoding_prompts': 'Preparing local scene prompts.',
+        'loading_visual_model': 'Loading the local visual model.',
+        'generating_visuals': 'Rendering local AI visuals.',
     }
-    cfg_path = job_dir / 'visual_config.json'
-    cfg_path.write_text(json.dumps(cfg, indent=2), encoding='utf-8')
-
-    env = os.environ.copy()
-    env['HF_HOME'] = str(hf_home)
-    env['HF_HUB_OFFLINE'] = '1'
-    env['HF_HUB_DISABLE_TELEMETRY'] = '1'
-    env['TRANSFORMERS_OFFLINE'] = '1'
-    env['PYTHONIOENCODING'] = 'utf-8'
-    env['HF_HUB_DISABLE_PROGRESS_BARS'] = '1'
-    env['TQDM_DISABLE'] = '1'
-
-    proc = subprocess.Popen(
-        [str(worker_py), '-u', str(worker_script), '--config', str(cfg_path)],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        encoding='utf-8',
-        errors='replace',
-        env=env,
-    )
-    assert proc.stdout is not None
-
-    done_payload: dict[str, Any] | None = None
-    last_err: str | None = None
-    tail_lines: list[str] = []
-
-    for raw_line in proc.stdout:
-        line = raw_line.strip()
-        if not line:
-            continue
-        if line.startswith('{'):
-            try:
-                evt = json.loads(line)
-            except Exception:
-                tail_lines.append(line)
-                continue
-            etype = evt.get('type')
-            if etype == 'progress':
-                _update_job(
-                    db_path, job_id,
-                    stage=str(evt.get('stage') or 'generating_visuals'),
-                    progress=int(evt.get('progress') or 45),
-                    message=str(evt.get('message') or 'Rendering AI visuals…'),
-                )
-            elif etype == 'done':
-                done_payload = evt
-            elif etype == 'error':
-                last_err = str(evt.get('message') or 'Visual worker failed')
-        else:
-            tail_lines.append(line)
-            if len(tail_lines) > 30:
-                tail_lines.pop(0)
-
-    rc = proc.wait(timeout=60)
-    if rc != 0 or done_payload is None:
-        if visual_mode == 'ai_scenes':
-            raise RuntimeError('Local SDXL could not generate the image. Check CUDA, model compatibility and free memory.')
-        tail = ' | '.join(tail_lines[-6:])
-        raise RuntimeError(last_err or f'Visual worker exited with rc={rc}: {tail[-400:]}')
-    return done_payload
+    try:
+        scenes_dir.mkdir(parents=True, exist_ok=True)
+        cfg = {
+            'mode': visual_mode, 'aspect_ratio': aspect_ratio, 'scenes': scenes,
+            'out_dir': str(scenes_dir.resolve()), 'ffmpeg_bin': media_env.ffmpeg_bin(),
+            'fps': FPS, 'model_id': str(model_dir), 'local_files_only': True,
+        }
+        cfg_path = job_dir / 'visual_config.json'
+        cfg_path.write_text(json.dumps(cfg, indent=2), encoding='utf-8')
+        env = worker_env(scratch=job_dir)
+        runtime = trusted_python(str(worker_py))
+        if not runtime:
+            raise RuntimeError('The local visual runtime is unavailable.')
+        # Explicit -I ignores inherited Python paths/user site configuration.
+        # Only structured progress from our worker is surfaced, not raw stderr.
+        with subprocess.Popen(
+            [str(runtime), *PYTHON_FLAGS, '-u', str(worker_script), '--config', str(cfg_path.resolve())],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8',
+            errors='replace', env=env, cwd=job_dir,
+            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+        ) as proc:
+            done_payload = None
+            if proc.stdout is None:
+                raise RuntimeError('The local visual worker could not start.')
+            for raw_line in proc.stdout:
+                try:
+                    event = json.loads(raw_line)
+                except (ValueError, TypeError):
+                    continue
+                if not isinstance(event, dict):
+                    continue
+                if event.get('type') == 'progress':
+                    stage = event.get('stage')
+                    if stage in stage_messages:
+                        try:
+                            progress = min(82, max(35, int(event.get('progress', 45))))
+                        except (TypeError, ValueError):
+                            progress = 45
+                        _update_job(db_path, job_id, stage=stage, progress=progress, message=stage_messages[stage])
+                elif event.get('type') == 'done':
+                    done_payload = event
+            rc = proc.wait(timeout=60)
+        if rc != 0 or not isinstance(done_payload, dict):
+            raise RuntimeError('The local visual model could not render. Check CUDA, model compatibility and free memory.')
+        # Only consume the files we expected inside this job, and construct
+        # public engine metadata ourselves rather than trusting child strings.
+        files = done_payload.get('files')
+        ext = '.png' if visual_mode == 'ai_scenes' else '.mp4'
+        if not isinstance(files, list) or len(files) != len(scenes):
+            raise RuntimeError('The local visual worker returned an unexpected result.')
+        expected_files = []
+        root = scenes_dir.resolve()
+        for index, file in enumerate(files):
+            expected = (root / f'scene_{index:03d}{ext}').resolve(strict=True)
+            actual = Path(file).resolve(strict=True)
+            if actual != expected or actual.parent != root or not actual.is_file():
+                raise RuntimeError('The local visual worker returned an unexpected result.')
+            expected_files.append(str(actual))
+        return {'files': expected_files, 'engine': 'sdxl-turbo' if visual_mode == 'ai_scenes' else 'ltx-video-0.9.5'}
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+        # Windows launch errors, model output and local paths never enter the
+        # client-facing job.error field.
+        raise RuntimeError('The local visual worker failed. Check the trusted runtime, model and scratch storage.') from None
 
 
 def _build_readability_gradient(out_png: Path, width: int, height: int) -> Path:
