@@ -22,19 +22,19 @@ export interface ReleaseInfo {
 }
 
 export const FALLBACK_RELEASE: ReleaseInfo = {
-  version: '1.0.38',
-  tag: 'v1.0.38',
-  setupFilename: 'CLIPPER-Setup-1.0.38.exe',
+  version: '1.0.39',
+  tag: 'v1.0.39',
+  setupFilename: 'CLIPPER-Setup-1.0.39.exe',
   setupUrl:
-    'https://github.com/btdmusic06-ui/CLIPPER-download/releases/download/v1.0.38/CLIPPER-Setup-1.0.38.exe',
-  setupSizeBytes: 127942559,
-  setupSha256: '428ee698d74d5b848a8af03ad8a3cc7133ed59420ba063a93ae0ab23ab13fcd1',
-  portableFilename: 'CLIPPER-1.0.38-portable.exe',
+    'https://github.com/btdmusic06-ui/CLIPPER-download/releases/download/v1.0.39/CLIPPER-Setup-1.0.39.exe',
+  setupSizeBytes: 138908288,
+  setupSha256: '07b2ac126b56220be1728bd7a2a695cf5e583622946c95fa69193fbe01607e5e',
+  portableFilename: 'CLIPPER-1.0.39-portable.exe',
   portableUrl:
-    'https://github.com/btdmusic06-ui/CLIPPER-download/releases/download/v1.0.38/CLIPPER-1.0.38-portable.exe',
-  portableSizeBytes: 116993909,
-  portableSha256: 'be9a34dfa32cde63e18c2c2901b8b783c016a75da1a7166d1ec8ffb393897bb0',
-  releaseDate: '2026-12-28T13:55:58Z',
+    'https://github.com/btdmusic06-ui/CLIPPER-download/releases/download/v1.0.39/CLIPPER-1.0.39-portable.exe',
+  portableSizeBytes: 117284067,
+  portableSha256: '724541fb35493bba49f484c92a8aee7d6873945d42abf140be397774faecbc94',
+  releaseDate: '2026-12-28T15:34:35Z',
   releasesUrl: RELEASES_PAGE_URL,
   source: 'fallback',
 };

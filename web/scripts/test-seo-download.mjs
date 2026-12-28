@@ -145,16 +145,16 @@ test('getLatestRelease does not attach stale fallback checksum when another vers
   assert.equal(info.portableUrl, null);
 });
 
-test('getLatestRelease falls back cleanly to verified v1.0.38 (never v1.0.5) when offline', async () => {
+test('getLatestRelease falls back cleanly to verified v1.0.39 (never v1.0.5) when offline', async () => {
   const failingFetch = async () => {
     throw new Error('network down');
   };
   const info = await getLatestRelease({ fetchImpl: failingFetch, includeApiDetails: true });
   assert.equal(info.source, 'fallback');
   assert.equal(info.version, FALLBACK_RELEASE.version);
-  assert.equal(info.version, '1.0.38');
-  assert.equal(info.setupSha256, '428ee698d74d5b848a8af03ad8a3cc7133ed59420ba063a93ae0ab23ab13fcd1');
-  assert.equal(info.portableSha256, 'be9a34dfa32cde63e18c2c2901b8b783c016a75da1a7166d1ec8ffb393897bb0');
+  assert.equal(info.version, '1.0.39');
+  assert.equal(info.setupSha256, '07b2ac126b56220be1728bd7a2a695cf5e583622946c95fa69193fbe01607e5e');
+  assert.equal(info.portableSha256, '724541fb35493bba49f484c92a8aee7d6873945d42abf140be397774faecbc94');
   assert(!info.setupUrl.includes('v1.0.5'));
   assert(isAllowedReleaseUrl(info.setupUrl));
 });
