@@ -29,7 +29,6 @@ TWISTCLIP_INSTRUCTIONS = ' Tools starting with twistclip_ drive the local TwistC
 
 READ_ONLY = {
     'list_projects', 'get_clips', 'get_project', 'search_catalog', 'export_xml',
-    'list_generation_presets', 'get_generation_job',
 }
 ONLINE = {'import_video'}
 # Bulky per-word timing that an assistant has no use for.
@@ -260,7 +259,10 @@ GENERATOR_TOOLS: list[dict[str, Any]] = [
         },
     },
 ]
-TOOLS.extend(GENERATOR_TOOLS)
+# Retain the independent generator source/definitions, but do not expose its
+# legacy unsafe public or local MCP transport. The secure Studio UI is the
+# only entry point for new generation.
+RETIRED_GENERATOR_TOOL_NAMES = frozenset(tool['name'] for tool in GENERATOR_TOOLS)
 
 # ---- TwistClip engine tools -------------------------------------------------
 # TwistClip's MCP tools (twistclip/mcp/bridge.py), proxied to the local TwistClip
@@ -478,6 +480,8 @@ class ClipperMCPServer:
         return {'error': f'Unknown tool: {name}'}, True
 
     def _call_tool(self, name: str, args: dict[str, Any]) -> tuple[Any, bool]:
+        if name in RETIRED_GENERATOR_TOOL_NAMES:
+            return {'error': 'Stickman Creator is available in the local Windows Studio only.'}, True
         if name in TWISTCLIP_TOOL_NAMES:
             if not self.allow_twistclip:
                 return {'error': f'Unknown tool: {name}'}, True
@@ -542,18 +546,6 @@ class ClipperMCPServer:
         elif name == 'edit_clip':
             body = {k: args[k] for k in ('prompt', 'clip_index', 'aspect_ratio', 'resolution') if args.get(k)}
             resp = self._request('POST', f"/projects/{args['project_id']}/auto-edit", json_body=body)
-        elif name == 'list_generation_presets':
-            resp = self._request('GET', '/api/generator/presets')
-        elif name == 'create_storyboard':
-            resp = self._request('POST', '/api/generator/storyboards', json_body=args)
-        elif name == 'generate_short':
-            resp = self._request('POST', '/api/generator/shorts', json_body=args)
-        elif name == 'generate_batch':
-            resp = self._request('POST', '/api/generator/batches', json_body=args)
-        elif name == 'get_generation_job':
-            resp = self._request('GET', f"/api/generator/jobs/{args['job_id']}")
-        elif name == 'schedule_youtube_short':
-            resp = self._request('POST', '/api/generator/youtube', json_body=args)
         else:
             return {'error': f'Unknown tool: {name}'}, True
 

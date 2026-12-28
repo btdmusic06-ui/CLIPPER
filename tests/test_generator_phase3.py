@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import time
 from pathlib import Path
 
 import pytest
@@ -42,26 +41,25 @@ def _call(server: ClipperMCPServer, name: str, args: dict | None = None):
     return json.loads(resp['result']['content'][0]['text']), resp['result']['isError']
 
 
-def test_generator_tools_are_registered():
+def test_generator_tools_definitions_preserved_but_not_discovered():
     names = {tool['name'] for tool in GENERATOR_TOOLS}
     assert names == {
         'list_generation_presets', 'create_storyboard', 'generate_short',
         'generate_batch', 'get_generation_job', 'schedule_youtube_short',
     }
+    for allow_twistclip in (True, False):
+        server = ClipperMCPServer(api_key='synthetic-key', allow_twistclip=allow_twistclip)
+        listed = server.handle_message({'jsonrpc':'2.0','id':1,'method':'tools/list'})
+        assert not names & {tool['name'] for tool in listed['result']['tools']}
 
 
-def test_offline_generation_returns_clean_json(env, monkeypatch):
+def test_offline_generation_mcp_is_retired_not_fake_queued(env, monkeypatch):
     monkeypatch.setenv('CLIPPER_GENERATOR_OFFLINE', '1')
     client = TestClient(api.app)
     server, _ = _mcp(client)
     data, err = _call(server, 'generate_short', {'prompt': 'A stickman loses a sock.', 'lane': 'comedy'})
-    assert err is False
-    assert data['status'] == 'engine_offline'
-    assert data['queued'] is True
-    assert data['job_id']
-    status, status_err = _call(server, 'get_generation_job', {'job_id': data['job_id']})
-    assert status_err is False
-    assert status['status'] == 'engine_offline'
+    assert err is True and 'local Windows Studio' in data['error']
+    assert 'queued' not in data and 'job_id' not in data
 
 
 def test_manifest_checkpoint_keeps_sibling_fields(tmp_path: Path):
@@ -81,45 +79,11 @@ def test_manifest_checkpoint_keeps_sibling_fields(tmp_path: Path):
     assert concept['title'] == 'Sock'
 
 
-def test_mcp_batch_registers_project_and_dub(env):
-    client = TestClient(api.app)
-    server, _ = _mcp(client)
-    presets, err = _call(server, 'list_generation_presets')
-    assert err is False
-    assert any(item['id'] == 'ricks_clips_stickman' for item in presets['presets'])
-    board, err = _call(server, 'create_storyboard', {
-        'title': 'Sock',
-        'lane': 'comedy',
-        'hook': 'A stickman loses one sock.',
-        'premise': 'He checks the dryer and finds a mitten.',
-        'takeaway': 'Look twice before the spin cycle.',
-    })
-    assert err is False and board['storyboard']['shots']
-    started, err = _call(server, 'generate_batch', {
-        'provider_mode': 'local_rig',
-        'style_preset': 'ricks_clips_stickman',
-        'concurrency': 1,
-        'concepts': [
-            {'id': '01', 'lane': 'comedy', 'slug': 'sock', 'title': 'The Missing Sock', 'hook': 'A stickman loses one sock.', 'premise': 'The dryer only gives him a mitten.', 'takeaway': 'Look twice before the spin cycle.', 'status': 'pending'},
-            {'id': '02', 'lane': 'lessons', 'slug': 'cookie', 'title': 'The Last Cookie', 'hook': 'One cookie is left for two friends.', 'premise': 'They split it and crumbs go flying.', 'takeaway': 'Sharing still counts in tiny pieces.', 'status': 'pending'},
-            {'id': '03', 'lane': 'games', 'slug': 'race', 'title': 'The Shoe Race', 'hook': 'The race starts before the shoes are tied.', 'premise': 'He hops and still crosses the line.', 'takeaway': 'A messy start can still finish.', 'status': 'pending'},
-        ],
-    })
-    assert err is False, started
-    job_id = started['job_id']
-    final = None
-    deadline = time.time() + 600
-    while time.time() < deadline:
-        final, err = _call(server, 'get_generation_job', {'job_id': job_id})
-        assert err is False
-        if final['status'] in ('complete', 'failed'):
-            break
-        time.sleep(2)
-    assert final and final['status'] == 'complete', final
-    project_id = final['project_id']
-    assert project_id
-    meta = json.loads((env['root'] / project_id / 'meta.json').read_text())
-    assert meta['source_type'] == 'ai_generated'
-    dub, dub_err = _call(server, 'dub_clip', {'project_id': project_id, 'clip_index': 1, 'target_language': 'en', 'translated_text': 'The tiny bug still wins.'})
-    assert dub_err is False, dub
-    assert (env['root'] / project_id / 'clip-1.mp4').is_file()
+def test_retired_generator_tools_never_invoke_legacy_api(monkeypatch):
+    server = ClipperMCPServer(api_key='synthetic-key')
+    def blocked(*args, **kwargs):
+        pytest.fail('A retired generator MCP tool called an engine route')
+    monkeypatch.setattr(server, '_request', blocked)
+    for tool in GENERATOR_TOOLS:
+        data, err = _call(server, tool['name'])
+        assert err is True and 'local Windows Studio' in data['error']

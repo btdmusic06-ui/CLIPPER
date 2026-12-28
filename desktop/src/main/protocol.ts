@@ -5,7 +5,7 @@ import { existsSync, statSync } from 'node:fs';
 import { enginePort } from './paths';
 import { forwardProxyResponse, privateApiResponse, proxyCancellation, type ProxyCancellation } from './proxyResponse';
 import { logger } from './log';
-import { nativeAiToken, NATIVE_AI_HEADER } from './nativeAi';
+import { nativeAiToken, NATIVE_AI_HEADER, isNativeStickmanPath } from './nativeAi';
 
 const API_PREFIXES = ['/auth', '/projects', '/api', '/health', '/publishing'];
 
@@ -100,7 +100,8 @@ export async function installAppProtocol(rendererRoot: string): Promise<void> {
       // Only our local protocol handler adds the nonce, and only for the BYOK routes.
       headers.delete(NATIVE_AI_HEADER);
       const nativeCloud = pathname === '/api/native/cloud-ai' || pathname.startsWith('/api/native/cloud-ai/');
-      if (nativeCloud && url.hostname === 'clipper') headers.set(NATIVE_AI_HEADER, nativeAiToken);
+      const nativeStickman = isNativeStickmanPath(pathname);
+      if ((nativeCloud || nativeStickman) && url.host === 'clipper') headers.set(NATIVE_AI_HEADER, nativeAiToken);
       headers.set('origin', 'app://clipper');
       // Chromium net.fetch has its own HTTP cache. Renderer cache modes alone cannot
       // protect a private URL shared by two accounts on the same computer.
@@ -115,7 +116,7 @@ export async function installAppProtocol(rendererRoot: string): Promise<void> {
         if (cookie) headers.set('cookie', cookie);
         const proxied = await net.fetch(target, {
           method: request.method,
-          ...(nativeCloud ? { redirect: 'error' } : {}),
+          ...((nativeCloud || nativeStickman) ? { redirect: 'error' } : {}),
           headers,
           body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
           credentials: 'include',
