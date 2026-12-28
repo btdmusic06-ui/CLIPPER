@@ -175,6 +175,7 @@ test('sitemap emits exact 47 unique public URLs and matches catalog slugs withou
 
   assert.equal(paths.length, 47);
   assert.equal(uniquePaths.size, 47);
+  assert.ok(!paths.includes('/create'));
 
   // Catalog parity check
   assert.deepEqual(

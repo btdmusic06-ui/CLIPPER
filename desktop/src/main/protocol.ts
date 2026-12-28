@@ -98,7 +98,7 @@ export async function installAppProtocol(rendererRoot: string): Promise<void> {
       const headers = new Headers(request.headers);
       headers.delete('host');
       // Only the trusted app proxy adds the nonce for explicit protected paths.
-      const nativeCloud = attachNativeAiHeader(headers, pathname, url.host);
+      const protectedNativePath = attachNativeAiHeader(headers, pathname, url.host);
       headers.set('origin', 'app://clipper');
       // Chromium net.fetch has its own HTTP cache. Renderer cache modes alone cannot
       // protect a private URL shared by two accounts on the same computer.
@@ -113,7 +113,7 @@ export async function installAppProtocol(rendererRoot: string): Promise<void> {
         if (cookie) headers.set('cookie', cookie);
         const proxied = await net.fetch(target, {
           method: request.method,
-          ...(nativeCloud ? { redirect: 'error' } : {}),
+          ...(protectedNativePath ? { redirect: 'error' } : {}),
           headers,
           body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
           credentials: 'include',

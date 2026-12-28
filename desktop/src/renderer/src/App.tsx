@@ -54,6 +54,7 @@ const AiSettings = lazy(() => import('./views/AiSettings').then((m) => ({ defaul
 const SocialAccountsView = lazy(() => import('./views/SocialAccountsView').then((m) => ({ default: m.SocialAccountsView })));
 const TeamsView = lazy(() => import('./views/TeamsView').then((m) => ({ default: m.TeamsView })));
 const VideoGenView = lazy(() => import('./views/VideoGenView').then((m) => ({ default: m.VideoGenView })));
+const StickmanCreatorView = lazy(() => import('./views/StickmanCreatorView').then((m) => ({ default: m.StickmanCreatorView })));
 const FacelessView = lazy(() => import('./views/FacelessView').then((m) => ({ default: m.FacelessView })));
 const OpenMotionView = lazy(() => import('./views/OpenMotionView').then((m) => ({ default: m.OpenMotionView })));
 const AllToolsView = lazy(() => import('./views/AllToolsView').then((m) => ({ default: m.AllToolsView })));
@@ -166,6 +167,7 @@ const VIEW_TITLE: Record<StudioView, string> = {
   producer: 'AI Producer',
   videogen: 'AI Video Generation',
   faceless: 'Faceless video',
+  stickman: 'Stickman Creator',
   openmotion: 'OpenMotion Auto-Edit',
   teams: 'Team Workspaces',
   gallery: 'Clip templates',
@@ -260,6 +262,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
 
   const desktopBridge = typeof window !== 'undefined' ? window.clipper : undefined;
   const desktopApp = Boolean(desktopBridge) || window.location.protocol === 'app:';
+  const nativeStickman = Boolean(desktopBridge) && window.location.protocol === 'app:' && window.location.hostname === 'clipper';
 
   const notify = useCallback((message: string, tone: ToastTone = 'info') => {
     setToast({ id: Date.now(), message, tone });
@@ -558,7 +561,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
   }, [view, toolDraft]);
 
   function navigate(nextView: StudioView, nextProducerTab?: ProducerTabId) {
-    const safeView: StudioView = nextView === 'engines' && account?.role !== 'admin' && account?.role !== 'owner' ? 'labs' : nextView;
+    const safeView: StudioView = nextView === 'stickman' && !nativeStickman ? 'home' : nextView === 'engines' && account?.role !== 'admin' && account?.role !== 'owner' ? 'labs' : nextView;
     setView(safeView);
     setNotificationsOpen(false);
     setSupportOpen(false);
@@ -654,6 +657,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
         onLogout={onLogout}
         onOpenUpgrade={free ? undefined : () => setUpgradeOpen(true)}
         desktopBridge={desktopBridge}
+        nativeStickman={nativeStickman}
       />
 
       <div
@@ -1048,6 +1052,10 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
               onOpenProject={openProjectResults}
               handoff={handoff}
             />
+          ) : null}
+
+          {view === 'stickman' && nativeStickman ? (
+            <StickmanCreatorView key={account?.creative_owner_id || account?.email || 'signed-out'} offline={offline} />
           ) : null}
 
           {view === 'faceless' ? (

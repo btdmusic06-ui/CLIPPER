@@ -18,9 +18,10 @@ from starlette.concurrency import run_in_threadpool
 from clipper import media_env
 from clipper import ingestion, manual_import, editor_assets, editor_media, gaming_highlights
 from clipper import cloud_script, vision, provider_routes
-from clipper import faceless, faceless_desk, faceless_soundtrack
+from clipper import faceless, faceless_desk, faceless_soundtrack, native_stickman
 from clipper import caption_translate, creative_video, cutout, script_writer, trends, video_tools, voice_studio
 from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, social, social_api, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
+from clipper.generator import service as generator_service
 from clipper.engine import candidates
 from clipper.caption_policy import CaptionMode, cached_source, inspect_source, policy_fields
 from clipper.advanced import rank, render
@@ -92,8 +93,100 @@ _NATIVE_FACELESS_METHODS = {
 }
 
 
+_NATIVE_STICKMAN_BASE = '/api/native/stickman'
+_NATIVE_STICKMAN_HEADER = 'x-clipex-native-ai-token'
+_NATIVE_STICKMAN_PREFLIGHT_HEADERS = frozenset({
+    _NATIVE_STICKMAN_HEADER, 'cache-control', 'pragma', 'content-type', 'accept',
+    'accept-language', 'content-language', 'range',
+})
+
+
+def _native_stickman_methods(path):
+    if path == _NATIVE_STICKMAN_BASE + '/status':
+        return ('GET',)
+    if path == _NATIVE_STICKMAN_BASE + '/jobs':
+        return ('GET', 'POST')
+    if re.fullmatch(_NATIVE_STICKMAN_BASE + r'/jobs/[a-f0-9]{32}', path):
+        return ('GET', 'DELETE')
+    if re.fullmatch(_NATIVE_STICKMAN_BASE + r'/jobs/[a-f0-9]{32}/(?:media|keyframes/[1-4])', path):
+        return ('GET',)
+    return ()
+
+
+def _require_native_stickman_transport(request):
+    if (not provider_routes.native_enabled()
+            or os.environ.get('CLIPPER_REQUIRE_GATEWAY_HMAC', '0').strip().lower() in ('1', 'true', 'yes')):
+        raise HTTPException(404, 'Stickman Creator is available inside the local desktop app only')
+    names = ('forwarded','x-forwarded-for','x-forwarded-host','x-forwarded-proto',
+             'x-real-ip','cf-connecting-ip','x-clipper-timestamp','x-clipper-signature',
+             'authorization','x-clipper-upload-token')
+    if (not request.client or request.client.host not in ('127.0.0.1', '::1')
+            or request.url.hostname not in ('127.0.0.1', 'localhost', '::1')
+            or any(request.headers.getlist(name) for name in names)
+            or request.headers.getlist('origin') != ['app://clipper']
+            or len(request.headers.getlist('host')) != 1
+            or not re.fullmatch(r'[0-9a-f]{64}', _NATIVE_CLOUD_TOKEN)):
+        raise HTTPException(403, 'Use Stickman Creator inside your local Windows app')
+
+
+def _require_native_stickman(request):
+    _require_native_stickman_transport(request)
+    supplied = request.headers.getlist(_NATIVE_STICKMAN_HEADER)
+    if (len(supplied) != 1 or not re.fullmatch(r'[0-9a-f]{64}', supplied[0])
+            or not hmac.compare_digest(_NATIVE_CLOUD_TOKEN, supplied[0])):
+        raise HTTPException(403, 'Use Stickman Creator inside your local Windows app')
+    if request.method not in _native_stickman_methods(request.url.path):
+        raise HTTPException(405, 'Unsupported native Stickman operation')
+
+
+def _native_stickman_preflight(request, methods):
+    _require_native_stickman_transport(request)
+    requested_methods = request.headers.getlist('access-control-request-method')
+    requested_headers = request.headers.getlist('access-control-request-headers')
+    lengths = request.headers.getlist('content-length')
+    if (request.method != 'OPTIONS' or len(requested_methods) != 1
+            or requested_methods[0] not in methods or len(requested_headers) != 1
+            or len(requested_headers[0]) > 512 or request.headers.getlist('cookie')
+            or request.headers.getlist(_NATIVE_STICKMAN_HEADER)
+            or request.headers.getlist('transfer-encoding')
+            or len(lengths) > 1 or (lengths and lengths != ['0'])):
+        raise HTTPException(403, 'Invalid native Stickman preflight')
+    headers = [part.strip().lower() for part in requested_headers[0].split(',')]
+    if (len(set(headers)) != len(headers) or _NATIVE_STICKMAN_HEADER not in headers
+            or not set(headers) <= _NATIVE_STICKMAN_PREFLIGHT_HEADERS):
+        raise HTTPException(403, 'Invalid native Stickman preflight')
+    return requested_methods[0]
+
+
 @app.middleware('http')
 async def same_origin(request: Request, call_next):
+    # Retire the legacy public/browser/MCP generator transport. Its full
+    # pipeline can invoke paid providers, placeholder speech, music, and
+    # scheduling. Existing owner code/data remain untouched; only the checked
+    # native Studio wrapper below may run a new Stickman Short.
+    if request.url.path == '/api/generator' or request.url.path.startswith('/api/generator/'):
+        return gateway_security.apply_security_headers(JSONResponse(
+            status_code=404, content={'detail': 'Stickman Creator is available in the local Windows Studio only'},
+            headers={'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Origin'}))
+    if request.url.path == _NATIVE_STICKMAN_BASE or request.url.path.startswith(_NATIVE_STICKMAN_BASE + '/'):
+        methods = _native_stickman_methods(request.url.path)
+        try:
+            if not methods:
+                raise HTTPException(404, 'Native Stickman operation not found')
+            if request.method == 'OPTIONS':
+                # Chromium net.fetch does a credentialless preflight. It may
+                # only negotiate the exact path/method/header and no data.
+                method = _native_stickman_preflight(request, methods)
+                response = await call_next(request)
+                response.headers['Access-Control-Allow-Methods'] = method
+                response.headers['Cache-Control'] = 'private, no-store'
+                response.headers['Vary'] = 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers'
+                return gateway_security.apply_security_headers(response)
+            _require_native_stickman(request)
+        except HTTPException as exc:
+            return gateway_security.apply_security_headers(JSONResponse(
+                status_code=exc.status_code, content={'detail': exc.detail},
+                headers={'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Origin'}))
     if request.url.path in _NATIVE_FACELESS_METHODS:
         # Reject public/proxied requests before any gateway body buffering.
         try:
@@ -1860,6 +1953,11 @@ def recover_interrupted():
             '(or clipper-admin owner <email> for the platform owner)'
         )
     qdb = db_path()
+    if provider_routes.native_enabled():
+        try:
+            native_stickman.recover(qdb, ROOT)
+        except (OSError, sqlite3.Error, native_stickman.Unavailable):
+            pass  # Leave stale jobs fail-closed, without blocking unrelated Studio startup.
     try:
         storage.cleanup_expired_temp_files(qdb, ROOT)
     except Exception:
@@ -1912,6 +2010,8 @@ def recover_interrupted():
             state(id, 'failed', 'Recovery metadata unavailable')
     publishing.start_scheduler_worker(db_path, poll_interval=5.0)
     social.start_social_worker(db_path, lambda: ROOT, poll_interval=10.0)
+    # Legacy generation jobs are preserved but no longer automatically
+    # resumed by the API. Only explicitly started, bounded native jobs run.
 
 
 @app.on_event('shutdown')
@@ -4074,13 +4174,27 @@ def api_account_export(account: dict = Depends(current_account)):
     )
 
 
+from contextlib import contextmanager
+
+
+@contextmanager
+def _native_stickman_account_delete(qdb, root, owner):
+    try:
+        with native_stickman.account_deletion(qdb, root, owner, enabled=provider_routes.native_enabled()):
+            yield
+    except native_stickman.Busy as exc:
+        raise HTTPException(409, str(exc)) from None
+    except native_stickman.Unavailable as exc:
+        raise HTTPException(503, str(exc)) from None
+
+
 @app.delete('/api/account')
 def api_delete_account(body: DeleteAccountRequest, response: Response, account: dict = Depends(current_account)):
     aid = account['id']
     if not accounts.verify_by_id(db_path(), aid, body.password):
         raise HTTPException(401, 'Password confirmation failed')
     qdb = db_path()
-    with faceless.soundtrack_account_deletion(qdb, ROOT, aid) as purge_soundtrack, creative_video.account_deletion(qdb, ROOT, aid):
+    with faceless.soundtrack_account_deletion(qdb, ROOT, aid) as purge_soundtrack, creative_video.account_deletion(qdb, ROOT, aid), _native_stickman_account_delete(qdb, ROOT, aid):
         purge_soundtrack()
         social.forget_owner(qdb, aid)
         cloud_script.erase_owner(qdb, aid)
@@ -5447,3 +5561,231 @@ def api_render_engine_clip_media(clip_id: str, account: dict = Depends(current_a
     if not target.is_file():
         raise HTTPException(404, 'Rendered clip not found')
     return FileResponse(target, media_type='video/mp4', filename=f'clipex-{clip_id[:8]}.mp4')
+
+
+class GeneratorStoryboardRequest(BaseModel):
+    title: str = ''
+    lane: str = 'comedy'
+    hook: str = ''
+    premise: str = ''
+    takeaway: str = ''
+    prompt: str = ''
+    style_preset: str = 'ricks_clips_stickman'
+    target_duration_s: float = 20.13
+
+
+class GeneratorShortRequest(BaseModel):
+    storyboard_id: str | None = None
+    storyboard: dict | None = None
+    prompt: str = ''
+    title: str = ''
+    lane: str = 'comedy'
+    hook: str = ''
+    premise: str = ''
+    takeaway: str = ''
+    style_preset: str = 'ricks_clips_stickman'
+    provider_mode: str = 'local_rig'
+    voice: str | None = None
+    qa_strict: bool = True
+
+
+class GeneratorBatchRequest(BaseModel):
+    manifest: dict | None = None
+    manifest_path: str | None = None
+    concepts: list[dict] | None = None
+    channel: str = 'CLIPEX'
+    style_preset: str = 'ricks_clips_stickman'
+    provider_mode: str = 'local_rig'
+    concurrency: int = 1
+    auto_schedule_youtube: bool = False
+
+
+class GeneratorYouTubeRequest(BaseModel):
+    project_id: str | None = None
+    mp4_path: str | None = None
+    manifest_path: str | None = None
+    concept_id: str | None = None
+    title: str = 'CLIPEX Short'
+    description: str = ''
+    tags: list[str] = Field(default_factory=list)
+    publish_at: str
+    made_for_kids: bool = False
+
+
+class GeneratorQuoteRequest(BaseModel):
+    tier: str = 'free'
+    prompt: str = 'stickman in a sunny park'
+
+
+@app.get('/api/generator/presets', include_in_schema=False)
+def api_generator_presets(account: dict = Depends(current_account)):
+    return generator_service.presets_payload()
+
+
+@app.get('/api/generator/status', include_in_schema=False)
+def api_generator_status(account: dict = Depends(current_account)):
+    payload = generator_service.presets_payload()
+    if payload['engine'] == 'offline':
+        return {'status': 'engine_offline', 'queued': True, **payload}
+    return {'status': 'ready', 'queued': False, **payload}
+
+
+@app.post('/api/generator/storyboards', status_code=201, include_in_schema=False)
+def api_generator_storyboard(body: GeneratorStoryboardRequest, account: dict = Depends(current_account)):
+    return generator_service.create_storyboard(ROOT, body.model_dump())
+
+
+@app.post('/api/generator/shorts', status_code=202, include_in_schema=False)
+def api_generator_short(body: GeneratorShortRequest, account: dict = Depends(current_account)):
+    return generator_service.start_short(db_path(), ROOT, account['id'], body.model_dump())
+
+
+@app.post('/api/generator/batches', status_code=202, include_in_schema=False)
+def api_generator_batch(body: GeneratorBatchRequest, account: dict = Depends(current_account)):
+    return generator_service.start_batch(db_path(), ROOT, account['id'], body.model_dump())
+
+
+@app.get('/api/generator/jobs/{job_id}', include_in_schema=False)
+def api_generator_job(job_id: str, account: dict = Depends(current_account)):
+    if not re.fullmatch(r'[a-f0-9]{32}', job_id):
+        raise HTTPException(404, 'Generation job not found')
+    item = generator_service.read_job(db_path(), job_id, account['id'])
+    if not item:
+        raise HTTPException(404, 'Generation job not found')
+    return item
+
+
+@app.get('/api/generator/jobs/{job_id}/keyframes/{index}', include_in_schema=False)
+def api_generator_keyframe(job_id: str, index: int, account: dict = Depends(current_account)):
+    path = generator_service.keyframe_file(db_path(), job_id, account['id'], index)
+    if not path:
+        raise HTTPException(404, 'Keyframe not found')
+    return FileResponse(path, media_type='image/png')
+
+
+@app.post('/api/generator/jobs/{job_id}/keyframes/{index}/regenerate', include_in_schema=False)
+def api_generator_regenerate(job_id: str, index: int, account: dict = Depends(current_account)):
+    try:
+        return generator_service.regenerate_keyframe(db_path(), ROOT, account['id'], job_id, index)
+    except KeyError:
+        raise HTTPException(404, 'Keyframe not found')
+    except FileNotFoundError as exc:
+        raise HTTPException(404, str(exc))
+
+
+@app.post('/api/generator/quote', include_in_schema=False)
+def api_generator_quote(body: GeneratorQuoteRequest, account: dict = Depends(current_account)):
+    del account
+    try:
+        return generator_service.quote_tier(body.tier, body.prompt)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@app.post('/api/generator/youtube', include_in_schema=False)
+def api_generator_youtube(body: GeneratorYouTubeRequest, account: dict = Depends(current_account)):
+    try:
+        result = generator_service.schedule_youtube(db_path(), ROOT, account['id'], body.model_dump())
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc))
+    if result.get('status') == 'engine_offline':
+        return result
+    if result.get('ok') is False and result.get('error') and not result.get('uploaded'):
+        # Quota stops and missing credentials are clean JSON, not a gateway 502.
+        return result
+    return result
+
+
+# Desktop-only Stickman Creator. No legacy generator/batch/social route is
+# invoked, and renderer input can never select a model, provider or local path.
+def _native_stickman_owner(request: Request):
+    _require_native_stickman(request)
+    token = request.cookies.get(COOKIE)
+    account = accounts.session_account(db_path(), token) if token else None
+    if not account:
+        raise HTTPException(401, 'Sign in to your local workspace first')
+    return account['id']
+
+
+@app.get('/api/native/stickman/status', include_in_schema=False)
+def native_stickman_status(owner=Depends(_native_stickman_owner)):
+    return native_stickman.status(ROOT)
+
+
+@app.get('/api/native/stickman/jobs', include_in_schema=False)
+def native_stickman_list(owner=Depends(_native_stickman_owner)):
+    return {'jobs': native_stickman.list_jobs(db_path(), owner, ROOT)}
+
+
+@app.post('/api/native/stickman/jobs', status_code=202, include_in_schema=False)
+async def native_stickman_start(request: Request, owner=Depends(_native_stickman_owner)):
+    # Read a tiny bounded JSON body only AFTER actual owner/nonce validation.
+    import asyncio
+    data = bytearray()
+    lengths = request.headers.getlist('content-length')
+    if len(lengths) > 1:
+        raise HTTPException(400, 'Invalid local storyboard request.')
+    try:
+        if lengths and not 0 <= int(lengths[0]) <= 4096:
+            raise HTTPException(413, 'Local storyboard request is too large.')
+        if request.headers.get('content-type', '').split(';')[0].strip().lower() != 'application/json':
+            raise ValueError()
+        async def receive():
+            async for chunk in request.stream():
+                if len(data) + len(chunk) > 4096:
+                    raise HTTPException(413, 'Local storyboard request is too large.')
+                data.extend(chunk)
+        await asyncio.wait_for(receive(), timeout=8)
+        body = json.loads(data)
+    except (ValueError, UnicodeError, asyncio.TimeoutError):
+        raise HTTPException(400, 'Invalid local storyboard request.') from None
+    finally:
+        data.clear()
+    try:
+        return await run_in_threadpool(native_stickman.start, db_path(), ROOT, owner, body)
+    except native_stickman.Invalid as exc:
+        raise HTTPException(422, str(exc)) from None
+    except native_stickman.Busy as exc:
+        raise HTTPException(429, str(exc)) from None
+    except native_stickman.Unavailable as exc:
+        raise HTTPException(503, str(exc)) from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(503, 'The local Stickman engine is unavailable. Check the offline voice and retry.') from None
+
+
+@app.get('/api/native/stickman/jobs/{job_id}', include_in_schema=False)
+def native_stickman_read(job_id: str, owner=Depends(_native_stickman_owner)):
+    job = native_stickman.read(db_path(), owner, job_id, ROOT)
+    if not job:
+        raise HTTPException(404, 'Local Stickman job not found')
+    return job
+
+
+@app.get('/api/native/stickman/jobs/{job_id}/media', include_in_schema=False)
+def native_stickman_media(job_id: str, owner=Depends(_native_stickman_owner)):
+    path = native_stickman.file(db_path(), ROOT, owner, job_id)
+    if not path:
+        raise HTTPException(404, 'Local Stickman media is not ready or was removed')
+    return FileResponse(path, media_type='video/mp4',
+                        filename=f'stickman-{job_id[:8]}.mp4', content_disposition_type='inline')
+
+
+@app.get('/api/native/stickman/jobs/{job_id}/keyframes/{index}', include_in_schema=False)
+def native_stickman_keyframe(job_id: str, index: int, owner=Depends(_native_stickman_owner)):
+    path = native_stickman.file(db_path(), ROOT, owner, job_id, index)
+    if not path:
+        raise HTTPException(404, 'Local Stickman keyframe is not ready or was removed')
+    return FileResponse(path, media_type='image/png')
+
+
+@app.delete('/api/native/stickman/jobs/{job_id}', include_in_schema=False)
+def native_stickman_delete(job_id: str, owner=Depends(_native_stickman_owner)):
+    try:
+        deleted = native_stickman.delete(db_path(), ROOT, owner, job_id)
+    except native_stickman.Busy as exc:
+        raise HTTPException(409, str(exc)) from None
+    except native_stickman.Unavailable as exc:
+        raise HTTPException(503, str(exc)) from None
+    if not deleted:
+        raise HTTPException(404, 'Local Stickman job not found')
+    return {'deleted': True}

@@ -117,7 +117,7 @@ export interface SitemapSpec {
 }
 
 /**
- * Returns all 47 unique public, indexable routes on clipper.chaseros.eu.
+ * Returns all public, indexable routes on clipper.chaseros.eu.
  * Excludes duplicate /features/ai-producer (308 -> /ai-producer), /download/windows,
  * and private/auth/app-shell/API routes.
  */
