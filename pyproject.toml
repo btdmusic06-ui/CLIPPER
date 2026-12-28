@@ -24,6 +24,7 @@ dependencies = [
   # Speech-to-text. Every video without a supplied transcript needs it, so it is not optional.
   "faster-whisper>=1.0",
   "av>=11,<19",
+  "edge-tts>=6.1",
 ]
 
 [project.optional-dependencies]
@@ -57,7 +58,7 @@ clipper-admin = "clipper.admin_cli:main"
 include = ["clipper*", "apps*"]
 
 [tool.setuptools.package-data]
-"clipper" = ["web/**/*", "skills/*/SKILL.md"]
+"clipper" = ["web/**/*", "skills/*/SKILL.md", "generator/style_presets/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
