@@ -13,6 +13,7 @@ import uuid
 from typing import Any, Callable
 
 from clipper import faceless_desk
+from clipper.cloud_script import CloudError
 
 LENGTHS = (15, 30, 45, 60, 90, 120)
 WORDS_PER_SECOND = 2.6
@@ -412,6 +413,7 @@ def start(
     mode: str = 'generate',
     scene_count: int | None = None,
     runner: Callable[[str], None] | None = None,
+    private_native: bool = False,
 ) -> dict[str, Any]:
     if scene_count is not None and not 3 <= scene_count <= 6:
         raise ValueError('Choose between three and six scenes.')
@@ -428,6 +430,7 @@ def start(
         job = {
             'id': job_id,
             'owner': owner,
+            'private_native': bool(private_native),
             'description': text,
             'seconds': length, 'scene_count': scene_count,
             'story_style': opts['style'],
@@ -469,7 +472,7 @@ def run_job(job_id: str, *, ask: Callable[..., tuple[dict[str, Any] | None, str]
         if not result:
             raise ValueError('The AI writer did not return a usable storyline. Try adding a bit more detail.')
         fields = {'status': 'done', 'result': result, 'model': model}
-    except (NoModel, ValueError) as exc:
+    except (NoModel, ValueError, CloudError) as exc:
         fields = {'status': 'error', 'error': str(exc)}
     except Exception:
         fields = {'status': 'error', 'error': 'The AI writer did not answer in time. Try again in a minute.'}
@@ -478,10 +481,10 @@ def run_job(job_id: str, *, ask: Callable[..., tuple[dict[str, Any] | None, str]
             _jobs[job_id].update(fields, finished_at=time.time())
 
 
-def get_job(owner: str, job_id: str) -> dict[str, Any]:
+def get_job(owner: str, job_id: str, *, private_native: bool = False) -> dict[str, Any]:
     with _lock:
         job = _jobs.get(job_id)
-        if not job or job['owner'] != owner:
+        if not job or job['owner'] != owner or bool(job.get('private_native')) != private_native:
             raise KeyError(job_id)
         return _view(job)
 

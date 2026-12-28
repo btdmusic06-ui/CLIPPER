@@ -1039,6 +1039,7 @@ export default function App({ onReady, gateway = false }: { onReady?: () => void
           {view === 'faceless' ? (
             <FacelessView
               key={account?.email || 'signed-out'}
+              nativeCloud={Boolean(desktopBridge)}
               offline={offline}
               initialScript={toolDraft?.view === 'faceless' && toolDraft.kind !== 'brief' ? toolDraft.text : ''}
               initialBrief={toolDraft?.view === 'faceless' && toolDraft.kind === 'brief' ? toolDraft.text : ''}

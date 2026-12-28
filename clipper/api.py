@@ -1,5 +1,11 @@
-import functools, ipaddress, logging
+import functools, hmac, ipaddress, logging
 import io, json, os, time, re, sqlite3, shutil, uuid, math, subprocess, tempfile, threading, zipfile
+
+# Read the Electron launch nonce before importing any runtime/worker modules.
+# It remains in this API process's memory only; never let FFmpeg, models or
+# other child executables inherit it via an environment copy.
+_NATIVE_CLOUD_TOKEN = os.environ.pop('CLIPEX_NATIVE_AI_TOKEN', '')
+
 from contextlib import closing
 from pathlib import Path
 from typing import Literal
@@ -11,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from clipper import media_env
 from clipper import ingestion, manual_import, editor_assets, editor_media
-from clipper import vision, provider_routes
+from clipper import cloud_script, vision, provider_routes
 from clipper import faceless, faceless_desk
 from clipper import caption_translate, creative_video, cutout, script_writer, trends, video_tools, voice_studio
 from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, social, social_api, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
@@ -1116,6 +1122,80 @@ def save_native_ai_settings(body: dict, owner=Depends(_native_settings_owner)):
     except ValueError:
         raise HTTPException(422, 'Only the listed on-device routes are supported')
     return JSONResponse(routes, headers={'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Origin'})
+
+
+# The renderer cannot mint the per-launch token added by Electron's app protocol.
+# A public browser, forwarded Origin header, API key or ordinary account cookie
+# alone must never expose the cloud credential store or initiate paid requests.
+def _native_cloud_owner(request: Request):
+    if not provider_routes.native_enabled():
+        raise HTTPException(404, 'Desktop AI providers only')
+    expected = _NATIVE_CLOUD_TOKEN
+    supplied = request.headers.get('x-clipex-native-ai-token', '')
+    if (not re.fullmatch(r'[0-9a-f]{64}', expected) or not re.fullmatch(r'[0-9a-f]{64}', supplied)
+            or not hmac.compare_digest(expected, supplied)
+            or not request.client or request.client.host not in ('127.0.0.1', '::1')
+            or request.url.hostname not in ('127.0.0.1', 'localhost', '::1')
+            or any(request.headers.get(name) for name in ('forwarded','x-forwarded-for','x-forwarded-host','cf-connecting-ip'))):
+        raise HTTPException(403, 'Use AI providers inside your local Windows app')
+    return _native_settings_owner(request)
+
+
+_CLOUD_PRIVATE = {'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Origin'}
+
+
+async def _native_cloud_json(request: Request, maximum: int):
+    # Avoid Pydantic's input-echo validation errors for credential-bearing JSON.
+    data = bytearray()
+    try:
+        if request.headers.get('content-type', '').split(';')[0].strip().lower() != 'application/json':
+            raise ValueError()
+        async for part in request.stream():
+            if len(data) + len(part) > maximum:
+                raise ValueError()
+            data.extend(part)
+        body = json.loads(data)
+        if not isinstance(body, dict):
+            raise ValueError()
+        return body
+    except (ValueError, UnicodeError):
+        raise HTTPException(400, 'Invalid provider settings or request.') from None
+    finally:
+        data.clear()
+
+
+@app.get('/api/native/cloud-ai')
+def native_cloud_status(owner=Depends(_native_cloud_owner)):
+    return JSONResponse(cloud_script.status(db_path(), owner), headers=_CLOUD_PRIVATE)
+
+
+@app.put('/api/native/cloud-ai')
+async def native_cloud_save(request: Request, owner=Depends(_native_cloud_owner)):
+    body = await _native_cloud_json(request, 4096)
+    if set(body) != {'provider', 'model', 'key', 'owner_scope'}:
+        raise HTTPException(400, 'Choose one provider, a model ID and its API key.')
+    if body['owner_scope'] != cloud_script.owner_scope(owner):
+        raise HTTPException(409, 'Your local workspace account changed. Refresh AI settings.')
+    try:
+        value = await run_in_threadpool(cloud_script.save, db_path(), owner, body['provider'], body['model'], body['key'])
+        return JSONResponse(value, headers=_CLOUD_PRIVATE)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except cloud_script.SecretStoreError as exc:
+        raise HTTPException(503, str(exc)) from None
+    finally:
+        body.pop('key', None)
+
+
+@app.delete('/api/native/cloud-ai/{provider}')
+async def native_cloud_remove(provider: str, request: Request, owner=Depends(_native_cloud_owner)):
+    body = await _native_cloud_json(request, 1024)
+    if set(body) != {'owner_scope'} or body['owner_scope'] != cloud_script.owner_scope(owner):
+        raise HTTPException(409, 'Your local workspace account changed. Refresh AI settings.')
+    try:
+        return JSONResponse(cloud_script.remove(db_path(), owner, provider), headers=_CLOUD_PRIVATE)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
 
 
 @app.get('/api/capabilities')
@@ -3308,6 +3388,62 @@ def api_script_draft_start(body: ScriptDraftRequest, account: dict = Depends(cur
         raise HTTPException(422, str(exc))
 
 
+@app.post('/api/native/cloud-ai/script-drafts', status_code=202)
+async def native_cloud_draft(request: Request, owner=Depends(_native_cloud_owner)):
+    body = await _native_cloud_json(request, 24000)
+    if not {'provider', 'model', 'consent', 'description', 'owner_scope'} <= set(body) <= {
+        'provider', 'model', 'consent', 'description', 'owner_scope', 'seconds', 'style', 'tone', 'language', 'mode', 'scene_count'
+    } or body.pop('consent') is not True:
+        raise HTTPException(422, 'Confirm the selected provider, model and possible cost for this request.')
+    if body.pop('owner_scope') != cloud_script.owner_scope(owner):
+        raise HTTPException(409, 'Your local workspace account changed. Refresh AI settings.')
+    try:
+        # Keep the selected model fixed from review through the outbound call.
+        provider = cloud_script.provider_id(body.pop('provider'))
+        model = cloud_script.model_id(provider, body.pop('model'))
+        options = ScriptDraftRequest.model_validate(body)
+    except ValueError:
+        raise HTTPException(422, 'Choose an available text provider/model and valid storyboard settings.') from None
+    qdb = db_path()
+    try:
+        revision = cloud_script.revision_for(qdb, owner, provider, model)
+    except cloud_script.CloudError as exc:
+        raise HTTPException(409, str(exc)) from None
+    opts = script_writer.normalize_options(style=options.style, tone=options.tone, language=options.language, mode=options.mode)
+
+    def ask(description, seconds):
+        prompt = script_writer.prompt_for(description, seconds, **opts, scene_count=options.scene_count)
+        # One external request only. No fallback or automatic repair retries.
+        raw = cloud_script.generate(qdb, owner, provider, model, revision, prompt)
+        result = script_writer.parse(raw, seconds, style=opts['style'], tone=opts['tone'], language=opts['language'])
+        wanted = options.scene_count or script_writer.scene_count_for(seconds)
+        if (not result or not result.get('visual_anchor') or len(result.get('scenes') or []) != wanted
+                or any(not item.get('visual') for item in result['scenes'])):
+            raise cloud_script.CloudError('The provider did not return a complete storyboard. No script was applied; no retry was sent.')
+        return result, f'{cloud_script.PROVIDERS[provider]["label"]}: {model}'
+
+    def runner(job_id):
+        threading.Thread(target=script_writer.run_job, args=(job_id,), kwargs={'ask': ask},
+                         name=f'native-script-{job_id[:8]}', daemon=True).start()
+
+    try:
+        item = script_writer.start(owner, options.description, options.seconds, **opts,
+                                   scene_count=options.scene_count, runner=runner, private_native=True)
+        return JSONResponse(item, status_code=202, headers=_CLOUD_PRIVATE)
+    except script_writer.Busy as exc:
+        raise HTTPException(429, str(exc)) from None
+    except ValueError:
+        raise HTTPException(422, 'Choose valid storyboard length and options.') from None
+
+
+@app.get('/api/native/cloud-ai/script-drafts/{job_id}')
+def native_cloud_get(job_id: str, owner=Depends(_native_cloud_owner)):
+    try:
+        return JSONResponse(script_writer.get_job(owner, job_id, private_native=True), headers=_CLOUD_PRIVATE)
+    except KeyError:
+        raise HTTPException(404, 'That storyboard draft was not found.') from None
+
+
 @app.get('/api/faceless/script-drafts/{job_id}')
 def api_script_draft_get(job_id: str, account: dict = Depends(current_account)):
     try:
@@ -3544,6 +3680,7 @@ def api_delete_account(body: DeleteAccountRequest, response: Response, account: 
     qdb = db_path()
     with creative_video.account_deletion(qdb, ROOT, aid):
         social.forget_owner(qdb, aid)
+        cloud_script.erase_owner(qdb, aid)
         with closing(db()) as c:
             pids = [r[0] for r in c.execute('SELECT id FROM jobs WHERE owner=?', (aid,))]
         for pid in pids:

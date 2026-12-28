@@ -7,6 +7,7 @@ import type { EngineStatus } from '@shared/ipc';
 import { dataRoot, enginePort, repoRoot, setPackagedEnginePort } from './paths';
 import { enginePaths } from './setup';
 import { logger } from './log';
+import { nativeAiToken } from './nativeAi';
 
 const baseUrl = () => `http://127.0.0.1:${enginePort()}`;
 
@@ -110,6 +111,7 @@ export class EngineSupervisor {
       ...process.env,
       CLIPPER_DATA: process.env.CLIPPER_DATA || dataRoot(),
       CLIPEX_NATIVE_AI_SETTINGS: '1',
+      CLIPEX_NATIVE_AI_TOKEN: nativeAiToken,
       CLIPPER_NO_REMOTE_AI: '1',
       CLIPPER_OLLAMA_URL: 'http://127.0.0.1:11434',
       CLIPPER_ORIGIN: 'app://clipper',

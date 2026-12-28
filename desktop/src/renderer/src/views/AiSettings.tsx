@@ -3,6 +3,7 @@ import { SlidersHorizontal, Image, Captions, Link2 } from 'lucide-react';
 import { jsonRequest, request } from '../lib/api';
 import type { Capabilities } from '../lib/types';
 import type { StudioView } from '../components/StudioSidebar';
+import { CloudProvidersPanel } from './CloudProvidersPanel';
 import './ai-settings.css';
 
 export type Routes = { highlights: 'rules' | 'ollama'; captions: 'whisper' | 'manual' };
@@ -48,8 +49,9 @@ export function AiSettings({caps, onNavigate, services = settingsApi}: {
   return <section className="ai-routes" aria-labelledby="ai-routes-title">
     <header><span className="ai-kicker">Studio settings · This computer</span><h2 id="ai-routes-title">AI settings</h2>
       <p>Choose how this workspace finds highlights and handles speech. These preferences stay on this computer.</p></header>
-    <div className="ai-grid">
-      <article><SlidersHorizontal aria-hidden="true"/><h3>Highlights &amp; titles</h3><p>Choose what reads the transcript when you import a video.</p>
+    <CloudProvidersPanel openFaceless={()=>onNavigate('faceless')} />
+    <div className="ai-grid" style={{marginTop:16}}>
+      <article><SlidersHorizontal aria-hidden="true"/><h3>Find highlights &amp; titles</h3><p>Choose the on-device engine that reads the transcript during a video import. Cloud keys write story titles and plans only; they do not automatically read imported footage.</p>
         <label>Clip provider<select disabled={!draft || busy} value={draft?.highlights || ''} onChange={e => { if (draft) setDraft({...draft, highlights: e.target.value as Routes['highlights']}); setNote(''); }}>
           {!draft && <option value="">Not loaded</option>}<option value="rules">Built-in scoring · no model</option><option value="ollama">Ollama · local model</option></select></label>
         <small>{draft?.highlights === 'ollama' ? 'Only verified on-device model weights qualify. If no model can run, CLIPEX falls back to built-in scoring.' : 'Uses timing and transcript cues without loading a language model.'}</small></article>
@@ -60,12 +62,12 @@ export function AiSettings({caps, onNavigate, services = settingsApi}: {
     </div>
     <div className="ai-actions"><button type="button" className="ai-primary" onClick={()=>void save()} disabled={!dirty || busy}>Save preferences</button>
       <button type="button" disabled={busy || dirty} onClick={()=>setRevision(revision+1)}>Refresh status</button><span role="status">{note || (dirty ? 'Unsaved changes' : 'Using saved preferences')}</span></div>
-    <div className="ai-grid"><article><Image aria-hidden="true"/><h3>Picture generation</h3>
+    <div className="ai-grid"><article><Image aria-hidden="true"/><h3>Pictures for faceless videos</h3>
       <p>{!picture ? 'Local picture setup has not been confirmed.' : picture.available ? 'The local SDXL-Turbo worker and model files were detected. A sample has not been rendered.' : 'SDXL-Turbo is not ready on this PC. Use your own artwork or finish local setup.'}</p>
       <button type="button" onClick={()=>onNavigate('faceless')}>Open Faceless Studio</button></article>
-      <article><Link2 aria-hidden="true"/><h3>Publishing connections</h3><p>Saved account status only. Checking this page does not contact either platform or publish a clip.</p>
+      <article><Link2 aria-hidden="true"/><h3>Publish to TikTok and YouTube</h3><p>Saved account status only. Checking this page does not contact either platform or publish a clip.</p>
       <dl><div><dt>YouTube</dt><dd>{linkLabel(snapshot?.social.youtube)}</dd></div><div><dt>TikTok</dt><dd>{linkLabel(snapshot?.social.tiktok)}</dd></div></dl>
       <button type="button" onClick={()=>onNavigate('socials')}>Manage connected accounts</button></article></div>
-    <aside><strong>Cloud AI keys</strong><p>These routes don’t need an API key. This version has no secure cloud AI connector for these tasks, so it won’t ask for, store or test a key.</p></aside>
+    <aside><strong>On-device generation</strong><p>Cloud providers can write storyboards and scene descriptions; this version does not send footage, photos or audio to them. Pictures, captions, narration, video editing and rendering use the existing local engines. Publishing connections are managed separately.</p></aside>
   </section>;
 }

@@ -13,6 +13,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import * as api from '../lib/api';
+import { cloudAiApi, type CloudProviderId, type CloudStatus } from '../lib/cloudAi';
 import { shareOrSaveMediaUrl } from '../lib/files';
 import type { FacelessJob, FacelessOptions, FacelessVisualModeId, RenderEngineId, ScriptDraft, ScriptDraftScene } from '../lib/types';
 
@@ -188,11 +189,13 @@ function formatBytes(bytes?: number | null): string {
 
 export function FacelessView({
   offline,
+  nativeCloud = false,
   initialScript = '',
   initialBrief = '',
   onNotify,
 }: {
   offline: boolean;
+  nativeCloud?: boolean;
   initialScript?: string;
   /** A plain description from Home; the local AI model turns it into a hook and script to review. */
   initialBrief?: string;
@@ -225,6 +228,9 @@ export function FacelessView({
   const [drafting, setDrafting] = useState('');
   const [draftNote, setDraftNote] = useState('');
   const [draftId, setDraftId] = useState<string | null>(null);
+  const [draftCloud, setDraftCloud] = useState(false);
+  const [cloudStatus, setCloudStatus] = useState<CloudStatus | null>(null);
+  const [cloudChoice, setCloudChoice] = useState<CloudProviderId | 'local'>('local');
   const [storyTopic, setStoryTopic] = useState(initialBrief);
   const [storyStyle, setStoryStyle] = useState('story');
   const [storyTone, setStoryTone] = useState('gripping');
@@ -268,8 +274,15 @@ export function FacelessView({
     void loadJobs();
   }, [offline, loadJobs]);
 
+  useEffect(() => {
+    if (offline || !nativeCloud) return;
+    let current=true;
+    void cloudAiApi.status().then(value=>{if(current)setCloudStatus(value);}).catch(()=>{});
+    return ()=>{current=false;};
+  },[offline,nativeCloud]);
+
   const showDraft = useCallback(
-    (draft: ScriptDraft | null, failure?: string) => {
+    (draft: ScriptDraft | null, failure?: string, cloud = false) => {
       setDrafting('');
       setDraftId(null);
       if (draft?.status === 'done' && draft.result) {
@@ -286,9 +299,10 @@ export function FacelessView({
         return;
       }
       const fallback = storyTopic.trim() || initialBrief.trim();
-      if (fallback) setScript((current) => current || fallback);
+      if (fallback && !cloud) setScript((current) => current || fallback);
       setDraftNote(
-        `${draft?.error || failure || 'The storyline could not be written right now.'} Start Ollama with a downloaded model, or edit the script directly.`,
+        cloud ? `${draft?.error || failure || 'The cloud storyline could not be written.'} Your existing script is unchanged. Check provider usage and confirm a new request only if desired.`
+          : `${draft?.error || failure || 'The storyline could not be written right now.'} Start Ollama with a downloaded model, or edit the script directly.`,
       );
     },
     [initialBrief, onNotify, storyTopic],
@@ -312,21 +326,16 @@ export function FacelessView({
         );
         return;
       }
-      setError('');
-      setDrafting(sourceText);
-      setDraftNote('');
-      api
-        .startScriptDraft(sourceText, storySeconds, {
-          scene_count: count,
-          style: storyStyle,
-          tone: storyTone,
-          language: storyLanguage,
-          mode,
-        })
-        .then((draft) => (draft.status === 'working' ? setDraftId(draft.id) : showDraft(draft)))
-        .catch((e) => showDraft(null, e instanceof Error ? e.message : undefined));
+      const choice = cloudChoice === 'local' ? null : cloudStatus?.providers.find(p=>p.id===cloudChoice&&p.configured);
+      if (cloudChoice !== 'local' && !choice) { setError('Save a provider key in AI settings first, or choose Local Ollama.'); return; }
+      if (choice && !window.confirm(`Send this ${mode==='rewrite'?'current script':'topic'} to ${choice.label} (${choice.host}) using ${choice.model}?\n\nCLIPEX sends only the typed text and storyboard instructions, not your files, footage, audio or automatically read transcripts. The provider may retain the text according to its terms and charge your API account (including failed requests). This sends one request with up to ${cloudStatus?.max_output_tokens || 4096} output tokens; no automatic retry or fallback.`)) return;
+      setError(''); setDraftCloud(Boolean(choice)); setDrafting(sourceText); setDraftNote('');
+      const opts={scene_count:count,style:storyStyle,tone:storyTone,language:storyLanguage,mode};
+      const writing=choice?cloudAiApi.start(choice,sourceText,storySeconds,opts,cloudStatus?.owner_scope || ''):api.startScriptDraft(sourceText,storySeconds,opts);
+      writing.then(draft=>draft.status==='working'?setDraftId(draft.id):showDraft(draft,undefined,Boolean(choice)))
+        .catch(e=>showDraft(null,e instanceof Error?e.message:undefined,Boolean(choice)));
     },
-    [count, hook, offline, script, showDraft, storyLanguage, storySeconds, storyStyle, storyTone, storyTopic],
+    [count, hook, offline, script, showDraft, storyLanguage, storySeconds, storyStyle, storyTone, storyTopic, cloudChoice, cloudStatus],
   );
 
   // Start writing a script once for a description handed over from Home or Trend research.
@@ -335,6 +344,7 @@ export function FacelessView({
     if (!brief || offline || briefStarted.current) return;
     briefStarted.current = true;
     setStoryTopic(brief);
+    setDraftCloud(false);
     setDrafting(brief);
     setDraftNote('');
     api
@@ -350,12 +360,12 @@ export function FacelessView({
     let timer = 0;
     const tick = async () => {
       try {
-        const draft = await api.getScriptDraft(draftId);
+        const draft = await (draftCloud ? cloudAiApi.get(draftId) : api.getScriptDraft(draftId));
         if (stopped) return;
         if (draft.status === 'working') timer = window.setTimeout(tick, 2000);
-        else showDraftRef.current(draft);
+        else showDraftRef.current(draft,undefined,draftCloud);
       } catch (e) {
-        if (!stopped) showDraftRef.current(null, e instanceof Error ? e.message : undefined);
+        if (!stopped) showDraftRef.current(null, e instanceof Error ? e.message : undefined,draftCloud);
       }
     };
     timer = window.setTimeout(tick, 2000);
@@ -363,7 +373,7 @@ export function FacelessView({
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [draftId]);
+  }, [draftId,draftCloud]);
 
   useEffect(() => {
     const hasActive = jobs.some((j) => j.status === 'queued' || j.status === 'processing');
@@ -531,6 +541,12 @@ export function FacelessView({
               <span className="font-mono text-[10px] text-zinc-400">Hook · Arc · Matched visuals</span>
             </div>
 
+            {nativeCloud&&cloudStatus?.available&&<div className="rounded-xl bg-layer-2 p-3">
+              <label className="block text-xs font-medium text-zinc-100">Story writer<select aria-label="Story writer" value={cloudChoice} disabled={Boolean(drafting)} onChange={e=>setCloudChoice(e.target.value as CloudProviderId|'local')} className="mt-1 w-full rounded-lg border border-white/15 bg-layer-3 p-2 text-sm text-zinc-100">
+                <option value="local">Local Ollama (no cloud request)</option>{cloudStatus.providers.filter(p=>p.configured).map(p=><option key={p.id} value={p.id}>{p.label} · {p.model}</option>)}
+              </select></label>
+              <p className="fd-status mt-2">{cloudChoice==='local'?'Local is the default. Add optional text API keys in AI settings.':'Cloud writing sends only the topic or draft text and may bill your provider account. You must confirm every request.'}</p>
+            </div>}
             <div className="flex flex-col gap-2 sm:flex-row">
               <input
                 type="text"
