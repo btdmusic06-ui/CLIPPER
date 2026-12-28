@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { CaptionLayerControl } from '../components/CaptionLayerControl';
+import { PhoneFrameCheck } from '../components/PhoneFrameCheck';
 import { CreatorSourceGuide } from '../components/CreatorSourceGuide';
 import type { CaptionMode } from '../lib/captionLayer';
 import { CaptionStylePreview } from '../components/CaptionStylePreview';
@@ -506,6 +507,7 @@ export function Dashboard({
             : <div role="status" className="rounded-xl border border-amber-400/25 bg-amber-400/10 px-3 py-2.5 text-xs leading-relaxed text-amber-100">{linkError}</div>)}
           {mode === 'link' && !caps?.features.url_import && <p role="status" className="text-xs text-amber-100">Direct link import is unavailable on this engine. Upload your original file instead.</p>}
           {caps?.features.source_caption_policy && <CaptionLayerControl mode={captionMode} onChange={setCaptionMode} disabled={busy} />}
+          {mode === 'clip' && file && <PhoneFrameCheck file={file} captionStyle={captionStyle} captionMode={caps?.features.source_caption_policy ? captionMode : 'auto'} />}
           <div className="space-y-2 rounded-xl border border-white/[0.08] bg-layer-2/50 px-3 py-2.5 text-xs leading-relaxed text-zinc-300">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-white">Find highlights in a recording</span>
