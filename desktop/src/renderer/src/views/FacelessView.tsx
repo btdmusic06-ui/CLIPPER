@@ -97,6 +97,7 @@ const STARTER_SCRIPTS: Array<{
 ];
 
 const THEME_GRADIENTS: Record<string, string> = {
+  natural_documentary: 'linear-gradient(135deg, #343d3a, #7d9690 52%, #cbb38e)',
   electric_cyber: 'linear-gradient(135deg, #060a1a 0%, #1d4ed8 48%, #7c3aed 100%)',
   fiery_pulse: 'linear-gradient(135deg, #160711 0%, #ea580c 46%, #7c3aed 100%)',
   iridescent_nebula: 'linear-gradient(135deg, #0f0722 0%, #7c3aed 48%, #0284c7 100%)',
@@ -460,6 +461,7 @@ export function FacelessView({
     setError('');
   }
 
+  const neuralVoice=options.neural_voice;
   const localVoices=options.voices.filter(v=>v.id.startsWith('windows:')||v.id.startsWith('local:'));
   const problems=[
     ...(offline?['Start the local CLIPEX engine to render.']:!checked?['Local engine capabilities have not been verified.']:[]),
@@ -810,7 +812,13 @@ export function FacelessView({
               </select>
             </div>
 
-            <p className="fd-status">Choose an installed system voice or timed captions without speech. If your voice is missing, install an offline Windows speech voice or eSpeak, then reopen CLIPEX. Word timing is estimated.</p>
+            <p className="fd-status">Choose an installed offline voice, optional Kokoro neural English narration, or timed captions with no speech. No cloud voice is used.</p>
+            {neuralVoice&&<div className="fd-plan mt-3"><p className="fd-kicker">OPTIONAL NEURAL VOICE · THIS COMPUTER</p>
+              <p className="fd-status">{neuralVoice.reason}</p>
+              {neuralVoice.available&&<p className="fd-status">{neuralVoice.timing==='whisper-if-matched'?'Captions use local Whisper timings when the recognized words match your script. Otherwise timing is estimated per spoken phrase.':'Caption timing is estimated per spoken phrase.'}</p>}
+              <p className="fd-status">Your engine operator can select installed model and voice-pack files. CLIPEX does not download them or transmit your script.</p>
+            </div>}
+
           </div></div><div hidden={step!=='Look'}>
           <div><div className="space-y-1.5">
               <span className="block text-xs font-medium text-zinc-200">Aspect Ratio</span>
@@ -974,7 +982,7 @@ export function FacelessView({
                           : 'border-white/[0.08] bg-layer-2 text-zinc-300 hover:border-white/20'
                       }`}
                     >
-                      {style}
+                      {style==='documentary-subtitles'?'Documentary subtitles':style}
                     </button>
                   );
                 })}

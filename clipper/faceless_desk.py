@@ -6,6 +6,9 @@ import functools
 import http.client
 import io
 import json
+import math
+import re
+import textwrap
 import os
 import secrets
 import shutil
@@ -19,21 +22,43 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
+from clipper import faceless_kokoro
+
 PICTURE_DIMS = {'9:16': (576, 1024), '1:1': (768, 768), '16:9': (1024, 576)}
 _picture_lock = threading.Lock()
+
+
+def sdxl_snapshot(hf_home):
+    """Select a complete explicitly configured local directory, or cached snapshot.
+    Never pass a remote model name when local model selection succeeds.
+    """
+    def compatible(path):
+        return (path and (path / 'model_index.json').is_file()
+                and all(any((path / comp).glob('*fp16*.safetensors')) for comp in ('unet', 'vae', 'text_encoder', 'text_encoder_2'))
+                and all((path / name).is_dir() for name in ('tokenizer', 'tokenizer_2', 'scheduler')))
+
+    configured = os.environ.get('CLIPPER_SDXL_MODEL_DIR', '').strip()
+    if configured:
+        path = faceless_kokoro.local_path(configured, directory=True)
+        return path if compatible(path) else None
+
+    cache = faceless_kokoro.local_path(str(hf_home), directory=True)
+    if cache:
+        snapshots = cache / 'hub' / 'models--stabilityai--sdxl-turbo' / 'snapshots'
+        for snap in sorted(snapshots.glob('*')):
+            path = faceless_kokoro.local_path(str(snap), directory=True)
+            if compatible(path):
+                return path
+    return None
 
 
 def picture_status(worker, hf_home):
     reason = 'Install the local CUDA picture runtime and restart CLIPEX. No model will be downloaded here.'
     if worker and Path(worker).is_file():
-        snapshots = Path(hf_home) / 'hub' / 'models--stabilityai--sdxl-turbo' / 'snapshots'
-        for snap in snapshots.glob('*'):
-            if ((snap / 'model_index.json').is_file()
-                    and all(any((snap / comp).glob('*fp16*.safetensors')) for comp in ('unet', 'vae', 'text_encoder', 'text_encoder_2'))
-                    and all((snap / name).is_dir() for name in ('tokenizer', 'tokenizer_2', 'scheduler'))):
-                return {'available': True, 'engine': 'SDXL-Turbo',
-                        'reason': 'Local runtime and cached model files found. CUDA is checked at render time.'}
-        reason = 'SDXL-Turbo is not cached for the local runtime. Import your own picture, or install the model separately.'
+        if sdxl_snapshot(hf_home):
+            return {'available': True, 'engine': 'SDXL-Turbo',
+                    'reason': 'Local runtime and cached model files found. Compatibility and CUDA are checked at render time.'}
+        reason = 'SDXL-Turbo is not cached for the selected local runtime. Import your own picture, or configure the model separately.'
     return {'available': False, 'engine': 'SDXL-Turbo', 'reason': reason}
 
 
@@ -41,15 +66,16 @@ def render_picture(worker, hf_home, root, prompt, shape):
     if shape not in PICTURE_DIMS or not 4 <= len(prompt.strip()) <= 600:
         raise ValueError('Enter a picture description (4–600 characters) and choose a supported shape.')
     status = picture_status(worker, hf_home)
-    if not status['available']:
-        raise RuntimeError(status['reason'])
+    model_dir = sdxl_snapshot(hf_home) if status['available'] else None
+    if not model_dir:
+        raise RuntimeError(status['reason'] if not status['available'] else 'The selected model changed. Recheck the local picture engine.')
     if not _picture_lock.acquire(blocking=False):
         raise BlockingIOError('A picture is already rendering. Try again when it finishes.')
     try:
         # Directory is private to this request. Return bytes, never accept a client path.
         with tempfile.TemporaryDirectory(prefix='picture-', dir=root) as tmp:
             out = Path(tmp)
-            cfg = {'mode': 'ai_scenes', 'model_id': 'stabilityai/sdxl-turbo', 'local_files_only': True,
+            cfg = {'mode': 'ai_scenes', 'model_id': str(model_dir), 'local_files_only': True,
                    'aspect_ratio': shape, 'out_dir': tmp, 'scenes': [{'prompt': prompt.strip(), 'seed': secrets.randbelow(2**30)+1}]}
             conf = out / 'request.json'
             conf.write_text(json.dumps(cfg), encoding='utf-8')
@@ -133,7 +159,7 @@ def _voices(interval):
 
 
 def voices():
-    return list(_voices(int(time.monotonic() // 60)))
+    return list(_voices(int(time.monotonic() // 60))) + faceless_kokoro.status()["choices"]
 
 
 def windows_narration(text, out, voice):
@@ -186,3 +212,59 @@ def caption_clock(text, path):
         track.writeframes(bytes(round(16000*duration)*2))
     step=duration/len(tokens)
     return [{'text':t,'start':i*step,'end':(i+1)*step} for i,t in enumerate(tokens)],duration
+
+def documentary_captions(words, duration, width, height):
+    """Quiet phrase-level subtitles: no word flashes or aggressive animation."""
+    portrait = height > width
+    font = max(34, round(min(width, height) * (0.052 if portrait else 0.045)))
+    margin = round(height*(.14 if portrait else .11))
+    align = 8 if portrait else 2
+    side = round(width*.10)
+    header = (
+        '[Script Info]\nScriptType: v4.00+\nWrapStyle: 0\nScaledBorderAndShadow: yes\n'
+        f'PlayResX: {width}\nPlayResY: {height}\n\n[V4+ Styles]\n'
+        'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, '
+        'Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, '
+        'MarginL, MarginR, MarginV, Encoding\n'
+        f'Style: Story,DejaVu Sans,{font},&H00FFFFFF,&H00FFFFFF,&H00141B20,&H6410161B,0,0,0,0,100,100,0,0,1,2.4,1.1,{align},{side},{side},{margin},1\n\n'
+        '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
+    )
+    def stamp(t):
+        ticks = round(max(0.0, t)*100)
+        return f'{ticks//360000}:{ticks//6000%60:02}:{ticks//100%60:02}.{ticks%100:02}'
+    def literal(text):
+        # ASS treats braces/backslashes as override syntax. Render visible
+        # equivalents so narration text cannot inject drawing or positioning.
+        return re.sub(r'[\x00-\x1f\x7f]', '', text).translate(str.maketrans({'{':'｛', '}':'｝', '\\':'＼'}))
+    cues = []
+    current = []
+    last_end = 0.0
+    for word in words:
+        try:
+            token = str(word['text']).strip()
+            start, end = float(word['start']), float(word['end'])
+            if not token or not math.isfinite(start) or not math.isfinite(end) or not 0 <= start < end:
+                continue
+            start = max(start, last_end)
+            end = min(end, duration)
+            if start >= end:
+                continue
+            last_end = end
+        except (KeyError, ValueError, TypeError):
+            continue
+        if current and (len(' '.join(t[0] for t in current))+len(token)>65 or start-current[0][1]>3.2):
+            cues.append(current); current = []
+        current.append((token, start, end))
+        if re.search(r'[.!?][\'”"\)]*$', token):
+            cues.append(current); current = []
+    if current:
+        cues.append(current)
+    for i, cue in enumerate(cues):
+        start = cue[0][1]
+        next_start = cues[i+1][0][1] if i+1<len(cues) else duration
+        end = min(duration, next_start, cue[-1][2] + .10)
+        if round(end*100) <= round(start*100):
+            continue
+        line = textwrap.fill(literal(' '.join(t[0] for t in cue)), width=35 if portrait else 55)
+        header += f'Dialogue: 0,{stamp(start)},{stamp(end)},Story,,0,0,0,,{line.replace(chr(10), chr(92)+"N")}\n'
+    return header

@@ -19,6 +19,7 @@ import gc
 import json
 import os
 import subprocess
+import socket
 import sys
 import tempfile
 import time
@@ -101,7 +102,7 @@ def run_ai_scenes(cfg: dict[str, Any]) -> None:
         'progress': 36,
         'scene': 0,
         'total_scenes': total,
-        'message': f'Loading {model_id.split("/")[-1]} on CUDA GPU…',
+        'message': 'Loading local SDXL-Turbo on CUDA GPU.',
     })
 
     # Desktop rendering never downloads weights or sends prompts to a hosted model.
@@ -319,6 +320,15 @@ def main() -> int:
 
     try:
         cfg = json.loads(Path(args.config).read_text(encoding='utf-8'))
+        if cfg.get('local_files_only', True):
+            os.environ['HF_HUB_OFFLINE'] = '1'
+            os.environ['TRANSFORMERS_OFFLINE'] = '1'
+            os.environ['HF_HUB_DISABLE_TELEMETRY'] = '1'
+            def blocked(*_a, **_kw):
+                raise RuntimeError('Network is unavailable in this offline visual worker.')
+            socket.socket.connect = blocked
+            socket.socket.connect_ex = blocked
+            socket.create_connection = blocked
         mode = str(cfg.get('mode') or 'ai_scenes')
         if mode == 'ai_motion':
             run_ai_motion(cfg)

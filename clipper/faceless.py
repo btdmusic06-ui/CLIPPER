@@ -35,7 +35,7 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageOps
 
-from clipper import faceless_desk, branding, media_env, render_engines, watermark
+from clipper import faceless_desk, faceless_kokoro, branding, media_env, render_engines, watermark
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +102,19 @@ THEMES: list[dict[str, Any]] = [
         'grid_rgb': [124, 58, 237],
         'visual_style': 'moody midnight noir cinematography, deep obsidian shadows, crisp blue and amber rim light, shallow depth of field, 35mm film grain, ultra detailed',
     },
+    {
+        'id': 'natural_documentary',
+        'label': 'Natural Documentary',
+        'description': 'Quiet, real-world details, natural light and restrained colors.',
+        'bg_top': [38, 42, 44],
+        'bg_bot': [19, 22, 23],
+        'orb_a': [131, 147, 143],
+        'orb_b': [202, 177, 142],
+        'orb_c': [81, 93, 88],
+        'accent_hex': '#38BDF8',
+        'grid_rgb': [131, 147, 143],
+        'visual_style': 'documentary photography, believable scale, soft natural light, tactile details, muted color palette, unobtrusive framing, no lettering',
+    },
 ]
 _THEME_MAP = {t['id']: t for t in THEMES}
 
@@ -147,7 +160,7 @@ ASPECT_RATIOS: dict[str, tuple[int, int]] = {
     '1:1': (1080, 1080),
 }
 
-CAPTION_STYLES = list(branding.CAPTION_PRESETS)
+CAPTION_STYLES = [*branding.CAPTION_PRESETS, "documentary-subtitles"]
 
 FPS = 24
 CROSSFADE_S = 0.35
@@ -307,6 +320,7 @@ def get_options() -> dict[str, Any]:
         'available': bool(caps.get('ffmpeg', {}).get('libass') and caps.get('ffprobe', {}).get('available')),
         'tts_primary': 'offline' if has_spoken_voice else None,
         'tts_fallback': None,
+        'neural_voice': {k: v for k, v in faceless_kokoro.status().items() if k != 'choices'},
         'nvenc': bool(caps.get('nvenc', {}).get('available')),
         'visual_modes': visual_modes,
         'default_visual_mode': 'ai_scenes',
@@ -325,7 +339,7 @@ def get_options() -> dict[str, Any]:
             for t in THEMES
         ],
         'voices': offline_voices,
-        'caption_styles': list(branding.CAPTION_PRESETS),
+        'caption_styles': CAPTION_STYLES,
         'highlight_colors': list(HIGHLIGHT_COLORS.values()),
         'aspect_ratios': [
             {'id': k, 'width': v[0], 'height': v[1]} for k, v in ASPECT_RATIOS.items()
@@ -994,6 +1008,9 @@ def _synthesize_voiceover(text: str, job_dir: Path, voice: str) -> tuple[Path, l
     if voice == 'local:captions':
         words, duration = faceless_desk.caption_clock(text, path)
         return path, words, duration, 'captions only'
+    if voice.startswith('local:kokoro:'):
+        words, duration, engine = faceless_kokoro.synthesize(text, path, voice)
+        return path, words, duration, engine
     if voice.startswith('windows:'):
         words, duration = faceless_desk.windows_narration(text, path, voice)
         return path, words, duration, voice
@@ -1056,6 +1073,8 @@ def _build_ass_captions(
     highlight_color: str,
 ) -> str:
     """Reuse CLIPPER's branding.branded_captions (all 14 presets) rescaled for any aspect ratio."""
+    if caption_style == 'documentary-subtitles':
+        return faceless_desk.documentary_captions(words, duration_s, width, height)
     style = caption_style if caption_style in branding.CAPTION_PRESETS else 'karaoke'
     accent = highlight_color if highlight_color.upper() in HIGHLIGHT_COLORS else '#38BDF8'
     if width > height:
@@ -1105,13 +1124,23 @@ def _run_visual_worker(
     worker_py = _resolve_worker_python()
     if worker_py is None:
         raise RuntimeError(
-            r'ChaserClip-VideoGen CUDA environment not found (expected G:\AI\ChaserClip-VideoGen\.venv).'
+            'The optional CUDA image runtime is not configured. Select an installed runtime or import pictures.'
         )
     hf_home = _resolve_hf_home()
-    hf_home.mkdir(parents=True, exist_ok=True)
+    try:
+        hf_home.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise RuntimeError('The local visual cache directory is unavailable.') from exc
     worker_script = Path(__file__).resolve().parent / 'faceless_visual_worker.py'
     scenes_dir = job_dir / 'scenes'
     scenes_dir.mkdir(parents=True, exist_ok=True)
+
+    selected_model = 'Lightricks/LTX-Video-0.9.5'
+    if visual_mode == 'ai_scenes':
+        model_dir = faceless_desk.sdxl_snapshot(hf_home)
+        if not model_dir:
+            raise RuntimeError('The selected local SDXL image model is not cached. Configure it or choose imported pictures.')
+        selected_model = str(model_dir)
 
     cfg = {
         'mode': visual_mode,
@@ -1120,7 +1149,7 @@ def _run_visual_worker(
         'out_dir': str(scenes_dir),
         'ffmpeg_bin': media_env.ffmpeg_bin(),
         'fps': FPS,
-        'model_id': 'Lightricks/LTX-Video-0.9.5' if visual_mode == 'ai_motion' else 'stabilityai/sdxl-turbo',
+        'model_id': selected_model,
         'local_files_only': True,
     }
     cfg_path = job_dir / 'visual_config.json'
@@ -1129,6 +1158,7 @@ def _run_visual_worker(
     env = os.environ.copy()
     env['HF_HOME'] = str(hf_home)
     env['HF_HUB_OFFLINE'] = '1'
+    env['HF_HUB_DISABLE_TELEMETRY'] = '1'
     env['TRANSFORMERS_OFFLINE'] = '1'
     env['PYTHONIOENCODING'] = 'utf-8'
     env['HF_HUB_DISABLE_PROGRESS_BARS'] = '1'
@@ -1178,6 +1208,8 @@ def _run_visual_worker(
 
     rc = proc.wait(timeout=60)
     if rc != 0 or done_payload is None:
+        if visual_mode == 'ai_scenes':
+            raise RuntimeError('Local SDXL could not generate the image. Check CUDA, model compatibility and free memory.')
         tail = ' | '.join(tail_lines[-6:])
         raise RuntimeError(last_err or f'Visual worker exited with rc={rc}: {tail[-400:]}')
     return done_payload
@@ -1393,7 +1425,7 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
         raw_script = _normalize_raw_script(job['script'])
         theme = _THEME_MAP.get(job['theme'], THEMES[0])
         voice = str(job['voice'])
-        caption_style = job['caption_style'] if job['caption_style'] in branding.CAPTION_PRESETS else 'karaoke'
+        caption_style = job['caption_style'] if job['caption_style'] in CAPTION_STYLES else 'karaoke'
         highlight_color = job['highlight_color'].upper() if str(job['highlight_color']).upper() in HIGHLIGHT_COLORS else theme['accent_hex']
         aspect_ratio = job['aspect_ratio'] if job['aspect_ratio'] in ASPECT_RATIOS else '9:16'
         width, height = ASPECT_RATIOS[aspect_ratio]
@@ -1653,7 +1685,7 @@ def create_job(
     if voice not in local_ids:
         raise ValueError('Choose an available offline voice or explicitly choose timed captions with no voice.')
     voice_id = voice
-    cap_style = caption_style if caption_style in branding.CAPTION_PRESETS else 'karaoke'
+    cap_style = caption_style if caption_style in CAPTION_STYLES else 'karaoke'
     ar = aspect_ratio if aspect_ratio in ASPECT_RATIOS else '9:16'
     hl = highlight_color.upper() if highlight_color and highlight_color.upper() in HIGHLIGHT_COLORS else _THEME_MAP[theme_id]['accent_hex']
     vmode = visual_mode if visual_mode in (_VISUAL_MODE_IDS | {'owned_stills'}) else 'ai_scenes'
