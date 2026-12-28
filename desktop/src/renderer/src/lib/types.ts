@@ -108,6 +108,8 @@ export interface EngineFlag {
 }
 
 export interface Capabilities {
+  tts?: EngineFlag & { engine?: string | null; voices?: string[]; languages?: Record<string, { engine: string; voice: string }> };
+  wave_b?: { ai_video_dubbing?: 'ready' | 'unavailable'; [feature: string]: string | undefined };
   ffmpeg: EngineFlag & { libass?: boolean; afftdn?: boolean; loudnorm?: boolean; version?: string };
   ffprobe: EngineFlag;
   nvenc: { available: boolean; compiled?: boolean; encoder?: string };
@@ -442,6 +444,12 @@ export interface DubItem {
   clip_index: number;
   target_language: string;
   voice?: string;
+  tts_engine?: string;
+  translation_engine?: string;
+  speech_tempo?: number;
+  caption_timing?: 'estimated' | 'none';
+  duck_original_db?: number;
+  burn_captions?: boolean;
   download?: string;
   created_at?: string;
 }

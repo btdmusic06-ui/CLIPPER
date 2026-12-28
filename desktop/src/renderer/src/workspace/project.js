@@ -210,6 +210,7 @@ export async function openProject(props, signal, urls) {
     clips,
     features,
     dubbingReady: engine?.wave_b?.ai_video_dubbing === 'ready',
+    dubLanguages: engine?.tts?.languages || null,
     source,
     assets,
     initial,
