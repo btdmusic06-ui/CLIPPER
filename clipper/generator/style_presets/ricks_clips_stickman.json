@@ -1,0 +1,101 @@
+{
+  "id": "ricks_clips_stickman",
+  "label": "Ricks Clips Stickman",
+  "version": 1,
+  "canvas": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "aspect": "9:16",
+    "duration_s": 20.13,
+    "shot_count": 4,
+    "shot_duration_s": 5.0325,
+    "nominal_shot_s": 5.04
+  },
+  "anatomy": {
+    "arms": 2,
+    "legs": 2,
+    "hard_constraint": "strictly 2 arms and 2 legs per character in every frame",
+    "head": "oversized expressive softly shaded round head, off-white fill, thick hand-drawn charcoal outline, large eyes brows and mouth",
+    "torso": "simple clothed pill-shaped body with a locked wardrobe color",
+    "limbs": "thin black stick arms and stick legs with small rounded hands and feet",
+    "grounding": "soft contact shadow directly under the feet"
+  },
+  "safe_zones": {
+    "subject": "middle 55 percent",
+    "subject_center_x_min_pct": 22.5,
+    "subject_center_x_max_pct": 77.5,
+    "top_clear_pct": 15,
+    "bottom_clear_pct": 22,
+    "caption_margin_v": 420,
+    "note": "Leave the top clear for YouTube UI and the bottom clear for captions and Shorts overlays."
+  },
+  "background": {
+    "style": "warm painterly storybook illustration with gentle depth-of-field blur so the outlined stickman stays sharp",
+    "lanes": {
+      "comedy": {
+        "setting": "a sunny park with soft green hills, a warm sky, and a simple tree",
+        "palette": ["#FFBA6E", "#7EC4D6", "#5C9E56"]
+      },
+      "lessons": {
+        "setting": "a cozy kitchen with warm walls, a wooden counter, and a bright window",
+        "palette": ["#FFD6AA", "#BA7C52", "#F4E1C1"]
+      },
+      "games": {
+        "setting": "a game-show stage with a painted curtain, a spotlight, and a simple floor",
+        "palette": ["#401C5C", "#121030", "#F2C14E"]
+      }
+    }
+  },
+  "characters": [
+    {
+      "id": "host",
+      "name": "Host",
+      "wardrobe": "red-and-white striped host shirt",
+      "fill": [214, 48, 42],
+      "stripe": [255, 255, 255],
+      "glasses": false
+    },
+    {
+      "id": "sunny",
+      "name": "Sunny",
+      "wardrobe": "orange hoodie",
+      "fill": [255, 122, 26],
+      "stripe": null,
+      "glasses": false
+    },
+    {
+      "id": "river",
+      "name": "River",
+      "wardrobe": "teal hoodie",
+      "fill": [18, 156, 156],
+      "stripe": null,
+      "glasses": false
+    },
+    {
+      "id": "professor",
+      "name": "Professor",
+      "wardrobe": "purple vest with glasses",
+      "fill": [124, 58, 237],
+      "stripe": null,
+      "glasses": true
+    }
+  ],
+  "voice": {
+    "provider": "edge-tts",
+    "voice": "en-US-GuyNeural",
+    "rate": "+4%",
+    "pitch": "+3Hz",
+    "max_beat_s": 4.8,
+    "fallback": "offline"
+  },
+  "motion": {
+    "hook": {"camera": "slow push-in", "emotion": "shock", "sfx": "whoosh"},
+    "setup": {"camera": "gentle pan with the walk", "emotion": "determined", "sfx": "pop"},
+    "escalation": {"camera": "push-in with a small lean", "emotion": "worry", "sfx": "boing"},
+    "payoff": {"camera": "punch-in on the reaction", "emotion": "joy", "sfx": "chime"}
+  },
+  "style_ref_path": null,
+  "style_lock": "Inject this preset, the locked wardrobe, and the locked setting into all four shot prompts so outfits, props, lighting, and palette do not drift.",
+  "negative_prompt": "extra arms, extra legs, third arm, third leg, missing limb, mutated hands, extra fingers, photoreal human, text, watermark, logo, cropped head, off-model outfit, scary horror, gore"
+}
