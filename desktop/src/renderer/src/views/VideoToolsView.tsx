@@ -77,6 +77,7 @@ function describeOptions(job: VideoToolJob): string {
   if (job.tool === 'stabilize') return o.strength === 'strong' ? 'Strong' : 'Gentle';
   if (job.tool === 'slow_motion') return `${o.factor}x slower${o.smooth ? ', smooth' : ''}`;
   if (job.tool === 'resize') return `${o.aspect}, ${o.fit === 'blur' ? 'blurred fill' : o.fit === 'crop' ? 'cropped' : 'black bars'}`;
+  if (o.background === 'solid') return `Solid background ${o.colour}`;
   return `${o.background} background`;
 }
 
@@ -114,7 +115,8 @@ export function VideoToolsView({
   const [keepAudio, setKeepAudio] = useState(true);
   const [aspect, setAspect] = useState<'9:16' | '1:1' | '4:5' | '16:9'>('9:16');
   const [fit, setFit] = useState<'blur' | 'crop' | 'bars'>('blur');
-  const [background, setBackground] = useState<'transparent' | 'green' | 'white' | 'blur'>('transparent');
+  const [background, setBackground] = useState<'transparent' | 'green' | 'white' | 'blur' | 'solid'>('transparent');
+  const [colour, setColour] = useState('#365A78');
 
   useEffect(() => clearPendingVideoTool(), []);
 
@@ -139,9 +141,10 @@ export function VideoToolsView({
       .catch(() => undefined);
   }, [supported, offline]);
 
+  const sourceUrl = source?.url;
   useEffect(() => () => {
-    if (source) URL.revokeObjectURL(source.url);
-  }, [source]);
+    if (sourceUrl) URL.revokeObjectURL(sourceUrl);
+  }, [sourceUrl]);
 
   const anyActive = jobs.some(isActive);
   useEffect(() => {
@@ -176,6 +179,7 @@ export function VideoToolsView({
   const modelReady = status?.background_model?.ready === true;
   const tooLong = source?.duration != null && source.duration > limit + 0.5;
   const needsModel = tool === 'remove_background' && status !== null && !modelReady;
+  const unavailableOutput = tool === 'remove_background' && background === 'transparent' && status?.transparent_video === false;
   const active = useMemo(() => jobs.find((job) => job.id === activeId) ?? null, [jobs, activeId]);
   const others = jobs.filter((job) => job.id !== activeId);
 
@@ -196,7 +200,7 @@ export function VideoToolsView({
     if (tool === 'stabilize') return { strength };
     if (tool === 'slow_motion') return { factor, smooth, keep_audio: keepAudio };
     if (tool === 'resize') return { aspect, fit };
-    return { background };
+    return background === 'solid' ? { background, colour } : { background };
   }
 
   async function start() {
@@ -339,7 +343,7 @@ export function VideoToolsView({
             </button>
           ) : (
             <div className="space-y-2">
-              <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-black">
+              <div data-true-color className="overflow-hidden rounded-2xl border border-white/[0.08] bg-black">
                 <video
                   src={source.url}
                   controls
@@ -347,7 +351,7 @@ export function VideoToolsView({
                   className="mx-auto max-h-[420px] w-full object-contain"
                   onLoadedMetadata={(event) => {
                     const duration = event.currentTarget.duration;
-                    setSource((current) => (current ? { ...current, duration: Number.isFinite(duration) ? duration : null } : current));
+                    setSource((current) => (current?.url === source.url ? { ...current, duration: Number.isFinite(duration) ? duration : null } : current));
                   }}
                 />
               </div>
@@ -443,9 +447,17 @@ export function VideoToolsView({
                   },
                   { value: 'green', label: 'Green screen', hint: 'Key it out in any editor.' },
                   { value: 'white', label: 'White' },
+                  { value: 'solid', label: 'Custom colour', hint: 'Use your own solid background in the MP4.' },
                   { value: 'blur', label: 'Blurred', hint: 'Portrait-style background.' },
                 ]}
               />
+              {background === 'solid' ? (
+                <label className="flex items-center gap-3 text-xs text-zinc-300">
+                  <input type="color" aria-label="Replacement background colour" value={colour} onChange={(event) => setColour(event.target.value)} />
+                  Background colour <span className="font-mono">{colour.toUpperCase()}</span>
+                </label>
+              ) : null}
+              {unavailableOutput ? <p className="text-xs text-amber-200">Choose a non-transparent background on this computer.</p> : null}
               <p className="text-[11px] leading-relaxed text-zinc-500">Works best on one person or object that stands out from the background.</p>
               {needsModel ? (
                 <div className="rounded-xl border border-amber-300/30 bg-amber-400/10 p-3 text-xs text-amber-100">
@@ -472,7 +484,7 @@ export function VideoToolsView({
           ) : null}
           <button
             type="button"
-            disabled={!source || tooLong || needsModel || upload !== null}
+            disabled={!source || tooLong || needsModel || (tool === 'remove_background' && !status) || unavailableOutput || upload !== null}
             onClick={() => void start()}
             className="studio-cta inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-[13px] font-semibold text-canvas hover:bg-zinc-200 disabled:opacity-50"
           >
@@ -520,7 +532,7 @@ export function VideoToolsView({
           {active.status === 'done' && active.output ? (
             <div className="space-y-3">
               <div
-                data-true-color={active.output.media_type === 'video/webm' ? true : undefined}
+                data-true-color
                 className="overflow-hidden rounded-2xl border border-white/[0.08]"
                 style={{ background: active.output.media_type === 'video/webm' ? CHECKER : '#000' }}
               >
