@@ -483,6 +483,7 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'ollama_scoring': bool(ol.get('available') and ol.get('models')),
                 'speaker_diarization': bool(pyannote_active or diarization_active),
                 'face_reframe': bool((cv.get('available') or insight_active) and ff.get('available')),
+                'source_framing_revision_v1': bool(cv.get('available') and ff.get('available') and fp.get('available') and ff.get('libass')),
                 'active_speaker_reframe': bool((insight_active or cv.get('available')) and ff.get('available')),
                 'reframe_modes': ['auto', 'manual', 'split'] if (cv.get('available') or insight_active) else ['manual', 'split'],
                 'audio_cleanup': bool(ff.get('available') and ff.get('afftdn') and ff.get('loudnorm')),

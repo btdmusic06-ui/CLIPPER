@@ -146,6 +146,7 @@ export interface Capabilities {
     ollama_scoring: boolean;
     speaker_diarization: boolean;
     face_reframe: boolean;
+    source_framing_revision_v1?: boolean;
     active_speaker_reframe: boolean;
     reframe_modes: string[];
     audio_cleanup: boolean;

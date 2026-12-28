@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from clipper.caption_policy import CaptionMode, inspect_source, policy_fields
 from clipper.branding import Brand, branded_captions, ffmpeg_export_args, logo_overlay_geom, resolve_logo_asset, remap_text_overlays, words_to_segments
 from clipper.caption_cues import CaptionCue, MAX_CAPTION_CUES, validated_cues, map_caption_cues, clip_caption_cues, normalize_caption_text
-from clipper.vision import ReframeOptions, build_reframe_filter, analyze_video_tracking
+from clipper.vision import ReframeOptions, build_reframe_filter, analyze_video_tracking, distinct_pair, tracking_window
 from clipper.audio_ops import AudioOptions, detect_silence_intervals, compute_keep_segments, build_audio_filter, apply_source_audio
 from clipper import media_env, watermark, editor_media
 
@@ -70,6 +70,8 @@ def prepare(original, e):
         and e.end - e.start >= 0.5
     ) or e.ratio not in RATIOS:
         raise HTTPException(422, 'Invalid trim or ratio')
+    if e.reframe and e.reframe.require_detected and e.end - e.start > 120:
+        raise HTTPException(422, 'Select a source segment no longer than two minutes for tracked framing.')
     if e.words and len(e.words) != len(original['words']):
         raise HTTPException(422, 'Caption count must match original')
     # A revision keeps the full source-clock draft, including words outside the
@@ -102,7 +104,7 @@ def prepare(original, e):
     if e.encoder:
         spec['requested_encoder'] = e.encoder
     if e.reframe is not None:
-        spec['reframe'] = e.reframe.model_dump()
+        spec['reframe'] = e.reframe.model_dump(exclude=set() if e.reframe.require_detected else {'require_detected'})
     if e.audio is not None:
         audio = e.audio.model_dump()
         window_start = audio['source_start'] if audio['source_start'] is not None else original['start']
@@ -126,7 +128,7 @@ def prepare(original, e):
                 audio['source_start'], audio['source_end'] = window_start, window_end
         spec['audio'] = audio
     if original.get('tracking'):
-        spec['tracking'] = original['tracking']
+        spec['tracking'] = tracking_window(original['tracking'], e.start - original['start'], e.end - original['start'])
     spec['transition'] = e.transition
     spec['broll_asset'] = e.broll_asset
     spec['broll_start'] = e.broll_start
@@ -146,11 +148,18 @@ def _resolve_reframe(source, clip, w, h):
     probe = media_env.probe_media(source)
     sw = int(probe.get('width') or (tracking.get('source_width') if tracking else 0) or 0)
     sh = int(probe.get('height') or (tracking.get('source_height') if tracking else 0) or 0)
-    if opts.mode == 'auto' and not tracking and sw and sh and media_env.capabilities()['opencv']['available']:
+    needs_new_pair = opts.require_detected and opts.mode == 'split' and not any(distinct_pair(k) for k in (tracking or {}).get('keyframes', ()))
+    if opts.mode in ('auto', 'split') and (not tracking or not tracking.get('samples') or needs_new_pair) and sw and sh and media_env.capabilities()['opencv']['available']:
         try:
             tracking = analyze_video_tracking(source, clip['start'], clip['end'], target_ratio=clip['ratio'])
         except Exception:
             tracking = None
+    if opts.require_detected:
+        kfs = (tracking or {}).get('keyframes', ())
+        if opts.mode == 'split' and not any(distinct_pair(k) for k in kfs):
+            raise HTTPException(422, 'Two distinct faces were not found together. Use a single-face take or manual framing.')
+        if opts.mode == 'auto' and not (any(k.get('face_detected') for k in kfs) and (tracking or {}).get('samples') and sw and sh):
+            raise HTTPException(422, 'No face was found in this source segment. Use manual framing instead.')
     frag, is_split = build_reframe_filter(sw, sh, w, h, opts, tracking)
     return (None, frag) if is_split else (frag, None)
 

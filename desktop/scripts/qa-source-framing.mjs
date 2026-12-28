@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import {framingRequest,makeFramingTake} from '../src/renderer/src/workspace/framingTake.mjs';
+const pid='synthetic', rev='a'.repeat(32), account={creative_owner_id:'fixture-owner'};
+const session={pid,index:1,account,source:{start:10,end:20},aligned:true,features:{source_framing_revision_v1:true}};
+const clip={kind:'video',asset:'source',in:2,span:3}, original=JSON.stringify(clip);
+const download='/projects/'+pid+'/edits/'+rev+'/download';
+let calls=0;
+const api={getSession:async()=>({authenticated:true,account}),saveEdit:async(id,i,body,timeline)=>{
+  calls++; assert.equal(id,pid); assert.equal(i,1); assert.equal(timeline,false);
+  assert.deepEqual(body,{start:12,end:15,ratio:'9:16',resolution:'1080p',caption_mode:'source',encoder:'libx264',reframe:{mode:'split',require_detected:true}});
+  return {revision:rev,download};
+}};
+assert.deepEqual(await makeFramingTake(api,session,clip,'split'),{revision:rev,download,duration:3});
+assert.equal(calls,1); assert.equal(JSON.stringify(clip),original);
+assert.throws(()=>framingRequest({...session,aligned:false},clip,'auto'));
+assert.throws(()=>framingRequest(session,{...clip,asset:'stock'},'split'));
+assert.throws(()=>framingRequest(session,{...clip,span:.2},'auto'));
+await assert.rejects(makeFramingTake({...api,getSession:async()=>({authenticated:false})},session,clip,'auto'));
+assert.equal(calls,1);
+await assert.rejects(makeFramingTake({...api,saveEdit:async()=>({revision:rev,download:'https://elsewhere.invalid/file'})},session,clip,'auto'));
+console.log('PASS source-framing: original-source clock, account gate, revision URL, unsupported media and unchanged draft');

@@ -4,6 +4,7 @@ import { makeCaptions, inspectVideo, revisionAsset, prepareRevisionRestore } fro
 import { storeRevisionDraft } from './drafts';
 import { nativeParts, checkRevision, checkDirectExport, verifyDirectCapture, renderRevision, prepareLocalDownloadBlob } from './revision';
 import * as api from '../lib/api';
+import { makeFramingTake } from './framingTake.mjs';
 import {
   uid,
   templates,
@@ -663,6 +664,28 @@ export function useStudioState(narrow, session, host) {
       captionBusy(false);
     }
   }
+  const sourceFrameLock = useRef(false);
+  const [framingPending, setFramingPending] = useState(false);
+  async function saveFramingTake(c, mode) {
+    if (sourceFrameLock.current) return;
+    sourceFrameLock.current = true;
+    setFramingPending(true);
+    try {
+      const result = await makeFramingTake(api, session, c, mode);
+      if (!active.current) return;
+      const asset = revisionAsset(session.pid, result);
+      asset.sourceFraming = true;
+      asset.name = (mode === 'split' ? 'Two-person split' : 'Speaker focus') + ' · ' + asset.name;
+      setAssets(old => ({...old, [asset.id]:asset}));
+      dialog({type:'asset', id:asset.id});
+      toast('Portrait revision saved. Your timeline is unchanged.');
+    } catch (e) {
+      if (active.current) toast(e.message || 'Framing failed. Your timeline is unchanged.');
+    } finally {
+      sourceFrameLock.current = false;
+      if (active.current) setFramingPending(false);
+    }
+  }
   function manualCaption() {
     const at = Math.min(timeRef.current, Math.max(0, total - 0.25));
     const capStyle = project.captions?.style || 'Subtitle Classic';
@@ -1127,6 +1150,8 @@ export function useStudioState(narrow, session, host) {
     host,
     ...draft,
     manualCaption,
+    saveFramingTake,
+    framingPending,
     busyCaptions,
     exportError,
     completed,
