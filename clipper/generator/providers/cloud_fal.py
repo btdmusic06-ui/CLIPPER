@@ -1,74 +1,116 @@
-"""Optional paid cloud adapters. Keys come only from the environment; never required for the free tier."""
+"""Optional Fal cloud adapter.
+
+The key is read from `FAL_KEY` or `FAL_API_KEY`. With neither set, the provider
+reports unavailable and makes no network call.
+"""
 from __future__ import annotations
 
+import json
 import os
+import urllib.error
+import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
-from clipper.generator.providers.base import ImageProvider, VideoProvider
-from clipper.generator.providers.local_rig import LocalRigImageProvider, LocalRigVideoProvider
+from clipper.generator.providers.base import (
+    ImageProvider,
+    ProviderError,
+    ProviderStatus,
+    ProviderUnavailable,
+    VideoProvider,
+)
 
-_CLOUD_ENV = {
-    'fal': 'FAL_KEY',
-    'replicate': 'REPLICATE_API_TOKEN',
-    'kling': 'KLING_API_KEY',
-    'veo': 'GOOGLE_API_KEY',
-    'runway': 'RUNWAY_API_KEY',
-}
+HttpResult = tuple[int, bytes]
+Transport = Callable[[str, str, dict[str, str], bytes | None], HttpResult]
 
-
-def cloud_status() -> dict[str, Any]:
-    providers = {}
-    for name, env_name in _CLOUD_ENV.items():
-        providers[name] = {'configured': bool(os.environ.get(env_name, '').strip()), 'env': env_name, 'paid': True}
-    return providers
+DEFAULT_IMAGE_MODEL = 'fal-ai/flux/schnell'
+DEFAULT_VIDEO_MODEL = 'fal-ai/wan/v2.1/image-to-video'
 
 
-class CloudImageProvider(ImageProvider):
-    paid = True
+def fal_api_key() -> str:
+    return (os.environ.get('FAL_KEY') or os.environ.get('FAL_API_KEY') or '').strip()
 
-    def __init__(self, vendor: str = 'fal') -> None:
-        self.vendor = vendor if vendor in _CLOUD_ENV else 'fal'
-        self.name = f'cloud_{self.vendor}'
-        self._fallback = LocalRigImageProvider()
 
-    def available(self) -> dict[str, Any]:
-        env_name = _CLOUD_ENV[self.vendor]
-        configured = bool(os.environ.get(env_name, '').strip())
-        return {'available': configured, 'paid': True, 'provider': self.name, 'env': env_name}
+def _urllib_transport(method: str, url: str, headers: dict[str, str], body: bytes | None) -> HttpResult:
+    request = urllib.request.Request(url, data=body, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read()
 
-    def generate_keyframe(self, prompt: str, dest: Path, *, shot: dict[str, Any], preset: dict[str, Any], seed: int = 0) -> dict[str, Any]:
-        if not self.available()['available']:
-            result = self._fallback.generate_keyframe(prompt, dest, shot=shot, preset=preset, seed=seed)
-            result['fallback_from'] = self.name
-            result['reason'] = f'{_CLOUD_ENV[self.vendor]} is not set; stayed on the $0 local tier'
-            return result
-        # Paid path is intentionally opt-in. Without a completed vendor call we still refuse to invent pixels.
-        raise RuntimeError(
-            f'{self.name} is configured but this build keeps cloud image calls behind an explicit provider_mode. '
-            'Use provider_mode=local_rig or provider_mode=local_comfy for the free tier.'
+
+class FalProvider(ImageProvider, VideoProvider):
+    name = 'cloud_fal'
+
+    def __init__(self, api_key: str | None = None, transport: Transport | None = None):
+        self.api_key = fal_api_key() if api_key is None else api_key.strip()
+        self.transport = transport or _urllib_transport
+        self.image_model = os.environ.get('FAL_IMAGE_MODEL', DEFAULT_IMAGE_MODEL)
+        self.video_model = os.environ.get('FAL_VIDEO_MODEL', DEFAULT_VIDEO_MODEL)
+
+    def status(self) -> ProviderStatus:
+        if not self.api_key:
+            return ProviderStatus(self.name, False, 'FAL_KEY is not set.', 'cloud', {'configured': False})
+        return ProviderStatus(self.name, True, 'Fal key is configured.', 'cloud', {'configured': True})
+
+    def _require(self) -> None:
+        if not self.api_key:
+            raise ProviderUnavailable('FAL_KEY is not set. The free local tier does not need Fal.')
+
+    def _post(self, model: str, payload: dict[str, Any]) -> dict[str, Any]:
+        self._require()
+        status, body = self.transport(
+            'POST',
+            f'https://fal.run/{model}',
+            {
+                'Authorization': f'Key {self.api_key}',
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+            },
+            json.dumps(payload).encode(),
         )
+        if status >= 400:
+            text = body.decode('utf-8', 'replace').replace(self.api_key, '[redacted]')
+            raise ProviderError(f'Fal request failed ({status}): {text[:300]}')
+        return json.loads(body.decode())
 
+    def _download(self, url: str, dest: Path) -> Path:
+        # The CDN link is already signed. Do not attach the Fal key to another host.
+        status, body = self.transport('GET', url, {}, None)
+        if status != 200:
+            raise ProviderError(f'Fal download failed ({status})')
+        dest.write_bytes(body)
+        return dest
 
-class CloudVideoProvider(VideoProvider):
-    paid = True
+    def generate_keyframe(self, prompt: str, out_path: str | Path, *, negative_prompt: str = '', width: int = 1080, height: int = 1920, seed: int = 0, metadata: dict[str, Any] | None = None) -> Path:
+        del metadata
+        data = self._post(self.image_model, {
+            'prompt': prompt,
+            'negative_prompt': negative_prompt,
+            'image_size': {'width': width, 'height': height},
+            'num_images': 1,
+            'seed': seed,
+        })
+        images = data.get('images') or []
+        if not images or not images[0].get('url'):
+            raise ProviderError('Fal image response did not include a file URL')
+        dest = Path(out_path)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        return self._download(images[0]['url'], dest)
 
-    def __init__(self, vendor: str = 'fal') -> None:
-        self.vendor = vendor if vendor in _CLOUD_ENV else 'fal'
-        self.name = f'cloud_{self.vendor}'
-        self._fallback = LocalRigVideoProvider()
-
-    def available(self) -> dict[str, Any]:
-        env_name = _CLOUD_ENV[self.vendor]
-        configured = bool(os.environ.get(env_name, '').strip())
-        return {'available': configured, 'paid': True, 'provider': self.name, 'env': env_name}
-
-    def animate_shot(self, keyframe: Path, dest: Path, *, shot: dict[str, Any], duration_s: float, preset: dict[str, Any]) -> dict[str, Any]:
-        if not self.available()['available']:
-            result = self._fallback.animate_shot(keyframe, dest, shot=shot, duration_s=duration_s, preset=preset)
-            result['fallback_from'] = self.name
-            result['reason'] = f'{_CLOUD_ENV[self.vendor]} is not set; stayed on the $0 local tier'
-            return result
-        raise RuntimeError(
-            f'{self.name} is configured but cloud I2V is opt-in. Use provider_mode=local_rig for CPU generation.'
-        )
+    def animate(self, keyframe: str | Path, out_path: str | Path, *, duration_s: float, motion: str = '', prompt: str = '', seed: int = 0, metadata: dict[str, Any] | None = None) -> Path:
+        del metadata
+        data = self._post(self.video_model, {
+            'prompt': ' '.join(part for part in (prompt, motion) if part),
+            'image_url': str(keyframe),
+            'duration': duration_s,
+            'seed': seed,
+        })
+        video = data.get('video') or {}
+        url = video.get('url') or data.get('url')
+        if not url:
+            raise ProviderError('Fal video response did not include a file URL')
+        dest = Path(out_path)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        return self._download(url, dest)

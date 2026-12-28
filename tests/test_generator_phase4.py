@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 
 from clipper.generator.batch_runner import load_manifest, save_manifest
-from clipper.generator.compositor import make_color_shot
+from clipper.generator.compositor import write_color_clip
 from clipper.generator.youtube_scheduler import DAILY_LIMIT, schedule_short
 
 
@@ -30,7 +30,7 @@ def test_schedule_writes_youtube_url_and_stops_at_six(tmp_path: Path):
     manifest = tmp_path / 'manifest.json'
     concepts = []
     for i in range(1, 8):
-        video = make_color_shot(tmp_path / f'{i}.mp4', '0x88AA66', 1.0)
+        video = write_color_clip(tmp_path / f'{i}.mp4', '0x88AA66', frames=2)
         concepts.append({
             'id': f'{i:02d}',
             'title': f'Short {i}',
@@ -94,7 +94,7 @@ def test_schedule_writes_youtube_url_and_stops_at_six(tmp_path: Path):
 
 def test_missing_youtube_token_does_not_invent_a_url(tmp_path: Path, monkeypatch):
     monkeypatch.delenv('YOUTUBE_ACCESS_TOKEN', raising=False)
-    video = make_color_shot(tmp_path / 'one.mp4', '0x334455', 1.0)
+    video = write_color_clip(tmp_path / 'one.mp4', '0x334455', frames=2)
     publish_at = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
     try:
         schedule_short(

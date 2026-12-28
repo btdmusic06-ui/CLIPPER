@@ -1,12 +1,13 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
-import electronUpdater from 'electron-updater';
-const { autoUpdater } = electronUpdater;
+import { installUpdater } from './updater';
 import { installEffects } from './effects';
+import { installAssistantReview } from './assistantIpc';
+import { translateTexts } from './translator';
 import type { AppInfo, DesktopPrefs } from '@shared/ipc';
 import { registerAppScheme, installAppProtocol } from './protocol';
-import { EngineSupervisor } from './engine';
+import { EngineSupervisor, browserStudioRequested } from './engine';
 import { ensureEngine } from './setupWindow';
 import { initLogging, logger } from './log';
 import { dataRoot, logsDir } from './paths';
@@ -53,7 +54,7 @@ async function main(): Promise<void> {
   nativeTheme.themeSource = 'dark';
   app.setAppUserModelId('app.clipper.desktop');
 
-  installAppProtocol(join(__dirname, '..', 'renderer'));
+  await installAppProtocol(join(__dirname, '..', 'renderer'));
 
   if (app.isPackaged && !(await ensureEngine())) {
     app.quit();
@@ -124,11 +125,18 @@ async function main(): Promise<void> {
     if (!/^https?:\/\//i.test(url)) throw new Error('Only http(s) URLs can be opened');
     await shell.openExternal(url);
   });
+  ipcMain.handle('i18n:translate', async (_event, texts: unknown, target: unknown) => translateTexts(texts, target));
 
   installEffects();
+  installAssistantReview(() => mainWindow);
 
+  let browserOpened = false;
   engine.onStatus((status) => {
     mainWindow?.webContents.send('engine:status', status);
+    if (!browserOpened && browserStudioRequested() && status.state === 'ready' && /^http:\/\/127[.]0[.]0[.]1:[0-9]+$/.test(status.baseUrl)) {
+      browserOpened = true;
+      void shell.openExternal(status.baseUrl + '/local-studio/').catch(error => logger.warn('Local browser could not be opened',error));
+    }
   });
 
   mainWindow = createWindow();
@@ -136,30 +144,7 @@ async function main(): Promise<void> {
     logger.error('engine failed to start', error);
   });
 
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.logger = logger;
-
-  if (app.isPackaged) {
-    autoUpdater.on('error', (error: unknown) => {
-      logger.warn('auto-update check failed', error);
-    });
-    autoUpdater.on('update-available', (updateInfo) => {
-      logger.info('update available', updateInfo.version);
-    });
-    autoUpdater.on('update-downloaded', (updateInfo) => {
-      logger.info('update downloaded; will install on quit', updateInfo.version);
-    });
-    setTimeout(() => {
-      try {
-        void autoUpdater.checkForUpdates().catch((error: unknown) => {
-          logger.warn('auto-update check failed', error);
-        });
-      } catch (error: unknown) {
-        logger.warn('auto-update check failed', error);
-      }
-    }, 10_000);
-  }
+  installUpdater(() => mainWindow);
 
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', () => {

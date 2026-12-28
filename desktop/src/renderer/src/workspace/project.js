@@ -40,6 +40,7 @@ export async function inspectVideo(src, signal, count = 1) {
       duration = el.duration;
     if (!width || !height || !Number.isFinite(duration) || duration < 0.1)
       throw Error('This video has no playable frames.');
+    if (count === 0) return { duration, width, height };
     const canvas = document.createElement('canvas'),
       ctx = canvas.getContext('2d');
     const frames = [];
@@ -71,69 +72,150 @@ export const revisionAsset = (pid, r) => ({
   revisionSpec: r.spec || null,
   remote: true,
 });
-export async function openProject(props, signal, urls) {
+// Bound each stage, including IndexedDB (which does not take a signal).
+// A timed-out or unmounted attempt cannot publish a later result.
+export function boundedOpening(signal, ms, message, work) {
+  signal.throwIfAborted();
+  const controller = new AbortController();
+  let timer, abort;
+  const boundary = new Promise((_, reject) => {
+    abort = () => { controller.abort(); reject(signal.reason || Error('Opening canceled.')); };
+    timer = setTimeout(() => { controller.abort(); reject(Error(message)); }, ms);
+    signal.addEventListener('abort', abort, { once: true });
+    if (signal.aborted) abort();
+  });
+  const task = Promise.resolve().then(() => { controller.signal.throwIfAborted(); return work(controller.signal); });
+  return Promise.race([task, boundary]).finally(() => {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', abort);
+  });
+}
+
+const stage = (signal, ms, message, work) => boundedOpening(signal, ms, message, work);
+const sessionChanged = () => Object.assign(Error('Your Studio session changed. Sign in again before opening this draft.'), { code: 'SESSION_CHANGED' });
+const assertOwner = (session, account) => {
+  const owner = session?.account?.creative_owner_id;
+  if (!session?.authenticated || !/^[a-f0-9]{64}$/.test(owner || '') || owner !== account?.creative_owner_id) throw sessionChanged();
+  return owner;
+};
+// Verify an identity on each side of the private requests. A network
+// failure or deadline is also an unverified identity, not permission to
+// retain an old title or draft in the opening panel.
+async function verifyOpeningOwner(signal, account) {
+  try {
+    const current = await stage(signal, 6000, 'Cannot verify the current account.', s => api.getSession(s));
+    signal.throwIfAborted();
+    return assertOwner(current, account);
+  } catch {
+    signal.throwIfAborted();
+    throw sessionChanged();
+  }
+}
+const durationForOpening = p => {
+  const total = p.clips.reduce((n, c) => n + length(c), 0);
+  return total || Math.max(0, ...p.layers.map(finish));
+};
+export async function openProject(props, signal, urls, onOpening = () => {}) {
   const { projectId: pid, index, caps, account } = props;
   if (!safeId(pid) || !Number.isInteger(index) || index < 1) throw Error('Unknown project or clip.');
-  const [project, clips, session, engine] = await Promise.all([
-    api.getProject(pid, signal),
-    api.getClips(pid, signal),
-    api.getSession(),
-    api.getCapabilities().catch(() => caps),
-  ]);
+  const owner = await verifyOpeningOwner(signal, account);
+  const [project, clips] = await stage(signal, 10000, 'Could not load clip details. Check the local engine and retry.', s => Promise.all([
+    api.getProject(pid, s), api.getClips(pid, s),
+  ]));
+  await verifyOpeningOwner(signal, account);
   signal.throwIfAborted();
-  // Another tab can switch the signed-in user while Studio is still open.
-  // Use only the server's stable account identifier, even on team projects.
-  const owner = session.account?.creative_owner_id;
-  if (!session.authenticated || owner !== account?.creative_owner_id || project.id !== pid) {
-    throw Error('Your Studio session changed. Refresh Studio before opening this draft.');
-  }
+  if (project?.id !== pid) throw Error('This project is not available. Return to clips.');
   const source = clips[index - 1];
-  if (
-    !source ||
-    !Number.isFinite(source.start) ||
-    !Number.isFinite(source.end) ||
-    source.start < 0 ||
-    source.end <= source.start
-  ) {
+  if (!source || !Number.isFinite(source.start) || !Number.isFinite(source.end) || source.start < 0 || source.end <= source.start)
     throw Error('This clip is not available. Return to clips to select another one.');
-  }
   const sourceDuration = source.end - source.start;
-  const key = /^[a-f0-9]{64}$/.test(owner) ? JSON.stringify([owner, pid, index, source.start, source.end]) : null;
-  const features = engine?.features || {};
+  const key = JSON.stringify([owner, pid, index, source.start, source.end]);
   const original = '/projects/' + pid + '/clips/' + index + '/download';
   const clean = '/projects/' + pid + '/clips/' + index + '/caption-preview';
   const name = source.title?.trim() || project.title?.trim() || 'Clip ' + index;
-  const data = await Promise.all([
-    api.getRevisions(pid, signal).catch(() => []),
-    features.timeline_media ? api.listEditorAssets(pid, signal).catch(() => []) : [],
-    readDraft(key),
-    inspectVideo(original, signal).catch(() => null),
-    api.listClipDubs(pid, index).catch(() => []),
+  let opening = { name, seconds: sourceDuration, phase: 'Loading your draft and media' };
+  const publish = change => { signal.throwIfAborted(); opening = { ...opening, ...change }; onOpening(opening); };
+  publish({});
+  // Source metadata is sufficient for the timeline clock and aspect. Seeking
+  // a thumbnail is optional and now happens after the editor has mounted.
+  const sourceMeta = url => stage(signal, 12000, 'Could not read the video metadata. Check your local engine and retry.', s => inspectVideo(url, s, 0));
+  const previewTask = sourceMeta(original).catch(() => null);
+  const optional = (work, ms = 5000) => stage(signal, ms, 'Optional project details timed out.', work).catch(() => []);
+  const priorTask = stage(signal, 9000, 'Could not read the saved draft. It is unchanged. Retry or return to clips.', () => readDraft(key))
+    .then(async prior => {
+      const local = prior?.project;
+      // Do not display private IndexedDB fields if the account changed while
+      // its draft/files were loading.
+      if (local) await verifyOpeningOwner(signal, account);
+      const seconds = local && durationForOpening(local);
+      publish({ draft: local ? { name: local.name || name, segments: local.clips.map(c => length(c)), layers: local.layers.length, seconds } : null,
+        phase: 'Checking the original video' });
+      return prior;
+    });
+  const engineTask = caps ? Promise.resolve(caps) : stage(signal, 5000, 'Local engine features timed out.', s => api.getCapabilities(false, s)).catch(() => null);
+  const [revisions, prior, engine, dubs] = await Promise.all([
+    optional(s => api.getRevisions(pid, s)), priorTask, engineTask, optional(s => api.listClipDubs(pid, index, s)),
   ]);
   signal.throwIfAborted();
-  const [revisions, imports, prior, preview, dubs] = data;
-  let src = original,
-    metadata = preview;
+  if (props.restoreRevision && !revisions.some(r => r.revision === props.restoreRevision && Number(r.spec?.index) === index))
+    throw Error('Could not load the requested saved revision. Your draft is unchanged. Retry or return to clips.');
+  const features = engine?.features || {};
+  const importsTask = features.timeline_media || prior?.project
+    ? optional(s => api.listEditorAssets(pid, s)) : Promise.resolve([]);
   const local = prior?.project;
-  // Older exports may contain cuts or hard subtitles. Align the editable source
-  // and transcript before offering automatic cues, never scale the text to fit.
-  const needsClean =
-    !preview ||
-    Math.abs(preview.duration - sourceDuration) > 0.23 ||
-    (source.words?.length > 0 && source.caption_mode !== 'source');
-  const wantClean = local ? prior.clean : needsClean;
-  if (wantClean && (features.manual_caption_cues || prior?.clean)) {
+  const skip = new AbortController();
+  const cleanSignal = AbortSignal.any([signal, skip.signal]);
+  const prepareClean = async () => {
     try {
-      const prepared = await api.prepareCaptionPreview(pid, index, signal);
+      const prepared = await stage(cleanSignal, 25000, 'Clean preview preparation took too long.', s => api.prepareCaptionPreview(pid, index, s));
       if (prepared.download !== clean) throw Error('Unexpected preview path');
-      metadata = await inspectVideo(clean, signal);
+      return { metadata: await stage(cleanSignal, 10000, 'Could not read the clean editing source.', s => inspectVideo(clean, s, 0)) };
+    } catch (error) { return { error }; }
+  };
+  const cleanSupported = features.manual_caption_cues || prior?.clean;
+  // When the saved draft or subtitle policy already demands clean media,
+  // begin preparation while the original media metadata request runs.
+  const captionsNeedClean = source.words?.length > 0 && source.caption_mode !== 'source';
+  let cleanTask = cleanSupported && (local ? prior.clean : captionsNeedClean) ? prepareClean() : null;
+  const preview = await previewTask;
+  signal.throwIfAborted();
+  let src = original, metadata = preview;
+  // Do not change the source clock under a saved draft. For new clips only,
+  // users may explicitly choose the verified original export instead of
+  // waiting on optional clean-source processing.
+  const needsClean = !preview || Math.abs(preview.duration - sourceDuration) > 0.23 || captionsNeedClean;
+  const wantClean = local ? prior.clean : needsClean;
+  if (wantClean && !cleanSupported)
+    throw Error('The local engine could not verify a clean editing source. Reconnect to a supported engine and retry, or return to clips to use your original export. Your saved work is unchanged.');
+  if (wantClean && cleanSupported) {
+    const canUseOriginal = !!preview && !local && !props.restoreRevision;
+    publish({ phase: 'Preparing the clean editing source', canUseOriginal,
+      useOriginal: canUseOriginal ? () => skip.abort() : undefined });
+    const result = await (cleanTask || prepareClean());
+    signal.throwIfAborted();
+    if (result.metadata && !skip.signal.aborted) {
+      // The clean proxy is the editable source clock, not a generic preview.
+      // Never restore trim offsets or captions against a different length.
+      if (Math.abs(result.metadata.duration - sourceDuration) > 0.23)
+        throw Error('The clean editing source length does not match the clip. Your saved work is unchanged. Retry or return to clips.');
+      metadata = result.metadata;
       src = clean;
-    } catch {
-      if (prior?.clean) throw Error('The saved draft needs the clean source. Retry when the engine is ready.');
+    } else if (skip.signal.aborted && canUseOriginal) {
+      // A deliberate, verified original-export choice keeps baked captions
+      // and does not seed the source transcript onto a different clock.
+      metadata = preview;
+    } else {
+      if (prior?.clean) throw Error('The saved draft needs its original clean source. Your draft is unchanged. Retry when the engine is ready.');
+      if (props.restoreRevision) throw Error('The requested revision needs the verified clean source. Your revision is unchanged. Retry or return to clips.');
+      if (!preview) throw Error('Unable to load the clip. Retry or return to clips. Your saved work is unchanged.');
+      throw Error('The clean editing source could not be prepared. Retry, or choose Edit original export instead while it is being prepared. Your clip is unchanged.');
     }
   }
   signal.throwIfAborted();
-  if (!metadata) throw Error('Unable to load the clip. Retry or return to clips.');
+  if (!metadata) throw Error('Unable to load the clip. Retry or return to clips. Your saved work is unchanged.');
+  publish({ phase: 'Restoring the editor timeline', canUseOriginal: false, useOriginal: undefined });
+  const imports = await importsTask;
+  signal.throwIfAborted();
   const aligned = Math.abs(metadata.duration - sourceDuration) <= 0.23;
   const main = { id: 'source', name, kind: 'video', src, custom: true, remote: true, ...metadata };
   if (aligned) main.duration = sourceDuration;
@@ -163,6 +245,7 @@ export async function openProject(props, signal, urls) {
     assets[a.id] = a;
   }
   for (const d of dubs) if (/^[a-f0-9]{32}$/.test(d.id)) assets['dub-'+d.id] = { id: 'dub-'+d.id, kind: 'video', custom:true, remote:true, name: 'Dubbed ' + String(d.target_language).toUpperCase(), src: api.dubDownloadUrl(pid,d.id), duration: 0 };
+  signal.throwIfAborted();
   Object.assign(assets, stock, attachLocal(prior?.files || [], urls));
   const ratio = ratios.reduce((a, b) =>
     Math.abs(aspect(a) - main.width / main.height) < Math.abs(aspect(b) - main.width / main.height) ? a : b,
@@ -200,9 +283,13 @@ export async function openProject(props, signal, urls) {
   if (local) {
     for (const id of new Set([...local.clips, ...local.layers].map((c) => c.asset).filter(Boolean))) {
       const a = assets[id];
-      if (a.kind === 'video' && !a.duration) Object.assign(a, await inspectVideo(a.src, signal));
+      if (a.kind === 'video' && !a.duration) Object.assign(a, await sourceMeta(a.src));
     }
   }
+  // Recheck identity after source preparation; a logout/account switch may
+  // have happened while the engine was rendering the proxy.
+  await verifyOpeningOwner(signal, account);
+  signal.throwIfAborted();
   return {
     pid,
     index,
@@ -210,6 +297,7 @@ export async function openProject(props, signal, urls) {
     clips,
     features,
     dubbingReady: engine?.wave_b?.ai_video_dubbing === 'ready',
+    dubLanguages: engine?.tts?.languages || null,
     source,
     assets,
     initial,

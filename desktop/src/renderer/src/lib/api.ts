@@ -202,13 +202,13 @@ export async function getHealth(): Promise<Record<string, unknown>> {
 let capabilitiesCache: Capabilities | null = null;
 let capabilitiesInFlight: Promise<Capabilities> | null = null;
 
-export async function getCapabilities(refresh = false): Promise<Capabilities> {
+export async function getCapabilities(refresh = false, signal?: AbortSignal): Promise<Capabilities> {
   if (!refresh && capabilitiesCache) return capabilitiesCache;
-  if (!refresh && capabilitiesInFlight) return capabilitiesInFlight;
+  if (!signal && !refresh && capabilitiesInFlight) return capabilitiesInFlight;
   // The hosted GPU bridge only advertises features. Local engine details are optional on the wire.
   const load = request<Partial<Omit<Capabilities, 'features'>> & {
     features?: Partial<Capabilities['features']>;
-  }>(`/api/capabilities${refresh ? '?refresh=1' : ''}`).then((raw) => {
+  }>(`/api/capabilities${refresh ? '?refresh=1' : ''}`, { signal }).then((raw) => {
     const caps: Capabilities = {
       ...raw,
       ffmpeg: raw.ffmpeg ?? {},
@@ -236,7 +236,7 @@ export async function getCapabilities(refresh = false): Promise<Capabilities> {
     capabilitiesCache = caps;
     return caps;
   });
-  if (refresh) return load;
+  if (refresh || signal) return load;
   capabilitiesInFlight = load;
   try {
     return await load;
@@ -245,8 +245,8 @@ export async function getCapabilities(refresh = false): Promise<Capabilities> {
   }
 }
 
-export async function getSession(): Promise<SessionState> {
-  return request('/auth/session');
+export async function getSession(signal?: AbortSignal): Promise<SessionState> {
+  return request('/auth/session', { signal });
 }
 
 export async function login(email: string, password: string): Promise<Account> {
@@ -630,8 +630,8 @@ export async function dubClip(
   return jsonRequest(`/projects/${projectId}/clips/${index}/dub`, 'POST', body);
 }
 
-export async function listClipDubs(projectId: string, index: number): Promise<DubItem[]> {
-  const res = await request<{ dubs: DubItem[] }>(`/projects/${projectId}/clips/${index}/dubs`);
+export async function listClipDubs(projectId: string, index: number, signal?: AbortSignal): Promise<DubItem[]> {
+  const res = await request<{ dubs: DubItem[] }>(`/projects/${projectId}/clips/${index}/dubs`, { signal });
   return res.dubs || [];
 }
 
@@ -664,9 +664,21 @@ export async function applyGalleryTemplate(itemId: string): Promise<Record<strin
   return request(`/api/gallery/${encodeURIComponent(itemId)}/apply-template`, { method: 'POST' });
 }
 
-/** Have the local AI model write a hook and script for a faceless video from a plain description. */
-export async function startScriptDraft(description: string, seconds?: number): Promise<ScriptDraft> {
-  return jsonRequest('/api/faceless/script-drafts', 'POST', { description, ...(seconds ? { seconds } : {}) });
+/** Write or improve a coherent scene-by-scene storyline for a faceless video. */
+export async function startScriptDraft(
+  description: string,
+  seconds?: number,
+  options?: { style?: string; tone?: string; language?: string; mode?: 'generate' | 'rewrite'; scene_count?: number },
+): Promise<ScriptDraft> {
+  return jsonRequest('/api/faceless/script-drafts', 'POST', {
+    description,
+    ...(options?.scene_count ? { scene_count: options.scene_count } : {}),
+    ...(seconds ? { seconds } : {}),
+    ...(options?.style ? { style: options.style } : {}),
+    ...(options?.tone ? { tone: options.tone } : {}),
+    ...(options?.language ? { language: options.language } : {}),
+    ...(options?.mode ? { mode: options.mode } : {}),
+  });
 }
 
 export async function getScriptDraft(id: string): Promise<ScriptDraft> {
@@ -872,9 +884,11 @@ export async function createFacelessJob(payload: {
   highlight_color?: string;
   aspect_ratio: '9:16' | '16:9' | '1:1';
   ambient_music: boolean;
-  visual_mode?: 'ai_scenes' | 'ai_motion';
+  visual_mode?: 'ai_scenes' | 'ai_motion' | 'owned_stills';
   engine?: RenderEngineId;
   template?: string;
+  scene_visuals?: string[];
+  visual_anchor?: string;
 }): Promise<FacelessJob> {
   return jsonRequest('/api/faceless/jobs', 'POST', payload);
 }

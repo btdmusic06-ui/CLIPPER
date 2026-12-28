@@ -1,6 +1,6 @@
 {
   "name": "clipper-desktop",
-  "version": "1.0.7",
+  "version": "1.0.39",
   "description": "CLIPPER Studio \u2014 local AI video repurposing for Windows",
   "private": true,
   "author": {
@@ -14,10 +14,11 @@
     "dev": "electron-vite dev",
     "dev:web": "vite --config vite.renderer.config.ts --host 127.0.0.1",
     "start": "electron-vite preview",
-    "build": "electron-vite build",
+    "build": "electron-vite build && vite build --config vite.local-browser.config.ts",
+    "build:local-browser": "vite build --config vite.local-browser.config.ts",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
-    "package": "node scripts/prepare-engine.mjs && electron-vite build && electron-builder --win --x64 --publish never",
+    "package": "node scripts/prepare-engine.mjs && electron-vite build && vite build --config vite.local-browser.config.ts && electron-builder --win --x64 --publish never",
     "predev": "node scripts/sync-workspace-assets.mjs",
     "predev:web": "node scripts/sync-workspace-assets.mjs",
     "prebuild": "node scripts/sync-workspace-assets.mjs",
@@ -28,7 +29,6 @@
     "electron-updater": "^6.6.2"
   },
   "devDependencies": {
-    "@fix-webm-duration/fix": "^1.0.1",
     "@tailwindcss/vite": "^4.1.11",
     "@types/node": "^24.0.0",
     "@types/react": "^19.1.8",
@@ -44,6 +44,7 @@
     "typescript": "^5.8.3",
     "vite": "^7.0.0",
     "vitest": "^3.2.4",
-    "zod": "^3.25.67"
+    "zod": "^3.25.67",
+    "@fix-webm-duration/fix": "^1.0.1"
   }
 }

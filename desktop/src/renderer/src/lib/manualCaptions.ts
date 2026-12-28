@@ -10,7 +10,7 @@ export function validateCaptionCues(cues: readonly CaptionSegmentItem[], bounds:
   if (cues.length > MAX_CAPTION_CUES) return 'Use at most 500 captions per clip.';
   for (const [index, cue] of cues.entries()) {
     const label = `Caption ${index + 1}`;
-    if (!normalizeCaptionText(cue.text)) return `${label}: enter some text or delete this caption.`;
+    if (!cue.text.trim()) return `${label}: enter some text or delete this caption.`;
     if (cue.text.trim().length > MAX_CAPTION_TEXT) return `${label}: use 300 characters or fewer.`;
     if (!Number.isFinite(cue.start) || !Number.isFinite(cue.end)
       || cue.start < bounds.start || cue.end > bounds.end
@@ -25,33 +25,8 @@ export function validateCaptionCues(cues: readonly CaptionSegmentItem[], bounds:
   return '';
 }
 
-// Mirror the engine's readable plain-text normalization so stored cue verification is exact.
-function normalizeCaptionText(value: string): string {
-  return value.replace(/\r\n|\r|\u2028|\u2029/g, '\n')
-    .replace(/[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]/g, ' ')
-    .split('\n').map((line) => line.trim()).filter(Boolean).join('\n');
-}
-
 export function canonicalCaptionCues(cues: readonly CaptionSegmentItem[]): CaptionSegmentItem[] {
-  return cues.map(({ start, end, text }) => ({ start, end, text: normalizeCaptionText(text) })).sort((a, b) => a.start - b.start);
-}
-
-function canonical(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, canonical(item)]));
-  }
-  return value;
-}
-
-/**** Track exact current render request without importing the newer desktop timeline. ****/
-export function captionRenderFingerprint(projectId: string, clipIndex: number, body: unknown): string {
-  return JSON.stringify(canonical({ projectId, clipIndex, body }));
-}
-
-export function confirmsRenderedCaptionCues(value: unknown, expected: readonly CaptionSegmentItem[], bounds: Window): boolean {
-  const saved = readSavedCaptionCues(value, bounds);
-  return saved !== null && JSON.stringify(saved) === JSON.stringify(canonicalCaptionCues(expected));
+  return cues.map(({ start, end, text }) => ({ start, end, text: text.trim() })).sort((a, b) => a.start - b.start);
 }
 
 export function readSavedCaptionCues(value: unknown, bounds: Window): CaptionSegmentItem[] | null {

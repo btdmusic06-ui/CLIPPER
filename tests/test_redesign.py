@@ -27,53 +27,12 @@ def test_upload_cap_respects_env_override():
             os.environ['CLIPPER_MAX_UPLOAD_MB'] = previous
 
 
-def test_ytdlp_commands_drop_proto_and_prefer_1080p():
-    captured = {}
-
-    def fake_run(cmd, **kwargs):
-        captured['cmd'] = cmd
-        class Result:
-            returncode = 0
-            stdout = json.dumps({
-                'title': 'Demo',
-                'duration': 12,
-                'webpage_url': 'https://example.com/watch',
-                'width': 1280,
-                'height': 720,
-            })
-            stderr = ''
-        return Result()
-
-    with patch('clipper.ingestion.validate_public_url', side_effect=lambda url, resolve_dns=True: url):
-        with patch('clipper.ingestion.subprocess.run', side_effect=fake_run):
-            meta = ingestion.inspect_remote_media('https://example.com/watch')
-    assert meta['title'] == 'Demo'
-    assert '--proto' not in captured['cmd']
-    assert 'https,http' not in captured['cmd']
-
-    download_cmds = []
-
-    def fake_download(cmd, **kwargs):
-        download_cmds.append(cmd)
-        class Result:
-            returncode = 0
-            stdout = ''
-            stderr = ''
-        return Result()
-
-    with tempfile.TemporaryDirectory() as tmp:
-        dest = Path(tmp)
-        media = dest / 'downloaded.mp4'
-        media.write_bytes(b'not-a-real-video')
-        with patch('clipper.ingestion.inspect_remote_media', return_value={'url': 'https://example.com/watch', 'title': 'Demo'}):
-            with patch('clipper.ingestion.subprocess.run', side_effect=fake_download):
-                with patch('clipper.media_env.probe_media', return_value={'available': True, 'valid': True, 'duration': 12, 'width': 1280, 'height': 720}):
-                    ingestion.download_remote_media('https://example.com/watch', dest)
-    cmd = download_cmds[0]
-    assert '--proto' not in cmd
-    assert ingestion.YTDLP_FORMAT in cmd
-    assert 'height<=1080' in ingestion.YTDLP_FORMAT
-    assert 'height<=2160' not in ingestion.YTDLP_FORMAT
+def test_media_inspection_does_not_invoke_an_extractor_or_resolve_known_watch_links():
+    import pytest
+    with patch('clipper.ingestion.subprocess.run', side_effect=AssertionError('extractor must not start')), \
+         patch('clipper.ingestion.socket.getaddrinfo', side_effect=AssertionError('watch link must not resolve')):
+        with pytest.raises(ingestion.MediaPolicyError, match='YouTube'):
+            ingestion.inspect_remote_media('https://youtube.com/watch?v=abc')
 
 
 def _login(client, email):

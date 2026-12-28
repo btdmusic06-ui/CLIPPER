@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { activeCaption, canonicalCaptionCues, captionRenderFingerprint as editFingerprint, confirmsRenderedCaptionCues, nextCaptionCue, readSavedCaptionCues, seedCaptionCues, validateCaptionCues } from './manualCaptions';
+import { activeCaption, canonicalCaptionCues, nextCaptionCue, readSavedCaptionCues, seedCaptionCues, validateCaptionCues } from './manualCaptions';
+import { editFingerprint } from './editState';
 
 const clip = { start: 10, end: 18 };
 describe('manual on-video captions', () => {
@@ -43,15 +44,6 @@ describe('manual on-video captions', () => {
     expect(readSavedCaptionCues(null, clip)).toBeNull();
     expect(readSavedCaptionCues([{ start: '10', end: 12, text: 'bad' }], clip)).toBeNull();
   });
-  it('rejects a render whose stored revision silently drops or changes the manual caption track', () => {
-    const expected = [{ start: 10, end: 12, text: ' First line\r\n\r\nSecond line ' }];
-    expect(confirmsRenderedCaptionCues(undefined, expected, clip)).toBe(false);
-    expect(confirmsRenderedCaptionCues([], expected, clip)).toBe(false);
-    expect(confirmsRenderedCaptionCues([{ start: 10, end: 12, text: 'auto text' }], expected, clip)).toBe(false);
-    expect(confirmsRenderedCaptionCues([{ start: 10, end: 12, text: 'First line\nSecond line' }], expected, clip)).toBe(true);
-    expect(confirmsRenderedCaptionCues([], [], clip)).toBe(true);
-  });
-
   it('distinguishes auto, empty manual and edited cue text in the actual render fingerprint', () => {
     const auto = editFingerprint('project', 1, { body: { words: ['old'] }, assetEpoch: 0 });
     const empty = editFingerprint('project', 1, { body: { words: ['old'], caption_cues: [] }, assetEpoch: 0 });

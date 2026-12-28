@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -17,12 +18,12 @@ from clipper.generator.jobs import (
     public_job,
     update_job,
 )
-from clipper.generator.pipeline import generate_short
-from clipper.generator.planner import list_presets, plan_storyboard, save_storyboard
-from clipper.generator.projects import register_generated_project
-from clipper.generator.providers.local_rig import LocalRigImageProvider
-from clipper.generator.providers.registry import describe_providers
-from clipper.generator.qa_gate import HeuristicQAProvider
+from clipper.generator.pipeline import generate_stickman_short
+from clipper.generator.planner import plan_storyboard
+from clipper.generator.projects import register_generated_project, words_from_storyboard
+from clipper.generator.providers.local_comfy import LocalComfyProvider
+from clipper.generator.providers.local_rig import LocalRigProvider
+from clipper.generator.qa_gate import inspect_keyframe
 from clipper.generator.youtube_scheduler import YouTubeScheduleError, schedule_short
 
 _SEM = threading.BoundedSemaphore(2)
@@ -41,29 +42,56 @@ def engine_offline() -> bool:
     return os.environ.get('CLIPPER_GENERATOR_OFFLINE', '').strip().lower() in ('1', 'true', 'yes')
 
 
+def _presets() -> list[dict[str, Any]]:
+    folder = Path(__file__).parent / 'style_presets'
+    items = []
+    for path in sorted(folder.glob('*.json')):
+        data = json.loads(path.read_text(encoding='utf-8'))
+        items.append({'id': data.get('id', path.stem), 'label': data.get('label', path.stem), 'lanes': list((data.get('background') or {}).get('lanes') or [])})
+    return items
+
+
 def presets_payload() -> dict[str, Any]:
-    info = describe_providers()
+    rig = LocalRigProvider().status()
+    comfy = LocalComfyProvider().status()
     return {
-        'presets': list_presets(),
-        'providers': info,
+        'presets': _presets(),
+        'providers': {
+            'hardware': {'cpu_fallback': 'local_rig'},
+            'active': {'image': 'local_comfy' if comfy.available else 'local_rig', 'video': 'local_rig'},
+            'providers': {
+                'local_rig': {'available': rig.available, 'paid': False, 'detail': rig.reason},
+                'local_comfy': {'available': comfy.available, 'paid': False, 'detail': comfy.reason},
+            },
+            'paid_keys_required': False,
+        },
         'engine': 'offline' if engine_offline() else 'ready',
         'paid_keys_required': False,
     }
 
 
+def _concept_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    prompt = str(payload.get('prompt') or '').strip()
+    title = str(payload.get('title') or prompt[:64] or 'Stickman Short').strip()
+    hook = str(payload.get('hook') or prompt or 'A quiet moment is about to go sideways.').strip()
+    premise = str(payload.get('premise') or prompt or 'The first plan does not work.').strip()
+    takeaway = str(payload.get('takeaway') or 'The smallest twist wins the day.').strip()
+    return {
+        'title': title,
+        'lane': str(payload.get('lane') or 'comedy'),
+        'hook': hook,
+        'premise': premise,
+        'takeaway': takeaway,
+        'style_preset': str(payload.get('style_preset') or 'ricks_clips_stickman'),
+    }
+
+
 def create_storyboard(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
-    board = plan_storyboard(
-        title=str(payload.get('title') or ''),
-        lane=str(payload.get('lane') or 'comedy'),
-        hook=str(payload.get('hook') or ''),
-        premise=str(payload.get('premise') or ''),
-        takeaway=str(payload.get('takeaway') or ''),
-        prompt=str(payload.get('prompt') or ''),
-        style_preset=str(payload.get('style_preset') or 'ricks_clips_stickman'),
-        target_duration_s=float(payload.get('target_duration_s') or 20.13),
-    )
+    board = plan_storyboard(_concept_from_payload(payload))
+    board['id'] = uuid.uuid4().hex
     dest = Path(root) / 'generator' / 'storyboards' / f"{board['id']}.json"
-    save_storyboard(board, dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(board, indent=2), encoding='utf-8')
     return {'storyboard_id': board['id'], 'storyboard_path': str(dest), 'storyboard': board}
 
 
@@ -91,45 +119,37 @@ def start_short(db_path: Path, root: Path, owner: str, payload: dict[str, Any]) 
 def _run_short(db_path: Path, root: Path, owner: str, job_id: str, payload: dict[str, Any], workdir: Path) -> None:
     try:
         update_job(db_path, job_id, status='running', stage='planning', shot_index=0)
-
-        def _progress(event: dict[str, Any]) -> None:
-            fields: dict[str, Any] = {}
-            if event.get('stage'):
-                fields['stage'] = event['stage']
-            if event.get('shot_index') is not None:
-                fields['shot_index'] = int(event['shot_index'])
-            if fields:
-                update_job(db_path, job_id, **fields)
-
-        storyboard = payload.get('storyboard')
-        if not storyboard and payload.get('storyboard_id'):
+        concept = payload.get('storyboard') if isinstance(payload.get('storyboard'), dict) else None
+        if concept is None and payload.get('storyboard_id'):
             path = Path(root) / 'generator' / 'storyboards' / f"{payload['storyboard_id']}.json"
             if path.is_file():
-                storyboard = json.loads(path.read_text(encoding='utf-8'))
-        report = generate_short(
-            workdir,
-            storyboard=storyboard if isinstance(storyboard, dict) else None,
-            prompt=str(payload.get('prompt') or ''),
-            title=str(payload.get('title') or ''),
-            lane=str(payload.get('lane') or 'comedy'),
-            hook=str(payload.get('hook') or ''),
-            premise=str(payload.get('premise') or ''),
-            takeaway=str(payload.get('takeaway') or ''),
-            style_preset=str(payload.get('style_preset') or 'ricks_clips_stickman'),
+                concept = json.loads(path.read_text(encoding='utf-8'))
+        if concept is None or 'hook' not in concept:
+            concept = _concept_from_payload(payload)
+        report = generate_stickman_short(
+            concept, workdir,
             provider_mode=str(payload.get('provider_mode') or 'local_rig'),
-            voice=payload.get('voice') or None,
-            qa_strict=bool(payload.get('qa_strict', True)),
-            progress=_progress,
+            offline_tts=True,
         )
         board = json.loads((workdir / 'storyboard.json').read_text(encoding='utf-8'))
+        words = words_from_storyboard(board)
+        duration = float((report.get('probe') or {}).get('duration') or board.get('duration_s') or 20.13)
+        report = {**report, 'words': words, 'duration_s': duration}
         project_id = register_generated_project(
             root=root, db_path=db_path, owner=owner, mp4_path=Path(report['mp4_path']),
-            storyboard=board, words=report.get('words') or [], report=report,
+            storyboard=board, words=words, report=report,
         )
+        keys = report.get('qa_report') or []
+        retries = sum(int(item.get('retries') or 0) for item in keys if isinstance(item, dict))
         update_job(
             db_path, job_id,
             status='complete', stage='done', project_id=project_id, mp4_path=str(Path(root) / project_id / 'clip-1.mp4'),
-            qa_retries=int(report.get('qa_retries') or 0), qa_report=report,
+            qa_retries=retries,
+            qa_report={
+                'keyframes': [{'path': item.get('path'), 'qa': {'ok': bool(item.get('passed'))}} for item in keys if isinstance(item, dict)],
+                'probe': report.get('probe'),
+                'provider': report.get('provider'),
+            },
         )
     except Exception as exc:
         update_job(db_path, job_id, status='failed', stage='failed', error=str(exc)[:500])
@@ -219,7 +239,7 @@ def read_job(db_path: Path, job_id: str, owner: str) -> dict[str, Any] | None:
         path = key.get('path') if isinstance(key, dict) else None
         frames.append({
             'index': index,
-            'url': f'/api/generator/jobs/{job_id}/keyframes/{index}',
+            'url': f'/api/generator/keyframe?job_id={job_id}&index={index}',
             'qa_ok': bool((key.get('qa') or {}).get('ok')) if isinstance(key, dict) else False,
             'exists': bool(path and Path(path).is_file()),
         })
@@ -237,7 +257,7 @@ def keyframe_file(db_path: Path, job_id: str, owner: str, index: int) -> Path | 
     if not 1 <= index <= len(keys):
         workdir = item.get('workdir')
         if workdir:
-            candidate = Path(workdir) / 'keyframes' / f'shot_{index:02d}.png'
+            candidate = Path(workdir) / f'keyframe_{index - 1}.png'
             return candidate if candidate.is_file() else None
         return None
     path = Path(str((keys[index - 1] or {}).get('path') or ''))
@@ -254,22 +274,28 @@ def regenerate_keyframe(db_path: Path, root: Path, owner: str, job_id: str, shot
         raise FileNotFoundError('Storyboard for this job is not on disk')
     board = json.loads(board_path.read_text(encoding='utf-8'))
     shot = next((s for s in board['shots'] if int(s['index']) == int(shot_index)), None)
+    if shot is None:
+        shot = next((s for s in board['shots'] if int(s['index']) == int(shot_index) - 1), None)
     if not shot:
         raise KeyError(f'shot {shot_index}')
-    dest = workdir / 'keyframes' / f'shot_{int(shot_index):02d}.png'
-    shot = dict(shot, lane=board.get('lane') or 'comedy')
-    image = LocalRigImageProvider()
-    image.generate_keyframe(shot['visual_prompt'], dest, shot=shot, preset={}, seed=int(shot_index) + 50)
-    qa = HeuristicQAProvider().inspect_keyframe(dest, shot=shot, preset={})
+    dest = workdir / f"keyframe_{int(shot['index'])}.png"
+    image = LocalRigProvider()
+    image.generate_keyframe(
+        shot.get('visual_prompt') or shot.get('vo_text') or '',
+        dest,
+        metadata={'lane': board.get('lane') or 'comedy', 'beat': shot.get('beat'), 'emotion': shot.get('emotion'), 'characters': board.get('character_sheet')},
+    )
+    verdict = inspect_keyframe(dest)
     report = item.get('qa_report') if isinstance(item.get('qa_report'), dict) else {}
     keys = list(report.get('keyframes') or [])
-    while len(keys) < shot_index:
+    slot = int(shot['index'])
+    while len(keys) <= slot:
         keys.append({})
-    keys[shot_index - 1] = {'path': str(dest), 'qa': qa}
+    keys[slot] = {'path': str(dest), 'qa': {'ok': verdict.passed, 'reasons': verdict.reasons}}
     report['keyframes'] = keys
-    retries = int(item.get('qa_retries') or 0) + (0 if qa.get('ok') else 1)
-    update_job(db_path, job_id, qa_report=report, qa_retries=retries, stage='keyframe_regenerated', shot_index=shot_index)
-    return {'ok': bool(qa.get('ok')), 'qa': qa, 'url': f'/api/generator/jobs/{job_id}/keyframes/{shot_index}', 'qa_retries': retries}
+    retries = int(item.get('qa_retries') or 0) + (0 if verdict.passed else 1)
+    update_job(db_path, job_id, qa_report=report, qa_retries=retries, stage='keyframe_regenerated', shot_index=slot + 1)
+    return {'ok': verdict.passed, 'qa': {'ok': verdict.passed, 'reasons': verdict.reasons}, 'url': f'/api/generator/keyframe?job_id={job_id}&index={slot + 1}', 'qa_retries': retries}
 
 
 def schedule_youtube(db_path: Path, root: Path, owner: str, payload: dict[str, Any], *, http_client=None) -> dict[str, Any]:

@@ -205,13 +205,33 @@ def connect(path: Path | str) -> sqlite3.Connection:
 # Public DTO helpers (strictly exclude encrypted tokens and internal hashes)
 # ---------------------------------------------------------------------------
 
-def redirect_uri_for(platform: str, base_url: str) -> str:
+def redirect_base_info(base_url: str = '') -> tuple[str, str, bool]:
+    """Return ``(base_url, source, is_ephemeral)`` for OAuth callback URIs."""
     override = (os.environ.get('CLIPPER_SOCIAL_REDIRECT_BASE') or '').strip().rstrip('/')
-    base = override or base_url.strip().rstrip('/')
+    if override:
+        return override, 'env', False
+    pub = (os.environ.get('CLIPPER_PUBLIC_URL') or '').strip().rstrip('/')
+    if pub:
+        return pub, 'public_url', False
+    clean_base = base_url.strip().rstrip('/')
+    fallback_flag = os.environ.get('CLIPEX_ENGINE_PORT_FALLBACK')
+    if fallback_flag == '1':
+        return clean_base, 'ephemeral_desktop_port', True
+    if fallback_flag == '0':
+        return clean_base, 'stable_desktop_port', False
+    return clean_base, 'request_origin', False
+
+
+def redirect_uri_for(platform: str, base_url: str) -> str:
+    base, _, _ = redirect_base_info(base_url)
     return f'{base}/api/social/oauth/{platform}/callback'
 
 
 def platform_statuses(db_path: Path | str, base_url: str = '') -> dict[str, Any]:
+    _, redirect_source, redirect_ephemeral = redirect_base_info(base_url)
+    loaded_raw = (os.environ.get('CLIPEX_LOADED_ENV_FILES') or '').strip()
+    loaded_files = [p for p in loaded_raw.split(os.pathsep) if p] if loaded_raw else []
+    desktop_env_path = str(Path(db_path).resolve().parent / '.env') if str(db_path) != ':memory:' else ''
     items = []
     for pid in social_providers.PLATFORMS:
         spec = social_providers.get_spec(pid)
@@ -247,6 +267,10 @@ def platform_statuses(db_path: Path | str, base_url: str = '') -> dict[str, Any]
         'platforms': items,
         'encryption': social_crypto.key_status(db_path),
         'public_media_ready': bool(_public_media_base_ready()),
+        'redirect_base_source': redirect_source,
+        'redirect_uri_ephemeral': redirect_ephemeral,
+        'desktop_env_path': desktop_env_path,
+        'desktop_env_loaded': loaded_files,
     }
 
 
@@ -546,14 +570,32 @@ def _check_same_account(
         )
 
 
+_SAFE_OAUTH_CODES = frozenset((
+    'access_denied', 'invalid_client', 'invalid_grant', 'redirect_uri_mismatch', 'invalid_scope',
+    'unauthorized_client', 'unsupported_grant_type', 'invalid_request', 'server_error',
+    'temporarily_unavailable', 'consent_required', 'login_required', 'interaction_required',
+    'not_configured', 'permissions_missing', 'wrong_account', 'youtube_account_suspended',
+    'accessNotConfigured', 'SERVICE_DISABLED', 'insufficientPermissions', 'quotaExceeded',
+    'youtubeSignupRequired', 'authenticatedUserAccountSuspended',
+))
+
+
+def _safe_oauth_code(code: str | None) -> str:
+    return code if code in _SAFE_OAUTH_CODES else 'unclassified'
+
+
 def _connection_problem(spec: social_providers.PlatformSpec, exc: Exception) -> SocialProviderError:
-    """What the customer sees. Raw provider answers can name our app's setup, so they only go to the log."""
+    """Customer-safe messages and metadata-only logging; no provider payload or credential values."""
     if isinstance(exc, SocialProviderError) and exc.status_code is None and not exc.transient:
+        if exc.error_code == 'youtube_account_suspended':
+            LOG.warning('%s connection refused: code=youtube_account_suspended', spec.id)
         return exc  # written by us, for people
-    if spec.id=='youtube':
-        LOG.warning('YouTube connection failed; provider response withheld.')
-    else:
-        LOG.warning('%s connection failed: %s', spec.id, str(exc)[:400])
+    status = exc.status_code if isinstance(exc, SocialProviderError) else None
+    action = getattr(exc, 'action', '')
+    safe_action = action if action in ('token exchange', 'channel lookup') else 'oauth'
+    LOG.warning('%s connection failed: action=%s status=%s code=%s exception=%s',
+                spec.id, safe_action, status, _safe_oauth_code(getattr(exc, 'error_code', '')),
+                type(exc).__name__)
     return SocialProviderError(
         f'{spec.label} could not complete the connection. Please try again.',
         platform=spec.id,
@@ -605,10 +647,7 @@ def complete_oauth(
         if cancelled:
             msg = f'{spec.label} was not connected because access was not allowed. You can try again any time.'
         else:
-            if spec.id=='youtube':
-                LOG.warning('YouTube returned an authorization error; provider details withheld.')
-            else:
-                LOG.warning('%s returned an authorization error: %s %s', spec.id, error[:80], (error_description or '')[:200])
+            LOG.warning('%s returned an authorization error: code=%s', spec.id, _safe_oauth_code(error))
             msg = f'{spec.label} could not complete the connection. Please try again.'
         _update_desktop_flow(db_path, flow_id, status='cancelled' if cancelled else 'error', error=msg)
         return {

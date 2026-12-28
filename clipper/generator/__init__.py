@@ -1,5 +1,10 @@
-"""CLIPEX from-scratch AI video generation engine."""
+"""From-scratch Shorts generator: plan, speak, animate, and master a vertical video.
 
-from clipper.generator.constants import PRESET_ID, SHOT_COUNT, SHOT_DURATION_S, TOTAL_DURATION_S
+The default path is local and free. Cloud image and video adapters stay disabled
+until their API keys are present in the environment.
+"""
+from __future__ import annotations
 
-__all__ = ['PRESET_ID', 'SHOT_COUNT', 'SHOT_DURATION_S', 'TOTAL_DURATION_S']
+__all__ = ['__version__']
+
+__version__ = '0.1.0'

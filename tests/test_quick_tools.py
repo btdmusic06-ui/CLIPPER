@@ -103,7 +103,7 @@ def test_translation_rejects_unknown_language_and_empty_input():
 
 
 def test_translation_without_ollama_says_what_is_missing(monkeypatch):
-    monkeypatch.setattr(caption_translate.media_env, 'capabilities', lambda: {'ollama': {'available': False}})
+    monkeypatch.setattr(caption_translate.provider_routes, 'verified_model', lambda: '')
     with pytest.raises(RuntimeError, match='Ollama'):
         caption_translate.translate_segments([{'start': 0, 'end': 1, 'text': 'Hi'}], 'es')
 
@@ -297,3 +297,18 @@ def test_caption_translation_endpoint_can_answer_in_steps(monkeypatch, tmp_path,
     assert done.status_code == 200
     assert done.json() == {'language': 'es', 'engine': 'ollama:test', 'segments': [{'start': 0.0, 'end': 1.0, 'text': 'Hola'}]}
     assert client.post(url, json={**body, 'language': 'xx'}).status_code == 422
+
+
+def test_translation_rejects_broken_single_retry_without_relabeling_source():
+    original = [{'start': 0, 'end': 1, 'text': 'Original sentence'}]
+    with pytest.raises(RuntimeError, match='original captions are unchanged'):
+        caption_translate.translate_segments(original, 'es', generate=lambda _: 'not a translation array')
+    assert original[0]['text'] == 'Original sentence'
+
+
+def test_english_dub_does_not_assume_source_language(monkeypatch):
+    from clipper import dubbing
+    monkeypatch.setattr(caption_translate.provider_routes, 'verified_model', lambda: '')
+    with pytest.raises(RuntimeError, match='requires Ollama'):
+        dubbing.translate_text('Bonjour', 'en')
+    assert dubbing.translate_text('Bonjour', 'en', supplied_text='Hello') == ('Hello', 'supplied')

@@ -145,12 +145,13 @@ def test_create_job_preserves_newlines_and_visual_mode(tmp_path: Path):
 
 
 def test_captions_off_options_and_normalization():
-    opts = faceless.get_options()
-    assert 'none' in opts['caption_styles']
+    assert 'none' in faceless.CAPTION_STYLES
+    assert 'documentary-subtitles' in faceless.CAPTION_STYLES
     assert faceless.normalize_caption_style('none') == 'none'
     assert faceless.normalize_caption_style('off') == 'none'
     assert faceless.normalize_caption_style('karaoke', captions_enabled=False) == 'none'
     assert faceless.normalize_caption_style('karaoke', captions_enabled=True) == 'karaoke'
+    assert faceless.normalize_caption_style('documentary-subtitles') == 'documentary-subtitles'
     assert faceless.normalize_caption_style('unknown-preset', captions_enabled=True) == 'karaoke'
 
 
@@ -211,6 +212,7 @@ def test_compose_faceless_video_skips_ass_filter_when_captions_disabled(monkeypa
 def test_create_job_supports_captions_off(monkeypatch, tmp_path: Path):
     db = tmp_path / 'faceless.db'
     monkeypatch.setattr(faceless, '_render_job', lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(faceless.faceless_desk, 'voices', lambda: [])
 
     job_via_flag = faceless.create_job(
         db,
@@ -223,6 +225,7 @@ def test_create_job_supports_captions_off(monkeypatch, tmp_path: Path):
     )
     assert job_via_flag['caption_style'] == 'none'
     assert job_via_flag['captions_enabled'] is False
+    assert job_via_flag['ambient_music'] is False
 
     job_via_style = faceless.create_job(
         db,

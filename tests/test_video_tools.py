@@ -164,6 +164,31 @@ def test_stabilize_and_slow_motion_run(tmp_path):
 
 
 @needs_ffmpeg
+@pytest.mark.parametrize('factor,smooth', [(2, False), (2, True), (4, True)])
+def test_slow_motion_keeps_final_frame_and_expected_duration(tmp_path, factor, smooth):
+    # No audio stream to hide a truncated video track in the container duration.
+    path = tmp_path / 'last-frame.mp4'
+    subprocess.run([
+        media_env.ffmpeg_bin(), '-v', 'error', '-y', '-f', 'lavfi', '-i',
+        'color=red:s=64x48:r=10:d=1',
+        '-vf', "drawbox=x=0:y=0:w=iw:h=ih:c=blue:t=fill:enable='gte(n,9)'",
+        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(path),
+    ], check=True)
+    job = start('slow_motion', {'factor':factor, 'smooth':smooth, 'keep_audio':False}, path)
+    vt.run_job(job['id'])
+    assert vt.get_job(job['id'], 'me')['status'] == 'done'
+    out = vt.media(job['id'], 'me')[0]
+    assert media_env.probe_media(out)['duration'] == pytest.approx(factor, abs=1 / vt.OUTPUT_FPS)
+    frames = subprocess.run([
+        media_env.ffmpeg_bin(), '-v', 'error', '-i', str(out), '-an', '-pix_fmt', 'rgb24',
+        '-f', 'rawvideo', 'pipe:1',
+    ], check=True, capture_output=True).stdout
+    decoded = np.frombuffer(frames, dtype=np.uint8).reshape((-1, 48, 64, 3))
+    assert len(decoded) == factor * vt.OUTPUT_FPS
+    assert decoded[-1, 24, 32, 2] > 225 and decoded[-1, 24, 32, 0] < 30
+
+
+@needs_ffmpeg
 def test_ffmpeg_failures_are_reported(monkeypatch, tmp_path):
     job = start('resize', {}, make_video(tmp_path / 'clip.mp4'))
     monkeypatch.setattr(vt, 'resize_graph', lambda aspect, fit: '[0:v]nosuchfilter[v]')

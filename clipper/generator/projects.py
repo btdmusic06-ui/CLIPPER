@@ -12,6 +12,23 @@ from typing import Any
 from clipper import catalog
 
 
+def words_from_storyboard(board: dict[str, Any]) -> list[dict[str, Any]]:
+    spoken: list[dict[str, Any]] = []
+    for shot in board.get('shots') or []:
+        text = str(shot.get('vo_text') or shot.get('voiceover') or '').strip()
+        window = shot.get('vo_window') or [shot.get('start', 0), shot.get('end', 0)]
+        start = float(window[0])
+        end = float(window[1] if len(window) > 1 else start + 1)
+        tokens = text.split()
+        if not tokens:
+            continue
+        step = max(0.05, (end - start) / len(tokens))
+        for index, token in enumerate(tokens):
+            word_start = start + index * step
+            spoken.append({'start': round(word_start, 3), 'end': round(min(end, word_start + step), 3), 'text': token})
+    return spoken
+
+
 def _monotonic_words(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     last_start = 0.0

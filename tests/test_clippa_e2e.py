@@ -307,36 +307,18 @@ def test_clippa_full_e2e_workflows():
             assert any('Recovered after server restart' in l['message'] for l in after_rec['logs'])
 
             # 11. Authorized URL import + real Faster-Whisper transcription + SRT/VTT + tracking + 16:9/1:1 reframing
-            import functools
-            import http.server
-            import threading
             from clipper import ingestion
 
-            class _QuietHandler(http.server.SimpleHTTPRequestHandler):
-                def log_message(self, format, *args):
-                    pass
-
-            handler = functools.partial(_QuietHandler, directory=str(tmp))
-            httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
-            port = httpd.server_address[1]
-            srv_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-            srv_thread.start()
-            orig_validate = ingestion.validate_public_url
             orig_download = ingestion.download_remote_media
-            orig_inspect = ingestion.inspect_remote_media
-            test_url = f'http://127.0.0.1:{port}/source_test.mp4'
+            test_url = 'https://owned.example.test/source_test.mp4'
             try:
-                ingestion.validate_public_url = lambda url, resolve_dns=True: url if url == test_url else orig_validate(url, resolve_dns=resolve_dns)
                 def _local_dl(url, dest_dir, **_kwargs):
                     if url == test_url:
                         dest = Path(dest_dir) / 'remote_src.mp4'
                         shutil.copy2(vid, dest)
-                        return dest, {'source_url': url, 'title': 'Authorized Local Speech Video'}
-                    return orig_download(url, dest_dir)
+                        return dest, {'url':url, 'title':'Authorized Local Speech Video', 'duration':20.0, 'import_kind':ingestion.DIRECT_IMPORT_KIND}
+                    raise AssertionError('Unexpected URL in synthetic import test')
                 ingestion.download_remote_media = _local_dl
-                ingestion.inspect_remote_media = lambda url: (
-                    {'url': url, 'title': 'Authorized Local Speech Video', 'duration': 20.0}
-                    if url == test_url else orig_inspect(url))
 
                 imp = user_a.post('/projects/import-url', json={'url': test_url, 'query': 'hook'})
                 assert imp.status_code == 202, imp.text
@@ -366,11 +348,7 @@ def test_clippa_full_e2e_workflows():
                     ).strip()
                     assert dims_out == f'{expected_dims[0]},{expected_dims[1]}', dims_out
             finally:
-                ingestion.validate_public_url = orig_validate
                 ingestion.download_remote_media = orig_download
-                ingestion.inspect_remote_media = orig_inspect
-                httpd.shutdown()
-                httpd.server_close()
 
             # 12. HMAC gateway auth check
             os.environ['CLIPPER_GATEWAY_SECRET'] = 'gw_test_secret_987'

@@ -21,8 +21,8 @@ import {
   X,
 } from 'lucide-react';
 import { CaptionLayerControl } from '../components/CaptionLayerControl';
-import { PhoneFrameCheck } from '../components/PhoneFrameCheck';
 import { CreatorSourceGuide } from '../components/CreatorSourceGuide';
+import { PhoneFrameCheck } from '../components/PhoneFrameCheck';
 import type { CaptionMode } from '../lib/captionLayer';
 import { CaptionStylePreview } from '../components/CaptionStylePreview';
 import { DemoPreviewModal, type PreviewModalItem } from '../components/DemoPreviewModal';
@@ -513,7 +513,7 @@ export function Dashboard({
               <span className="font-semibold text-white">Find highlights in a recording</span>
               <span className="rounded-full bg-sky-400/10 px-2 py-0.5 text-[11px] text-sky-200">Up to {maxHours} hours / {maxGiB} GiB</span>
             </div>
-            <p>{mode === 'link' ? DIRECT_MEDIA_NOTICE : 'Upload an original MP4, MOV, MKV or WebM file that you own or have permission to edit.'} Processing uses minutes for the full recording, subject to your plan. Large high-quality recordings may exceed the file-size limit.</p>
+            <p>{mode === 'link' ? DIRECT_MEDIA_NOTICE : 'Upload an original MP4, MOV, MKV or WebM file that you own or have permission to edit.'} Only import footage and audio you own or have rights to edit. Large high-quality recordings may exceed the file-size limit.</p>
             {mode === 'link' && <>
               <p>For YouTube, TikTok, Twitch or KICK, save an original recording from official creator tools first. Connected YouTube and TikTok publishing is unchanged.</p>
               {!guide && <div className="flex flex-wrap gap-2" aria-label="Official creator export guides">

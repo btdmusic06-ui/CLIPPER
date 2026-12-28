@@ -36,6 +36,14 @@ const nextConfig: NextConfig = {
       path.join(__dirname, 'node_modules'),
       'node_modules',
     ];
+    // Shared editor CSS is text for its shadow root, never site-global CSS.
+    const cssRules = config.module.rules.find((rule: { oneOf?: unknown[] }) => Array.isArray(rule?.oneOf));
+    if (!cssRules) throw new Error('Cannot locate Next CSS rules for the shared workspace');
+    cssRules.oneOf.unshift({
+      resource: path.join(__dirname, 'public', 'workspace.css'),
+      resourceQuery: /^\?raw$/,
+      type: 'asset/source',
+    });
     return config;
   },
   async headers() {

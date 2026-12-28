@@ -35,7 +35,8 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageOps
 
-from clipper import branding, media_env, render_engines, watermark
+from clipper import faceless_desk, faceless_kokoro, branding, media_env, render_engines, watermark
+from clipper.offline_worker_runtime import trusted_python, worker_env, PYTHON_FLAGS
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +103,19 @@ THEMES: list[dict[str, Any]] = [
         'grid_rgb': [124, 58, 237],
         'visual_style': 'moody midnight noir cinematography, deep obsidian shadows, crisp blue and amber rim light, shallow depth of field, 35mm film grain, ultra detailed',
     },
+    {
+        'id': 'natural_documentary',
+        'label': 'Natural Documentary',
+        'description': 'Quiet, real-world details, natural light and restrained colors.',
+        'bg_top': [38, 42, 44],
+        'bg_bot': [19, 22, 23],
+        'orb_a': [131, 147, 143],
+        'orb_b': [202, 177, 142],
+        'orb_c': [81, 93, 88],
+        'accent_hex': '#38BDF8',
+        'grid_rgb': [131, 147, 143],
+        'visual_style': 'documentary photography, believable scale, soft natural light, tactile details, muted color palette, unobtrusive framing, no lettering',
+    },
 ]
 _THEME_MAP = {t['id']: t for t in THEMES}
 
@@ -148,17 +162,16 @@ ASPECT_RATIOS: dict[str, tuple[int, int]] = {
 }
 
 NO_CAPTIONS_STYLE = 'none'
-CAPTION_STYLES = [NO_CAPTIONS_STYLE, *branding.CAPTION_PRESETS]
+CAPTION_STYLES = [*branding.CAPTION_PRESETS, "documentary-subtitles", NO_CAPTIONS_STYLE]
 
 
 def normalize_caption_style(caption_style: str | None, captions_enabled: bool = True) -> str:
-    '''Return a validated caption style or "none" when captions are turned off.'''
     if not captions_enabled:
         return NO_CAPTIONS_STYLE
     raw = str(caption_style or '').strip()
     if raw.lower() in ('none', 'off', 'disabled'):
         return NO_CAPTIONS_STYLE
-    return raw if raw in branding.CAPTION_PRESETS else 'karaoke'
+    return raw if raw in CAPTION_STYLES else 'karaoke'
 
 FPS = 24
 CROSSFADE_S = 0.35
@@ -173,11 +186,12 @@ LEGACY_HF_HOME = Path(r'E:\AI-Models\VideoGen\hf')
 
 def _resolve_worker_python() -> Path | None:
     env_py = os.environ.get('CLIPPER_VIDEOGEN_PYTHON', '').strip()
-    if env_py and Path(env_py).is_file():
-        return Path(env_py)
+    if env_py:
+        return trusted_python(env_py)
     for cand in (DEFAULT_WORKER_PY, LEGACY_WORKER_PY):
-        if cand.is_file():
-            return cand
+        runtime = trusted_python(str(cand))
+        if runtime:
+            return runtime
     return None
 
 
@@ -192,8 +206,7 @@ def _resolve_hf_home() -> Path:
 
 
 def _has_ltx_cache(hf_home: Path) -> bool:
-    ltx_dir = hf_home / 'hub' / 'models--Lightricks--LTX-Video-0.9.5'
-    return ltx_dir.is_dir() and any(ltx_dir.rglob('*.safetensors'))
+    return bool(faceless_desk.ltx_snapshot(hf_home))
 
 
 def _connect(db_path: Path | str) -> sqlite3.Connection:
@@ -252,6 +265,10 @@ def init_db(db_path: Path | str) -> None:
             c.execute("ALTER TABLE faceless_jobs ADD COLUMN render_engine TEXT NOT NULL DEFAULT 'ffmpeg'")
         if 'render_template' not in cols:
             c.execute("ALTER TABLE faceless_jobs ADD COLUMN render_template TEXT NOT NULL DEFAULT ''")
+        if 'scene_visuals_json' not in cols:
+            c.execute("ALTER TABLE faceless_jobs ADD COLUMN scene_visuals_json TEXT NOT NULL DEFAULT ''")
+        if 'visual_anchor' not in cols:
+            c.execute("ALTER TABLE faceless_jobs ADD COLUMN visual_anchor TEXT NOT NULL DEFAULT ''")
         c.execute(
             'CREATE INDEX IF NOT EXISTS idx_faceless_owner_created ON faceless_jobs (owner, created_at DESC)'
         )
@@ -260,10 +277,17 @@ def init_db(db_path: Path | str) -> None:
 def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
     d = dict(row)
     d['ambient_music'] = bool(d.get('ambient_music', 1))
-    d['captions_enabled'] = (d.get('caption_style') or 'karaoke') != NO_CAPTIONS_STYLE
+    d['captions_enabled'] = normalize_caption_style(d.get('caption_style')) != NO_CAPTIONS_STYLE
     d['visual_mode'] = d.get('visual_mode') or 'ai_scenes'
     d['render_engine'] = d.get('render_engine') or 'ffmpeg'
     d['render_template'] = d.get('render_template') or ''
+    d['visual_anchor'] = d.get('visual_anchor') or ''
+    raw_sv = d.pop('scene_visuals_json', '') or ''
+    try:
+        parsed_sv = json.loads(raw_sv) if raw_sv else []
+        d['scene_visuals'] = [str(x).strip() for x in parsed_sv if str(x).strip()] if isinstance(parsed_sv, list) else []
+    except Exception:
+        d['scene_visuals'] = []
     d['has_output'] = bool(d.get('output_rel'))
     d['has_poster'] = bool(d.get('poster_rel'))
     d.pop('output_rel', None)
@@ -282,12 +306,7 @@ def _update_job(db_path: Path | str, job_id: str, **fields: Any) -> None:
 
 
 def get_options() -> dict[str, Any]:
-    has_edge = True
-    try:
-        import edge_tts  # noqa: F401
-    except Exception:
-        has_edge = False
-    has_espeak = bool(shutil.which('espeak-ng') or shutil.which('espeak'))
+    offline_voices = faceless_desk.voices()
     caps = media_env.capabilities()
     worker_py = _resolve_worker_python()
     hf_home = _resolve_hf_home()
@@ -297,16 +316,23 @@ def get_options() -> dict[str, Any]:
     visual_modes = [
         {
             **m,
-            'available': has_cuda_worker if m['id'] == 'ai_scenes' else has_ltx,
+            'available': faceless_desk.picture_status(worker_py, hf_home)['available'] if m['id'] == 'ai_scenes' else has_ltx,
         }
         for m in VISUAL_MODES
     ]
 
+    visual_modes.append({'id': 'owned_stills', 'label': 'My own pictures', 'engine': 'imported',
+                         'available': bool(caps.get('ffmpeg', {}).get('libass') and caps.get('ffprobe', {}).get('available')),
+                         'description': 'Animate your real photos, one per shot, with a centered crop and a slow camera move.',
+                         'speed_badge': 'Local FFmpeg'})
+    has_spoken_voice = bool(offline_voices)
+    offline_voices.append({'id':'local:captions', 'label':'No voice · timed captions', 'gender':'None', 'locale':''})
     reng_info = render_engines.sanitize_render_engines_for_public(render_engines.probe_render_engines())
     return {
-        'available': bool(has_edge or has_espeak),
-        'tts_primary': 'edge-tts' if has_edge else ('espeak-ng' if has_espeak else None),
-        'tts_fallback': 'espeak-ng' if has_espeak else None,
+        'available': bool(caps.get('ffmpeg', {}).get('libass') and caps.get('ffprobe', {}).get('available')),
+        'tts_primary': 'offline' if has_spoken_voice else None,
+        'tts_fallback': None,
+        'neural_voice': {k: v for k, v in faceless_kokoro.status().items() if k != 'choices'},
         'nvenc': bool(caps.get('nvenc', {}).get('available')),
         'visual_modes': visual_modes,
         'default_visual_mode': 'ai_scenes',
@@ -324,8 +350,8 @@ def get_options() -> dict[str, Any]:
             }
             for t in THEMES
         ],
-        'voices': VOICES,
-        'caption_styles': list(CAPTION_STYLES),
+        'voices': offline_voices,
+        'caption_styles': CAPTION_STYLES,
         'highlight_colors': list(HIGHLIGHT_COLORS.values()),
         'aspect_ratios': [
             {'id': k, 'width': v[0], 'height': v[1]} for k, v in ASPECT_RATIOS.items()
@@ -652,49 +678,78 @@ def _split_beats(script: str, words: list[dict[str, Any]], total_duration: float
     return beats
 
 
+def _parse_prompt_list(raw: str) -> tuple[str, list[str]] | None:
+    text = str(raw or '').strip()
+    if text.startswith('```'):
+        text = re.sub(r'^```[a-zA-Z]*\s*', '', text)
+        text = re.sub(r'\s*```$', '', text)
+    try:
+        parsed = json.loads(text)
+    except Exception:
+        m = re.search(r'\{.*\}|\[.*\]', text, re.S)
+        if not m:
+            return None
+        try:
+            parsed = json.loads(m.group(0))
+        except Exception:
+            return None
+    anchor = ''
+    items: Any = parsed
+    if isinstance(parsed, dict):
+        anchor = _clean_text(str(parsed.get('visual_anchor') or ''))[:180]
+        for key in ('scenes', 'visuals', 'prompts'):
+            if isinstance(parsed.get(key), list):
+                items = parsed[key]
+                break
+        else:
+            for v in parsed.values():
+                if isinstance(v, list):
+                    items = v
+                    break
+    if isinstance(items, list) and all(isinstance(x, str) and x.strip() for x in items):
+        return anchor, [x.strip()[:260] for x in items]
+    return None
+
+
 def _ollama_enrich_scene_prompts(
     scene_texts: list[str],
     style_prompt: str,
+    full_script: str = '',
 ) -> list[str] | None:
-    """Best-effort fast local Ollama pass to turn narration beats into vivid visual prompts."""
+    """Turn narration beats into cohesive, consistent visual prompts via Ollama or zero-key Pollinations."""
     if not scene_texts or os.environ.get('CLIPPER_FACELESS_NO_OLLAMA') == '1':
         return None
+    numbered = '\n'.join(f'{i + 1}. {t[:220]}' for i, t in enumerate(scene_texts))
+    context = _clean_text(full_script)[:900]
+    prompt = (
+        'You are a storyboard director planning visuals for ONE cohesive faceless short video.\n'
+        f'Full script context: {context}\n'
+        f'Visual style: {style_prompt[:140]}.\n'
+        'First choose ONE consistent "visual_anchor" (8-16 words: recurring setting, era, subject, lighting) '
+        'so every scene belongs to the same film. Then convert each numbered narration line below into one '
+        'concrete, vivid cinematic shot description (12-22 words: visible objects, action, camera framing, lighting; '
+        'NO text, letters, logos, or captions in image).\n'
+        f'Return ONLY strict JSON with exact length {len(scene_texts)} in "scenes": '
+        '{"visual_anchor":"...","scenes":["shot 1","shot 2"]}\n'
+        f'Lines:\n{numbered}'
+    )
+
+    def _apply_anchor(anchor: str, shots: list[str]) -> list[str]:
+        if len(shots) != len(scene_texts):
+            return []
+        if not anchor:
+            return shots
+        low_anchor = anchor.lower()[:20]
+        return [s if low_anchor in s.lower() else f'{s}, {anchor}' for s in shots]
+
     try:
-        numbered = '\n'.join(f'{i + 1}. {t[:180]}' for i, t in enumerate(scene_texts))
-        prompt = (
-            'Convert each narration line into a concise, vivid cinematic visual scene description '
-            '(10-22 words each, concrete imagery, lighting, subject, environment; NO text/words in image). '
-            f'Visual style: {style_prompt[:140]}.\n'
-            'Return ONLY a JSON array of strings with the exact same length.\n'
-            f'Lines:\n{numbered}'
-        )
-        body = json.dumps({
-            'model': 'qwen3.5:4b',
-            'prompt': prompt,
-            'stream': False,
-            'think': False,
-            'format': 'json',
-            'options': {'temperature': 0.4, 'num_predict': 512},
-        }).encode('utf-8')
-        req = urllib.request.Request(
-            'http://127.0.0.1:11434/api/generate',
-            data=body,
-            headers={'Content-Type': 'application/json'},
-            method='POST',
-        )
-        with urllib.request.urlopen(req, timeout=8.0) as resp:
-            data = json.loads(resp.read().decode('utf-8'))
-        raw = str(data.get('response') or '').strip()
-        parsed = json.loads(raw)
-        if isinstance(parsed, dict):
-            for v in parsed.values():
-                if isinstance(v, list):
-                    parsed = v
-                    break
-        if isinstance(parsed, list) and len(parsed) == len(scene_texts) and all(isinstance(x, str) and x.strip() for x in parsed):
-            return [x.strip() for x in parsed]
+        answer = faceless_desk.local_writer(prompt, 20)
+        parsed = _parse_prompt_list(answer[0]) if answer else None
+        if parsed:
+            return _apply_anchor(parsed[0], parsed[1]) or None
     except Exception:
-        return None
+        pass
+
     return None
 
 
@@ -766,7 +821,7 @@ def plan_visual_scenes(
             groups.append(grp)
 
     raw_texts = [' '.join(b['text'] for b in g) for g in groups]
-    enriched = _ollama_enrich_scene_prompts(raw_texts, style_prompt)
+    enriched = _ollama_enrich_scene_prompts(raw_texts, style_prompt, full_script=spoken_script)
 
     for idx, grp in enumerate(groups):
         st = 0.0 if idx == 0 else float(grp[0]['start'])
@@ -961,15 +1016,20 @@ def _synthesize_espeak(text: str, out_wav: Path) -> tuple[list[dict[str, Any]], 
 
 
 def _synthesize_voiceover(text: str, job_dir: Path, voice: str) -> tuple[Path, list[dict[str, Any]], float, str]:
-    mp3_path = job_dir / 'narration.mp3'
-    try:
-        words, duration, engine_label = _synthesize_edge_tts(text, mp3_path, voice)
-        return mp3_path, words, duration, engine_label
-    except Exception as exc:
-        logger.error('edge-tts failed after retries, falling back to espeak-ng: %s', exc)
-        wav_path = job_dir / 'narration.wav'
-        words, duration = _synthesize_espeak(text, wav_path)
-        return wav_path, words, duration, 'espeak-ng:en-us'
+    path = job_dir / 'narration.wav'
+    if voice == 'local:captions':
+        words, duration = faceless_desk.caption_clock(text, path)
+        return path, words, duration, 'captions only'
+    if voice.startswith('local:kokoro:'):
+        words, duration, engine = faceless_kokoro.synthesize(text, path, voice)
+        return path, words, duration, engine
+    if voice.startswith('windows:'):
+        words, duration = faceless_desk.windows_narration(text, path, voice)
+        return path, words, duration, voice
+    if voice != 'local:espeak':
+        raise RuntimeError('No matching offline narration voice is installed. Select a local voice.')
+    words, duration = _synthesize_espeak(text, path)
+    return path, words, duration, 'espeak-ng:en-us'
 
 
 # =============================================================================
@@ -1025,6 +1085,8 @@ def _build_ass_captions(
     highlight_color: str,
 ) -> str:
     """Reuse CLIPPER's branding.branded_captions (all 14 presets) rescaled for any aspect ratio."""
+    if caption_style == 'documentary-subtitles':
+        return faceless_desk.documentary_captions(words, duration_s, width, height)
     style = caption_style if caption_style in branding.CAPTION_PRESETS else 'karaoke'
     accent = highlight_color if highlight_color.upper() in HIGHLIGHT_COLORS else '#38BDF8'
     if width > height:
@@ -1074,80 +1136,83 @@ def _run_visual_worker(
     worker_py = _resolve_worker_python()
     if worker_py is None:
         raise RuntimeError(
-            r'ChaserClip-VideoGen CUDA environment not found (expected G:\AI\ChaserClip-VideoGen\.venv).'
+            'The optional CUDA image runtime is not configured. Select an installed runtime or import pictures.'
         )
     hf_home = _resolve_hf_home()
-    hf_home.mkdir(parents=True, exist_ok=True)
-    worker_script = Path(__file__).resolve().parent / 'faceless_visual_worker.py'
+    model_dir = (faceless_desk.sdxl_snapshot(hf_home) if visual_mode == 'ai_scenes'
+                 else faceless_desk.ltx_snapshot(hf_home))
+    if not model_dir:
+        raise RuntimeError('The selected local visual model is not cached or compatible. Configure it or choose imported pictures.')
+    worker_script = Path(__file__).resolve().with_name('faceless_visual_worker.py')
     scenes_dir = job_dir / 'scenes'
-    scenes_dir.mkdir(parents=True, exist_ok=True)
-
-    cfg = {
-        'mode': visual_mode,
-        'aspect_ratio': aspect_ratio,
-        'scenes': scenes,
-        'out_dir': str(scenes_dir),
-        'ffmpeg_bin': media_env.ffmpeg_bin(),
-        'fps': FPS,
-        'model_id': 'Lightricks/LTX-Video-0.9.5' if visual_mode == 'ai_motion' else 'stabilityai/sdxl-turbo',
-        'local_files_only': visual_mode == 'ai_motion',
+    stage_messages = {
+        'encoding_prompts': 'Preparing local scene prompts.',
+        'loading_visual_model': 'Loading the local visual model.',
+        'generating_visuals': 'Rendering local AI visuals.',
     }
-    cfg_path = job_dir / 'visual_config.json'
-    cfg_path.write_text(json.dumps(cfg, indent=2), encoding='utf-8')
-
-    env = os.environ.copy()
-    env['HF_HOME'] = str(hf_home)
-    env['PYTHONIOENCODING'] = 'utf-8'
-    env['HF_HUB_DISABLE_PROGRESS_BARS'] = '1'
-    env['TQDM_DISABLE'] = '1'
-
-    proc = subprocess.Popen(
-        [str(worker_py), '-u', str(worker_script), '--config', str(cfg_path)],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        encoding='utf-8',
-        errors='replace',
-        env=env,
-    )
-    assert proc.stdout is not None
-
-    done_payload: dict[str, Any] | None = None
-    last_err: str | None = None
-    tail_lines: list[str] = []
-
-    for raw_line in proc.stdout:
-        line = raw_line.strip()
-        if not line:
-            continue
-        if line.startswith('{'):
-            try:
-                evt = json.loads(line)
-            except Exception:
-                tail_lines.append(line)
-                continue
-            etype = evt.get('type')
-            if etype == 'progress':
-                _update_job(
-                    db_path, job_id,
-                    stage=str(evt.get('stage') or 'generating_visuals'),
-                    progress=int(evt.get('progress') or 45),
-                    message=str(evt.get('message') or 'Rendering AI visuals…'),
-                )
-            elif etype == 'done':
-                done_payload = evt
-            elif etype == 'error':
-                last_err = str(evt.get('message') or 'Visual worker failed')
-        else:
-            tail_lines.append(line)
-            if len(tail_lines) > 30:
-                tail_lines.pop(0)
-
-    rc = proc.wait(timeout=60)
-    if rc != 0 or done_payload is None:
-        tail = ' | '.join(tail_lines[-6:])
-        raise RuntimeError(last_err or f'Visual worker exited with rc={rc}: {tail[-400:]}')
-    return done_payload
+    try:
+        scenes_dir.mkdir(parents=True, exist_ok=True)
+        cfg = {
+            'mode': visual_mode, 'aspect_ratio': aspect_ratio, 'scenes': scenes,
+            'out_dir': str(scenes_dir.resolve()), 'ffmpeg_bin': media_env.ffmpeg_bin(),
+            'fps': FPS, 'model_id': str(model_dir), 'local_files_only': True,
+        }
+        cfg_path = job_dir / 'visual_config.json'
+        cfg_path.write_text(json.dumps(cfg, indent=2), encoding='utf-8')
+        env = worker_env(scratch=job_dir)
+        runtime = trusted_python(str(worker_py))
+        if not runtime:
+            raise RuntimeError('The local visual runtime is unavailable.')
+        # Explicit -I ignores inherited Python paths/user site configuration.
+        # Only structured progress from our worker is surfaced, not raw stderr.
+        with subprocess.Popen(
+            [str(runtime), *PYTHON_FLAGS, '-u', str(worker_script), '--config', str(cfg_path.resolve())],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8',
+            errors='replace', env=env, cwd=job_dir,
+            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+        ) as proc:
+            done_payload = None
+            if proc.stdout is None:
+                raise RuntimeError('The local visual worker could not start.')
+            for raw_line in proc.stdout:
+                try:
+                    event = json.loads(raw_line)
+                except (ValueError, TypeError):
+                    continue
+                if not isinstance(event, dict):
+                    continue
+                if event.get('type') == 'progress':
+                    stage = event.get('stage')
+                    if stage in stage_messages:
+                        try:
+                            progress = min(82, max(35, int(event.get('progress', 45))))
+                        except (TypeError, ValueError):
+                            progress = 45
+                        _update_job(db_path, job_id, stage=stage, progress=progress, message=stage_messages[stage])
+                elif event.get('type') == 'done':
+                    done_payload = event
+            rc = proc.wait(timeout=60)
+        if rc != 0 or not isinstance(done_payload, dict):
+            raise RuntimeError('The local visual model could not render. Check CUDA, model compatibility and free memory.')
+        # Only consume the files we expected inside this job, and construct
+        # public engine metadata ourselves rather than trusting child strings.
+        files = done_payload.get('files')
+        ext = '.png' if visual_mode == 'ai_scenes' else '.mp4'
+        if not isinstance(files, list) or len(files) != len(scenes):
+            raise RuntimeError('The local visual worker returned an unexpected result.')
+        expected_files = []
+        root = scenes_dir.resolve()
+        for index, file in enumerate(files):
+            expected = (root / f'scene_{index:03d}{ext}').resolve(strict=True)
+            actual = Path(file).resolve(strict=True)
+            if actual != expected or actual.parent != root or not actual.is_file():
+                raise RuntimeError('The local visual worker returned an unexpected result.')
+            expected_files.append(str(actual))
+        return {'files': expected_files, 'engine': 'sdxl-turbo' if visual_mode == 'ai_scenes' else 'ltx-video-0.9.5'}
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+        # Windows launch errors, model output and local paths never enter the
+        # client-facing job.error field.
+        raise RuntimeError('The local visual worker failed. Check the trusted runtime, model and scratch storage.') from None
 
 
 def _build_readability_gradient(out_png: Path, width: int, height: int) -> Path:
@@ -1290,10 +1355,9 @@ def _compose_faceless_video(
         mark = f',{watermark.chain(width, height)}' if watermark.enabled() else ''
         fc_parts.append(f'[vg]ass={ass_path.name}{mark}[vout]')
     elif watermark.enabled():
-        fc_parts.append(f'{v_chain}[{grad_idx}:v]overlay=0:0[vg]')
-        fc_parts.append(f'[vg]{watermark.chain(width, height)}[vout]')
+        fc_parts.append(f'{v_chain}{watermark.chain(width, height)}[vout]')
     else:
-        fc_parts.append(f'{v_chain}[{grad_idx}:v]overlay=0:0[vout]')
+        fc_parts.append(f'{v_chain}null[vout]')
 
     if amb_idx is not None:
         fc_parts.append(
@@ -1365,20 +1429,36 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
         raw_hook = _clean_text(job['hook'])
         raw_script = _normalize_raw_script(job['script'])
         theme = _THEME_MAP.get(job['theme'], THEMES[0])
-        voice = job['voice'] if job['voice'] in _VOICE_IDS else VOICES[0]['id']
+        voice = str(job['voice'])
         caption_style = normalize_caption_style(job.get('caption_style'))
         captions_enabled = caption_style != NO_CAPTIONS_STYLE
         highlight_color = job['highlight_color'].upper() if str(job['highlight_color']).upper() in HIGHLIGHT_COLORS else theme['accent_hex']
         aspect_ratio = job['aspect_ratio'] if job['aspect_ratio'] in ASPECT_RATIOS else '9:16'
         width, height = ASPECT_RATIOS[aspect_ratio]
         ambient_music = bool(job['ambient_music'])
-        visual_mode = job.get('visual_mode') if job.get('visual_mode') in _VISUAL_MODE_IDS else 'ai_scenes'
+        visual_mode = job.get('visual_mode') if job.get('visual_mode') in (_VISUAL_MODE_IDS | {'owned_stills'}) else 'ai_scenes'
         render_engine = render_engines.validate_engine(job.get('render_engine') or 'ffmpeg')
         render_template = str(job.get('render_template') or '').strip()
 
         _update_job(db_path, job_id, status='processing', stage='parsing_script', progress=8, message='Parsing narration & visual scene cues…')
         parsed = parse_faceless_input(raw_script, hook=raw_hook, theme_id=theme['id'])
         spoken = parsed['spoken_script']
+        visual_anchor = _clean_text(str(job.get('visual_anchor') or ''))[:220]
+        extra_cues: list[dict[str, Any]] = []
+        raw_sv_json = str(job.get('scene_visuals_json') or '').strip()
+        if raw_sv_json:
+            try:
+                sv_list = json.loads(raw_sv_json)
+                if isinstance(sv_list, list):
+                    for item in sv_list:
+                        desc = _clean_text(str(item or ''))[:280]
+                        if desc:
+                            if visual_anchor and visual_anchor.lower()[:20] not in desc.lower():
+                                desc = f'{desc}, {visual_anchor}'
+                            extra_cues.append({'start_s': None, 'end_s': None, 'visual': desc})
+            except Exception:
+                extra_cues = []
+        effective_cues = extra_cues or parsed['visual_cues']
 
         _update_job(db_path, job_id, stage='voiceover', progress=16, message='Generating neural voiceover…')
         narration_path, words, duration_s, tts_engine = _synthesize_voiceover(spoken, job_dir, voice)
@@ -1398,7 +1478,7 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
             beats=beats,
             duration_s=duration_s,
             style_prompt=parsed['style_prompt'],
-            visual_cues=parsed['visual_cues'],
+            visual_cues=effective_cues,
             visual_mode=visual_mode,
             seed_base=seed_base,
         )
@@ -1474,7 +1554,13 @@ def _render_job(db_path: Path | str, data_root: Path, job_id: str) -> None:
             _save_poster_from_scene(scene_clips[0][0], poster_path, width, height, ff)
             _update_job(db_path, job_id, stage='compositing', progress=88, message='Muxing voiceover & captions via FFmpeg…', visual_engine=visual_engine)
         else:
-            visual_res = _run_visual_worker(db_path, job_id, job_dir, visual_mode, aspect_ratio, scenes)
+            if visual_mode == 'owned_stills':
+                sources = sorted((job_dir / 'imported-stills').glob('shot-*.jpg'))
+                if len(sources) != len(scenes):
+                    raise ValueError('Each storyboard shot needs one imported picture.')
+                visual_res = {'files': [str(path) for path in sources], 'engine': 'imported pictures'}
+            else:
+                visual_res = _run_visual_worker(db_path, job_id, job_dir, visual_mode, aspect_ratio, scenes)
             visual_files = [Path(p) for p in (visual_res.get('files') or [])]
             visual_engine = str(visual_res.get('engine') or visual_mode)
             if not visual_files:
@@ -1575,20 +1661,28 @@ def create_job(
     hook: str = '',
     script: str,
     theme: str = 'electric_cyber',
-    voice: str = 'en-US-AndrewNeural',
+    voice: str = 'local:captions',
     caption_style: str = 'karaoke',
     captions_enabled: bool = True,
     highlight_color: str = '',
     aspect_ratio: str = '9:16',
-    ambient_music: bool = True,
+    ambient_music: bool = False,
     visual_mode: str = 'ai_scenes',
     engine: str = 'ffmpeg',
     template: str = '',
+    scene_visuals: list[str] | None = None,
+    visual_anchor: str = '',
     run_async: bool = True,
+    imported_images: list[bytes] | None = None,
 ) -> dict[str, Any]:
+    # New renders are import-only for music. Historical outputs and metadata remain unchanged.
+    ambient_music = False
     init_db(db_path)
     clean_hook = _clean_text(hook)[:MAX_HOOK_CHARS]
     clean_script = _normalize_raw_script(script)
+    clean_anchor = _clean_text(visual_anchor)[:220]
+    clean_scene_visuals = [_clean_text(str(v or ''))[:280] for v in (scene_visuals or []) if _clean_text(str(v or ''))][:16]
+    sv_json = json.dumps(clean_scene_visuals, ensure_ascii=False) if clean_scene_visuals else ''
     if not clean_script and clean_hook:
         clean_script = clean_hook
     if len(clean_script) < 8:
@@ -1597,11 +1691,16 @@ def create_job(
         raise ValueError(f'Script exceeds {MAX_SCRIPT_CHARS} characters.')
 
     theme_id = theme if theme in _THEME_MAP else THEMES[0]['id']
-    voice_id = voice if voice in _VOICE_IDS else VOICES[0]['id']
+    local_ids = [v['id'] for v in faceless_desk.voices()] + ['local:captions']
+    if voice not in local_ids:
+        raise ValueError('Choose an available offline voice or explicitly choose timed captions with no voice.')
+    voice_id = voice
     cap_style = normalize_caption_style(caption_style, captions_enabled=captions_enabled)
     ar = aspect_ratio if aspect_ratio in ASPECT_RATIOS else '9:16'
     hl = highlight_color.upper() if highlight_color and highlight_color.upper() in HIGHLIGHT_COLORS else _THEME_MAP[theme_id]['accent_hex']
-    vmode = visual_mode if visual_mode in _VISUAL_MODE_IDS else 'ai_scenes'
+    vmode = visual_mode if visual_mode in (_VISUAL_MODE_IDS | {'owned_stills'}) else 'ai_scenes'
+    if vmode == 'owned_stills' and (not imported_images or len(imported_images) != len(clean_scene_visuals) or not 1 <= len(imported_images) <= 6 or engine != 'ffmpeg'):
+        raise ValueError('Choose one picture per storyboard shot (one to six) and use FFmpeg for imported photos.')
     eff_engine = render_engines.validate_engine(engine)
     eff_template = (template or '').strip()[:64]
     if eff_engine != 'ffmpeg':
@@ -1617,13 +1716,23 @@ def create_job(
             INSERT INTO faceless_jobs (
                 id, owner, status, stage, progress, message, error,
                 hook, script, theme, voice, caption_style, highlight_color,
-                aspect_ratio, ambient_music, visual_mode, render_engine, render_template, created_at, updated_at
+                aspect_ratio, ambient_music, visual_mode, render_engine, render_template,
+                scene_visuals_json, visual_anchor, created_at, updated_at
             ) VALUES (?, ?, 'queued', 'queued', 0, 'Queued for faceless generation', NULL,
-                      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''',
-            (job_id, owner, clean_hook, clean_script, theme_id, voice_id, cap_style, hl, ar, 1 if ambient_music else 0, vmode, eff_engine, eff_template, now, now),
+            (job_id, owner, clean_hook, clean_script, theme_id, voice_id, cap_style, hl, ar, 1 if ambient_music else 0, vmode, eff_engine, eff_template, sv_json, clean_anchor, now, now),
         )
 
+    if vmode == 'owned_stills':
+        try:
+            dest = data_root / 'faceless' / job_id / 'imported-stills'
+            dest.mkdir(parents=True, exist_ok=False)
+            for i, image in enumerate(imported_images or []):
+                (dest / f'shot-{i:02d}.jpg').write_bytes(image)
+        except Exception:
+            delete_job(db_path, data_root, job_id, owner)
+            raise
     if run_async:
         _POOL.submit(_render_job, db_path, data_root, job_id)
     else:

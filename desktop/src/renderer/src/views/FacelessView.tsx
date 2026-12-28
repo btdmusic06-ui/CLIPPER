@@ -1,3 +1,6 @@
+import './faceless-desk.css';
+import FacelessPicture from './FacelessPicture';
+import { STEPS, TOPICS, splitStoryboard, type DeskStep } from '../lib/facelessPlan';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Clapperboard,
@@ -10,34 +13,92 @@ import {
   Wand2,
 } from 'lucide-react';
 import * as api from '../lib/api';
+import { cloudAiApi, type CloudProviderId, type CloudStatus } from '../lib/cloudAi';
 import { shareOrSaveMediaUrl } from '../lib/files';
-import type { FacelessJob, FacelessOptions, FacelessVisualModeId, RenderEngineId, ScriptDraft } from '../lib/types';
+import type { FacelessJob, FacelessOptions, FacelessVisualModeId, RenderEngineId, ScriptDraft, ScriptDraftScene } from '../lib/types';
 
-const STARTER_SCRIPTS: Array<{ label: string; hook: string; script: string; theme: string }> = [
+const STORY_FORMATS: Array<{ id: string; label: string }> = [
+  { id: 'story', label: 'Story Arc' },
+  { id: 'mystery', label: 'Mystery' },
+  { id: 'explainer', label: 'How It Works' },
+  { id: 'listicle', label: 'Top Points' },
+  { id: 'myth', label: 'Myth vs Fact' },
+  { id: 'motivation', label: 'Mindset' },
+  { id: 'history', label: 'History' },
+  { id: 'comedy', label: 'Relatable' },
+];
+
+const STORY_TONES: Array<{ id: string; label: string }> = [
+  { id: 'gripping', label: 'Gripping' },
+  { id: 'conversational', label: 'Conversational' },
+  { id: 'documentary', label: 'Documentary' },
+  { id: 'urgent', label: 'Urgent' },
+  { id: 'calm', label: 'Calm' },
+  { id: 'funny', label: 'Witty' },
+];
+
+const STORY_LENGTHS = [15, 30, 45, 60, 90, 120] as const;
+
+const SCRIPT_LANGUAGES = [
+  'English', 'Spanish', 'French', 'German', 'Portuguese', 'Arabic', 'Hindi',
+  'Indonesian', 'Japanese', 'Korean', 'Chinese (Simplified)', 'Turkish',
+  'Russian', 'Italian', 'Vietnamese', 'Dutch', 'Polish', 'Swahili',
+];
+
+const STARTER_SCRIPTS: Array<{
+  label: string;
+  hook: string;
+  script: string;
+  theme: string;
+  visualAnchor: string;
+  scenes: ScriptDraftScene[];
+}> = [
   {
-    label: 'AI Productivity Hook',
-    hook: 'Most people waste three hours a day on work AI handles in ten seconds.',
+    label: 'The Quiet Mistake',
+    hook: 'He tracked every dollar for a year, yet one silent leak still drained his savings.',
     script:
-      'Pick one repetitive task you did yesterday. Automate the draft, keep the final taste check, and protect your deep work block. Small daily leverage compounds faster than working longer nights.',
-    theme: 'electric_cyber',
+      'It was not big purchases that broke his budget. Every Friday, small automatic charges hit his card while he slept, each under fifteen dollars. Once he canceled three unused renewals and checked his statement every Sunday morning, he saved enough in six months to cover an entire emergency fund. You do not need a higher paycheck to stop leaking money—you need a weekly five-minute check.',
+    theme: 'midnight_noir',
+    visualAnchor: 'warm moody apartment desk at night, laptop screen glow, shallow depth of field, cinematic 35mm film look',
+    scenes: [
+      { role: 'Hook', narration: 'He tracked every dollar for a year, yet one silent leak still drained his savings.', visual: 'Close-up of a wooden desk with coffee mug and open notebook beside a glowing laptop at night, no text' },
+      { role: 'Setup', narration: 'It was not big purchases. Small automatic charges hit his card every Friday while he slept.', visual: 'Dark bedroom nightstand lit softly by a faint phone glow next to a wristwatch, atmospheric rain window behind, no text' },
+      { role: 'Turning Point', narration: 'He canceled three unused renewals and checked his statement every Sunday morning.', visual: 'Morning sunlight hitting the same tidy desk, person hands holding a ceramic mug reviewing clean paper sheets, no text' },
+      { role: 'Payoff', narration: 'Six months later that weekly five-minute habit covered a full emergency fund.', visual: 'Wide peaceful shot of a calm sunlit desk with a neat envelope and thriving small plant, crisp warm shadows, no text' },
+    ],
   },
   {
-    label: 'Creator Growth Story',
-    hook: 'Stop waiting for viral luck when your first three seconds are invisible.',
+    label: 'Why Roads Last',
+    hook: 'Ancient Roman roads still hold up after 2,000 years, while modern asphalt cracks in five.',
     script:
-      'Open with tension before introducing yourself. Cut every half-second pause that kills momentum. When viewers feel the payoff is close, watch time climbs on its own.',
+      'Modern crews rush cheap flat layers over soft soil. Roman engineers did the opposite: they dug deep trenches, drained water sideways with angled stone, and mixed volcanic ash into mortar that actually hardened more when rain hit it. Because water is what destroys a road from underneath, their drainage turned weather from an enemy into a preservative. Good systems outlast shortcuts because they plan for stress before day one.',
     theme: 'fiery_pulse',
+    visualAnchor: 'ancient stone road meeting weathered Mediterranean hills, golden hour sunlight, grounded documentary cinematography',
+    scenes: [
+      { role: 'Hook', narration: 'Ancient Roman roads still hold up after 2,000 years, while modern asphalt cracks in five.', visual: 'Low dramatic wide shot of an ancient cobblestone Roman road stretching across sunlit green hills, deep shadows, no text' },
+      { role: 'Setup', narration: 'Modern crews rush flat layers over soft soil, leaving trapped water underneath.', visual: 'Close-up of cracked wet asphalt highway reflecting stormy gray sky, shallow depth of field, no text' },
+      { role: 'Turning Point', narration: 'Roman engineers dug deep stone layers with angled drainage and volcanic ash mortar.', visual: 'Detailed cutaway-style macro view of fitted volcanic stone blocks, gravel layers, and rainwater draining cleanly along stone edge, no text' },
+      { role: 'Payoff', narration: 'Good systems outlast shortcuts because they plan for stress before day one.', visual: 'Aerial golden hour view of an enduring curved ancient stone road winding toward distant mountains, crisp warm light, no text' },
+    ],
   },
   {
-    label: 'Midnight Discipline',
-    hook: 'Your habits after nine PM quietly decide who you become next year.',
+    label: '3-Second Rule',
+    hook: 'Your video fails before the viewer even hears your name.',
     script:
-      'Clear tomorrow’s top priority before closing your laptop. Put your phone in another room and give your mind quiet recovery. Consistency wins quietly while everyone else chases motivation.',
-    theme: 'iridescent_nebula',
+      'Most creators spend ten seconds introducing themselves while viewers stare at a blank opening. Instead, drop straight into the tension, show the result or mistake on frame one, and cut every pause between sentences. Once viewers feel the answer is only seconds away, they stop scrolling and stay until the end.',
+    theme: 'electric_cyber',
+    visualAnchor: 'sleek dark home editing desk, dual monitors bathed in cool blue and violet light, shallow depth of field',
+    scenes: [
+      { role: 'Hook', narration: 'Your video fails before the viewer even hears your name.', visual: 'Close-up of a glowing dark studio microphone on a desk with blue rim light and moody shadows, no text' },
+      { role: 'Setup', narration: 'Most creators waste ten seconds introducing themselves while viewers stare at a blank opening.', visual: 'Dim room over-the-shoulder view of an editor leaning back looking thoughtfully at blurred timeline shapes on a monitor, no text' },
+      { role: 'Turning Point', narration: 'Drop straight into tension, show the payoff on frame one, and cut every pause.', visual: 'Dynamic close-up of hands adjusting a crisp metal dial and keyboard keys under cool blue and violet light, no text' },
+      { role: 'Payoff', narration: 'When the answer feels seconds away, viewers stop scrolling and stay to the end.', visual: 'Wide confident cinematic shot of a neat dark desk with balanced studio key light and glowing lens flare, no text' },
+    ],
   },
 ];
 
 const THEME_GRADIENTS: Record<string, string> = {
+  natural_documentary: 'linear-gradient(135deg, #343d3a, #7d9690 52%, #cbb38e)',
   electric_cyber: 'linear-gradient(135deg, #060a1a 0%, #1d4ed8 48%, #7c3aed 100%)',
   fiery_pulse: 'linear-gradient(135deg, #160711 0%, #ea580c 46%, #7c3aed 100%)',
   iridescent_nebula: 'linear-gradient(135deg, #0f0722 0%, #7c3aed 48%, #0284c7 100%)',
@@ -45,9 +106,9 @@ const THEME_GRADIENTS: Record<string, string> = {
 };
 
 const FALLBACK_OPTIONS: FacelessOptions = {
-  available: true,
-  tts_primary: 'edge-tts',
-  tts_fallback: 'espeak-ng',
+  available: false,
+  tts_primary: null,
+  tts_fallback: null,
   nvenc: true,
   default_visual_mode: 'ai_scenes',
   visual_modes: [
@@ -57,7 +118,7 @@ const FALLBACK_OPTIONS: FacelessOptions = {
       engine: 'sdxl-turbo',
       description: 'Local SDXL-Turbo scene artwork with smooth Ken Burns camera motion & crossfades.',
       speed_badge: '~35s · SDXL-Turbo',
-      available: true,
+      available: false,
     },
     {
       id: 'ai_motion',
@@ -65,7 +126,7 @@ const FALLBACK_OPTIONS: FacelessOptions = {
       engine: 'ltx-video-0.9.5',
       description: 'Local LTX-Video 2B animated video clips per scene stitched with crossfades.',
       speed_badge: '~4m · LTX-Video 2B',
-      available: true,
+      available: false,
     },
   ],
   themes: [
@@ -102,15 +163,7 @@ const FALLBACK_OPTIONS: FacelessOptions = {
       orb_b: [255, 107, 43],
     },
   ],
-  voices: [
-    { id: 'en-US-AndrewNeural', label: 'Andrew (US · Warm Narrator)', gender: 'Male', locale: 'en-US' },
-    { id: 'en-US-AvaNeural', label: 'Ava (US · Crisp Modern)', gender: 'Female', locale: 'en-US' },
-    { id: 'en-US-ChristopherNeural', label: 'Christopher (US · Documentary)', gender: 'Male', locale: 'en-US' },
-    { id: 'en-US-EmmaNeural', label: 'Emma (US · Conversational)', gender: 'Female', locale: 'en-US' },
-    { id: 'en-US-BrianNeural', label: 'Brian (US · Confident Tech)', gender: 'Male', locale: 'en-US' },
-    { id: 'en-GB-OliverNeural', label: 'Oliver (UK · Editorial)', gender: 'Male', locale: 'en-GB' },
-    { id: 'en-GB-HollieNeural', label: 'Hollie (UK · Studio)', gender: 'Female', locale: 'en-GB' },
-  ],
+  voices: [],
   caption_styles: [
     'karaoke', 'pop', 'bounce', 'box-highlight', 'bold', 'clean',
     'neon-glow', 'cinema', 'viral-punch', 'glass-pill',
@@ -136,11 +189,13 @@ function formatBytes(bytes?: number | null): string {
 
 export function FacelessView({
   offline,
+  nativeCloud = false,
   initialScript = '',
   initialBrief = '',
   onNotify,
 }: {
   offline: boolean;
+  nativeCloud?: boolean;
   initialScript?: string;
   /** A plain description from Home; the local AI model turns it into a hook and script to review. */
   initialBrief?: string;
@@ -152,12 +207,18 @@ export function FacelessView({
   const [hook, setHook] = useState('');
   const [script, setScript] = useState(initialScript);
   const [theme, setTheme] = useState('electric_cyber');
-  const [voice, setVoice] = useState('en-US-AndrewNeural');
+  const [voice, setVoice] = useState('');
   const [captionStyle, setCaptionStyle] = useState('karaoke');
   const [captionsEnabled, setCaptionsEnabled] = useState(true);
   const [highlightColor, setHighlightColor] = useState('#38BDF8');
   const [aspectRatio, setAspectRatio] = useState<'9:16' | '16:9' | '1:1'>('9:16');
-  const [ambientMusic, setAmbientMusic] = useState(true);
+  const [mode, setMode] = useState<'video'|'picture'>('video');
+  const [step, setStep] = useState<DeskStep>('Topic');
+  const [count, setCount] = useState(4);
+  const [pictures,setPictures]=useState<Record<number,File>>({});
+  const [pictureVisited,setPictureVisited]=useState(false);
+  const [category, setCategory] = useState('Everyday');
+  const [checked, setChecked] = useState(false);
   const [visualMode, setVisualMode] = useState<FacelessVisualModeId>('ai_scenes');
   const [renderEngine, setRenderEngine] = useState<RenderEngineId>('ffmpeg');
   const [renderTemplate, setRenderTemplate] = useState<string>('');
@@ -168,6 +229,16 @@ export function FacelessView({
   const [drafting, setDrafting] = useState('');
   const [draftNote, setDraftNote] = useState('');
   const [draftId, setDraftId] = useState<string | null>(null);
+  const [draftCloud, setDraftCloud] = useState(false);
+  const [cloudStatus, setCloudStatus] = useState<CloudStatus | null>(null);
+  const [cloudChoice, setCloudChoice] = useState<CloudProviderId | 'local'>('local');
+  const [storyTopic, setStoryTopic] = useState(initialBrief);
+  const [storyStyle, setStoryStyle] = useState('story');
+  const [storyTone, setStoryTone] = useState('gripping');
+  const [storySeconds, setStorySeconds] = useState<number>(30);
+  const [storyLanguage, setStoryLanguage] = useState('English');
+  const [visualAnchor, setVisualAnchor] = useState('');
+  const [storyboard, setStoryboard] = useState<ScriptDraftScene[]>([]);
   const briefStarted = useRef(false);
 
   const selectedJob = useMemo(
@@ -196,41 +267,89 @@ export function FacelessView({
   useEffect(() => {
     if (offline) return;
     void api.getFacelessOptions().then((opts) => {
-      if (opts?.themes?.length) setOptions(opts);
+      if (opts?.themes?.length) {
+        setOptions(opts); setChecked(true);
+        setVoice(current => opts.voices.some(v=>v.id===current)?current:opts.voices.find(v=>v.id.startsWith('windows:')||v.id.startsWith('local:'))?.id||'');
+      }
     }).catch(() => {});
     void loadJobs();
   }, [offline, loadJobs]);
 
+  useEffect(() => {
+    if (offline || !nativeCloud) return;
+    let current=true;
+    void cloudAiApi.status().then(value=>{if(current)setCloudStatus(value);}).catch(()=>{});
+    return ()=>{current=false;};
+  },[offline,nativeCloud]);
+
   const showDraft = useCallback(
-    (draft: ScriptDraft | null, failure?: string) => {
+    (draft: ScriptDraft | null, failure?: string, cloud = false) => {
       setDrafting('');
       setDraftId(null);
       if (draft?.status === 'done' && draft.result) {
         setHook(draft.result.hook.slice(0, 180));
         setScript(draft.result.script);
-        setDraftNote(`Written by ${draft.model || 'the local AI model'} from your description. Read it through and change anything before you make the video.`);
-        onNotify('Your script is ready to review.', 'success');
+        setVisualAnchor(draft.result.visual_anchor || '');
+        setStoryboard(draft.result.scenes || []);setPictures({});
+        const count = draft.result.scenes?.length || 0;
+        const sceneLabel = count ? ` · ${count} scenes` : '';
+        setDraftNote(
+          `Written by ${draft.model || 'AI writer'}${sceneLabel} (~${draft.result.estimated_seconds}s). Review the script and scene visuals below before rendering.`,
+        );
+        onNotify('Your storyline and storyboard are ready to review.', 'success');
         return;
       }
-      const brief = initialBrief.trim();
-      setScript((current) => current || brief);
-      setDraftNote(`${draft?.error || failure || 'The script could not be written.'} Your description is in the script box: edit it into the words you want spoken.`);
+      const fallback = storyTopic.trim() || initialBrief.trim();
+      if (fallback && !cloud) setScript((current) => current || fallback);
+      setDraftNote(
+        cloud ? `${draft?.error || failure || 'The cloud storyline could not be written.'} Your existing script is unchanged. Check provider usage and confirm a new request only if desired.`
+          : (draft?.error || failure || 'The local storyline could not be written. Check Ollama or edit your script directly.'),
+      );
     },
-    [initialBrief, onNotify],
+    [initialBrief, onNotify, storyTopic],
   );
   // The poller reads the latest showDraft without restarting when the parent re-renders.
   const showDraftRef = useRef(showDraft);
   showDraftRef.current = showDraft;
+
+  const runStoryWriter = useCallback(
+    (mode: 'generate' | 'rewrite') => {
+      if (offline) {
+        setError('Local CLIPEX backend is offline. Start the app engine and try again.');
+        return;
+      }
+      const sourceText = mode === 'rewrite' ? `${hook}\n${script}`.trim() : storyTopic.trim();
+      if (sourceText.length < 4) {
+        setError(
+          mode === 'rewrite'
+            ? 'Paste a draft script first so I can tighten its storyline.'
+            : 'Describe your video topic or idea first (at least 4 characters).',
+        );
+        return;
+      }
+      const choice = cloudChoice === 'local' ? null : cloudStatus?.providers.find(p=>p.id===cloudChoice&&p.configured);
+      if (cloudChoice !== 'local' && !choice) { setError('Save a provider key in AI settings first, or choose Local Ollama.'); return; }
+      if (choice && !window.confirm(`Send this ${mode==='rewrite'?'current script':'topic'} to ${choice.label} (${choice.host}) using ${choice.model}?\n\nCLIPEX sends only the typed text and storyboard instructions, not your files, footage, audio or automatically read transcripts. The provider may retain the text according to its terms and charge your API account (including failed requests). This sends one request with up to ${cloudStatus?.max_output_tokens || 4096} output tokens; no automatic retry or fallback.`)) return;
+      setError(''); setDraftCloud(Boolean(choice)); setDrafting(sourceText); setDraftNote('');
+      const opts={scene_count:count,style:storyStyle,tone:storyTone,language:storyLanguage,mode};
+      const writing=choice?cloudAiApi.start(choice,sourceText,storySeconds,opts,cloudStatus?.owner_scope || ''):api.startScriptDraft(sourceText,storySeconds,opts);
+      writing.then(draft=>draft.status==='working'?setDraftId(draft.id):showDraft(draft,undefined,Boolean(choice)))
+        .catch(e=>showDraft(null,e instanceof Error?e.message:undefined,Boolean(choice)));
+    },
+    [count, hook, offline, script, showDraft, storyLanguage, storySeconds, storyStyle, storyTone, storyTopic, cloudChoice, cloudStatus],
+  );
 
   // Start writing a script once for a description handed over from Home or Trend research.
   useEffect(() => {
     const brief = initialBrief.trim();
     if (!brief || offline || briefStarted.current) return;
     briefStarted.current = true;
+    setStoryTopic(brief);
+    setDraftCloud(false);
     setDrafting(brief);
     setDraftNote('');
     api
-      .startScriptDraft(brief)
+      .startScriptDraft(brief, undefined, { style: 'story', tone: 'gripping', language: 'English', mode: 'generate' })
       .then((draft) => (draft.status === 'working' ? setDraftId(draft.id) : showDraft(draft)))
       .catch((e) => showDraft(null, e instanceof Error ? e.message : undefined));
   }, [initialBrief, offline, showDraft]);
@@ -242,12 +361,12 @@ export function FacelessView({
     let timer = 0;
     const tick = async () => {
       try {
-        const draft = await api.getScriptDraft(draftId);
+        const draft = await (draftCloud ? cloudAiApi.get(draftId) : api.getScriptDraft(draftId));
         if (stopped) return;
         if (draft.status === 'working') timer = window.setTimeout(tick, 2000);
-        else showDraftRef.current(draft);
+        else showDraftRef.current(draft,undefined,draftCloud);
       } catch (e) {
-        if (!stopped) showDraftRef.current(null, e instanceof Error ? e.message : undefined);
+        if (!stopped) showDraftRef.current(null, e instanceof Error ? e.message : undefined,draftCloud);
       }
     };
     timer = window.setTimeout(tick, 2000);
@@ -255,7 +374,7 @@ export function FacelessView({
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [draftId]);
+  }, [draftId,draftCloud]);
 
   useEffect(() => {
     const hasActive = jobs.some((j) => j.status === 'queued' || j.status === 'processing');
@@ -285,6 +404,8 @@ export function FacelessView({
       setError('Local CLIPEX backend is offline. Start the server and try again.');
       return;
     }
+    if (step !== 'Finish') return;
+    if (problems.length) {setError(problems[0]!);return}
     const cleanScript = script.trim();
     const cleanHook = hook.trim();
     if ((cleanScript || cleanHook).length < 8) {
@@ -293,7 +414,7 @@ export function FacelessView({
     }
     setSubmitting(true);
     try {
-      const created = await api.createFacelessJob({
+      const params = {
         hook: cleanHook,
         script: cleanScript || cleanHook,
         theme,
@@ -302,14 +423,24 @@ export function FacelessView({
         captions_enabled: captionsEnabled,
         highlight_color: highlightColor,
         aspect_ratio: aspectRatio,
-        ambient_music: ambientMusic,
+        ambient_music: false,
         visual_mode: visualMode,
         engine: renderEngine,
         template: renderEngine === 'ffmpeg' ? '' : renderTemplate,
-      });
+        ...(storyboard.some((s) => s.visual.trim())
+          ? { scene_visuals: storyboard.map((s) => s.visual.trim()).filter(Boolean) }
+          : {}),
+        ...(visualAnchor.trim() ? { visual_anchor: visualAnchor.trim() } : {}),
+      };
+      let created:FacelessJob;
+      if(visualMode==='owned_stills'){
+        const data=new FormData();data.append('story',JSON.stringify(params));
+        storyboard.forEach((_,i)=>data.append('photos',pictures[i]!));
+        created=await api.request<FacelessJob>('/api/faceless/imported-jobs',{method:'POST',body:data});
+      }else created=await api.createFacelessJob(params);
       setJobs((prev) => [created, ...prev.filter((j) => j.id !== created.id)]);
       setSelectedId(created.id);
-      onNotify(visualMode === 'ai_motion' ? 'Faceless video queued — generating neural voiceover & LTX-Video motion scenes.' : 'Faceless video queued — generating neural voiceover & AI scene visuals.', 'success');
+      onNotify(visualMode === 'ai_motion' ? 'Faceless video queued — preparing local narration and motion scenes.' : 'Faceless video queued — preparing local narration and visuals.', 'success');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not start faceless video generation.';
       setError(msg);
@@ -334,15 +465,27 @@ export function FacelessView({
     setHook(starter.hook);
     setScript(starter.script);
     setTheme(starter.theme);
+    setVisualAnchor(starter.visualAnchor);
+    setStoryboard(starter.scenes);setPictures({});
+    setDraftNote(`Loaded “${starter.label}” with ${starter.scenes.length} matched scenes.`);
     const match = options.themes.find((t) => t.id === starter.theme);
     if (match) setHighlightColor(match.accent_hex);
     setError('');
   }
 
+  const neuralVoice=options.neural_voice;
+  const localVoices=options.voices.filter(v=>v.id.startsWith('windows:')||v.id.startsWith('local:'));
+  const problems=[
+    ...(offline?['Start the local CLIPEX engine to render.']:!checked?['Local engine capabilities have not been verified.']:[]),
+    ...(!localVoices.some(v=>v.id===voice)?['Select an installed offline voice in Voice.']:[]),
+    ...((script.trim()||hook.trim()).length<8?['Add a script of at least eight characters in Topic.']:[]),
+    ...(visualMode==='owned_stills' && (!storyboard.length || storyboard.length>6 || storyboard.some((v,i)=>!v.visual.trim() || !pictures[i]))?['In Topic, plan one to six shots; then choose one picture for each in Motion.']:[]),
+    ...(renderEngine==='ffmpeg'&&!options.visual_modes?.find(v=>v.id===visualMode)?.available?['Local visual model unavailable. Select another installed engine in Motion, or prepare the model separately.']:[]),
+  ];
   const isRendering = selectedJob?.status === 'queued' || selectedJob?.status === 'processing';
 
   return (
-    <div className="mx-auto max-w-[1220px] space-y-6 pb-12">
+    <div className="fd-desk mx-auto max-w-[1220px] space-y-6 pb-12">
       {/* Header Banner */}
       <div className="relative overflow-hidden rounded-3xl border border-white/[0.08] bg-layer-1 p-6 sm:p-6">
         <div
@@ -360,20 +503,24 @@ export function FacelessView({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
-                  Generate Faceless Video
+                  Faceless workshop
                 </h1>
                 <span className="rounded-full border border-violet-400/35 bg-violet-500/15 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-violet-200">
                   No link needed
                 </span>
               </div>
               <p className="mt-1 text-sm text-zinc-300">
-                Paste a script or structured prompt to render a faceless MP4 with neural voiceover, local AI scene visuals (SDXL-Turbo or LTX-Video), and word-synced captions.
+                Build a narrated sequence or make a single picture. Your script and artwork stay with the desktop engine.
               </p>
             </div>
           </div>
         </div>
       </div>
 
+      <div className="fd-modes" aria-label="Faceless output"><button type="button" aria-pressed={mode==='video'} onClick={()=>setMode('video')}>Whole video</button><button type="button" aria-pressed={mode==='picture'} onClick={()=>{setPictureVisited(true);setMode('picture')}}>One picture</button></div>
+      <div hidden={mode!=='picture'}>{pictureVisited&&<FacelessPicture offline={offline}/>}</div>
+      <section hidden={mode!=='video'} className="space-y-4" aria-label="Whole video workspace">
+      <nav className="fd-steps" aria-label="Video creation steps">{STEPS.map((item,i)=><button type="button" key={item} aria-current={step===item?'step':undefined} onClick={()=>setStep(item)}>{i+1}. {item}</button>)}</nav>
       {/* Main Split Workspace */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)]">
         {/* Left: Script & Style Controls */}
@@ -381,10 +528,131 @@ export function FacelessView({
           onSubmit={(e) => void handleGenerate(e)}
           className="space-y-6 rounded-[24px] border border-white/[0.08] bg-layer-1 p-6 sm:p-6"
         >
+          <div hidden={step!=='Topic'} className="space-y-4">
+          <div className="fd-plan"><p className="fd-kicker">IDEA SHELF</p><h2>Start with a moment</h2>
+            <div className="fd-chips">{Object.keys(TOPICS).map(k=><button type="button" key={k} aria-pressed={k===category} onClick={()=>setCategory(k)}>{k}</button>)}</div>
+            <div className="fd-chips">{TOPICS[category]?.map(v=><button type="button" key={v} onClick={()=>setStoryTopic(v)}>{v}</button>)}</div>
+          </div>
+          {/* AI Storyline Builder */}
+          <div className="space-y-3 rounded-2xl border border-sky-400/20 bg-gradient-to-br from-sky-500/[0.06] via-violet-500/[0.05] to-transparent p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-sky-300" />
+                <h2 className="text-xs font-semibold text-white">AI Storyline Builder</h2>
+              </div>
+              <span className="font-mono text-[10px] text-zinc-400">Hook · Arc · Matched visuals</span>
+            </div>
+
+            {nativeCloud&&cloudStatus?.available&&<div className="rounded-xl bg-layer-2 p-3">
+              <label className="block text-xs font-medium text-zinc-100">Story writer<select aria-label="Story writer" value={cloudChoice} disabled={Boolean(drafting)} onChange={e=>setCloudChoice(e.target.value as CloudProviderId|'local')} className="mt-1 w-full rounded-lg border border-white/15 bg-layer-3 p-2 text-sm text-zinc-100">
+                <option value="local">Local Ollama (no cloud request)</option>{cloudStatus.providers.filter(p=>p.configured).map(p=><option key={p.id} value={p.id}>{p.label} · {p.model}</option>)}
+              </select></label>
+              <p className="fd-status mt-2">{cloudChoice==='local'?'Local is the default. Add optional text API keys in AI settings.':'Cloud writing sends only the topic or draft text and may bill your provider account. You must confirm every request.'}</p>
+            </div>}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                type="text"
+                maxLength={600}
+                value={storyTopic}
+                onChange={(e) => setStoryTopic(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    runStoryWriter('generate');
+                  }
+                }}
+                placeholder="Describe your idea (e.g. Why Roman concrete outlasts modern roads)"
+                className="min-w-0 flex-1 rounded-xl border border-white/[0.1] bg-black/30 px-3.5 py-2 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-sky-400/60"
+              />
+              <button
+                type="button"
+                disabled={Boolean(drafting) || offline}
+                onClick={() => runStoryWriter('generate')}
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-black transition-colors hover:bg-sky-400 disabled:opacity-50"
+              >
+                {drafting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
+                Write storyline
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {STORY_FORMATS.map((fmt) => {
+                const active = storyStyle === fmt.id;
+                return (
+                  <button
+                    key={fmt.id}
+                    type="button"
+                    onClick={() => setStoryStyle(fmt.id)}
+                    className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                      active
+                        ? 'border-sky-400/60 bg-sky-500/20 text-sky-100'
+                        : 'border-white/[0.08] bg-black/25 text-zinc-300 hover:border-white/20'
+                    }`}
+                  >
+                    {fmt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div className="flex items-center gap-1 rounded-xl border border-white/[0.08] bg-black/25 p-1">
+                {STORY_LENGTHS.map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => setStorySeconds(sec)}
+                    className={`flex-1 rounded-lg py-1 font-mono text-[10.5px] font-semibold transition-colors ${
+                      storySeconds === sec
+                        ? 'bg-white/15 text-white'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {sec}s
+                  </button>
+                ))}
+              </div>
+              <label className="text-xs text-zinc-300">Scenes in brief <select aria-label="Scene target" value={count} onChange={e=>setCount(Number(e.target.value))} className="rounded bg-layer-2 p-1">{[3,4,5,6].map(n=><option key={n}>{n}</option>)}</select></label>
+              <select
+                value={storyTone}
+                onChange={(e) => setStoryTone(e.target.value)}
+                aria-label="Story tone"
+                className="rounded-xl border border-white/[0.08] bg-black/35 px-3 py-1.5 text-xs text-white outline-none focus:border-sky-400/60"
+              >
+                {STORY_TONES.map((t) => (
+                  <option key={t.id} value={t.id}>{t.label} tone</option>
+                ))}
+              </select>
+              <select
+                value={storyLanguage}
+                onChange={(e) => setStoryLanguage(e.target.value)}
+                aria-label="Script language"
+                className="rounded-xl border border-white/[0.08] bg-black/35 px-3 py-1.5 text-xs text-white outline-none focus:border-sky-400/60"
+              >
+                {SCRIPT_LANGUAGES.map((lang) => (
+                  <option key={lang} value={lang}>{lang}</option>
+                ))}
+              </select>
+            </div>
+
+            {script.trim().length >= 8 ? (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={Boolean(drafting) || offline}
+                  onClick={() => runStoryWriter('rewrite')}
+                  className="text-[11px] font-medium text-violet-300 transition-colors hover:text-violet-200 disabled:opacity-50"
+                >
+                  Tighten &amp; improve current script →
+                </button>
+              </div>
+            ) : null}
+          </div>
+
           {/* Starter Scripts */}
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-              Quick scripts
+              Example arcs
             </span>
             {STARTER_SCRIPTS.map((s) => (
               <button
@@ -403,8 +671,8 @@ export function FacelessView({
             <div role="status" className="flex items-start gap-3 rounded-xl border border-violet-400/30 bg-violet-500/10 px-4 py-3 text-xs text-violet-100">
               <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
               <div>
-                <p className="font-semibold">Writing a script from your description…</p>
-                <p className="mt-0.5 text-violet-200/80">“{drafting.slice(0, 140)}” · The first run after the PC starts can take a few minutes while the AI model loads.</p>
+                <p className="font-semibold">Building a coherent storyline &amp; scene prompts…</p>
+                <p className="mt-0.5 text-violet-200/80">“{drafting.slice(0, 140)}” · Uses an installed local Ollama model. No online fallback.</p>
               </div>
             </div>
           ) : draftNote ? (
@@ -430,9 +698,9 @@ export function FacelessView({
           {/* Script Textarea */}
           <div className="space-y-1.5">
             <label className="flex items-center justify-between text-xs font-medium text-zinc-200">
-              <span>Script</span>
+              <span>Spoken script</span>
               <span className="font-mono text-[10px] text-zinc-400">
-                {wordCount} words · ~{estSeconds}s · {script.length}/2400
+                {wordCount} words · ~{estSeconds}s · {script.length}/4000
               </span>
             </label>
             <textarea
@@ -445,6 +713,67 @@ export function FacelessView({
             />
           </div>
 
+          <button type="button" className="fd-primary" disabled={Boolean(storyboard.length)||!splitStoryboard([hook,script].join(' '),count).length}
+            onClick={()=>{setStoryboard(splitStoryboard([hook,script].join(' '),count));setDraftNote('Split into editable shots. Replace the suggested visual text with the shot you want to show.')}}>Plan {count} shots from my own script</button>
+          {/* Scene-by-Scene Visual Storyboard */}
+          {storyboard.length > 0 ? (
+            <div className="space-y-3 rounded-2xl border border-white/[0.08] bg-layer-2/60 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-white">
+                  Scene Storyboard ({storyboard.length} matched visuals)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStoryboard([]);setPictures({});
+                    setVisualAnchor('');
+                  }}
+                  className="text-[11px] text-zinc-400 hover:text-zinc-200"
+                >
+                  Clear (auto-plan)
+                </button>
+              </div>
+              <label className="block space-y-1">
+                <span className="text-[10.5px] font-medium text-zinc-400">
+                  Shared Visual Anchor <span className="text-zinc-500">(keeps all scenes in the same world)</span>
+                </span>
+                <input
+                  type="text"
+                  maxLength={220}
+                  value={visualAnchor}
+                  onChange={(e) => setVisualAnchor(e.target.value)}
+                  placeholder="e.g. dark wooden editing desk, cool blue rim light, 35mm documentary look"
+                  className="w-full rounded-lg border border-white/[0.08] bg-black/30 px-3 py-1.5 text-[11.5px] text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-sky-400/50"
+                />
+              </label>
+              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                {storyboard.map((scene, idx) => (
+                  <div key={idx} className="space-y-1.5 rounded-xl border border-white/[0.07] bg-black/25 p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded bg-violet-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-violet-200">
+                        Scene {idx + 1} · {scene.role}
+                      </span>
+                      <span className="truncate text-[10.5px] text-zinc-400">{scene.narration}</span>
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={280}
+                      value={scene.visual}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setStoryboard((prev) => prev.map((s, i) => (i === idx ? { ...s, visual: val } : s)));
+                      }}
+                      aria-label={`Scene ${idx + 1} visual prompt`}
+                      placeholder="Describe what the camera sees in this scene (in English, no text in image)"
+                      className="w-full rounded-lg border border-white/[0.08] bg-black/30 px-2.5 py-1.5 text-[11.5px] text-zinc-100 outline-none focus:border-violet-400/50"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          </div><div hidden={step!=='Look'} className="space-y-4">
           {/* Visual Themes */}
           <div className="space-y-2">
             <span className="text-xs font-medium text-zinc-200">Visual Theme</span>
@@ -479,6 +808,7 @@ export function FacelessView({
             </div>
           </div>
 
+          </div><div hidden={step!=='Voice'}>
           {/* Voice + Aspect Ratio */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -487,11 +817,12 @@ export function FacelessView({
                 Voiceover
               </label>
               <select
-                value={voice}
+                aria-label="Offline narration voice" value={voice}
                 onChange={(e) => setVoice(e.target.value)}
                 className="w-full rounded-xl border border-white/[0.09] bg-layer-2 px-3 py-2.5 text-xs font-medium text-white outline-none focus:border-sky-400/60"
               >
-                {options.voices.map((v) => (
+                {!localVoices.length&&<option value="">No offline voice found</option>}
+                {localVoices.map((v) => (
                   <option key={v.id} value={v.id}>
                     {v.label}
                   </option>
@@ -499,7 +830,15 @@ export function FacelessView({
               </select>
             </div>
 
-            <div className="space-y-1.5">
+            <p className="fd-status">Choose an installed offline voice, optional Kokoro neural English narration, or timed captions with no speech. No cloud voice is used.</p>
+            {neuralVoice&&<div className="fd-plan mt-3"><p className="fd-kicker">OPTIONAL NEURAL VOICE · THIS COMPUTER</p>
+              <p className="fd-status">{neuralVoice.reason}</p>
+              {neuralVoice.available&&<p className="fd-status">{neuralVoice.timing==='whisper-if-matched'?'Captions use local Whisper timings when the recognized words match your script. Otherwise timing is estimated per spoken phrase.':'Caption timing is estimated per spoken phrase.'}</p>}
+              <p className="fd-status">Your engine operator can select installed model and voice-pack files. CLIPEX does not download them or transmit your script.</p>
+            </div>}
+
+          </div></div><div hidden={step!=='Look'}>
+          <div><div className="space-y-1.5">
               <span className="block text-xs font-medium text-zinc-200">Aspect Ratio</span>
               <div className="grid grid-cols-3 gap-2">
                 {options.aspect_ratios.map((ar) => {
@@ -523,11 +862,12 @@ export function FacelessView({
             </div>
           </div>
 
+          </div><div hidden={step!=='Motion'} className="space-y-4">
           {/* Visual Mode Toggle */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="block text-xs font-medium text-zinc-200">Visual Engine</span>
-              <span className="font-mono text-[10px] text-zinc-400">100% Local CUDA GPU</span>
+              <span className="font-mono text-[10px] text-zinc-400">Local renderer</span>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               {(options.visual_modes && options.visual_modes.length > 0
@@ -541,7 +881,7 @@ export function FacelessView({
                     key={vm.id}
                     type="button"
                     disabled={disabled}
-                    onClick={() => setVisualMode(vm.id)}
+                    onClick={() => {setVisualMode(vm.id); if(vm.id==='owned_stills')setRenderEngine('ffmpeg')}}
                     className={`rounded-xl border px-4 py-2.5 text-left transition-colors ${
                       active
                         ? 'border-sky-400/70 bg-sky-500/15 text-white'
@@ -561,6 +901,10 @@ export function FacelessView({
             </div>
           </div>
 
+          {visualMode==='owned_stills'&&<section className="fd-plan"><h2>One original picture per shot</h2><p className="fd-status">Choose PNG, JPEG or WebP files (6 MB each). They are cropped to fill your chosen canvas. CLIPEX won’t generate or replace them.</p>
+            {!storyboard.length&&<button type="button" className="fd-primary" onClick={()=>setStep('Topic')}>Plan shots in Topic</button>}
+            {storyboard.map((v,i)=><label key={i} className="block my-2 text-xs">Shot {i+1}: {v.role} · {pictures[i]?.name||'No file chosen'}
+              <input aria-label={'Picture for shot '+(i+1)} className="block mt-1" type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0];if(!f)return;if(f.size>6*1024**2){setError('Each picture must be 6 MB or less. Your previous choice was not changed.');e.target.value='';return}setError('');setPictures(p=>({...p,[i]:f}))}}/></label>)}</section>}
           {/* Pluggable Render Engine (FFmpeg / Remotion / HyperFrames) */}
           {(() => {
             const engineMap = options.render_engines?.engines;
@@ -586,7 +930,7 @@ export function FacelessView({
                   <span className="font-mono text-[10px] text-zinc-400">FFmpeg default &amp; final muxer</span>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {availableEngines.map((eng) => {
+                  {availableEngines.filter(eng=>visualMode!=='owned_stills'||eng.id==='ffmpeg').map((eng) => {
                     const active = renderEngine === eng.id;
                     return (
                       <button
@@ -637,30 +981,24 @@ export function FacelessView({
             );
           })()}
 
-          {/* Captions Toggle */}
-          <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/[0.08] bg-layer-2 px-4 py-2.5">
-            <span className="flex items-center gap-2 text-xs font-medium text-zinc-200">
-              Burn word-by-word captions onto video
-            </span>
-            <input
-              type="checkbox"
-              checked={captionsEnabled}
-              onChange={(e) => setCaptionsEnabled(e.target.checked)}
-              className="h-4 w-4 accent-sky-400"
-            />
+          </div><div hidden={step!=='Captions'} className="space-y-3">
+          <label className="flex items-center justify-between rounded-xl border border-white/10 bg-layer-2 px-4 py-3">
+            <span>Burn narration captions into video</span>
+            <input type="checkbox" checked={captionsEnabled} onChange={e=>setCaptionsEnabled(e.target.checked)} />
           </label>
-
+          {!captionsEnabled&&<p className="fd-status">Narration captions are disabled. Text that belongs to a visual template may remain. A no-voice render will be silent.</p>}
           {/* Caption Style + Highlight Color */}
-          <div className={`grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] ${captionsEnabled ? '' : 'pointer-events-none opacity-45'}`}>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
             <div className="space-y-1.5">
               <span className="block text-xs font-medium text-zinc-200">Caption Style</span>
               <div className="flex flex-wrap gap-2">
-                {options.caption_styles.filter((style) => style !== 'none').map((style) => {
+                {options.caption_styles.filter(style=>style!=='none').map((style) => {
                   const active = captionStyle === style;
                   return (
                     <button
                       key={style}
                       type="button"
+                      disabled={!captionsEnabled}
                       onClick={() => setCaptionStyle(style)}
                       className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium capitalize transition-colors ${
                         active
@@ -668,7 +1006,7 @@ export function FacelessView({
                           : 'border-white/[0.08] bg-layer-2 text-zinc-300 hover:border-white/20'
                       }`}
                     >
-                      {style}
+                      {style==='documentary-subtitles'?'Documentary subtitles':style}
                     </button>
                   );
                 })}
@@ -703,20 +1041,10 @@ export function FacelessView({
             </div>
           </div>
 
-          {/* Ambient Music Toggle */}
-          <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/[0.08] bg-layer-2 px-4 py-2.5">
-            <span className="flex items-center gap-2 text-xs font-medium text-zinc-200">
-              <Music2 className="h-4 w-4 text-violet-300" />
-              Include subtle ambient synth bed underneath voiceover
-            </span>
-            <input
-              type="checkbox"
-              checked={ambientMusic}
-              onChange={(e) => setAmbientMusic(e.target.checked)}
-              className="h-4 w-4 accent-sky-400"
-            />
-          </label>
-
+          </div><section hidden={step!=='Music'} className="fd-plan"><p className="fd-kicker">SOUNDTRACK</p><h2><Music2 className="mr-2 inline h-4 w-4"/>No added music</h2><p className="fd-status">This render has no background music. To add your own track, save the finished MP4, open it in the CLIPEX editor, then use Audio to import your file. No bundled songs or generated soundtrack are added.</p></section>
+          <div hidden={step!=='Finish'}><div className="fd-plan"><p className="fd-kicker">LOCAL EXPORT</p><h2>Ready to render?</h2>
+            {problems.length?<ul>{problems.map(v=><li key={v}>{v}</li>)}</ul>:<p className="fd-status">Your local tools are configured. Hardware availability is checked during rendering.</p>}
+            <p className="fd-status">{voice||'No voice selected'} · {aspectRatio} · {captionsEnabled ? captionStyle + ' captions' : 'No narration captions'} · no soundtrack</p></div>
           {error ? (
             <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-4 text-xs text-rose-200">
               {error}
@@ -725,7 +1053,7 @@ export function FacelessView({
 
           <button
             type="submit"
-            disabled={submitting || offline}
+            disabled={submitting || problems.length>0}
             className="studio-cta flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm font-bold text-white shadow-lg transition-transform active:scale-[0.99] disabled:opacity-55"
             style={{
               background: 'linear-gradient(90deg, #2563eb 0%, #7c3aed 50%, #ff6b2b 100%)',
@@ -743,10 +1071,20 @@ export function FacelessView({
               </>
             )}
           </button>
+          </div><div className="fd-nav"><button type="button" disabled={step==='Topic'} onClick={()=>setStep(STEPS[Math.max(0,STEPS.indexOf(step)-1)]!)}>Back</button>
+          {step!=='Finish'&&<button type="button" className="fd-primary" onClick={()=>setStep(STEPS[STEPS.indexOf(step)+1]!)}>Next: {STEPS[STEPS.indexOf(step)+1]}</button>}</div>
+          {error && step!=='Finish' && <p role="alert" className="fd-error">{error}</p>}
         </form>
 
-        {/* Right: Live Preview + Recent Outputs */}
+        {/* Story plan is text, never presented as a generated preview. */}
         <div className="space-y-6">
+          <div className="fd-plan" aria-live="polite"><p className="fd-kicker">BEFORE THE RENDER</p><h2>Story plan</h2>
+          <p className="fd-status">{storyTopic||hook||'Choose an idea or write a script to start.'}</p>
+          <dl><dt>Target</dt><dd>{storySeconds} seconds · {count} planned shots · about {Math.round(storySeconds/count)}s each</dd>
+          <dt>Spoken length</dt><dd>{wordCount?'~'+estSeconds+'s from '+wordCount+' words':'No script yet'}</dd>
+          <dt>Canvas</dt><dd>{aspectRatio} · {options.themes.find(t=>t.id===theme)?.label}</dd></dl>
+          {storyboard.length>0&&<ol>{storyboard.map((v,i)=><li key={i}>{v.role}: {v.visual||v.narration}</li>)}</ol>}
+          <p className="fd-status">Planning estimates only. The saved MP4 uses the actual narration length.</p></div>
           <div className="rounded-[24px] border border-white/[0.08] bg-layer-1 p-6">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-white">Preview & Export</h2>
@@ -901,7 +1239,7 @@ export function FacelessView({
             </div>
           ) : null}
         </div>
-      </div>
+      </div></section>
     </div>
   );
 }

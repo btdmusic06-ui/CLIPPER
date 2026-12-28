@@ -1,169 +1,182 @@
-"""Concept → locked 4-shot storyboard JSON."""
+"""Turn a concept into a validated 4-shot storyboard.
+
+The planner is deterministic and does not call a language model, so a Short
+can be planned at no cost before any pixels are rendered.
+"""
 from __future__ import annotations
 
 import json
 import re
-import uuid
 from pathlib import Path
 from typing import Any
 
-from clipper.generator.constants import BEATS, LANES, PRESET_ID, SHOT_DURATION_S, TOTAL_DURATION_S, VO_WINDOWS
-from clipper.generator.providers.tts_edge import tighten_line
+from clipper.generator.timing import (
+    BEAT_NAMES,
+    BEAT_WINDOWS,
+    MAX_BEAT_S,
+    MAX_WORDS_PER_BEAT,
+    SHOT_COUNT,
+    TOTAL_DURATION_S,
+    shot_bounds,
+)
+from clipper.generator.tts_edge import fit_line, speech_duration
 
-PRESET_DIR = Path(__file__).parent / 'style_presets'
+PRESET_DIR = Path(__file__).resolve().parent / 'style_presets'
+LANES = ('comedy', 'lessons', 'games')
 
 
-def load_preset(preset_id: str = PRESET_ID) -> dict[str, Any]:
+def load_preset(preset_id: str = 'ricks_clips_stickman') -> dict[str, Any]:
     path = PRESET_DIR / f'{preset_id}.json'
     if not path.is_file():
-        raise FileNotFoundError(f'Unknown style preset: {preset_id}')
-    return json.loads(path.read_text(encoding='utf-8'))
+        raise FileNotFoundError(f'unknown style preset: {preset_id}')
+    data = json.loads(path.read_text(encoding='utf-8'))
+    if data.get('id') != preset_id:
+        raise ValueError(f'preset file {path.name} does not match id {preset_id}')
+    anatomy = data.get('anatomy') or {}
+    if int(anatomy.get('arms', 0)) != 2 or int(anatomy.get('legs', 0)) != 2:
+        raise ValueError('stickman preset must lock exactly 2 arms and 2 legs')
+    return data
 
 
-def list_presets() -> list[dict[str, Any]]:
-    items = []
-    for path in sorted(PRESET_DIR.glob('*.json')):
-        data = json.loads(path.read_text(encoding='utf-8'))
-        items.append({'id': data.get('id', path.stem), 'label': data.get('label', path.stem), 'lanes': data.get('lanes', list(LANES))})
-    return items
+def pick_cast(preset: dict[str, Any], title: str) -> list[dict[str, Any]]:
+    """Host plus one locked supporting character, stable for a given title."""
+    characters = list(preset['characters'])
+    host = next(item for item in characters if item['id'] == 'host')
+    others = [item for item in characters if item['id'] != 'host']
+    choice = others[sum(ord(char) for char in title) % len(others)]
+    return [host, choice]
 
 
-def _clean(text: str, fallback: str) -> str:
-    value = re.sub(r'\s+', ' ', (text or '').strip())
-    return value or fallback
+def _clean(text: str) -> str:
+    return ' '.join(str(text or '').split())
 
 
-def _beat_line(text: str, limit: int = 13) -> str:
-    words = tighten_line(text).split()
-    if len(words) > limit:
-        words = words[:limit]
-    line = ' '.join(words).strip()
-    if line and line[-1] not in '.!?':
-        line += '.'
-    return line
+def split_premise(premise: str) -> tuple[str, str]:
+    text = _clean(premise)
+    if not text:
+        return 'He tries the obvious plan.', 'Then the plan flips on him.'
+    parts = [part.strip() for part in re.split(r'(?<=[.!?])\s+', text) if part.strip()]
+    if len(parts) >= 2:
+        return parts[0], ' '.join(parts[1:])
+    words = text.split()
+    if len(words) < 4:
+        return text, 'Then everything flips at once.'
+    mid = max(2, len(words) // 2)
+    return ' '.join(words[:mid]), ' '.join(words[mid:])
 
 
-def _split_prompt(prompt: str) -> tuple[str, str]:
-    parts = re.split(r'(?<=[.!?])\s+', (prompt or '').strip())
-    parts = [p for p in parts if p]
-    if not parts:
-        return 'A stickman faces a tiny surprise.', 'The smallest problem changes the whole day.'
-    if len(parts) == 1:
-        return parts[0], parts[0]
-    return parts[0], ' '.join(parts[1:])
+def _spoken(text: str) -> tuple[str, float]:
+    line, rate = fit_line(text)
+    return line, round(speech_duration(line, rate), 4)
 
 
-def plan_storyboard(
-    *,
-    title: str = '',
-    lane: str = 'comedy',
-    hook: str = '',
-    premise: str = '',
-    takeaway: str = '',
-    prompt: str = '',
-    style_preset: str = PRESET_ID,
-    target_duration_s: float = TOTAL_DURATION_S,
-    storyboard_id: str | None = None,
-) -> dict[str, Any]:
-    preset = load_preset(style_preset)
-    lane = lane if lane in LANES else 'comedy'
-    if prompt and not (hook or premise):
-        hook, premise = _split_prompt(prompt)
-    hook = _clean(hook, 'A quiet moment is about to go sideways.')
-    premise = _clean(premise, hook)
-    takeaway = _clean(takeaway, 'The smallest twist wins the day.')
-    title = _clean(title, hook[:64])
-
-    wardrobe = preset['character_sheet']['wardrobe_tokens']
-    setting = preset['setting_lock']
-    style_lock = (
-        f"{preset['style_ref_prompt']}. {preset['character_sheet']['head']}. "
-        f"{preset['character_sheet']['limbs']}. {setting}."
+def _prompt(preset: dict[str, Any], shot_text: str, beat: str, setting: str, cast: list[dict[str, Any]]) -> str:
+    wardrobe = ', '.join(f"{item['name']} in a {item['wardrobe']}" for item in cast)
+    ref = preset.get('style_ref_path')
+    ref_bit = f' Style reference image: {ref}.' if ref else ''
+    return (
+        f"Ricks Clips stickman short, {beat} shot. {setting} "
+        f"Characters: {wardrobe}. Each character has exactly 2 arms and exactly 2 legs, "
+        f"a round outlined head, a clothed pill body, stick limbs, and a ground shadow. "
+        f"Warm painterly storybook background with gentle blur. Subject centered in the "
+        f"middle 55 percent safe zone, top 15 percent clear, bottom 22 percent clear. "
+        f"Action: {shot_text}.{ref_bit}"
     )
 
-    vo = [
-        _beat_line(hook),
-        _beat_line(premise if premise != hook else f'The stickman tries a simple plan to fix it.'),
-        _beat_line(f'The problem grows and the plan falls apart fast.'),
-        _beat_line(takeaway),
-    ]
-    # Keep lines distinct and short.
-    if vo[1] == vo[0]:
-        vo[1] = _beat_line('He tries one careful move and it does not work.')
-    visuals = [
-        f"{style_lock} Shot 1 hook: {wardrobe['hero']} looks surprised in a readable vertical frame. Action matches: {vo[0]}",
-        f"{style_lock} Shot 2 setup: {wardrobe['hero']} attempts the plan. Friend in {wardrobe['friend']} may appear. Action matches: {vo[1]}",
-        f"{style_lock} Shot 3 escalation: chaos rises, still no payoff reveal. Action matches: {vo[2]}",
-        f"{style_lock} Shot 4 payoff: the takeaway is visible. Action matches: {vo[3]}",
-    ]
-    emotions = ('shock', 'determination', 'panic', 'joy')
-    shots = []
-    for i, beat in enumerate(BEATS):
-        start = i * SHOT_DURATION_S
-        shots.append({
-            'index': i + 1,
-            'beat': beat,
-            'start_s': round(start, 4),
-            'duration_s': SHOT_DURATION_S,
-            'vo_window': {'start': VO_WINDOWS[i][0], 'end': VO_WINDOWS[i][1]},
-            'voiceover': vo[i],
-            'visual_prompt': visuals[i],
-            'negative_prompt': preset['negative_prompt'],
-            'camera': preset['camera'][beat],
-            'emotion': emotions[i],
-            'wardrobe': wardrobe['hero'],
-            'reveal_allowed': beat == 'payoff',
-        })
 
-    board = {
-        'id': storyboard_id or uuid.uuid4().hex,
+def plan_storyboard(concept: dict[str, Any]) -> dict[str, Any]:
+    """Build a 4-shot storyboard. Raises ValueError when the concept is incomplete."""
+    title = _clean(concept.get('title'))
+    lane = _clean(concept.get('lane')).lower()
+    hook = _clean(concept.get('hook'))
+    takeaway = _clean(concept.get('takeaway'))
+    if not title or not hook or not takeaway:
+        raise ValueError('a storyboard needs a title, hook, and takeaway')
+    if lane not in LANES:
+        raise ValueError(f'lane must be one of {", ".join(LANES)}')
+    preset_id = _clean(concept.get('style_preset') or 'ricks_clips_stickman')
+    preset = load_preset(preset_id)
+    setup, twist = split_premise(str(concept.get('premise') or ''))
+    spoken_bits = [_spoken(hook), _spoken(setup), _spoken(twist), _spoken(takeaway)]
+    cast = pick_cast(preset, title)
+    setting = preset['background']['lanes'][lane]['setting']
+    shots = []
+    for index, beat in enumerate(BEAT_NAMES):
+        text, estimate = spoken_bits[index]
+        start, end = shot_bounds(index)
+        motion = preset['motion'][beat]
+        shots.append({
+            'index': index,
+            'beat': beat,
+            'start': start,
+            'end': end,
+            'vo_window': list(BEAT_WINDOWS[index]),
+            'vo_text': text,
+            'word_count': len(text.split()),
+            'estimated_duration_s': estimate,
+            'visual_prompt': _prompt(preset, text, beat, setting, cast),
+            'negative_prompt': preset['negative_prompt'],
+            'camera': motion['camera'],
+            'emotion': motion['emotion'],
+            'sfx': motion['sfx'],
+        })
+    storyboard = {
+        'version': 1,
         'title': title,
         'lane': lane,
-        'hook': hook,
-        'premise': premise,
-        'takeaway': takeaway,
-        'style_preset': style_preset,
-        'target_duration_s': float(target_duration_s or TOTAL_DURATION_S),
-        'character_sheet': preset['character_sheet'],
+        'style_preset': preset_id,
+        'duration_s': TOTAL_DURATION_S,
+        'shot_duration_s': round(TOTAL_DURATION_S / SHOT_COUNT, 4),
+        'fps': preset['canvas']['fps'],
+        'width': preset['canvas']['width'],
+        'height': preset['canvas']['height'],
         'setting': setting,
-        'style_lock': style_lock,
+        'style_ref_path': preset.get('style_ref_path'),
+        'character_sheet': cast,
+        'anatomy': {'arms': 2, 'legs': 2},
+        'negative_prompt': preset['negative_prompt'],
         'shots': shots,
-        'qa': {
-            'shot_count': 4,
-            'max_vo_words': 13,
-            'beats': list(BEATS),
-        },
     }
-    validate_storyboard(board)
-    return board
+    validate_storyboard(storyboard)
+    return storyboard
 
 
-def validate_storyboard(board: dict[str, Any]) -> dict[str, Any]:
-    shots = board.get('shots') or []
-    if len(shots) != 4:
-        raise ValueError('Storyboard must contain exactly 4 shots')
-    beats = [s.get('beat') for s in shots]
-    if beats != list(BEATS):
-        raise ValueError('Storyboard must follow Hook → Setup → Escalation → Payoff')
+def validate_storyboard(storyboard: dict[str, Any]) -> None:
+    shots = storyboard.get('shots') or []
+    if len(shots) != SHOT_COUNT:
+        raise ValueError('storyboard must contain exactly 4 shots')
+    if [shot['beat'] for shot in shots] != list(BEAT_NAMES):
+        raise ValueError('shots must follow hook, setup, escalation, payoff')
+    previous = 0.0
+    settings = storyboard.get('setting')
+    if not settings:
+        raise ValueError('storyboard is missing a locked setting')
     for shot in shots:
-        words = str(shot.get('voiceover') or '').split()
-        if not words:
-            raise ValueError(f"Shot {shot.get('index')} is missing a voiceover line")
-        if len(words) > 16:
-            raise ValueError(f"Shot {shot.get('index')} voiceover is too long for a 5s window")
-        if shot.get('beat') != 'payoff' and shot.get('reveal_allowed'):
-            raise ValueError('Premature reveal is not allowed before the payoff shot')
-    return {'ok': True, 'shot_count': 4}
+        if shot['start'] < previous - 1e-6:
+            raise ValueError('shot windows overlap or run backwards')
+        previous = shot['end']
+        words = str(shot['vo_text']).split()
+        if not words or len(words) > MAX_WORDS_PER_BEAT:
+            raise ValueError(f"beat {shot['beat']} must be 1 to {MAX_WORDS_PER_BEAT} words")
+        if float(shot['estimated_duration_s']) > MAX_BEAT_S:
+            raise ValueError(f"beat {shot['beat']} runs past {MAX_BEAT_S:.2f}s")
+        prompt = shot['visual_prompt']
+        if 'exactly 2 arms' not in prompt or 'exactly 2 legs' not in prompt:
+            raise ValueError('visual prompt dropped the limb constraint')
+        if settings not in prompt:
+            raise ValueError('visual prompt dropped the locked setting')
+        if storyboard['negative_prompt'] not in shot['negative_prompt']:
+            raise ValueError('shot is missing the preset negative prompt')
+    if abs(float(shots[-1]['end']) - TOTAL_DURATION_S) > 1e-6:
+        raise ValueError('final shot must end at 20.13 seconds')
+    ids = [item['id'] for item in storyboard.get('character_sheet') or []]
+    if 'host' not in ids or len(ids) < 2:
+        raise ValueError('character sheet must keep the host and one locked wardrobe')
 
 
-def save_storyboard(board: dict[str, Any], dest: Path) -> Path:
-    dest = Path(dest)
+def write_storyboard(concept: dict[str, Any], path: str | Path) -> dict[str, Any]:
+    storyboard = plan_storyboard(concept)
+    dest = Path(path)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(json.dumps(board, indent=2), encoding='utf-8')
-    return dest
-
-
-def load_storyboard(path: Path) -> dict[str, Any]:
-    board = json.loads(Path(path).read_text(encoding='utf-8'))
-    validate_storyboard(board)
-    return board
+    dest.write_text(json.dumps(storyboard, indent=2), encoding='utf-8')
+    return storyboard

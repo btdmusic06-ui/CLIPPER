@@ -14,6 +14,7 @@ import urllib.request
 from typing import Any, Callable
 
 from clipper.intelligence import ollama_available_models, score_candidate
+from clipper import provider_routes
 
 LOG = logging.getLogger(__name__)
 
@@ -91,9 +92,12 @@ PICK_MAX_TOKENS = 1000
 
 
 def _ask_ollama(prompt: str, schema: dict[str, Any] = _SCHEMA, num_predict: int = PICK_MAX_TOKENS) -> str:
-    models = ollama_available_models(timeout=1.5)
+    native = provider_routes.native_enabled()
+    models = [] if native else ollama_available_models(timeout=1.5)
     preferred = os.environ.get('CLIPPER_OLLAMA_MODEL', '').strip()
-    if preferred and preferred in models:
+    if native:
+        model = provider_routes.verified_model()
+    elif preferred and preferred in models:
         model = preferred
     else:
         # Prefer small fast local models that fit comfortably in VRAM before arbitrary fallback
@@ -106,7 +110,7 @@ def _ask_ollama(prompt: str, schema: dict[str, Any] = _SCHEMA, num_predict: int 
             )
     if not model:
         raise RuntimeError('Ollama is not running or has no model')
-    base = os.environ.get('CLIPPER_OLLAMA_URL', 'http://127.0.0.1:11434').rstrip('/')
+    base = provider_routes.LOCAL_BASE if native else os.environ.get('CLIPPER_OLLAMA_URL', 'http://127.0.0.1:11434').rstrip('/')
     # Right-size KV cache for the prompt so short videos avoid allocating 8K context
     # and keep the model warm in VRAM across projects to skip cold reloads.
     plen = len(prompt)
@@ -126,7 +130,8 @@ def _ask_ollama(prompt: str, schema: dict[str, Any] = _SCHEMA, num_predict: int 
         headers={'Content-Type': 'application/json'},
     )
     timeout = float(os.environ.get('CLIPPER_OLLAMA_PICK_TIMEOUT', '35'))
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    open_request = provider_routes.local_open if native else urllib.request.urlopen
+    with open_request(request, timeout=timeout) as response:
         data = json.load(response)
         load_s = data.get('load_duration', 0) / 1e9
         eval_s = data.get('eval_duration', 0) / 1e9

@@ -7,8 +7,11 @@ import type { EngineStatus } from '@shared/ipc';
 import { dataRoot, enginePort, repoRoot, setPackagedEnginePort } from './paths';
 import { enginePaths } from './setup';
 import { logger } from './log';
+import { nativeAiToken } from './nativeAi';
 
 const baseUrl = () => `http://127.0.0.1:${enginePort()}`;
+export const browserStudioRoot = () => join(process.resourcesPath, 'local-browser');
+export const browserStudioRequested = () => app.isPackaged && process.argv.includes('--local-browser') && existsSync(join(browserStudioRoot(),'local-browser.html'));
 
 function killProcessTree(child: ChildProcess): void {
   if (process.platform === 'win32' && child.pid) {
@@ -109,6 +112,10 @@ export class EngineSupervisor {
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       CLIPPER_DATA: process.env.CLIPPER_DATA || dataRoot(),
+      CLIPEX_NATIVE_AI_SETTINGS: '1',
+      CLIPEX_NATIVE_AI_TOKEN: nativeAiToken,
+      CLIPPER_NO_REMOTE_AI: '1',
+      CLIPPER_OLLAMA_URL: 'http://127.0.0.1:11434',
       CLIPPER_ORIGIN: 'app://clipper',
       CLIPPER_CORS_ORIGINS: 'app://clipper,http://127.0.0.1:5273,http://localhost:5273',
     };
@@ -120,11 +127,11 @@ export class EngineSupervisor {
       const pathKey = Object.keys(env).find((key) => key.toLowerCase() === 'path') ?? 'Path';
       env[pathKey] = [...engine.pathEntries, env[pathKey] ?? ''].join(';');
       Object.assign(env, {
+        CLIPPER_FREE_MODE: '1', // Native Studio never requires purchased processing credits.
         CLIPPER_DATA: dataRoot(),
         CLIPPER_HOME: engine.home,
         CLIPPER_BIN: engine.ffmpegBin,
         CLIPPER_MODELS: engine.models,
-        CLIPPER_RENDER_WORKERS_DIR: join(process.resourcesPath, 'render-workers'),
         HF_HOME: join(engine.models, 'huggingface'),
         CLIPPER_OLLAMA: '1', // used when Ollama is installed, ignored otherwise
         // Social accounts are connected through hosted CLIPEX, which holds the developer
@@ -140,7 +147,7 @@ export class EngineSupervisor {
       const child = spawn(
         python.command,
         app.isPackaged
-          ? [...python.argsPrefix, '-m', 'clipper.desktop_serve', '--watch-pid', String(process.pid)]
+          ? [...python.argsPrefix, '-m', 'clipper.desktop_serve', '--watch-pid', String(process.pid), ...(browserStudioRequested() ? ['--browser-studio', browserStudioRoot()] : [])]
           : [...python.argsPrefix, '-m', 'uvicorn', 'clipper.api:app', '--host', '127.0.0.1', '--port', String(enginePort()), '--workers', '1'],
         {
           cwd: app.isPackaged ? enginePaths().source : repoRoot(),

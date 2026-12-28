@@ -17,6 +17,7 @@ SAFE_ZONES = {
 
 class ReframeOptions(BaseModel):
     mode: str = Field(default='auto', pattern=r'^(auto|manual|split|fit)$')
+    require_detected: bool = False  # Explicit tracking revisions never silently become centre crops.
     offset_x: float = Field(default=0.0, ge=-1.0, le=1.0)
     offset_y: float = Field(default=0.0, ge=-1.0, le=1.0)
     zoom: float = Field(default=1.0, ge=1.0, le=2.0)
@@ -106,17 +107,26 @@ def smooth_crop_keyframes(
     deadband_y = max(2.0, source_height * deadband_ratio)
 
     out: list[dict[str, Any]] = []
+    previous_face = None
     for s in sorted(samples, key=lambda item: item['time']):
         cx = float(s.get('center_x', source_width / 2.0))
         cy = float(s.get('center_y', source_height / 2.0))
         target_x = max(0.0, min(float(max_x), cx - crop_w / 2.0))
         target_y = max(0.0, min(float(max_y), cy - crop_h / 2.0))
+        switch = bool(s.get('face_detected') and previous_face and (
+            abs(cx - previous_face[0]) > source_width * .28 or abs(cy - previous_face[1]) > source_height * .35))
+        if s.get('face_detected'):
+            if previous_face is None or switch:
+                # Lock immediately on acquisition/speaker switch; never pan through empty space.
+                cur_x, cur_y = target_x, target_y
+            previous_face = (cx, cy)
         if abs(target_x - cur_x) > deadband_x:
             cur_x += (target_x - cur_x) * alpha
         if abs(target_y - cur_y) > deadband_y:
             cur_y += (target_y - cur_y) * alpha
         out.append({
             'time': round(float(s['time']), 3),
+            'cut': switch,
             'x': round(cur_x, 1),
             'y': round(cur_y, 1),
             'width': crop_w,
@@ -252,12 +262,13 @@ def analyze_video_tracking(
                     'w': round(bw / width, 4),
                     'h': round(bh / height, 4),
                 }
-            if len(boxes) >= 2:
+            secondary = next((b for b in boxes if b != best_box), None)
+            if secondary is not None:
                 kf['secondary_box'] = {
-                    'x': round(boxes[1][0] / width, 4),
-                    'y': round(boxes[1][1] / height, 4),
-                    'w': round(boxes[1][2] / width, 4),
-                    'h': round(boxes[1][3] / height, 4),
+                    'x': round(secondary[0] / width, 4),
+                    'y': round(secondary[1] / height, 4),
+                    'w': round(secondary[2] / width, 4),
+                    'h': round(secondary[3] / height, 4),
                 }
             keyframes.append(kf)
             prev_gray = gray
@@ -293,7 +304,47 @@ def analyze_video_tracking(
     }
 
 
-def piecewise_linear_expr(points: list[tuple[float, float]], max_points: int = 240) -> str:
+def tracking_window(tracking: dict, start: float, end: float) -> dict:
+    """Cut analysis on the same clock as the selected source trim, never borrowing a face from another shot."""
+    result = dict(tracking)
+    for name, key in [('samples', 'time'), ('keyframes', 't'), ('crop_path', 'time')]:
+        result[name] = [
+            {**point, key: round(float(point[key]) - start, 4)} for point in tracking.get(name, [])
+            if isinstance(point, dict) and isinstance(point.get(key), (int, float))
+            and start <= point[key] < end
+        ]
+    result['duration'] = round(end - start, 4)
+    result['frames_sampled'] = len(result['keyframes'])
+    result['faces_detected_frames'] = sum(bool(k.get('face_detected')) for k in result['keyframes'])
+    result['tracking_confidence'] = result['faces_detected_frames'] / max(1, result['frames_sampled'])
+    return result
+
+
+def distinct_pair(frame: dict):
+    """Spatial left/right order keeps panels stable when the primary speaker changes."""
+    if not isinstance(frame, dict) or not frame.get('face_detected'):
+        return None
+    centers = []
+    for key in ('box', 'secondary_box'):
+        b = frame.get(key)
+        if not isinstance(b, dict):
+            return None
+        try:
+            x, y, w, h = (float(b[d]) for d in ('x', 'y', 'w', 'h'))
+        except (TypeError, ValueError, KeyError):
+            return None
+        if not all(math.isfinite(v) for v in (x, y, w, h)) or not (0 < w <= 1 and 0 < h <= 1):
+            return None
+        cx, cy = x + w / 2, y + h / 2
+        if not (0 <= cx <= 1 and 0 <= cy <= 1):
+            return None
+        centers.append((cx, cy))
+    if abs(centers[0][0] - centers[1][0]) < 0.035:
+        return None  # Older manifests sometimes recorded the primary face twice.
+    return sorted(centers)
+
+
+def piecewise_linear_expr(points: list[tuple[float, float]], max_points: int = 240, cut_times: tuple[float, ...] = ()) -> str:
     """FFmpeg expression interpolating (time, value) points.
 
     The if() calls form a balanced tree. One nested chain per point exceeds
@@ -311,8 +362,9 @@ def piecewise_linear_expr(points: list[tuple[float, float]], max_points: int = 2
     for (a, x), (b, y) in zip(points, points[1:]):
         if b <= a:
             continue
-        leaf = f'{x:.3f}' if x == y else f'{x:.3f}+({y - x:.3f})*clip((t-{a:.3f})/{b - a:.3f},0,1)'
-        if x == y and leaves and leaves[-1] == leaf:
+        hold = x == y or any(a < cut <= b for cut in cut_times)
+        leaf = f'{x:.3f}' if hold else f'{x:.3f}+({y - x:.3f})*clip((t-{a:.3f})/{b - a:.3f},0,1)'
+        if hold and leaves and leaves[-1] == leaf:
             ends[-1] = b  # merge a run where the crop does not move
             continue
         ends.append(b)
@@ -344,7 +396,7 @@ def crop_expression_for_axis(
         (float(p['time']), max(0.0, min(max_off, float(p[axis_key]) * scaled_span / source_span)))
         for p in path
     ]
-    return piecewise_linear_expr(points)
+    return piecewise_linear_expr(points, cut_times=tuple(sorted(float(p['time']) for p in path if p.get('cut'))))
 
 
 def build_reframe_filter(
@@ -372,24 +424,24 @@ def build_reframe_filter(
         return vf, False
 
     if opts.mode == 'split' and out_h >= out_w:
-        # True 2-panel stacked vertical split-screen: top = wide/left subject, bottom = speaker/right subject
         half_h = (out_h // 2) // 2 * 2
         rem_h = out_h - half_h
-        top_x = '(in_w-out_w)*0.2'
-        bot_x = '(in_w-out_w)*0.8'
-        if tracking and tracking.get('keyframes'):
-            # If we have secondary subject or strong face center, focus bottom on primary face
-            centers = [k['center_x'] for k in tracking['keyframes'] if k.get('face_detected')]
-            if centers:
-                avg_cx = sum(centers) / len(centers)
-                bot_frac = max(0.0, min(1.0, avg_cx))
-                top_frac = 1.0 - bot_frac if abs(bot_frac - 0.5) > 0.12 else 0.5
-                top_x = f'(in_w-out_w)*{top_frac:.3f}'
-                bot_x = f'(in_w-out_w)*{bot_frac:.3f}'
+        # The non-strict legacy split retains manual left/right defaults with no pair.
+        top_x, bot_x = '(in_w-out_w)*0.2', '(in_w-out_w)*0.8'
+        top_y = bot_y = '(in_h-out_h)/2'
+        pairs = [(float(k['t']), pair) for k in (tracking or {}).get('keyframes', [])
+                 if (pair := distinct_pair(k)) and isinstance(k.get('t'), (float, int)) and math.isfinite(k['t'])]
+        if pairs:
+            def follow(panel, axis, dim):
+                path = sorted((t, p[panel][axis]) for t, p in pairs)
+                expr = piecewise_linear_expr(path, max_points=32)
+                return f'clip(in_{dim}*({expr})-out_{dim}/2,0,in_{dim}-out_{dim})'
+            top_x, top_y = follow(0, 0, 'w'), follow(0, 1, 'h')
+            bot_x, bot_y = follow(1, 0, 'w'), follow(1, 1, 'h')
         fc = (
             f'[in_v]split=2[sp_top][sp_bot];'
-            f"[sp_top]scale={out_w}:{half_h}:force_original_aspect_ratio=increase:flags=lanczos,crop={out_w}:{half_h}:x='{top_x}':y='(in_h-out_h)/2',setsar=1[v_top];"
-            f"[sp_bot]scale={out_w}:{rem_h}:force_original_aspect_ratio=increase:flags=lanczos,crop={out_w}:{rem_h}:x='{bot_x}':y='(in_h-out_h)/2',setsar=1[v_bot];"
+            f"[sp_top]scale={out_w}:{half_h}:force_original_aspect_ratio=increase:flags=lanczos,crop={out_w}:{half_h}:x='{top_x}':y='{top_y}',setsar=1[v_top];"
+            f"[sp_bot]scale={out_w}:{rem_h}:force_original_aspect_ratio=increase:flags=lanczos,crop={out_w}:{rem_h}:x='{bot_x}':y='{bot_y}',setsar=1[v_bot];"
             f'[v_top][v_bot]vstack=inputs=2[reframed]'
         )
         return fc, True

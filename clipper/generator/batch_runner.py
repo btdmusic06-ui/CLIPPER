@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from clipper import media_env
-from clipper.generator.pipeline import generate_short
+from clipper.generator.pipeline import generate_stickman_short
+from clipper.generator.projects import words_from_storyboard
 
 _LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
@@ -103,16 +104,23 @@ def run_batch(
             progress({'stage': 'batch', 'concept_id': concept_id, 'message': f'Rendering {concept_id}'})
         update_concept(manifest_path, concept_id, status='running', mp4_path=live.get('mp4_path'))
         try:
-            report = generate_short(
+            report = generate_stickman_short(
+                {
+                    'title': str(concept.get('title') or slug),
+                    'lane': lane,
+                    'hook': str(concept.get('hook') or concept.get('title') or slug),
+                    'premise': str(concept.get('premise') or concept.get('hook') or 'The first plan misses.'),
+                    'takeaway': str(concept.get('takeaway') or 'The smallest twist wins the day.'),
+                    'style_preset': str(concept.get('style_preset') or style),
+                },
                 video_dir,
-                title=str(concept.get('title') or slug),
-                lane=lane,
-                hook=str(concept.get('hook') or ''),
-                premise=str(concept.get('premise') or ''),
-                takeaway=str(concept.get('takeaway') or ''),
-                style_preset=str(concept.get('style_preset') or style),
-                provider_mode=provider_mode,
+                provider_mode=provider_mode or 'local_rig',
+                offline_tts=True,
             )
+            board_path = Path(report.get('storyboard_path') or video_dir / 'storyboard.json')
+            board = json.loads(board_path.read_text(encoding='utf-8')) if board_path.is_file() else {}
+            report['words'] = words_from_storyboard(board)
+            report['duration_s'] = float((report.get('probe') or {}).get('duration') or board.get('duration_s') or 20.13)
             produced = Path(report['mp4_path'])
             if produced.resolve() != export_path.resolve():
                 if export_path.exists():

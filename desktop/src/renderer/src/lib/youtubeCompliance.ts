@@ -107,7 +107,7 @@ export function directMediaImportError(url: string): string | null {
     const guide = recordingExportGuide(url);
     if (guide) return guide.message;
     const host = mediaHost(url);
-    if (matches(host,['vimeo.com', 'tiktok.com', 'rumble.com', 'dailymotion.com', 'loom.com', 'facebook.com', 'instagram.com'])) return DIRECT_MEDIA_NOTICE;
+    if (matches(host,['vimeo.com', 'vimeocdn.com', 'rumble.com', 'dailymotion.com', 'dai.ly', 'dmcdn.net', 'loom.com', 'facebook.com', 'fb.watch', 'fbcdn.net', 'instagram.com', 'cdninstagram.com', 'x.com', 'twitter.com', 'twimg.com'])) return DIRECT_MEDIA_NOTICE;
     return null;
   } catch { return DIRECT_MEDIA_NOTICE; }
 }

@@ -1,239 +1,165 @@
-"""Unit tests for isolated T5 prompt-encoding subprocess in faceless_visual_worker."""
-from __future__ import annotations
-
+"""Synthetic tests: no model loads, GPU or network."""
 import json
 import sys
 import types
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
-
 from clipper import faceless_visual_worker as worker
 
 
-def test_encode_prompts_subprocess_builds_utf8_payload_and_invokes_worker(monkeypatch, tmp_path: Path):
-    work_dir = tmp_path / 'work'
-    work_dir.mkdir()
-    embeds_path = work_dir / 'prompt_embeds.pt'
-    captured: dict = {}
-
-    def fake_run(cmd, **kwargs):
-        captured['cmd'] = cmd
-        captured['kwargs'] = kwargs
-        cfg_idx = cmd.index('--config') + 1
-        captured['enc_cfg'] = json.loads(Path(cmd[cfg_idx]).read_text(encoding='utf-8'))
-        embeds_path.write_bytes(b'dummy-embeds')
-        return types.SimpleNamespace(returncode=0, stdout='', stderr='')
-
-    monkeypatch.setattr(worker.subprocess, 'run', fake_run)
-
-    worker._encode_prompts_subprocess(
-        {
-            'model_id': 'Lightricks/LTX-Video-0.9.5',
-            'local_files_only': True,
-            'scenes': [{'prompt': 'Neon rain in Tokyo — café reflection'}, {'prompt': 'Dark train station'}],
-            'negative_prompt': 'blurry, text',
-        },
-        embeds_path,
-        work_dir,
-    )
-
-    assert captured['cmd'][0] == sys.executable
-    assert '--encode-prompts' in captured['cmd']
-    assert captured['kwargs']['encoding'] == 'utf-8'
-    assert captured['kwargs']['env']['PYTHONUTF8'] == '1'
-    assert captured['kwargs']['env']['PYTHONIOENCODING'] == 'utf-8'
-    assert captured['enc_cfg']['mode'] == 'encode_prompts'
-    assert captured['enc_cfg']['embeds_path'] == str(embeds_path)
-    assert captured['enc_cfg']['scenes'][0]['prompt'] == 'Neon rain in Tokyo — café reflection'
-    assert captured['enc_cfg']['negative_prompt'] == 'blurry, text'
+def config(tmp_path):
+    model = tmp_path / 'local_model'
+    model.mkdir()
+    return {'model_id': str(model), 'scenes': [{'prompt': 'Paper boat'}],
+            'out_dir': str(tmp_path / 'output'), 'negative_prompt': 'text'}
 
 
-def test_encode_prompts_subprocess_raises_on_nonzero_exit_or_missing_file(monkeypatch, tmp_path: Path):
-    work_dir = tmp_path / 'work'
-    work_dir.mkdir()
-    embeds_path = work_dir / 'prompt_embeds.pt'
-
-    monkeypatch.setattr(
-        worker.subprocess,
-        'run',
-        lambda cmd, **kwargs: types.SimpleNamespace(returncode=1, stdout='', stderr='MemoryError: OOM'),
-    )
-    with pytest.raises(RuntimeError, match='T5 prompt-encoding subprocess failed'):
-        worker._encode_prompts_subprocess({'scenes': [{'prompt': 'test'}]}, embeds_path, work_dir)
-
-    # Zero exit code but missing embeds file should also raise
-    monkeypatch.setattr(
-        worker.subprocess,
-        'run',
-        lambda cmd, **kwargs: types.SimpleNamespace(returncode=0, stdout='', stderr=''),
-    )
-    with pytest.raises(RuntimeError, match='no embeddings written'):
-        worker._encode_prompts_subprocess({'scenes': [{'prompt': 'test'}]}, embeds_path, work_dir)
-
-
-def test_run_encode_prompts_saves_scene_and_negative_embeddings(monkeypatch, tmp_path: Path):
-    saved: dict = {}
-
-    class FakeTensor:
-        def __init__(self, label: str):
-            self.label = label
-
-        def bool(self):
-            return FakeTensor(f'{self.label}.bool')
-
-        def to(self, **_kwargs):
-            return self
-
-        def contiguous(self):
-            return self
-
-    class FakeNoGrad:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return False
-
-    fake_torch = types.ModuleType('torch')
-    fake_torch.bfloat16 = 'bfloat16'
-    fake_torch.no_grad = lambda: FakeNoGrad()
-    fake_torch.save = lambda obj, path: saved.update({'obj': obj, 'path': Path(path)})
-
-    encoded_inputs: list[str] = []
-
-    class FakeTokenizer:
-        @classmethod
-        def from_pretrained(cls, model_id, subfolder=None, local_files_only=True):
-            saved['tok_args'] = (model_id, subfolder, local_files_only)
-            return cls()
-
-        def __call__(self, texts, **kwargs):
-            encoded_inputs.append(texts[0])
-            assert kwargs['max_length'] == 256
-            return types.SimpleNamespace(
-                input_ids=FakeTensor(f'ids:{texts[0]}'),
-                attention_mask=FakeTensor(f'mask:{texts[0]}'),
-            )
-
-    class FakeEncoder:
-        @classmethod
-        def from_pretrained(cls, model_id, subfolder=None, torch_dtype=None, low_cpu_mem_usage=None, local_files_only=True):
-            saved['enc_args'] = (model_id, subfolder, torch_dtype, low_cpu_mem_usage, local_files_only)
-            return cls()
-
-        def eval(self):
-            saved['eval_called'] = True
-
-        def __call__(self, input_ids, attention_mask=None):
-            return (FakeTensor(f'emb:{input_ids.label}'),)
-
-    fake_transformers = types.ModuleType('transformers')
-    fake_transformers.T5Tokenizer = FakeTokenizer
-    fake_transformers.T5EncoderModel = FakeEncoder
-
-    monkeypatch.setitem(sys.modules, 'torch', fake_torch)
-    monkeypatch.setitem(sys.modules, 'transformers', fake_transformers)
-
-    embeds_path = tmp_path / 'out' / 'embeds.pt'
-    worker.run_encode_prompts({
-        'model_id': 'Lightricks/LTX-Video-0.9.5',
-        'local_files_only': True,
-        'scenes': [{'prompt': 'Scene one'}, {'prompt': ''}],
-        'negative_prompt': 'bad quality',
-        'embeds_path': str(embeds_path),
-    })
-
-    assert saved['eval_called'] is True
-    assert saved['path'] == embeds_path
-    assert encoded_inputs == ['Scene one', 'cinematic atmospheric motion scene', 'bad quality']
-    assert len(saved['obj']['scenes']) == 2
-    assert saved['obj']['neg'][0].label == 'emb:ids:bad quality'
+def test_child_uses_only_local_runtime_and_no_secrets(monkeypatch, tmp_path):
+    cfg = config(tmp_path)
+    work = tmp_path / 'work'
+    work.mkdir()
+    monkeypatch.setenv('CLIPEX_NATIVE_AI_TOKEN', 'synthetic secret')
+    monkeypatch.setenv('HF_TOKEN', 'synthetic secret')
+    monkeypatch.setenv('OPENAI_API_KEY', 'synthetic secret')
+    monkeypatch.setenv('PYTHONPATH', 'untrusted')
+    cfg['local_files_only'] = False
+    def run(cmd, **kwargs):
+        assert cmd[:5] == [sys.executable, '-I', '-B', '-X', 'utf8']
+        assert kwargs['timeout'] == worker.T5_TIMEOUT_S
+        assert kwargs['cwd'] == str(work)
+        assert kwargs['env']['HF_HUB_OFFLINE'] == '1'
+        assert kwargs['env']['TRANSFORMERS_OFFLINE'] == '1'
+        assert not {'CLIPEX_NATIVE_AI_TOKEN', 'HF_TOKEN', 'OPENAI_API_KEY', 'PYTHONPATH'} & kwargs['env'].keys()
+        assert kwargs['stderr'] == worker.subprocess.DEVNULL
+        request = json.loads(Path(cmd[-1]).read_text(encoding='utf-8'))
+        assert request['local_files_only'] is True
+        assert request['model_id'] == str(Path(cfg['model_id']).resolve())
+        assert request['scenes'] == cfg['scenes']
+        path = Path(request['embeds_path'])
+        assert path.name == 'prompt_embeds.safetensors'
+        path.write_bytes(b'fake tensors')
+        return types.SimpleNamespace(returncode=0)
+    monkeypatch.setattr(worker.subprocess, 'run', run)
+    assert worker._encode_prompts_subprocess(cfg, work).is_file()
 
 
-def test_run_ai_motion_encodes_in_subprocess_before_loading_pipeline(monkeypatch, tmp_path: Path):
-    order: list[str] = []
-    emitted: list[dict] = []
+def test_child_rejects_remote_model_and_redacts_errors(monkeypatch, tmp_path):
+    cfg = config(tmp_path)
+    work = tmp_path / 'work'
+    work.mkdir()
+    monkeypatch.setattr(worker.subprocess, 'run', lambda *args, **kwargs: pytest.fail('must not launch remote model'))
+    with pytest.raises(RuntimeError, match='local LTX snapshot'):
+        worker._encode_prompts_subprocess({**cfg, 'model_id': 'Lightricks/LTX-Video'}, work)
+    def timeout(*args, **kwargs):
+        raise worker.subprocess.TimeoutExpired('private command', 600, output='private output')
+    monkeypatch.setattr(worker.subprocess, 'run', timeout)
+    with pytest.raises(RuntimeError, match='available RAM') as err:
+        worker._encode_prompts_subprocess(cfg, work)
+    assert 'private' not in str(err.value)
+    monkeypatch.setattr(worker.subprocess, 'run', lambda *a, **k: types.SimpleNamespace(returncode=0))
+    with pytest.raises(RuntimeError, match='available RAM'):
+        worker._encode_prompts_subprocess(cfg, work)
 
-    class FakeTensor:
-        def __init__(self, name: str):
-            self.name = name
 
-        def to(self, device):
-            return FakeTensor(f'{self.name}@{device}')
-
-    class FakeGenerator:
-        def __init__(self, device='cuda'):
-            self.device = device
-
-        def manual_seed(self, seed: int):
-            self.seed = seed
-            return self
-
-    fake_torch = types.ModuleType('torch')
-    fake_torch.bfloat16 = 'bfloat16'
-    fake_torch.cuda = types.SimpleNamespace(
-        is_available=lambda: True,
-        empty_cache=lambda: None,
-    )
-    fake_torch.Generator = FakeGenerator
-    fake_torch.load = lambda path, map_location='cpu': {
-        'scenes': [(FakeTensor('s0_emb'), FakeTensor('s0_mask'))],
-        'neg': (FakeTensor('neg_emb'), FakeTensor('neg_mask')),
+def test_motion_loads_pipeline_after_child_and_cleans_scratch(monkeypatch, tmp_path):
+    cfg = config(tmp_path)
+    events = []
+    torch = types.ModuleType('torch')
+    torch.cuda = types.SimpleNamespace(is_available=lambda: True, empty_cache=lambda: None)
+    torch.bfloat16 = 'bfloat16'
+    fake_tensor = types.SimpleNamespace(to=lambda device: fake_tensor, clone=lambda: fake_tensor)
+    torch.Generator = lambda **kwargs: types.SimpleNamespace(manual_seed=lambda seed: None)
+    monkeypatch.setitem(sys.modules, 'torch', torch)
+    safe = types.ModuleType('safetensors')
+    safet = types.ModuleType('safetensors.torch')
+    safet.load_file = lambda path, device: {
+        'scene_000_embed': fake_tensor, 'scene_000_mask': fake_tensor,
+        'neg_embed': fake_tensor, 'neg_mask': fake_tensor,
     }
-
-    class FakePipe:
-        def __init__(self):
-            self.vae = types.SimpleNamespace(enable_tiling=lambda: order.append('vae_tiling'))
-
-        @classmethod
-        def from_pretrained(cls, model_id, **kwargs):
-            order.append('load_pipeline')
-            assert kwargs['text_encoder'] is None
-            assert kwargs['tokenizer'] is None
-            return cls()
-
-        def enable_model_cpu_offload(self):
-            order.append('cpu_offload')
-
-        def set_progress_bar_config(self, **_kwargs):
-            pass
-
+    safe.torch = safet
+    monkeypatch.setitem(sys.modules, 'safetensors', safe)
+    monkeypatch.setitem(sys.modules, 'safetensors.torch', safet)
+    def child(cfg, work):
+        events.append('child-exit')
+        path = work / 'prompt_embeds.safetensors'
+        path.write_bytes(b'fake')
+        return path
+    monkeypatch.setattr(worker, '_encode_prompts_subprocess', child)
+    class Pipeline:
+        vae = types.SimpleNamespace(enable_tiling=lambda: None)
+        def enable_model_cpu_offload(self): pass
+        def set_progress_bar_config(self, **kwargs): pass
         def __call__(self, **kwargs):
-            order.append('run_pipeline')
-            assert kwargs['prompt'] is None
-            assert kwargs['prompt_embeds'].name == 's0_emb@cuda'
-            assert kwargs['negative_prompt_embeds'].name == 'neg_emb@cuda'
-            return types.SimpleNamespace(frames=[[MagicMock()]])
+            assert kwargs['prompt_embeds'] is fake_tensor
+            return types.SimpleNamespace(frames=[[object()]])
+        @classmethod
+        def from_pretrained(cls, model, **kwargs):
+            assert events == ['child-exit']
+            assert kwargs['local_files_only'] is True and kwargs['use_safetensors'] is True
+            assert kwargs['text_encoder'] is None
+            events.append('pipeline')
+            return cls()
+    diffusers = types.ModuleType('diffusers')
+    diffusers.LTXConditionPipeline = Pipeline
+    monkeypatch.setitem(sys.modules, 'diffusers', diffusers)
+    monkeypatch.setattr(worker, 'encode_frames_to_mp4', lambda ff, frames, fps, output, work: output.write_bytes(b'fake'))
+    worker.run_ai_motion(cfg)
+    assert events == ['child-exit', 'pipeline']
+    assert [p.name for p in Path(cfg['out_dir']).iterdir()] == ['scene_000.mp4']
+    monkeypatch.setattr(worker, '_encode_prompts_subprocess', lambda *args: (_ for _ in ()).throw(RuntimeError('test failure')))
+    with pytest.raises(RuntimeError, match='test failure'):
+        worker.run_ai_motion(cfg)
+    assert [p.name for p in Path(cfg['out_dir']).iterdir()] == ['scene_000.mp4']
 
-    fake_diffusers = types.ModuleType('diffusers')
-    fake_diffusers.LTXConditionPipeline = FakePipe
-
-    monkeypatch.setitem(sys.modules, 'torch', fake_torch)
-    monkeypatch.setitem(sys.modules, 'diffusers', fake_diffusers)
-    monkeypatch.setattr(worker, 'emit', emitted.append)
-
-    def fake_subproc(cfg, embeds_path, work_dir):
-        order.append('encode_subprocess')
-        embeds_path.write_bytes(b'ok')
-
-    monkeypatch.setattr(worker, '_encode_prompts_subprocess', fake_subproc)
-    monkeypatch.setattr(
-        worker,
-        'encode_frames_to_mp4',
-        lambda ffmpeg_bin, frames, fps, out_mp4, work_dir: out_mp4.write_bytes(b'mp4'),
-    )
-
-    out_dir = tmp_path / 'scenes'
-    worker.run_ai_motion({
-        'mode': 'ai_motion',
-        'out_dir': str(out_dir),
-        'aspect_ratio': '9:16',
-        'scenes': [{'prompt': 'Rainy alley', 'duration_s': 3.5}],
-    })
-
-    assert order == ['encode_subprocess', 'load_pipeline', 'vae_tiling', 'cpu_offload', 'run_pipeline']
-    assert (out_dir / 'scene_000.mp4').is_file()
-    assert emitted[-1]['type'] == 'done'
-    assert emitted[-1]['engine'] == 'ltx-video-0.9.5'
+def test_encoder_serializes_only_named_tensors_and_forces_offline(monkeypatch, tmp_path):
+    cfg = config(tmp_path)
+    work = tmp_path / 'work'
+    work.mkdir()
+    monkeypatch.chdir(work)
+    cfg.update(embeds_path=str(work / 'prompt_embeds.safetensors'), local_files_only=False)
+    captured = {}
+    class Tensor:
+        def bool(self): return self
+        def to(self, **kwargs): return self
+        def contiguous(self): return self
+    class NoGrad:
+        def __enter__(self): pass
+        def __exit__(self, *args): pass
+    class Tokenizer:
+        @classmethod
+        def from_pretrained(cls, model, **kwargs):
+            assert kwargs['local_files_only'] is True
+            assert kwargs['trust_remote_code'] is False
+            return cls()
+        def __call__(self, *args, **kwargs):
+            return types.SimpleNamespace(attention_mask=Tensor(), input_ids=Tensor())
+    class Encoder:
+        @classmethod
+        def from_pretrained(cls, model, **kwargs):
+            assert kwargs['local_files_only'] is True
+            assert kwargs['trust_remote_code'] is False
+            assert kwargs['use_safetensors'] is True
+            return cls()
+        def eval(self): pass
+        def __call__(self, *args, **kwargs): return [Tensor()]
+    torch = types.ModuleType('torch')
+    torch.bfloat16 = 'bfloat16'
+    torch.no_grad = NoGrad
+    tf = types.ModuleType('transformers')
+    tf.T5EncoderModel = Encoder
+    tf.T5Tokenizer = Tokenizer
+    safe = types.ModuleType('safetensors')
+    safet = types.ModuleType('safetensors.torch')
+    def save(tensors, path):
+        captured['keys'] = set(tensors)
+        Path(path).write_bytes(b'test tensor serialization')
+    safet.save_file = save
+    safe.torch = safet
+    for name, mod in [('torch',torch), ('transformers',tf), ('safetensors',safe), ('safetensors.torch',safet)]:
+        monkeypatch.setitem(sys.modules, name, mod)
+    worker.run_encode_prompts(cfg)
+    assert captured['keys'] == {'scene_000_embed','scene_000_mask','neg_embed','neg_mask'}
+    assert Path(cfg['embeds_path']).is_file()
+    with pytest.raises(RuntimeError, match='scratch path'):
+        worker.run_encode_prompts({**cfg, 'embeds_path': str(tmp_path / 'prompt_embeds.safetensors')})

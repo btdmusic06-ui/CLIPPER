@@ -1,313 +1,343 @@
-"""Procedural marimba/pluck beds, cartoon SFX, sidechain ducking, and EBU R128 loudnorm."""
+"""Procedural marimba bed, cartoon SFX, sidechain ducking, and EBU R128 AAC.
+
+No samples and no paid music APIs. Comedy, lessons, and games each get their
+own chord progression. The master is AAC, 48 kHz, stereo, 192 kbps.
+"""
 from __future__ import annotations
 
-import math
+import json
 import subprocess
 import wave
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
 from clipper import media_env
-from clipper.generator.constants import AUDIO_CHANNELS, AUDIO_RATE, TOTAL_DURATION_S
+from clipper.generator.timing import MEDIA_DURATION_S, SAMPLE_RATE, SHOT_COUNT
 
-# MIDI-ish equal temperament around A4=440.
-def _hz(midi: float) -> float:
-    return 440.0 * (2.0 ** ((midi - 69.0) / 12.0))
+LOUDNORM = 'loudnorm=I=-14:TP=-1.5:LRA=7'
+# Step between marimba attacks, locked for the comedy lane and shared so the
+# other lanes stay in the same 20-second grid.
+STEP_S = 0.22
 
-
-LANE_PROGRESSIONS: dict[str, dict[str, Any]] = {
-    'comedy': {
-        'step_s': 0.22,
-        'attack': 0.008,
-        'decay': 0.28,
-        # D major / A major / B minor / G major
-        'chords': [
-            (62, 66, 69),
-            (69, 73, 76),
-            (59, 62, 66),
-            (55, 59, 62),
-        ],
-        'bass': (38, 45, 47, 43),
-    },
-    'games': {
-        'step_s': 0.18,
-        'attack': 0.006,
-        'decay': 0.22,
-        # C major / D minor / G major / C major
-        'chords': [
-            (60, 64, 67),
-            (62, 65, 69),
-            (55, 59, 62),
-            (60, 64, 67),
-        ],
-        'bass': (36, 38, 43, 36),
-    },
-    'lessons': {
-        'step_s': 0.26,
-        'attack': 0.016,
-        'decay': 0.36,
-        'chords': [
-            (60, 64, 67),
-            (65, 69, 72),
-            (67, 71, 74),
-            (60, 64, 67),
-        ],
-        'bass': (36, 41, 43, 36),
-    },
+# (root, third, fifth) in Hz.
+PROGRESSIONS: dict[str, tuple[tuple[float, float, float], ...]] = {
+    'comedy': (
+        (293.66, 369.99, 440.00),   # D major
+        (220.00, 277.18, 329.63),   # A major
+        (246.94, 293.66, 369.99),   # B minor
+        (196.00, 246.94, 293.66),   # G major
+    ),
+    'games': (
+        (261.63, 329.63, 392.00),   # C major
+        (293.66, 349.23, 440.00),   # D minor
+        (196.00, 246.94, 293.66),   # G major
+        (261.63, 329.63, 392.00),   # C major
+    ),
+    'lessons': (
+        (261.63, 329.63, 392.00),   # C major
+        (174.61, 220.00, 261.63),   # F major
+        (196.00, 246.94, 293.66),   # G major
+        (220.00, 277.18, 329.63),   # A minor, softer colour into the last bar
+    ),
 }
 
-
-def _envelope(n: int, sr: int, attack: float, decay: float) -> np.ndarray:
-    t = np.arange(n, dtype=np.float32) / float(sr)
-    env = np.exp(-t / max(0.04, decay)).astype(np.float32)
-    a = max(1, int(attack * sr))
-    env[:a] *= np.linspace(0.0, 1.0, a, dtype=np.float32)
-    return env
+_ATTACK = {'comedy': 0.008, 'games': 0.005, 'lessons': 0.02}
+_DECAY = {'comedy': 5.5, 'games': 7.2, 'lessons': 3.4}
 
 
-def _pluck(freq: float, duration: float, sr: int, *, attack: float, decay: float, brightness: float = 0.35) -> np.ndarray:
-    n = max(1, int(duration * sr))
-    t = np.arange(n, dtype=np.float32) / float(sr)
-    wave_ = (
-        np.sin(2 * math.pi * freq * t)
-        + brightness * np.sin(2 * math.pi * freq * 2.01 * t)
-        + 0.12 * np.sin(2 * math.pi * freq * 3.02 * t)
-    )
-    return (wave_ * _envelope(n, sr, attack, decay) * 0.22).astype(np.float32)
+def normalize_lane(lane: str) -> str:
+    key = str(lane or 'comedy').strip().lower()
+    if key not in PROGRESSIONS:
+        raise ValueError(f'unknown music lane: {lane}')
+    return key
 
 
-def _place(buf: np.ndarray, sample: np.ndarray, start: int) -> None:
-    if start >= len(buf):
-        return
-    end = min(len(buf), start + len(sample))
-    buf[start:end] += sample[: end - start]
+def _note(freq: float, n: int, sr: int, attack: float, decay: float, brightness: float) -> np.ndarray:
+    t = np.arange(n, dtype=np.float32) / sr
+    tone = np.sin(2 * np.pi * freq * t)
+    tone += brightness * np.sin(2 * np.pi * freq * 4 * t)
+    tone += 0.18 * np.sin(2 * np.pi * freq * 2 * t)
+    env = (1.0 - np.exp(-t / max(attack, 1e-4))) * np.exp(-decay * t)
+    return (tone * env).astype(np.float32)
 
 
-def synthesize_music(lane: str, duration_s: float = TOTAL_DURATION_S, sr: int = AUDIO_RATE) -> np.ndarray:
-    spec = LANE_PROGRESSIONS.get(lane) or LANE_PROGRESSIONS['comedy']
+def synthesize_music(lane: str, duration_s: float = MEDIA_DURATION_S, sr: int = SAMPLE_RATE) -> np.ndarray:
+    """Stereo marimba/pluck bed. Shape is (samples, 2)."""
+    lane = normalize_lane(lane)
+    chords = PROGRESSIONS[lane]
     n = int(round(duration_s * sr))
     left = np.zeros(n, dtype=np.float32)
     right = np.zeros(n, dtype=np.float32)
-    step = float(spec['step_s'])
-    chords = spec['chords']
-    bass = spec['bass']
-    t = 0.0
-    i = 0
-    while t < duration_s:
-        chord = chords[i % len(chords)]
-        bass_note = bass[i % len(bass)]
-        start = int(t * sr)
-        for j, midi in enumerate(chord):
-            tone = _pluck(_hz(midi), spec['decay'] + 0.12, sr, attack=spec['attack'], decay=spec['decay'])
-            pan = 0.35 + 0.15 * j
-            _place(left, tone * (1.0 - pan + 0.35), start)
-            _place(right, tone * (pan + 0.25), start)
-        bass_tone = _pluck(_hz(bass_note), 0.32, sr, attack=0.01, decay=0.24, brightness=0.15) * 0.9
-        _place(left, bass_tone, start)
-        _place(right, bass_tone, start)
-        t += step
-        i += 1
-    peak = max(1e-6, float(np.max(np.abs(left))), float(np.max(np.abs(right))))
-    left /= peak / 0.55
-    right /= peak / 0.55
-    stereo = np.stack([left, right], axis=1)
-    return np.clip(stereo, -1.0, 1.0)
+    step = int(round(STEP_S * sr))
+    note_len = int(sr * (0.42 if lane != 'games' else 0.28))
+    attack = _ATTACK[lane]
+    decay = _DECAY[lane]
+    brightness = 0.22 if lane == 'lessons' else 0.42
+    hits = max(1, int(np.ceil(n / step)))
+    for hit in range(hits):
+        chord = chords[(hit // 3) % len(chords)]
+        freq = chord[hit % 3]
+        start = hit * step
+        if start >= n:
+            break
+        end = min(n, start + note_len)
+        tone = _note(freq, end - start, sr, attack, decay, brightness) * 0.34
+        # Alternate a few milliseconds of width so the bed is actually stereo.
+        if hit % 2 == 0:
+            left[start:end] += tone
+            delayed = min(n, start + int(0.008 * sr))
+            stop = min(n, delayed + tone.size)
+            right[delayed:stop] += tone[: stop - delayed] * 0.85
+        else:
+            right[start:end] += tone
+            delayed = min(n, start + int(0.008 * sr))
+            stop = min(n, delayed + tone.size)
+            left[delayed:stop] += tone[: stop - delayed] * 0.85
+        # Soft sustained fifth underneath the pluck.
+        pad_end = min(n, start + step)
+        pad = np.sin(2 * np.pi * (chord[2] / 2) * np.arange(pad_end - start) / sr).astype(np.float32)
+        pad *= np.linspace(0.08, 0.02, pad.size, dtype=np.float32)
+        left[start:pad_end] += pad
+        right[start:pad_end] += pad * 0.9
+    stereo = np.column_stack((left, right))
+    peak = float(np.max(np.abs(stereo))) if stereo.size else 0.0
+    if peak > 0:
+        stereo *= 0.6 / peak
+    return stereo.astype(np.float32)
 
 
-def _tone_burst(freq: float, duration: float, sr: int, decay: float) -> np.ndarray:
-    n = max(1, int(duration * sr))
-    t = np.arange(n, dtype=np.float32) / float(sr)
-    env = np.exp(-t / decay).astype(np.float32)
-    return (np.sin(2 * math.pi * freq * t) * env).astype(np.float32)
+def _whoosh(sr: int, rng: np.random.Generator) -> np.ndarray:
+    n = int(sr * 0.32)
+    noise = rng.uniform(-1, 1, n).astype(np.float32)
+    kernel = np.ones(64, dtype=np.float32) / 64
+    filtered = np.convolve(noise, kernel, mode='same')
+    env = np.sin(np.linspace(0, np.pi, n, dtype=np.float32)) ** 2
+    return filtered * env * 0.7
 
 
-def synthesize_sfx(kind: str, sr: int = AUDIO_RATE) -> np.ndarray:
-    kind = (kind or 'pop').lower()
-    if kind == 'whoosh':
-        n = int(0.28 * sr)
-        noise = np.random.default_rng(7).normal(0, 0.18, n).astype(np.float32)
-        env = np.hanning(n).astype(np.float32)
-        mono = noise * env
-    elif kind == 'boing':
-        n = int(0.32 * sr)
-        t = np.arange(n, dtype=np.float32) / float(sr)
-        freq = 420 * np.exp(-t * 4.5) + 140
-        phase = np.cumsum(2 * math.pi * freq / sr)
-        mono = (np.sin(phase) * np.exp(-t / 0.12)).astype(np.float32) * 0.45
-    elif kind == 'chime':
-        a = _tone_burst(880, 0.35, sr, 0.16)
-        b = _tone_burst(1320, 0.35, sr, 0.14) * 0.6
-        n = max(len(a), len(b))
-        mono = np.zeros(n, dtype=np.float32)
-        mono[: len(a)] += a
-        mono[: len(b)] += b
-        mono *= 0.35
-    else:  # pop
-        n = int(0.12 * sr)
-        t = np.arange(n, dtype=np.float32) / float(sr)
-        mono = (np.sin(2 * math.pi * 180 * t) * np.exp(-t / 0.03)).astype(np.float32) * 0.55
-    stereo = np.stack([mono, mono], axis=1)
-    return np.clip(stereo, -1.0, 1.0)
+def _pop(sr: int) -> np.ndarray:
+    n = int(sr * 0.09)
+    t = np.arange(n, dtype=np.float32) / sr
+    return (np.sin(2 * np.pi * 210 * t) * np.exp(-32 * t) * 0.8).astype(np.float32)
 
 
-def write_wav(path: Path, samples: np.ndarray, sr: int = AUDIO_RATE) -> Path:
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    data = np.clip(samples, -1.0, 1.0)
-    if data.ndim == 1:
-        data = np.stack([data, data], axis=1)
-    pcm = (data * 32767.0).astype(np.int16)
-    with wave.open(str(path), 'wb') as wf:
-        wf.setnchannels(AUDIO_CHANNELS)
-        wf.setsampwidth(2)
-        wf.setframerate(sr)
-        wf.writeframes(pcm.tobytes())
-    return path
+def _boing(sr: int) -> np.ndarray:
+    n = int(sr * 0.38)
+    t = np.arange(n, dtype=np.float32) / sr
+    freq = 340 * np.exp(-3.4 * t) + 80
+    phase = 2 * np.pi * np.cumsum(freq) / sr
+    return (np.sin(phase) * np.exp(-3.6 * t) * 0.7).astype(np.float32)
 
 
-def _ffmpeg_to_wav(src: Path, dest: Path, sr: int = AUDIO_RATE) -> Path:
-    ff = media_env.ffmpeg_bin()
-    subprocess.run(
-        [ff, '-v', 'error', '-y', '-i', str(src), '-ac', '2', '-ar', str(sr), str(dest)],
-        check=True, timeout=60,
-    )
-    return dest
+def _chime(sr: int) -> np.ndarray:
+    n = int(sr * 0.42)
+    t = np.arange(n, dtype=np.float32) / sr
+    tone = np.sin(2 * np.pi * 880 * t) + 0.45 * np.sin(2 * np.pi * 1320 * t)
+    return (tone * np.exp(-4.2 * t) * 0.45).astype(np.float32)
 
 
-def _read_wav_stereo(path: Path) -> tuple[np.ndarray, int]:
-    with wave.open(str(path), 'rb') as wf:
-        sr = wf.getframerate()
-        ch = wf.getnchannels()
-        sw = wf.getsampwidth()
-        raw = wf.readframes(wf.getnframes())
-    if sw != 2:
-        raise RuntimeError('Expected 16-bit WAV')
-    pcm = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32767.0
-    if ch == 1:
-        pcm = np.stack([pcm, pcm], axis=1)
-    else:
-        pcm = pcm.reshape(-1, ch)[:, :2]
-    return pcm, sr
-
-
-def build_sfx_bed(duration_s: float, hit_times: list[float], sr: int = AUDIO_RATE) -> np.ndarray:
-    n = int(round(duration_s * sr))
-    bed = np.zeros((n, 2), dtype=np.float32)
-    kinds = ('whoosh', 'pop', 'boing', 'chime')
-    for i, t in enumerate(hit_times):
-        sample = synthesize_sfx(kinds[i % len(kinds)], sr=sr)
-        start = int(max(0.0, t) * sr)
-        end = min(n, start + len(sample))
-        if start < n:
-            bed[start:end] += sample[: end - start]
-    return np.clip(bed, -1.0, 1.0)
-
-
-def lay_voiceover(
-    beats: list[dict[str, Any]],
-    dest: Path,
+def synthesize_sfx(
+    duration_s: float = MEDIA_DURATION_S,
+    sr: int = SAMPLE_RATE,
     *,
-    duration_s: float = TOTAL_DURATION_S,
-    windows: tuple[tuple[float, float], ...] | None = None,
-) -> dict[str, Any]:
-    """Place each beat's audio at its shot window and shift WordBoundary times onto the master clock."""
-    from clipper.generator.constants import VO_WINDOWS
-
-    windows = windows or VO_WINDOWS
-    sr = AUDIO_RATE
+    shot_count: int = SHOT_COUNT,
+    punch_times: tuple[float, ...] = (),
+) -> np.ndarray:
+    """Whoosh, pop, boing, and chime hits on shot changes and punchlines."""
     n = int(round(duration_s * sr))
-    master = np.zeros((n, 2), dtype=np.float32)
-    master_words: list[dict[str, Any]] = []
-    placed = []
-    tmp_dir = Path(dest).parent
-    for i, beat in enumerate(beats):
-        src = Path(beat['path'])
-        wav = tmp_dir / f'_vo_{i:02d}.wav'
-        _ffmpeg_to_wav(src, wav, sr)
-        samples, _ = _read_wav_stereo(wav)
-        start_s = windows[i][0] if i < len(windows) else i * (duration_s / max(1, len(beats)))
+    mono = np.zeros(n, dtype=np.float32)
+    rng = np.random.default_rng(7)
+    span = duration_s / shot_count
+    cues = (
+        _whoosh(sr, rng),
+        _pop(sr),
+        _boing(sr),
+        _chime(sr),
+    )
+    for index, cue in enumerate(cues[:shot_count]):
+        _mix_at(mono, cue, int(round(index * span * sr)))
+    for when in punch_times:
+        start = int(round(float(when) * sr))
+        _mix_at(mono, _chime(sr) * 0.7, start)
+    stereo = np.column_stack((mono, mono * 0.92))
+    return stereo.astype(np.float32)
+
+
+def _mix_at(dest: np.ndarray, clip: np.ndarray, start: int) -> None:
+    if start >= dest.size:
+        return
+    if start < 0:
+        clip = clip[-start:]
+        start = 0
+    end = min(dest.size, start + clip.size)
+    dest[start:end] += clip[: end - start]
+
+
+def sidechain_duck(
+    music: np.ndarray,
+    voice: np.ndarray,
+    *,
+    depth: float = 0.72,
+    threshold: float = 0.03,
+    sr: int = SAMPLE_RATE,
+) -> np.ndarray:
+    """Pull the music down while the voice is speaking.
+
+    `music` is stereo (N, 2) and `voice` is mono. The return matches `music`.
+    """
+    if music.ndim != 2 or music.shape[1] != 2:
+        raise ValueError('music must be stereo shaped (samples, 2)')
+    n = music.shape[0]
+    voice = np.asarray(voice, dtype=np.float32).reshape(-1)
+    if voice.size < n:
+        voice = np.pad(voice, (0, n - voice.size))
+    voice = voice[:n]
+    hop = 64
+    usable = voice.size - (voice.size % hop)
+    if usable <= 0:
+        return music.copy()
+    peaks = np.max(np.abs(voice[:usable]).reshape(-1, hop), axis=1)
+    # Short release so the bed returns between words without pumping the whole shot.
+    smooth = np.zeros_like(peaks)
+    level = 0.0
+    release = np.exp(-hop / (0.16 * sr))
+    attack = np.exp(-hop / (0.01 * sr))
+    for index, peak in enumerate(peaks):
+        coef = attack if peak > level else release
+        level = coef * level + (1.0 - coef) * float(peak)
+        smooth[index] = level
+    env = np.repeat(smooth, hop)
+    if env.size < n:
+        env = np.pad(env, (0, n - env.size), mode='edge')
+    env = env[:n]
+    amount = np.clip((env - threshold) / max(1e-4, 0.25 - threshold), 0.0, 1.0)
+    gain = (1.0 - depth * amount).astype(np.float32)
+    return music * gain[:, None]
+
+
+def mix_stems(
+    voice: np.ndarray,
+    music: np.ndarray,
+    sfx: np.ndarray,
+    *,
+    voice_gain: float = 0.9,
+    music_gain: float = 0.34,
+    sfx_gain: float = 0.28,
+) -> np.ndarray:
+    n = music.shape[0]
+    voice = np.asarray(voice, dtype=np.float32).reshape(-1)
+    if voice.size < n:
+        voice = np.pad(voice, (0, n - voice.size))
+    ducked = sidechain_duck(music, voice[:n])
+    sfx = np.asarray(sfx, dtype=np.float32)
+    if sfx.shape[0] < n:
+        sfx = np.pad(sfx, ((0, n - sfx.shape[0]), (0, 0)))
+    mix = ducked[:n] * music_gain
+    mix += sfx[:n, :2] * sfx_gain
+    mix[:, 0] += voice[:n] * voice_gain
+    mix[:, 1] += voice[:n] * voice_gain
+    peak = float(np.max(np.abs(mix))) if mix.size else 0.0
+    if peak > 0.98:
+        mix *= 0.98 / peak
+    return mix.astype(np.float32)
+
+
+def write_stereo_wav(path: str | Path, stereo: np.ndarray, sr: int = SAMPLE_RATE) -> None:
+    pcm = np.clip(stereo, -1, 1)
+    interleaved = (pcm * 32767.0).astype(np.int16)
+    with wave.open(str(path), 'wb') as handle:
+        handle.setnchannels(2)
+        handle.setsampwidth(2)
+        handle.setframerate(sr)
+        handle.writeframes(interleaved.tobytes())
+
+
+def loudnorm_filter(*, measured: dict | None = None) -> str:
+    """EBU R128 loudnorm string. Pass measured values for the second pass."""
+    if not measured:
+        return LOUDNORM
+    return (
+        f'{LOUDNORM}:measured_I={measured["input_i"]}:measured_TP={measured["input_tp"]}:'
+        f'measured_LRA={measured["input_lra"]}:measured_thresh={measured["input_thresh"]}:'
+        f'offset={measured["target_offset"]}:linear=true'
+    )
+
+
+def _loudnorm_measurement(wav_path: Path) -> dict | None:
+    ff = media_env.ffmpeg_bin()
+    proc = subprocess.run(
+        [ff, '-hide_banner', '-i', str(wav_path), '-af', f'{LOUDNORM}:print_format=json', '-f', 'null', '-'],
+        capture_output=True, text=True, timeout=120,
+    )
+    text = (proc.stderr or '') + (proc.stdout or '')
+    start = text.rfind('{')
+    end = text.rfind('}')
+    if start < 0 or end <= start:
+        return None
+    try:
+        data = json.loads(text[start:end + 1])
+    except json.JSONDecodeError:
+        return None
+    needed = ('input_i', 'input_tp', 'input_lra', 'input_thresh', 'target_offset')
+    if any(key not in data for key in needed):
+        return None
+    if any(str(data[key]).lower() in {'-inf', 'inf', 'nan'} for key in needed):
+        return None
+    return data
+
+
+def master_aac(wav_path: str | Path, out_path: str | Path, *, sr: int = SAMPLE_RATE) -> Path:
+    """Two-pass EBU R128 loudnorm into AAC 48 kHz stereo at 192 kbps."""
+    wav_path = Path(wav_path)
+    out_path = Path(out_path)
+    ff = media_env.ffmpeg_bin()
+    measured = _loudnorm_measurement(wav_path)
+    filt = loudnorm_filter(measured=measured)
+    proc = subprocess.run(
+        [
+            ff, '-hide_banner', '-y', '-i', str(wav_path),
+            '-af', filt,
+            '-ar', str(sr), '-ac', '2',
+            '-c:a', 'aac', '-b:a', '192k',
+            str(out_path),
+        ],
+        capture_output=True, text=True, timeout=180,
+    )
+    if proc.returncode != 0 or not out_path.is_file():
+        tail = (proc.stderr or '')[-800:]
+        raise RuntimeError(f'loudnorm AAC encode failed: {tail}')
+    return out_path
+
+
+def place_voice(segments: list[np.ndarray], starts: list[float], n: int, sr: int = SAMPLE_RATE) -> np.ndarray:
+    """Lay each beat's mono WAV onto the full timeline at `starts` seconds."""
+    voice = np.zeros(n, dtype=np.float32)
+    for audio, start_s in zip(segments, starts):
         start = int(round(start_s * sr))
-        end = min(n, start + len(samples))
-        if start < n:
-            master[start:end] += samples[: end - start]
-        for word in beat.get('words') or []:
-            master_words.append({
-                'start': round(float(word['start']) + start_s, 3),
-                'end': round(float(word['end']) + start_s, 3),
-                'text': word['text'],
-            })
-        placed.append({'index': i, 'start_s': start_s, 'duration_s': beat.get('duration_s'), 'text': beat.get('text')})
-        wav.unlink(missing_ok=True)
-    write_wav(dest, master, sr)
-    return {'path': str(dest), 'words': master_words, 'beats': placed, 'duration_s': duration_s}
+        clip = np.asarray(audio, dtype=np.float32).reshape(-1)
+        _mix_at(voice, clip, start)
+    return voice
 
 
-def master_mix(
-    vo_wav: Path,
-    music_wav: Path,
-    sfx_wav: Path,
-    dest: Path,
+def build_master(
+    voice_segments: list[np.ndarray],
+    voice_starts: list[float],
+    lane: str,
+    out_aac: str | Path,
     *,
-    duration_s: float = TOTAL_DURATION_S,
+    punch_times: tuple[float, ...] = (),
+    duration_s: float = MEDIA_DURATION_S,
+    work_dir: str | Path | None = None,
 ) -> Path:
-    """Sidechain-duck music under VO, mix SFX, apply loudnorm, write 48 kHz stereo WAV."""
-    ff = media_env.ffmpeg_bin()
-    dest = Path(dest)
-    mixed = dest.with_name(dest.stem + '.pre_norm.wav')
-    filt = (
-        f'[1:a]aformat=sample_fmts=fltp:sample_rates={AUDIO_RATE}:channel_layouts=stereo,volume=0.42[music];'
-        f'[0:a]aformat=sample_fmts=fltp:sample_rates={AUDIO_RATE}:channel_layouts=stereo,volume=1.0,asplit=2[vo][sc];'
-        f'[2:a]aformat=sample_fmts=fltp:sample_rates={AUDIO_RATE}:channel_layouts=stereo,volume=0.55[sfx];'
-        f'[music][sc]sidechaincompress=threshold=0.04:ratio=8:attack=15:release=220:makeup=1[ducked];'
-        f'[vo][ducked][sfx]amix=inputs=3:duration=first:dropout_transition=0:normalize=0[mix]'
-    )
-    subprocess.run(
-        [
-            ff, '-v', 'error', '-y',
-            '-i', str(vo_wav), '-i', str(music_wav), '-i', str(sfx_wav),
-            '-filter_complex', filt, '-map', '[mix]',
-            '-t', f'{duration_s:.3f}', '-ac', '2', '-ar', str(AUDIO_RATE),
-            str(mixed),
-        ],
-        check=True, timeout=120,
-    )
-    subprocess.run(
-        [
-            ff, '-v', 'error', '-y', '-i', str(mixed),
-            '-af', 'loudnorm=I=-14:TP=-1.5:LRA=7',
-            '-ac', '2', '-ar', str(AUDIO_RATE), str(dest),
-        ],
-        check=True, timeout=120,
-    )
-    mixed.unlink(missing_ok=True)
-    return dest
-
-
-def render_lane_audio(
-    workdir: Path,
-    beats: list[dict[str, Any]],
-    *,
-    lane: str = 'comedy',
-    duration_s: float = TOTAL_DURATION_S,
-) -> dict[str, Any]:
-    workdir = Path(workdir)
-    workdir.mkdir(parents=True, exist_ok=True)
-    vo_path = workdir / 'voiceover.wav'
-    laid = lay_voiceover(beats, vo_path, duration_s=duration_s)
-    music = synthesize_music(lane, duration_s=duration_s)
-    music_path = write_wav(workdir / 'music.wav', music)
-    hits = [0.05, 5.04, 10.08, 15.12, duration_s - 0.45]
-    sfx = build_sfx_bed(duration_s, hits)
-    sfx_path = write_wav(workdir / 'sfx.wav', sfx)
-    master = master_mix(vo_path, music_path, sfx_path, workdir / 'master.wav', duration_s=duration_s)
-    return {
-        'voiceover': str(vo_path),
-        'music': str(music_path),
-        'sfx': str(sfx_path),
-        'master': str(master),
-        'words': laid['words'],
-        'lane': lane,
-        'duration_s': duration_s,
-    }
+    """Mix voice, ducked music, and SFX, then write a loudnorm AAC master."""
+    sr = SAMPLE_RATE
+    n = int(round(duration_s * sr))
+    voice = place_voice(voice_segments, voice_starts, n, sr)
+    music = synthesize_music(lane, duration_s, sr)
+    sfx = synthesize_sfx(duration_s, sr, punch_times=punch_times)
+    mix = mix_stems(voice, music, sfx)
+    out_aac = Path(out_aac)
+    wav_path = Path(work_dir or out_aac.parent) / 'mix.wav'
+    write_stereo_wav(wav_path, mix, sr)
+    return master_aac(wav_path, out_aac, sr=sr)
