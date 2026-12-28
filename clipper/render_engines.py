@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from clipper import media_env
+from clipper.offline_worker_runtime import local_path, worker_env
 
 RENDER_ENGINES: tuple[str, ...] = ('ffmpeg', 'remotion', 'hyperframes')
 DEFAULT_ENGINE = 'ffmpeg'
@@ -102,13 +103,98 @@ def validate_engine(engine: str | None) -> str:
     return val
 
 
+# No optional renderer has an independently reviewed, offline-pinned resource
+# bundle in this release. Dependency metadata alone does not establish integrity
+# or prove that a browser worker will not fetch an external script. Enabling one
+# requires a future reviewed release (never an environment or request override).
+_OFFLINE_REVIEWED_ENGINES: frozenset[str] = frozenset()
+_OPTIONAL_PINS = {
+    'remotion': {'remotion': '4.0.551', '@remotion/renderer': '4.0.551',
+                 '@remotion/bundler': '4.0.551', 'react': '18.3.1', 'react-dom': '18.3.1'},
+    'hyperframes': {'hyperframes': '0.10.65'},
+}
+_HF_TEMPLATES = ('kinetic-opener', 'lower-third-card', 'stat-callout')
+
+
+def _trusted_worker_dir() -> Path | None:
+    # Only the source-controlled directory adjacent to the engine code. Never
+    # search the CWD, environment overrides, user project directories or PATH.
+    expected = REPO_ROOT / 'render-workers'
+    directory = local_path(str(expected), directory=True)
+    if directory != expected or local_path(str(expected / 'worker.mjs')) != expected / 'worker.mjs':
+        return None
+    return directory
+
+
+def _bounded_local_text(directory: Path, relative: str, *, max_bytes: int = 256 * 1024) -> str | None:
+    path = directory / relative
+    try:
+        if local_path(str(path)) != path or path.stat().st_size > max_bytes:
+            return None
+        return path.read_text(encoding='utf-8')
+    except (OSError, UnicodeError, ValueError):
+        return None
+
+
+def _optional_worker_blockers(node_bin: str | None) -> dict[str, str | None]:
+    reasons: dict[str, str | None] = {}
+    if not node_bin or local_path(str(node_bin)) is None or Path(node_bin).name.lower() not in ('node', 'node.exe'):
+        return {name: 'Local Node.js runtime not found' for name in _OPTIONAL_PINS}
+    directory = _trusted_worker_dir()
+    if directory is None:
+        return {name: 'Trusted optional render-worker resources are not installed' for name in _OPTIONAL_PINS}
+    for engine, pins in _OPTIONAL_PINS.items():
+        if engine == 'hyperframes':
+            content = [_bounded_local_text(directory, f'hyperframes/{name}/index.html') for name in _HF_TEMPLATES]
+            if any(value is None for value in content):
+                reasons[engine] = 'Local HyperFrames template assets are missing or unverified'
+                continue
+            if any(re.search(r"""<script[^>]+src\s*=\s*['"](?:https?:)?//""", value or '', re.I) for value in content):
+                reasons[engine] = 'HyperFrames templates depend on external scripts; offline assets are not verified'
+                continue
+        version_ok = True
+        for package, version in pins.items():
+            raw = _bounded_local_text(directory, f'node_modules/{package}/package.json')
+            try:
+                meta = json.loads(raw or '{}')
+                if not isinstance(meta, dict) or meta.get('version') != version:
+                    version_ok = False
+                    break
+            except (TypeError, ValueError):
+                version_ok = False
+                break
+        if not version_ok:
+            reasons[engine] = 'Pinned local render-worker dependencies are missing or mismatched'
+        elif engine not in _OFFLINE_REVIEWED_ENGINES:
+            reasons[engine] = 'Optional renderer awaits independently verified offline resources'
+        else:
+            reasons[engine] = None
+    return reasons
+
+
+def _node_worker_env(*, scratch: Path | None = None) -> dict[str, str]:
+    # The same allowlist as other offline engine workers; no provider credentials,
+    # NODE_OPTIONS, NODE_PATH, arbitrary proxy/Chrome settings or private profile.
+    env = worker_env(scratch=scratch)
+    home = Path(env['HOME'])
+    env.update(APPDATA=str(home / 'appdata'), LOCALAPPDATA=str(home / 'local-appdata'),
+               NODE_COMPILE_CACHE=str(home / 'node-cache'), NPM_CONFIG_CACHE=str(home / 'npm-cache'),
+               npm_config_offline='true', HYPERFRAMES_TELEMETRY='0', DO_NOT_TRACK='1',
+               PUPPETEER_SKIP_DOWNLOAD='true', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD='1')
+    return env
+
+
 def _probe_worker(node_bin: str) -> dict[str, Any] | None:
-    if not WORKER_SCRIPT.is_file():
+    if all(reason is not None for reason in _optional_worker_blockers(node_bin).values()):
+        return None
+    directory = _trusted_worker_dir()
+    if directory is None:
         return None
     try:
         proc = subprocess.run(
-            [node_bin, str(WORKER_SCRIPT), '--probe'],
-            cwd=str(WORKER_DIR),
+            [node_bin, str(directory / 'worker.mjs'), '--probe'],
+            cwd=str(directory),
+            env=_node_worker_env(),
             capture_output=True,
             text=True,
             timeout=15,
@@ -132,7 +218,8 @@ def probe_render_engines(refresh: bool = False) -> dict[str, Any]:
         ff_available = bool(shutil.which(ff_bin) or Path(ff_bin).is_file())
 
         node_bin = shutil.which('node')
-        worker_data = _probe_worker(node_bin) if node_bin else None
+        blockers = _optional_worker_blockers(node_bin)
+        worker_data = _probe_worker(node_bin) if node_bin and any(reason is None for reason in blockers.values()) else None
 
         node_info = (
             worker_data.get('node', {'available': True, 'version': None})
@@ -155,8 +242,8 @@ def probe_render_engines(refresh: bool = False) -> dict[str, Any]:
         rem_raw = worker_engines.get('remotion') or {}
         hf_raw = worker_engines.get('hyperframes') or {}
 
-        rem_avail = bool(rem_raw.get('available'))
-        hf_avail = bool(hf_raw.get('available'))
+        rem_avail = blockers['remotion'] is None and bool(rem_raw.get('available'))
+        hf_avail = blockers['hyperframes'] is None and bool(hf_raw.get('available'))
 
         result: dict[str, Any] = {
             'default': DEFAULT_ENGINE,
@@ -186,7 +273,7 @@ def probe_render_engines(refresh: bool = False) -> dict[str, Any]:
                     'installed': bool(rem_raw.get('installed')),
                     'default': False,
                     'version': rem_raw.get('version'),
-                    'reason': rem_raw.get('reason') if worker_data else missing_reason,
+                    'reason': blockers['remotion'] or (rem_raw.get('reason') if worker_data else missing_reason),
                     'templates': [
                         dict(t, available=rem_avail)
                         for t in (rem_raw.get('templates') or [])
@@ -199,7 +286,7 @@ def probe_render_engines(refresh: bool = False) -> dict[str, Any]:
                     'installed': bool(hf_raw.get('installed')),
                     'default': False,
                     'version': hf_raw.get('version'),
-                    'reason': hf_raw.get('reason') if worker_data else missing_reason,
+                    'reason': blockers['hyperframes'] or (hf_raw.get('reason') if worker_data else missing_reason),
                     'templates': [
                         dict(t, available=hf_avail)
                         for t in (hf_raw.get('templates') or [])
@@ -278,15 +365,26 @@ def render_with_engine(
     if eng == 'ffmpeg':
         raise ValueError('render_with_engine is only for external engines (remotion, hyperframes); use FFmpeg directly for ffmpeg.')
 
+    if (template or '').strip() and template.strip() not in {
+        'remotion': {'KineticTitle', 'FacelessScene', 'KineticCaptionCard'},
+        'hyperframes': set(_HF_TEMPLATES),
+    }[eng]:
+        raise ValueError('Unknown render template')
+    node_bin = shutil.which('node')
+    blocker = _optional_worker_blockers(node_bin)[eng]
+    if blocker is not None:
+        raise RuntimeError(blocker)
+    directory = _trusted_worker_dir()
+    if directory is None:
+        raise RuntimeError('Trusted optional render-worker resources are not installed')
     info = probe_render_engines()
     eng_meta = (info.get('engines') or {}).get(eng) or {}
     if not eng_meta.get('available'):
         reason = eng_meta.get('reason') or f'{eng} render engine is unavailable'
         raise RuntimeError(f'Render engine {eng!r} is not available: {reason}')
 
-    node_bin = shutil.which('node')
     if not node_bin:
-        raise RuntimeError('Node.js executable not found on PATH.')
+        raise RuntimeError('Local Node.js runtime not found')
 
     eff_template = (template or '').strip() or default_template_for_engine(eng)
     known_ids = {t['id'] for t in (eng_meta.get('templates') or []) if isinstance(t, dict) and t.get('id')}
@@ -314,8 +412,9 @@ def render_with_engine(
             json.dump(payload, fh)
 
         proc = subprocess.Popen(
-            [node_bin, str(WORKER_SCRIPT), '--job', tmp_job_path],
-            cwd=str(WORKER_DIR),
+            [node_bin, str(directory / 'worker.mjs'), '--job', tmp_job_path],
+            cwd=str(directory),
+            env=_node_worker_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
