@@ -154,6 +154,7 @@ export function FacelessView({
   const [theme, setTheme] = useState('electric_cyber');
   const [voice, setVoice] = useState('en-US-AndrewNeural');
   const [captionStyle, setCaptionStyle] = useState('karaoke');
+  const [captionsEnabled, setCaptionsEnabled] = useState(true);
   const [highlightColor, setHighlightColor] = useState('#38BDF8');
   const [aspectRatio, setAspectRatio] = useState<'9:16' | '16:9' | '1:1'>('9:16');
   const [ambientMusic, setAmbientMusic] = useState(true);
@@ -297,7 +298,8 @@ export function FacelessView({
         script: cleanScript || cleanHook,
         theme,
         voice,
-        caption_style: captionStyle,
+        caption_style: captionsEnabled ? captionStyle : 'none',
+        captions_enabled: captionsEnabled,
         highlight_color: highlightColor,
         aspect_ratio: aspectRatio,
         ambient_music: ambientMusic,
@@ -635,12 +637,25 @@ export function FacelessView({
             );
           })()}
 
+          {/* Captions Toggle */}
+          <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/[0.08] bg-layer-2 px-4 py-2.5">
+            <span className="flex items-center gap-2 text-xs font-medium text-zinc-200">
+              Burn word-by-word captions onto video
+            </span>
+            <input
+              type="checkbox"
+              checked={captionsEnabled}
+              onChange={(e) => setCaptionsEnabled(e.target.checked)}
+              className="h-4 w-4 accent-sky-400"
+            />
+          </label>
+
           {/* Caption Style + Highlight Color */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+          <div className={`grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] ${captionsEnabled ? '' : 'pointer-events-none opacity-45'}`}>
             <div className="space-y-1.5">
               <span className="block text-xs font-medium text-zinc-200">Caption Style</span>
               <div className="flex flex-wrap gap-2">
-                {options.caption_styles.map((style) => {
+                {options.caption_styles.filter((style) => style !== 'none').map((style) => {
                   const active = captionStyle === style;
                   return (
                     <button

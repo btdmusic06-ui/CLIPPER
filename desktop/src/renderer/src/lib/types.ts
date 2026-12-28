@@ -611,6 +611,7 @@ export interface OpenMotionStyle {
   default_ratio: '9:16' | '16:9' | '1:1' | '4:5';
   default_platform: string;
   caption_style: string;
+  captions_enabled?: boolean;
   color_grade: string;
   transition: string;
   default_primary: string;
