@@ -37,7 +37,7 @@ test('retired API returns explicit desktop-only error, no cache and no queued jo
 
 const call = (name, id = 1) => ({jsonrpc:'2.0', id, method:'tools/call', params:{name,arguments:{}}});
 test('retired MCP tool calls and mixed JSON-RPC batches fail without fake success', async () => {
-  for (const name of ['create_storyboard','generate_short','generate_batch','schedule_youtube_short','get_job_status','regenerate_keyframe','list_batches','native.stickman.jobs','generate-short']) {
+  for (const name of ['list_generation_presets','create_storyboard','generate_short','generate_batch','get_generation_job','schedule_youtube_short','get_job_status','regenerate_keyframe','list_batches','native.stickman.jobs','generate-short']) {
     assert.equal(isRetiredCreatorTool(name), true, name);
     const response = guardPublicMcp(JSON.stringify(call(name)));
     assert.equal(response.status, 410);
@@ -55,6 +55,9 @@ test('retired MCP tool calls and mixed JSON-RPC batches fail without fake succes
 test('valid unrelated MCP tools pass and malformed calls do not forward', () => {
   for (const name of ['list_projects','read_project','export_clip','cleanup_video','get_clip_score']) assert.equal(guardPublicMcp(JSON.stringify(call(name))),null,name);
   assert.equal(guardPublicMcp(JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})),null);
+  assert.equal(guardPublicMcp(JSON.stringify({jsonrpc:'2.0',id:2,result:{roots:[]}})),null);
+  assert.equal(guardPublicMcp(JSON.stringify({jsonrpc:'2.0',id:2,error:{code:-32603,message:'Unsupported'}})),null);
+  assert.equal(guardPublicMcp(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})),null);
   for (const body of ['','not-json','[]','null','[null]',JSON.stringify(call(['generate_short'])),JSON.stringify({id:1,params:{name:'generate_short'}})]) {
     assert.equal(guardPublicMcp(body).status,400);
   }

@@ -61,7 +61,7 @@ try {
     checks++;
   }
   const head=await send('/api/generator/shorts','HEAD'); assert.equal(head.status,410); checks++;
-  for (const path of ['/mcp','/gpu/mcp']) for (const name of ['create_storyboard','generate_short','generate_batch','schedule_youtube_short','get_job_status','regenerate_keyframe','list_batches']) {
+  for (const path of ['/mcp','/gpu/mcp']) for (const name of ['list_generation_presets','create_storyboard','generate_short','generate_batch','get_generation_job','schedule_youtube_short','get_job_status','regenerate_keyframe','list_batches']) {
     const response=await send(path,'POST',call(name));
     assert.equal(response.status,410,`${path} ${name}: ${response.body}`);
     assert.equal(JSON.parse(response.body).error.data.queued,false); checks++;
@@ -73,13 +73,15 @@ try {
   assert.deepEqual(forwarded,[], 'A retired path escaped to the mock engine');
   const allowed=await send('/mcp','POST',call('list_projects'));
   assert.equal(allowed.status,200); assert.equal(JSON.parse(allowed.body).fixture,true); checks++;
+  const response=await send('/mcp','POST',{jsonrpc:'2.0',id:32,result:{roots:[]}});
+  assert.equal(response.status,200); assert.equal(JSON.parse(response.body).fixture,true); checks++;
   const cap=await send('/api/capabilities');
   const gateway=process.env.QA_GATEWAY==='1';
   if(gateway){assert.equal(cap.status,503); assert.match(cap.body,/GPU bridge unavailable/);}
   else {assert.equal(cap.status,200); assert.equal(JSON.parse(cap.body).fixture,true);}
   checks++;
   const health=await send('/health'); assert.equal(health.status,200); assert.equal(JSON.parse(health.body).fixture,true); checks++;
-  assert.deepEqual(forwarded,[{path:'/mcp',method:'POST'},...(gateway?[]:[{path:'/api/capabilities',method:'GET'}]),{path:'/health',method:'GET'}]);
+  assert.deepEqual(forwarded,[{path:'/mcp',method:'POST'},{path:'/mcp',method:'POST'},...(gateway?[]:[{path:'/api/capabilities',method:'GET'}]),{path:'/health',method:'GET'}]);
   const sitemap=await send('/sitemap.xml'); assert.equal(sitemap.status,200); assert.doesNotMatch(sitemap.body,/chaseros\.eu\/create</); assert.match(sitemap.body,/chaseros\.eu\/download</); checks++;
   console.log(JSON.stringify({passed:checks,retiredForwarded:0,unrelatedForwarded:forwarded,publicLegacyPage:'desktop_notice',nextLogs:logs.split('\n').filter(x=>x.includes('Ready')).join(' ')},null,2));
 } finally {

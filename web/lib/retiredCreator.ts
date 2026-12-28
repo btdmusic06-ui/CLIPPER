@@ -43,7 +43,8 @@ export function isNoncanonicalMcpPath(pathname: string): boolean {
 }
 
 const retiredTools = new Set([
-  'create_storyboard', 'generate_short', 'generate_batch', 'schedule_youtube_short',
+  'list_generation_presets', 'create_storyboard', 'generate_short', 'generate_batch',
+  'get_generation_job', 'schedule_youtube_short',
   'get_job_status', 'regenerate_keyframe', 'regenerate_shot', 'get_keyframe', 'list_batches',
   'get_batch_status', 'get_generator_job', 'list_generator_presets', 'create_stickman_short',
   'generate_stickman_short', 'quote_generator', 'quote_generation', 'quote_short',
@@ -67,8 +68,15 @@ export function guardPublicMcp(body: string): Response | null {
   if (messages.length === 0 || !messages.every((message) => message && typeof message === 'object' && !Array.isArray(message))) {
     return Response.json({ error: 'Invalid JSON-RPC request' }, { status: 400, headers });
   }
-  if (!(messages as RpcMessage[]).every((message) => typeof message.method === 'string' &&
-      (message.method !== 'tools/call' || typeof message.params?.name === 'string'))) {
+  if (!(messages as RpcMessage[]).every((message) => {
+    if (typeof message.method === 'string') {
+      return message.method !== 'tools/call' || typeof message.params?.name === 'string';
+    }
+    // MCP can also send a response to a server request (e.g. roots/list). It is
+    // not an invocation. Preserve well-formed response messages and unrelated streams.
+    return !Object.hasOwn(message, 'method') && Object.hasOwn(message, 'id') &&
+      Object.hasOwn(message, 'result') !== Object.hasOwn(message, 'error');
+  })) {
     return Response.json({ error: 'Invalid JSON-RPC request' }, { status: 400, headers });
   }
   const retired = (messages as RpcMessage[]).some((message) => isRetiredCreatorTool(message.method) ||
