@@ -40,7 +40,12 @@ const nextConfig: NextConfig = {
     const cssRules = config.module.rules.find((rule: { oneOf?: unknown[] }) => Array.isArray(rule?.oneOf));
     if (!cssRules) throw new Error('Cannot locate Next CSS rules for the shared workspace');
     cssRules.oneOf.unshift({
-      resource: path.join(__dirname, 'public', 'workspace.css'),
+      // Only these two explicitly shared workspace stylesheets are imported
+      // as strings, not injected into the site's global stylesheet pipeline.
+      resource: [
+        path.join(__dirname, 'public', 'workspace.css'),
+        path.join(studioDir, 'workspace', 'gaming-split.css'),
+      ],
       resourceQuery: /^\?raw$/,
       type: 'asset/source',
     });
