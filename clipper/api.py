@@ -3493,6 +3493,29 @@ def api_faceless_picture(body: FacelessPictureRequest, account: dict = Depends(c
     return Response(image, media_type='image/png', headers={'Cache-Control': 'private, no-store'})
 
 
+@app.get('/api/native/faceless-caption-preview')
+def api_faceless_caption_preview(request: Request, style: str, color: str, ratio: str, owner=Depends(_native_settings_owner)):
+    # Only the native app may request this bounded, synthetic local CPU preview.
+    if (not request.client or request.client.host not in ('127.0.0.1', '::1')
+            or request.url.hostname not in ('127.0.0.1', 'localhost', '::1')
+            or any(request.headers.get(name) for name in ('forwarded','x-forwarded-for','x-forwarded-host','cf-connecting-ip'))):
+        raise HTTPException(403, 'Use the local desktop app')
+    from clipper import faceless_captions
+    if style not in faceless.CAPTION_STYLES or style == faceless.NO_CAPTIONS_STYLE or color not in faceless.HIGHLIGHT_COLORS or ratio not in faceless.ASPECT_RATIOS:
+        raise HTTPException(422, 'Invalid caption preview selection')
+    width, height = faceless.ASPECT_RATIOS[ratio]
+    ass_text = faceless._build_ass_captions(faceless_captions.PREVIEW_WORDS, faceless_captions.PREVIEW_DURATION,
+                                          width, height, style, color)
+    try:
+        ROOT.mkdir(parents=True, exist_ok=True)
+        gif = faceless_captions.preview_gif(ass_text, width, height, str(ROOT), media_env.ffmpeg_bin())
+    except BlockingIOError as exc:
+        raise HTTPException(429, str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    return Response(gif, media_type='image/gif', headers={'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Origin'})
+
+
 @app.get('/api/faceless/options')
 def api_faceless_options():
     return faceless.get_options()

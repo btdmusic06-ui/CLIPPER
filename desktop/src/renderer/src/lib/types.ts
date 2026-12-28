@@ -834,6 +834,7 @@ export interface FacelessOptions {
   themes: FacelessTheme[];
   voices: FacelessVoice[];
   caption_styles: string[];
+  caption_style_details?: Array<{ id: string; label: string; category: string; description: string }>;
   highlight_colors: Array<{ id: string; label: string }>;
   aspect_ratios: Array<{ id: '9:16' | '16:9' | '1:1'; width: number; height: number }>;
 }

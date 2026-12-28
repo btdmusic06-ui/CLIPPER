@@ -1,4 +1,5 @@
 import './faceless-desk.css';
+import { FacelessCaptionPicker } from './FacelessCaptionPicker';
 import FacelessPicture from './FacelessPicture';
 import { STEPS, TOPICS, splitStoryboard, type DeskStep } from '../lib/facelessPlan';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1034,59 +1035,9 @@ export function FacelessView({
             <input type="checkbox" checked={captionsEnabled} onChange={e=>setCaptionsEnabled(e.target.checked)} />
           </label>
           {!captionsEnabled&&<p className="fd-status">Narration captions are disabled. Text that belongs to a visual template may remain. A no-voice render will be silent.</p>}
-          {/* Caption Style + Highlight Color */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
-            <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-zinc-200">Caption Style</span>
-              <div className="flex flex-wrap gap-2">
-                {options.caption_styles.filter(style=>style!=='none').map((style) => {
-                  const active = captionStyle === style;
-                  return (
-                    <button
-                      key={style}
-                      type="button"
-                      disabled={!captionsEnabled}
-                      onClick={() => setCaptionStyle(style)}
-                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium capitalize transition-colors ${
-                        active
-                          ? 'border-violet-400/70 bg-violet-500/20 text-violet-100'
-                          : 'border-white/[0.08] bg-layer-2 text-zinc-300 hover:border-white/20'
-                      }`}
-                    >
-                      {style==='documentary-subtitles'?'Documentary subtitles':style}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-zinc-200">Accent Color</span>
-              <div className="flex items-center gap-2">
-                {options.highlight_colors.map((c) => {
-                  const active = highlightColor.toUpperCase() === c.id.toUpperCase();
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setHighlightColor(c.id)}
-                      title={c.label}
-                      className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-all ${
-                        active
-                          ? 'border-white/50 bg-white/10 text-white'
-                          : 'border-white/[0.08] bg-layer-2 text-zinc-400 hover:border-white/20'
-                      }`}
-                    >
-                      <span
-                        className="h-3.5 w-3.5 rounded-full"
-                        style={{ backgroundColor: c.id }}
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+          <FacelessCaptionPicker options={options} enabled={captionsEnabled} style={captionStyle}
+            color={highlightColor} ratio={aspectRatio} nativePreview={nativeCloud && !offline}
+            onStyle={setCaptionStyle} onColor={setHighlightColor} />
 
           </div><section hidden={step!=='Music'} className="fd-plan"><p className="fd-kicker">SOUNDTRACK</p><h2><Music2 className="mr-2 inline h-4 w-4"/>No added music</h2><p className="fd-status">This render has no background music. To add your own track, save the finished MP4, open it in the CLIPEX editor, then use Audio to import your file. No bundled songs or generated soundtrack are added.</p></section>
           <div hidden={step!=='Finish'}><div className="fd-plan"><p className="fd-kicker">LOCAL EXPORT</p><h2>Ready to render?</h2>

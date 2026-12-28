@@ -35,7 +35,7 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageOps
 
-from clipper import faceless_desk, faceless_kokoro, branding, media_env, render_engines, watermark
+from clipper import faceless_desk, faceless_kokoro, faceless_captions, branding, media_env, render_engines, watermark
 from clipper.offline_worker_runtime import trusted_python, worker_env, PYTHON_FLAGS
 from clipper.faceless_themes import ADDITIONAL_THEMES
 
@@ -49,6 +49,12 @@ HIGHLIGHT_COLORS: dict[str, dict[str, str]] = {
     '#38BDF8': {'id': '#38BDF8', 'label': 'Electric Blue'},
     '#FF6B2B': {'id': '#FF6B2B', 'label': 'Fiery Orange'},
     '#A855F7': {'id': '#A855F7', 'label': 'Iridescent Violet'},
+    '#FACC15': {'id': '#FACC15', 'label': 'Sunshine yellow'},
+    '#4ADE80': {'id': '#4ADE80', 'label': 'Fresh green'},
+    '#F472B6': {'id': '#F472B6', 'label': 'Rose pink'},
+    '#F8FAFC': {'id': '#F8FAFC', 'label': 'Soft white'},
+    '#2DD4BF': {'id': '#2DD4BF', 'label': 'Bright teal'},
+    '#FB7185': {'id': '#FB7185', 'label': 'Coral red'},
 }
 
 THEMES: list[dict[str, Any]] = [
@@ -163,7 +169,7 @@ ASPECT_RATIOS: dict[str, tuple[int, int]] = {
 }
 
 NO_CAPTIONS_STYLE = 'none'
-CAPTION_STYLES = [*branding.CAPTION_PRESETS, "documentary-subtitles", NO_CAPTIONS_STYLE]
+CAPTION_STYLES = [*branding.CAPTION_PRESETS, "documentary-subtitles", *faceless_captions.PRESETS, NO_CAPTIONS_STYLE]
 
 
 def normalize_caption_style(caption_style: str | None, captions_enabled: bool = True) -> str:
@@ -353,6 +359,7 @@ def get_options() -> dict[str, Any]:
         ],
         'voices': offline_voices,
         'caption_styles': CAPTION_STYLES,
+        'caption_style_details': faceless_captions.details(CAPTION_STYLES),
         'highlight_colors': list(HIGHLIGHT_COLORS.values()),
         'aspect_ratios': [
             {'id': k, 'width': v[0], 'height': v[1]} for k, v in ASPECT_RATIOS.items()
@@ -1088,7 +1095,10 @@ def _build_ass_captions(
     caption_style: str,
     highlight_color: str,
 ) -> str:
-    """Reuse CLIPPER's branding.branded_captions (all 14 presets) rescaled for any aspect ratio."""
+    """Use the faceless style renderer or legacy branded captions, scaled for the export aspect ratio."""
+    if caption_style in faceless_captions.PRESETS:
+        accent = highlight_color.upper() if highlight_color.upper() in HIGHLIGHT_COLORS else '#38BDF8'
+        return faceless_captions.ass(words, duration_s, width, height, caption_style, accent)
     if caption_style == 'documentary-subtitles':
         return faceless_desk.documentary_captions(words, duration_s, width, height)
     style = caption_style if caption_style in branding.CAPTION_PRESETS else 'karaoke'
