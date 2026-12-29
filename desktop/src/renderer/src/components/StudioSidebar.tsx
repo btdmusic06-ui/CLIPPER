@@ -37,6 +37,8 @@ import {
   X,
 } from 'lucide-react';
 import * as api from '../lib/api';
+import type { Center } from '../lib/studioGuides';
+import { StudioGuideLink } from './StudioGuideLink';
 import { DesktopUpdatePanel } from './DesktopUpdatePanel';
 import type { Account, TeamItem } from '../lib/types';
 
@@ -122,6 +124,7 @@ export interface StudioSidebarProps {
   onCloseMobile: () => void;
   onNavigate: (view: StudioView, producerTab?: ProducerTabId) => void;
   onOpenQuickTour: () => void;
+  onOpenGuide?: (center: Center, trigger: HTMLElement) => void;
   onLogout: () => Promise<void>;
   onOpenUpgrade?: () => void;
   nativeStickman?: boolean;
@@ -144,6 +147,7 @@ export function StudioSidebar({
   onCloseMobile,
   onNavigate,
   onOpenQuickTour,
+  onOpenGuide,
   onLogout,
   onOpenUpgrade,
   desktopBridge,
@@ -653,27 +657,25 @@ export function StudioSidebar({
             {showFull ? <span className="truncate text-[13px]">Quick tour</span> : null}
           </button>
 
-          <a
-            href="/resources/learning-center"
-            title="Learning center"
+          <StudioGuideLink
+            center="learning" onOpen={onOpenGuide}
             className={`flex w-full items-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.05] hover:text-zinc-100 ${
               showFull ? 'gap-2 px-2.5 py-2' : 'justify-center p-3'
             }`}
           >
             <BookOpen className="h-4 w-4 shrink-0" />
             {showFull ? <span className="truncate text-[13px]">Learning center</span> : null}
-          </a>
+          </StudioGuideLink>
 
-          <a
-            href="/resources/help-center"
-            title="Help center"
+          <StudioGuideLink
+            center="help" onOpen={onOpenGuide}
             className={`flex w-full items-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.05] hover:text-zinc-100 ${
               showFull ? 'gap-2 px-2.5 py-2' : 'justify-center p-3'
             }`}
           >
             <HelpCircle className="h-4 w-4 shrink-0" />
             {showFull ? <span className="truncate text-[13px]">Help center</span> : null}
-          </a>
+          </StudioGuideLink>
         </div>
       </div>
     );

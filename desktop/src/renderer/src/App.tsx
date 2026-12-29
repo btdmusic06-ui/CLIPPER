@@ -25,6 +25,9 @@ import {
   Zap,
 } from 'lucide-react';
 import { CommandSearchModal } from './components/CommandSearchModal';
+import { DesktopGuideCenter } from './components/DesktopGuideCenter';
+import { StudioGuideLink } from './components/StudioGuideLink';
+import type { Center } from './lib/studioGuides';
 import { LanguageSwitcher } from './components/LanguageSwitcher';
 import { QuickTourModal } from './components/QuickTourModal';
 import { SoftAuthCard } from './components/SoftAuthCard';
@@ -243,6 +246,8 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notificationsOrigin, setNotificationsOrigin] = useState('100% 0');
   const [supportOpen, setSupportOpen] = useState(false);
+  const [guide, setGuide] = useState<{ center: Center; trigger: HTMLElement | null } | null>(null);
+  const supportTrigger = useRef<HTMLButtonElement>(null);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [engineLabel, setEngineLabel] = useState('starting');
@@ -616,10 +621,20 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
     />
   );
 
+  function openGuide(center: Center, trigger: HTMLElement) {
+    setGuide({ center, trigger });
+    setSupportOpen(false);
+  }
+  const guideDialog = guide && desktopApp ? <DesktopGuideCenter initial={guide.center}
+    returnFocus={guide.trigger} onClose={() => setGuide(null)} /> : null;
+
   if (desktopApp && !account) {
     return (
       <main className="studio-ui grid min-h-screen place-items-center bg-canvas px-4 py-8">
         {signInCard}
+        <button type="button" aria-haspopup="dialog" onClick={e => openGuide('help', e.currentTarget)}
+          className="fixed bottom-4 right-4 z-50 rounded-xl border border-white/15 bg-layer-2 px-4 py-2 text-sm text-white">Help center</button>
+        {guideDialog}
       </main>
     );
   }
@@ -654,6 +669,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
         onCloseMobile={() => setMobileMenuOpen(false)}
         onNavigate={navigate}
         onOpenQuickTour={() => setQuickTourOpen(true)}
+        onOpenGuide={desktopApp ? openGuide : undefined}
         onLogout={onLogout}
         onOpenUpgrade={free ? undefined : () => setUpgradeOpen(true)}
         desktopBridge={desktopBridge}
@@ -1179,6 +1195,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
         </nav>
       ) : null}
 
+      {guideDialog}
       {/* Floating Bottom-Right Help / Support Button */}
       {!isEditor ? (
         <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-30 lg:bottom-5 lg:right-5">
@@ -1195,18 +1212,18 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
-              <a
-                href="/resources/help-center"
-                className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-zinc-200 hover:bg-white/[0.06]"
+              <StudioGuideLink
+                center="help" onOpen={desktopApp ? (center, el) => openGuide(center, supportTrigger.current || el) : undefined}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-zinc-200 hover:bg-white/[0.06]"
               >
                 <HelpCircle className="h-3.5 w-3.5 text-zinc-400" /> Help center
-              </a>
-              <a
-                href="/resources/learning-center"
-                className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-zinc-200 hover:bg-white/[0.06]"
+              </StudioGuideLink>
+              <StudioGuideLink
+                center="learning" onOpen={desktopApp ? (center, el) => openGuide(center, supportTrigger.current || el) : undefined}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-zinc-200 hover:bg-white/[0.06]"
               >
                 <BookOpen className="h-3.5 w-3.5 text-zinc-400" /> Learning center
-              </a>
+              </StudioGuideLink>
               {isAdmin ? (
               <button
                 type="button"
@@ -1232,6 +1249,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
               setNotificationsOpen(false);
               setSupportOpen((v) => !v);
             }}
+            ref={supportTrigger}
             aria-label="Help and support"
             className="ml-auto grid h-11 w-11 place-items-center rounded-full border border-white/12 bg-layer-2 text-zinc-200 shadow-xl transition-colors hover:bg-layer-4 hover:text-white"
           >
