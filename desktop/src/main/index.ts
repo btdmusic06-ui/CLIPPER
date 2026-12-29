@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent } from 'electron';
+import { externalBrowserUrl, trustedRendererDocument } from './desktopSecurity';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { installUpdater } from './updater';
@@ -39,8 +40,19 @@ function createWindow(): BrowserWindow {
     },
   });
 
-  const devUrl = process.env.ELECTRON_RENDERER_URL;
-  if (devUrl) {
+  const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
+  const trusted = (url: string) => trustedRendererDocument(url, app.isPackaged, devUrl);
+  // Third-party pages must never inherit the privileged desktop preload.
+  const openBrowser = (url: string) => {
+    const external = externalBrowserUrl(url);
+    if (external) void shell.openExternal(external).catch(error => logger.warn('External browser could not be opened', error));
+  };
+  window.webContents.setWindowOpenHandler(({ url }) => { openBrowser(url); return { action: 'deny' }; });
+  window.webContents.on('will-navigate', (event, url) => {
+    if (!trusted(url)) { event.preventDefault(); openBrowser(url); }
+  });
+  window.webContents.on('will-redirect', (event, url) => { if (!trusted(url)) event.preventDefault(); });
+  if (devUrl && trusted(devUrl)) {
     void window.loadURL(devUrl);
   } else {
     void window.loadURL('app://clipper/index.html');
@@ -75,16 +87,26 @@ async function main(): Promise<void> {
     logsDir: logsDir(),
   });
 
-  ipcMain.handle('app:info', () => info());
-  ipcMain.handle('app:prefs', () => prefs);
-  ipcMain.handle('app:set-prefs', (_event, next: Partial<DesktopPrefs>) => {
+  const requireSender = (event: IpcMainInvokeEvent) => {
+    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents ||
+        event.senderFrame !== mainWindow.webContents.mainFrame ||
+        !trustedRendererDocument(event.senderFrame?.url ?? '', app.isPackaged, process.env.ELECTRON_RENDERER_URL)) {
+      throw new Error('Untrusted desktop request');
+    }
+  };
+  const handle = (channel: string, handler: (event: IpcMainInvokeEvent, ...args: any[]) => any) => {
+    ipcMain.handle(channel, (event, ...args) => { requireSender(event); return handler(event, ...args); });
+  };
+  handle('app:info', () => info());
+  handle('app:prefs', () => prefs);
+  handle('app:set-prefs', (_event, next: Partial<DesktopPrefs>) => {
     if (next.theme === 'dark' || next.theme === 'system') prefs.theme = next.theme;
     return prefs;
   });
-  ipcMain.handle('app:open-data-dir', () => shell.openPath(dataRoot()));
-  ipcMain.handle('app:open-logs-dir', () => shell.openPath(logsDir()));
-  ipcMain.handle('engine:status', () => engine.getStatus());
-  ipcMain.handle('engine:restart', () => engine.restart());
+  handle('app:open-data-dir', () => shell.openPath(dataRoot()));
+  handle('app:open-logs-dir', () => shell.openPath(logsDir()));
+  handle('engine:status', () => engine.getStatus());
+  handle('engine:restart', () => engine.restart());
   const pickedPaths = new Set<string>();
   const pickWithFilters = async (title: string, filters: Electron.FileFilter[]) => {
     const result = await dialog.showOpenDialog({ title, properties: ['openFile'], filters });
@@ -93,16 +115,16 @@ async function main(): Promise<void> {
     pickedPaths.add(path);
     return { path, name: path.split(/[/\\]/).pop() ?? path };
   };
-  ipcMain.handle('dialog:pick-video', () => pickWithFilters('Import video', [
+  handle('dialog:pick-video', () => pickWithFilters('Import video', [
     { name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'webm', 'm4v'] },
   ]));
-  ipcMain.handle('dialog:pick-file', (_event, kind: string) => {
+  handle('dialog:pick-file', (_event, kind: string) => {
     if (kind === 'logo') return pickWithFilters('Choose brand logo', [{ name: 'Image', extensions: ['png', 'webp'] }]);
     if (kind === 'audio') return pickWithFilters('Choose background music', [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a', 'aac'] }]);
     if (kind === 'media') return pickWithFilters('Choose media', [{ name: 'Media', extensions: ['mp4', 'mov', 'mkv', 'webm', 'm4v'] }]);
     return pickWithFilters('Import video', [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'webm', 'm4v'] }]);
   });
-  ipcMain.handle('fs:read-picked', async (_event, path: string) => {
+  handle('fs:read-picked', async (_event, path: string) => {
     if (!pickedPaths.has(path)) throw new Error('File was not selected through the CLIPEX picker');
     const bytes = await readFile(path);
     const ext = extname(path).toLowerCase();
@@ -121,13 +143,14 @@ async function main(): Promise<void> {
     } as Record<string, string>)[ext] || 'application/octet-stream';
     return { name: path.split(/[/\\]/).pop() ?? path, mime, bytes };
   });
-  ipcMain.handle('shell:open-external', async (_event, url: string) => {
-    if (!/^https?:\/\//i.test(url)) throw new Error('Only http(s) URLs can be opened');
-    await shell.openExternal(url);
+  handle('shell:open-external', async (_event, url: string) => {
+    const target = externalBrowserUrl(url);
+    if (!target) throw new Error('Only http(s) URLs without embedded credentials can be opened');
+    await shell.openExternal(target);
   });
-  ipcMain.handle('i18n:translate', async (_event, texts: unknown, target: unknown) => translateTexts(texts, target));
+  handle('i18n:translate', async (_event, texts: unknown, target: unknown) => translateTexts(texts, target));
 
-  installEffects();
+  installEffects(requireSender);
   installAssistantReview(() => mainWindow);
 
   let browserOpened = false;

@@ -6,7 +6,7 @@ Public deployment is intentionally disabled. Do not publish installers or host t
 
 ## Run CLIPPER on Your PC
 
-You need **Python 3.11+**, **Node.js 20+**, and **FFmpeg**. `espeak-ng` is optional (enables offline AI dubbing); an NVIDIA GPU is optional (faster NVENC encoding). The setup scripts check all of this for you. When CLIPPER is running, open **http://127.0.0.1:3000/studio**.
+You need **Python 3.11+**, **Node.js 20+**, and **FFmpeg** for the local web engine. Desktop development and packaging require Node.js 22.12+ (Node.js 24 LTS recommended). `espeak-ng` is optional (enables offline AI dubbing); an NVIDIA GPU is optional (faster NVENC encoding). The setup scripts check all of this for you. When CLIPPER is running, open **http://127.0.0.1:3000/studio**.
 
 ### 1. Windows
 

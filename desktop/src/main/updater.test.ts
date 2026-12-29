@@ -26,7 +26,7 @@ vi.mock('electron-updater', () => ({
   },
 }));
 vi.mock('./log', () => ({ logger: { warn: vi.fn() } }));
-const frame = {};
+const frame = { url: 'app://clipper/index.html' };
 const contents = { mainFrame: frame, send: mocks.send, isDestroyed: () => false };
 const window = { webContents: contents, isDestroyed: () => false } as unknown as BrowserWindow;
 const sender = { sender: contents, senderFrame: frame };
@@ -47,7 +47,10 @@ describe('in-app updater', () => {
     installUpdater(() => window);
     expect(call('app:update-status')).toEqual({ phase: 'idle', currentVersion: '1.0.9' });
     expect(() => call('app:update-status', { sender: {} as typeof contents, senderFrame: frame })).toThrow();
-    expect(() => call('app:update-check', { sender: contents, senderFrame: {} })).toThrow();
+    expect(() => call('app:update-check', { sender: contents, senderFrame: {url:'app://clipper/index.html'} })).toThrow();
+    frame.url='https://outside.test/';
+    try { expect(() => call('app:update-status')).toThrow(); }
+    finally { frame.url='app://clipper/index.html'; }
   });
   it('coalesces duplicate checks and updates download progress', async () => {
     installUpdater(() => window);

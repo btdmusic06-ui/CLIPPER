@@ -34,7 +34,7 @@
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^5.0.0",
-    "electron": "^38.2.0",
+    "electron": "45.8.2",
     "electron-builder": "^26.0.12",
     "electron-vite": "^5.0.0",
     "lucide-react": "^0.544.0",
@@ -43,8 +43,13 @@
     "tailwindcss": "^4.1.11",
     "typescript": "^5.8.3",
     "vite": "^7.0.0",
-    "vitest": "^3.2.4",
-    "zod": "^3.25.67",
+    "vitest": "5.1.2",
+    "zod": "4.6.7",
     "@fix-webm-duration/fix": "^1.0.1"
+  },
+  "overrides": {
+    "semver@>=7.0.0 <7.8.6": "7.8.6",
+    "minimatch@>=7.0.0 <=11.0.9": "11.0.30",
+    "tar@>=7.0.0 <8.0.2": "8.2.3"
   }
 }

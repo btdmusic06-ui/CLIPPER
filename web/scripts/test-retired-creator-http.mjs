@@ -20,7 +20,7 @@ const fixture = createServer((req, res) => {
 fixture.listen(fixturePort, '127.0.0.1');
 await once(fixture, 'listening');
 const child = spawn(process.execPath, [join(cwd,'node_modules','next','dist','bin','next'),'start','-H','127.0.0.1','-p',String(sitePort)], {
-  cwd, windowsHide:true, env:{...process.env,CLIPPER_API_URL:`http://127.0.0.1:${fixturePort}`,CLIPPER_GPU_KEY:'',NEXT_TELEMETRY_DISABLED:'1'},
+  cwd, windowsHide:true, env:{...process.env,CLIPPER_API_URL:`http://127.0.0.1:${fixturePort}`,CLIPPER_GPU_KEY:process.env.QA_GPU_KEY || '',NEXT_TELEMETRY_DISABLED:'1'},
   stdio:['ignore','pipe','pipe'],
 });
 let logs='';
@@ -85,7 +85,10 @@ try {
   assert.equal(response.status,200); assert.equal(JSON.parse(response.body).fixture,true); checks++;
   const cap=await send('/api/capabilities');
   const gateway=process.env.QA_GATEWAY==='1';
-  if(gateway){assert.equal(cap.status,503); assert.match(cap.body,/GPU bridge unavailable/);}
+  if(gateway){
+    if(process.env.QA_GPU_KEY){assert.equal(cap.status,401); assert.match(cap.body,/Sign in with an approved account/);}
+    else{assert.equal(cap.status,503); assert.match(cap.body,/GPU bridge unavailable/);}
+  }
   else {assert.equal(cap.status,200); assert.equal(JSON.parse(cap.body).fixture,true);}
   checks++;
   const health=await send('/health'); assert.equal(health.status,200); assert.equal(JSON.parse(health.body).fixture,true); checks++;

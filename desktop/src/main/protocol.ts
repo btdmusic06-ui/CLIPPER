@@ -1,5 +1,6 @@
 import { protocol, net, session } from 'electron';
-import { join, normalize } from 'node:path';
+import { join } from 'node:path';
+import { appRequestPath, rendererAssetPath } from './desktopSecurity';
 import { pathToFileURL } from 'node:url';
 import { existsSync, statSync } from 'node:fs';
 import { enginePort } from './paths';
@@ -88,8 +89,11 @@ export async function installAppProtocol(rendererRoot: string): Promise<void> {
   catch (error) { logger.error('Private HTTP cache reset failed', error); }
   const unavailable = () => privateApiResponse(Response.json({ detail: 'The private local connection needs to be restarted.' }, { status: 503 }));
   protocol.handle('app', async (request) => {
+    const pathname = appRequestPath(request.url);
+    if (pathname === null) return new Response('Forbidden', { status: 403 });
+    const requestOrigin = request.headers.get('origin');
+    if (requestOrigin && requestOrigin !== 'app://clipper') return new Response('Forbidden', { status: 403 });
     const url = new URL(request.url);
-    const pathname = decodeURIComponent(url.pathname || '/');
 
     if (isApiPath(pathname)) {
       if (!cacheReady) return unavailable();
@@ -98,7 +102,7 @@ export async function installAppProtocol(rendererRoot: string): Promise<void> {
       const headers = new Headers(request.headers);
       headers.delete('host');
       // Only the trusted app proxy adds the nonce for explicit protected paths.
-      const protectedNativePath = attachNativeAiHeader(headers, pathname, url.host);
+      attachNativeAiHeader(headers, pathname, url.host);
       headers.set('origin', 'app://clipper');
       // Chromium net.fetch has its own HTTP cache. Renderer cache modes alone cannot
       // protect a private URL shared by two accounts on the same computer.
@@ -113,7 +117,8 @@ export async function installAppProtocol(rendererRoot: string): Promise<void> {
         if (cookie) headers.set('cookie', cookie);
         const proxied = await net.fetch(target, {
           method: request.method,
-          ...(protectedNativePath ? { redirect: 'error' } : {}),
+          // Never relabel cross-origin/provider HTML as the privileged app origin.
+          redirect: 'error',
           headers,
           body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
           credentials: 'include',
@@ -143,9 +148,9 @@ export async function installAppProtocol(rendererRoot: string): Promise<void> {
       }
     }
 
-    let relative = pathname === '/' || pathname === '' ? '/index.html' : pathname;
-    const resolved = normalize(join(rendererRoot, relative));
-    if (!resolved.startsWith(normalize(rendererRoot))) {
+    const relative = pathname === '/' || pathname === '' ? '/index.html' : pathname;
+    const resolved = rendererAssetPath(rendererRoot, relative);
+    if (!resolved) {
       return new Response('Forbidden', { status: 403 });
     }
     const filePath = existsSync(resolved) && statSync(resolved).isFile()

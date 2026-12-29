@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import electronUpdater from 'electron-updater';
+import { trustedRendererDocument } from './desktopSecurity';
 import type { UpdateStatus } from '@shared/ipc';
 import { logger } from './log';
 
@@ -20,7 +21,8 @@ export function installUpdater(getWindow: () => BrowserWindow | null): void {
   const requireMainWindow = (event: IpcMainInvokeEvent): BrowserWindow => {
     const window = getWindow();
     if (!window || window.isDestroyed() || event.sender !== window.webContents ||
-        event.senderFrame !== window.webContents.mainFrame) {
+        event.senderFrame !== window.webContents.mainFrame ||
+        !trustedRendererDocument(event.senderFrame?.url ?? '', app.isPackaged, process.env.ELECTRON_RENDERER_URL)) {
       throw new Error('Untrusted updater request');
     }
     return window;

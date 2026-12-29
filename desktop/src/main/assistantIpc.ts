@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, session, type IpcMainInvokeEvent } from 'e
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { enginePaths } from './setup';
+import { trustedRendererDocument } from './desktopSecurity';
 import { AssistantSession } from './assistantSession';
 import type { ReviewStatus } from '../shared/assistantReview';
 
@@ -12,7 +13,7 @@ export function installAssistantReview(current: () => BrowserWindow | null) {
   const requireWindow = (event: IpcMainInvokeEvent) => {
     const win=current();
     if (!app.isPackaged || !win || win.webContents!==event.sender ||
-        event.senderFrame!==win.webContents.mainFrame || !event.senderFrame.url.startsWith('app://clipper/'))
+        event.senderFrame!==win.webContents.mainFrame || !trustedRendererDocument(event.senderFrame?.url ?? '', true))
       throw Error('Open the Windows desktop app to start a local review.');
   };
   const state = () => {const s=grant.status(); return s.active ? {...s,launcher} : s;};
