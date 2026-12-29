@@ -71,6 +71,14 @@ try {
     assert.equal(response.status,410); assert.equal(JSON.parse(response.body)[1].error.data.queued,false); checks++;
   }
   assert.deepEqual(forwarded,[], 'A retired path escaped to the mock engine');
+  const relay=await send('/gpu/mcp','POST',call('list_projects'));
+  assert.equal(relay.status,503); assert.equal(JSON.parse(relay.body).queued,false); checks++;
+  for(const path of ['/mcp','/gpu/mcp']) {
+    const oversized=await send(path,'POST','x'.repeat(512001));
+    assert.equal(oversized.status,413,`${path} oversized body`); checks++;
+  }
+  assert.deepEqual(forwarded,[], 'An unauthenticated queue request or oversized body escaped');
+  assert.equal(page.headers['x-content-type-options'],'nosniff'); checks++;
   const allowed=await send('/mcp','POST',call('list_projects'));
   assert.equal(allowed.status,200); assert.equal(JSON.parse(allowed.body).fixture,true); checks++;
   const response=await send('/mcp','POST',{jsonrpc:'2.0',id:32,result:{roots:[]}});

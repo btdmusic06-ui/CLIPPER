@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { readBoundedBody } from '../../lib/boundedBody';
 import { offlineJsonRpc } from '../../lib/engineOffline';
 import { guardPublicMcp } from '../../lib/retiredCreator';
 
@@ -16,11 +17,14 @@ function offline(body: string) {
 }
 
 async function proxy(req: NextRequest) {
-  const body = req.method === 'GET' ? '' : await req.text();
+  const data = req.method === 'GET' ? new Uint8Array(0) : await readBoundedBody(req, 512000);
+  if (data === null) return NextResponse.json({ detail: 'Upload too large.' }, { status: 413, headers: { 'Cache-Control': 'private, no-store' } });
+  const body = new TextDecoder().decode(data);
   if (req.method !== 'GET') {
     const denied = guardPublicMcp(body);
     if (denied) return denied;
   }
+  if (process.env.VERCEL && !process.env.CLIPPER_API_URL) return offline(body);
   try {
     const headers = new Headers();
     const auth = req.headers.get('authorization');

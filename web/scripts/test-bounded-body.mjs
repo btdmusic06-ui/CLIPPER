@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { readBoundedBody } from '../lib/boundedBody.ts';
+const encode = (value) => new TextEncoder().encode(value);
+const request = (body, headers={}) => new Request('http://localhost/test', {method:'POST',body,headers,duplex:'half'});
+assert.equal(new TextDecoder().decode(await readBoundedBody(request('hello'),5)),'hello');
+assert.equal(await readBoundedBody(request('hello',{ 'content-length':'6' }),5),null);
+let cancelled=false;
+const stream=new ReadableStream({start(c){c.enqueue(encode('abc'));c.enqueue(encode('def'));},cancel(){cancelled=true;}});
+assert.equal(await readBoundedBody(request(stream),5),null); assert.equal(cancelled,true);
+assert.equal((await readBoundedBody(new Request('http://localhost/test'),5)).length,0);
+const equalStream=new ReadableStream({start(c){c.enqueue(encode('abc'));c.enqueue(encode('de'));c.close();}});
+assert.equal(new TextDecoder().decode(await readBoundedBody(request(equalStream),5)),'abcde');
+console.log('5 bounded body checks passed');

@@ -197,8 +197,17 @@ def index_project(db_path: Path | str, root: Path, project_id: str, owner: str) 
     })
 
     with closing(connect(db_path)) as c, c:
-        c.execute('DELETE FROM catalog_entries WHERE project_id=? AND owner=?', (project_id, owner))
-        c.execute('DELETE FROM catalog_index WHERE project_id=? AND owner=?', (project_id, owner))
+        # Index ownership is authoritative: a collaborator must never copy the
+        # owner's private transcript into a separate account's archive.
+        c.execute('BEGIN IMMEDIATE')
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='jobs'").fetchone():
+            return 0
+        current = c.execute('SELECT owner FROM jobs WHERE id=?', (project_id,)).fetchone()
+        if not current or not owner or current['owner'] != owner:
+            return 0
+        # Rebuild derived rows transactionally, including any old mis-owned rows.
+        c.execute('DELETE FROM catalog_entries WHERE project_id=?', (project_id,))
+        c.execute('DELETE FROM catalog_index WHERE project_id=?', (project_id,))
         for e in entries:
             c.execute(
                 '''INSERT INTO catalog_entries
@@ -248,6 +257,8 @@ def search_catalog(
     fts_q = _sanitize_fts_query(q)
 
     with closing(connect(db_path)) as c:
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='jobs'").fetchone():
+            return []
         if fts_q:
             sql = '''
                 SELECT e.id, e.project_id, e.clip_index, e.entry_type, e.title, e.text,
@@ -255,6 +266,7 @@ def search_catalog(
                        bm25(catalog_index) AS rank
                 FROM catalog_index
                 JOIN catalog_entries e ON e.id = catalog_index.entry_id
+                JOIN jobs j ON j.id = e.project_id AND j.owner = e.owner
                 WHERE catalog_index MATCH ? AND e.owner = ?
             '''
             params: list[Any] = [fts_q, owner]
@@ -269,17 +281,18 @@ def search_catalog(
             rows = c.execute(sql, params).fetchall()
         else:
             sql = '''
-                SELECT id, project_id, clip_index, entry_type, title, text,
-                       visual_tags, has_face, start_sec, end_sec, 0.0 AS rank
-                FROM catalog_entries
-                WHERE owner = ?
+                SELECT e.id, e.project_id, e.clip_index, e.entry_type, e.title, e.text,
+                       e.visual_tags, e.has_face, e.start_sec, e.end_sec, 0.0 AS rank
+                FROM catalog_entries e
+                JOIN jobs j ON j.id = e.project_id AND j.owner = e.owner
+                WHERE e.owner = ?
             '''
             params = [owner]
             if project_id:
-                sql += ' AND project_id = ?'
+                sql += ' AND e.project_id = ?'
                 params.append(project_id)
             if has_face is not None:
-                sql += ' AND has_face = ?'
+                sql += ' AND e.has_face = ?'
                 params.append(1 if has_face else 0)
             sql += ' ORDER BY updated_at DESC, start_sec ASC LIMIT ?'
             params.append(limit)

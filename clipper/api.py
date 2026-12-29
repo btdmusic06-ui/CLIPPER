@@ -2140,7 +2140,7 @@ def social_copy(id: str, index: int, account: dict = Depends(current_account)):
 @app.post('/projects/{id}/clips/{index}/publishing', status_code=201)
 def plan_post(id: str, index: int, plan: Plan, account: dict = Depends(current_account)):
     auth.enforce_feature(account, 'publishing')
-    if not 1 <= index <= len(clip_list(id, account['id'])):
+    if not 1 <= index <= len(clip_list(id, account['id'], require_write=True)):
         raise HTTPException(404, 'Clip not found')
     try:
         return {'id': plan_create(db_path(), id, index, plan, owner=account['id']), 'status': 'planned'}
@@ -2438,7 +2438,7 @@ def generate_clip_thumbnails(
     account: dict = Depends(current_account),
 ):
     auth.enforce_feature(account, 'thumbnails')
-    items = clip_list(id, account['id'])
+    items = clip_list(id, account['id'], require_write=True)
     if not 1 <= index <= len(items):
         raise HTTPException(404, 'Clip not found')
     pdir = ROOT / id
@@ -2617,7 +2617,7 @@ def export_captions_vtt(id: str, index: int, account: dict = Depends(current_acc
 
 @app.put('/projects/{id}/clips/{index}/captions')
 def update_clip_captions(id: str, index: int, body: CaptionsUpdateRequest, account: dict = Depends(current_account)):
-    items = clip_list(id, account['id'])
+    items = clip_list(id, account['id'], require_write=True)
     if not 1 <= index <= len(items):
         raise HTTPException(404, 'Clip not found')
     segs = []
@@ -2628,7 +2628,7 @@ def update_clip_captions(id: str, index: int, body: CaptionsUpdateRequest, accou
     pdir = ROOT / id
     (pdir / f'captions-{index}.json').write_text(json.dumps({'segments': segs}, indent=2))
     try:
-        catalog.index_project(db_path(), ROOT, id, account['id'])
+        catalog.index_project(db_path(), ROOT, id, _owner_of(id))
     except Exception:
         pass
     return {'clip_index': index, 'segments': segs}
@@ -2639,7 +2639,7 @@ def update_clip_captions(id: str, index: int, body: CaptionsUpdateRequest, accou
 @app.post('/projects/{id}/clips/{index}/enhance-speech')
 def enhance_clip_speech_endpoint(id: str, index: int, account: dict = Depends(current_account)):
     auth.enforce_feature(account, 'enhance_speech')
-    items = clip_list(id, account['id'])
+    items = clip_list(id, account['id'], require_write=True)
     if not 1 <= index <= len(items):
         raise HTTPException(404, 'Clip not found')
     clip = items[index - 1]
@@ -2694,7 +2694,7 @@ def search_project_clips(id: str, body: ProjectSearchRequest, account: dict = De
     except Exception as exc:
         raise HTTPException(500, f'Project search failed: {str(exc)[:180]}')
     try:
-        catalog.index_project(db_path(), ROOT, id, account['id'])
+        catalog.index_project(db_path(), ROOT, id, _owner_of(id))
     except Exception:
         pass
     return result
@@ -2802,8 +2802,8 @@ def produce_project_clips(id: str, body: ProduceRequest = ProduceRequest(), acco
     auth.enforce_feature(account, 'ai_producer')
     if body.resolution:
         auth.enforce_resolution(account, body.resolution)
-    info = job(id, account['id'], require_write=body.render)
-    clips = clip_list(id, account['id'], require_write=body.render)
+    info = job(id, account['id'], require_write=True)
+    clips = clip_list(id, account['id'], require_write=True)
     pdir = ROOT / id
     style_profile = body.apply_style_profile
     if style_profile is None and (pdir / 'reference_style.json').is_file():
@@ -2864,7 +2864,7 @@ async def extract_project_reference_style(
     account: dict = Depends(current_account),
 ):
     auth.enforce_feature(account, 'ai_producer')
-    job(id, account['id'])
+    job(id, account['id'], require_write=True)
     pdir = ROOT / id
 
     # Also allow JSON body with {"clip_index": N}
@@ -2890,7 +2890,7 @@ async def extract_project_reference_style(
             except Exception as exc:
                 raise HTTPException(500, f'Reference style extraction failed: {str(exc)[:180]}')
     elif clip_index is not None:
-        items = clip_list(id, account['id'])
+        items = clip_list(id, account['id'], require_write=True)
         if not 1 <= clip_index <= len(items):
             raise HTTPException(404, 'Clip not found')
         clip = items[clip_index - 1]
@@ -3461,6 +3461,12 @@ def api_gallery_apply_to_clip(item_id: str, body: GalleryApplyToClipRequest, acc
 @app.post('/publishing/{id}/dispatch-now')
 def publishing_dispatch_now(id: str, account: dict = Depends(current_account)):
     auth.enforce_feature(account, 'publishing')
+    plan = publishing.get_plan(db_path(), id, owner=account['id'])
+    if plan is None:
+        raise HTTPException(404, 'Publishing plan not found')
+    items = clip_list(plan['project'], account['id'], require_write=True)
+    if not 1 <= int(plan['clip']) <= len(items):
+        raise HTTPException(404, 'Clip not found')
     try:
         res = publishing.dispatch_now(db_path(), id, owner=account['id'])
     except ValueError as exc:
@@ -3475,7 +3481,7 @@ def publishing_bundle(id: str, account: dict = Depends(current_account)):
     plan = publishing.get_plan(db_path(), id, owner=account['id'])
     if plan is None:
         raise HTTPException(404, 'Publishing plan not found')
-    items = clip_list(plan['project'], account['id'])
+    items = clip_list(plan['project'], account['id'], require_write=True)
     cidx = int(plan['clip'])
     if not 1 <= cidx <= len(items):
         raise HTTPException(404, 'Clip not found')
