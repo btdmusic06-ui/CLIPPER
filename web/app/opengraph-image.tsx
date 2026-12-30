@@ -1,10 +1,14 @@
 import { ImageResponse } from 'next/og';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 
 export const alt = 'CLIPEX — Free AI Video Clipping Studio for Windows & Web';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
-export default function OpenGraphImage() {
+export default async function OpenGraphImage() {
+  const logo = await readFile(path.join(process.cwd(), 'public', 'brand', 'clipper-lockup.png'));
+  const logoUri = 'data:image/png;base64,' + logo.toString('base64');
   return new ImageResponse(
     (
       <div
@@ -22,25 +26,7 @@ export default function OpenGraphImage() {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <div
-              style={{
-                width: 48,
-                height: 48,
-                borderRadius: 14,
-                background: 'linear-gradient(135deg, #38bdf8, #8b5cf6 58%, #fb923c)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 26,
-                fontWeight: 800,
-                color: '#07080d',
-              }}
-            >
-              C
-            </div>
-            <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: '0.06em' }}>CLIPEX</div>
-          </div>
+          <img src={logoUri} alt="CLIPEX" width={198} height={48} style={{ objectFit: 'contain' }} />
           <div
             style={{
               display: 'flex',

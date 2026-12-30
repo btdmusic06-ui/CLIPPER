@@ -1,5 +1,6 @@
 import { ArrowLeft, Laptop, Monitor, ShieldCheck } from 'lucide-react';
 import { DownloadButton } from '../components/DownloadButton';
+import { ClipperLogo } from '../components/ClipperLogo';
 import { StudioPairReturn } from './StudioPairReturn';
 
 /** The public Studio entrance is a deliberate supported-device page, not an outage. */
@@ -10,8 +11,7 @@ export function DesktopStudioAccess() {
       <section className="w-full max-w-[37rem] overflow-hidden rounded-[26px] border border-[#514a40] bg-[#22211e] shadow-[0_24px_70px_rgba(0,0,0,.24)]">
         <header className="flex items-center justify-between gap-3 border-b border-[#413c34] px-5 py-4 sm:px-8">
           <a href="/" className="inline-flex min-h-11 items-center gap-2 font-semibold text-[#f3eee6] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d9cbb6]" aria-label="CLIPEX home">
-            <img src="/brand/icon-192.png" alt="" className="h-8 w-8 rounded-lg" width={32} height={32} />
-            <span className="text-sm tracking-widest">CLIPEX</span>
+            <ClipperLogo size={22} />
           </a>
           <span className="rounded-full border border-[#514a40] bg-[#2b2925] px-3 py-1 text-[11px] font-semibold tracking-wide text-[#d9cbb6]">DESKTOP STUDIO</span>
         </header>

@@ -68,7 +68,7 @@ const HOME_STRUCTURED_DATA = serializeJsonLd({
       '@id': `${SITE_ORIGIN}/#organization`,
       name: SITE_NAME,
       url: SITE_ORIGIN,
-      logo: `${SITE_ORIGIN}/brand/icon-512.png`,
+      logo: `${SITE_ORIGIN}/brand/clipper-new-logo.png`,
       sameAs: [
         'https://github.com/btdmusic06-ui/CLIPPER',
         'https://github.com/btdmusic06-ui/CLIPPER-download',
