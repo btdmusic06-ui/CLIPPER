@@ -14,6 +14,12 @@ const helperSrc = fs.readFileSync(helperPath, 'utf8');
 const gpuSrc = fs.readFileSync(gpuRoutePath, 'utf8');
 const hostedSrc = fs.readFileSync(hostedRoutePath, 'utf8');
 const nativeWebSrc = fs.readFileSync(nativeWebRoutePath, 'utf8');
+// Verify each route's actual import resolves to the same guard module on disk.
+for (const [routePath, routeSrc] of [[gpuRoutePath, gpuSrc], [hostedRoutePath, hostedSrc], [nativeWebRoutePath, nativeWebSrc]]) {
+  const match = routeSrc.match(/from\s+['"]([^'"]*\/hostedCloudAi)['"]/);
+  assert.ok(match, `Expected hosted guard import in ${routePath}`);
+  assert.equal(path.resolve(path.dirname(routePath), `${match[1]}.ts`), helperPath);
+}
 
 // Extract pure isCloudAiPath logic from hostedCloudAi.ts by running with node --experimental-strip-types or inline check
 const { isCloudAiPath, HOSTED_BYOK_BLOCKED_PAYLOAD } = await import(new URL('../app/lib/hostedCloudAi.ts', import.meta.url));

@@ -2,7 +2,7 @@ import { PollingQueueClient } from '@vercel/queue';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { readBoundedBody } from '../../../lib/boundedBody';
-import { HOSTED_BYOK_BLOCKED_PAYLOAD, isCloudAiPath } from '../../../lib/hostedCloudAi';
+import { HOSTED_BYOK_BLOCKED_PAYLOAD, isCloudAiPath } from '../../lib/hostedCloudAi';
 import { guardPublicMcp, isNoncanonicalMcpPath, isRetiredCreatorPath, retiredCreatorResponse } from '../../../lib/retiredCreator';
 import {
   acceptHandoff, allowedOrigins, beginHandoff, bindCookie, loginCookies, originOf, receiveIdentity, returnIdentity, sealer,
