@@ -59,6 +59,28 @@ describe('effect files', () => {
     await broken.cancelAll();
   });
 
+  it('keeps 3D scenes and transparent clips in their own formats', async () => {
+    const scene = { ...clip, name: 'Jet canyon', kind: 'scenes', format: 'mp4' as const };
+    await expect(files.begin({ ...scene, format: 'mov' })).rejects.toThrow('Invalid');
+    await expect(files.begin({ ...clip, format: 'mp4' })).rejects.toThrow('Invalid');
+    await expect(files.begin({ ...scene, width: 63 })).rejects.toThrow('size');
+  });
+
+  it.runIf(hasFfmpeg)('makes an ordinary MP4 from a 3D scene, the right way up', async () => {
+    const started = await files.begin({ ...clip, name: 'Jet canyon', kind: 'scenes', format: 'mp4' });
+    if (!('job' in started)) throw new Error('expected a job');
+    const frame = new Uint8Array(64 * 32 * 4);
+    // Top half white, bottom half black.
+    for (let i = 0; i < 64 * 32; i += 1) frame.set(i < 64 * 16 ? [255, 255, 255, 255] : [0, 0, 0, 255], i * 4);
+    for (let i = 0; i < 3; i += 1) await files.frame(started.job, frame);
+    const path = await files.finish(started.job);
+    expect(path).toBe(join(base, 'library', '3D Scenes', 'Jet canyon abcd1234.mp4'));
+    const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', path, '-pix_fmt', 'gray', '-f', 'rawvideo', 'pipe:1']);
+    expect(raw).toHaveLength(64 * 32 * 3);
+    expect(raw[64 * 4 + 32]).toBeGreaterThan(240);
+    expect(raw[64 * 28 + 32]).toBeLessThan(15);
+  }, 20_000);
+
   it.runIf(hasFfmpeg)('keeps color and transparency through the finished clip', async () => {
     const started = await files.begin(clip);
     if (!('job' in started)) throw new Error('expected a job');

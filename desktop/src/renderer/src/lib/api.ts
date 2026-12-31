@@ -1114,6 +1114,19 @@ export async function speakText(body: { text: string; voice: string; rate: numbe
   });
 }
 
+/** Speech and word times for every line of a 3D film. */
+export async function narrateLines(body: { lines: string[]; voice: string; rate: number; pitch: number }): Promise<Array<{ audio: string; words: Array<{ text: string; start: number; end: number }> }>> {
+  return (await jsonRequest<{ lines: Array<{ audio: string; words: Array<{ text: string; start: number; end: number }> }> }>('/api/voice-studio/narrate', 'POST', body)).lines;
+}
+
+/** Makes an ordinary project from a finished 3D film, without speech analysis. */
+export async function openFilmInEditor(video: Blob, title: string): Promise<{ id: string; status: string }> {
+  const form = new FormData();
+  form.set('video', new File([video], 'film.mp4', { type: 'video/mp4' }));
+  form.set('title', title.slice(0, 120));
+  return request('/api/films/open-in-editor', { method: 'POST', body: form });
+}
+
 export async function getCutoutStatus(): Promise<CutoutStatus> {
   return request('/api/cutout/status');
 }

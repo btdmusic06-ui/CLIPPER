@@ -51,7 +51,7 @@ export interface FileBytes {
   bytes: Uint8Array;
 }
 
-export type EffectFormat = 'mov' | 'wav' | 'cube';
+export type EffectFormat = 'mov' | 'mp4' | 'wav' | 'cube';
 
 export interface EffectFileRequest {
   name: string;

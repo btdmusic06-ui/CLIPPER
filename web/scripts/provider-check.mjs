@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
-import { begin, describeProviderError, finish, enabledProviders, site } from '../app/gpu/providers.ts';
+import { registerHooks } from 'node:module';
+
+// Next resolves extensionless TypeScript imports; Node needs the extension spelled out.
+const hook = registerHooks({
+  resolve(id, context, next) {
+    const local = context.parentURL?.includes('/web/app/') && /^\.\.?\//.test(id) && !/\.\w+$/.test(id);
+    return next(local ? id + '.ts' : id, context);
+  },
+});
+const { begin, describeProviderError, finish, enabledProviders, site } = await import('../app/gpu/providers.ts');
 
 const providers = ['google', 'github', 'microsoft', 'discord'];
 for (const name of providers) {

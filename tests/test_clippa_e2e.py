@@ -15,16 +15,24 @@ from fastapi.testclient import TestClient
 
 
 def _make_speech_video(dest: Path, duration: int = 16) -> Path:
-    """Create a real MP4 video with audio stream via FFmpeg (+ espeak-ng if available)."""
+    """Create a real MP4 with spoken audio, from espeak-ng or the voice built into Windows."""
     wav = dest.with_suffix('.wav')
+    text = (
+        'Why do most creators miss their biggest moment? '
+        'Because the hook is buried ten seconds deep. '
+        'Here is the secret: start with the payoff right away and keep the pace tight.'
+    )
     espeak = shutil.which('espeak-ng') or shutil.which('espeak')
     if espeak:
-        text = (
-            'Why do most creators miss their biggest moment? '
-            'Because the hook is buried ten seconds deep. '
-            'Here is the secret: start with the payoff right away and keep the pace tight.'
-        )
         subprocess.run([espeak, '-w', str(wav), text], check=True, timeout=30)
+    elif os.name == 'nt':
+        script = (
+            'Add-Type -AssemblyName System.Speech; $v = New-Object System.Speech.Synthesis.SpeechSynthesizer; '
+            '$v.SetOutputToWaveFile($env:SPEECH_WAV); $v.Speak($env:SPEECH_TEXT); $v.Dispose()'
+        )
+        subprocess.run(['powershell', '-NoProfile', '-Command', script], check=True, timeout=60,
+                       env={**os.environ, 'SPEECH_WAV': str(wav), 'SPEECH_TEXT': text})
+    if wav.is_file():
         subprocess.run(
             [
                 'ffmpeg', '-v', 'error', '-y',

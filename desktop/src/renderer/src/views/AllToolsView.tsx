@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import {
   ArrowRight,
   AudioLines,
+  Box,
+  PersonStanding,
   CalendarDays,
   Captions,
   Clapperboard,
@@ -46,6 +48,8 @@ export const STUDIO_TOOLS: StudioToolEntry[] = [
   { id: 'shorts', title: 'Long video to shorts', desc: 'Drop a link or upload a video and get captioned short clips ranked by moment.', icon: Scissors, view: 'home', categories: ['video', 'ai'] },
   { id: 'faceless', title: 'Faceless video', desc: 'Turn a script into a narrated video with stock footage, voiceover and captions.', icon: Clapperboard, view: 'faceless', categories: ['video', 'ai'] },
   { id: 'videogen', title: 'AI video', desc: 'Generate short video beats from a prompt or a still image on your GPU.', icon: Sparkles, view: 'videogen', categories: ['video', 'ai'] },
+  { id: 'film3d', title: '3D stickman', desc: 'Turn a script into an animated 3D cartoon with a voice, lip sync, captions and music.', icon: PersonStanding, view: 'film3d', categories: ['video', 'ai'], badge: 'New' },
+  { id: 'scene3d', title: '3D scenes', desc: 'Render a detailed 3D jet flying through a canyon, with your colors and camera, as a video.', icon: Box, view: 'scene3d', categories: ['video'], badge: 'New' },
   { id: 'motion', title: 'Motion graphics', desc: 'Add branded intros, lower-thirds, kinetic captions and waveforms to a clip.', icon: Wand2, view: 'openmotion', categories: ['video'] },
   { id: 'captions', title: 'Auto captions', desc: 'Animated caption styles, SRT and VTT files, and speech clean-up for any clip.', icon: Captions, view: 'producer', tab: 'captions', categories: ['video', 'audio'] },
   { id: 'voice', title: 'Voice Studio', desc: 'Type a script and pick from hundreds of natural voices in dozens of languages.', icon: Mic, view: 'voice', categories: ['audio', 'ai'], badge: 'New' },

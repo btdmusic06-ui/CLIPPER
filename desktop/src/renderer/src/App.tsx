@@ -64,6 +64,8 @@ const AllToolsView = lazy(() => import('./views/AllToolsView').then((m) => ({ de
 const VoiceStudioView = lazy(() => import('./views/VoiceStudioView').then((m) => ({ default: m.VoiceStudioView })));
 const CutoutView = lazy(() => import('./views/CutoutView').then((m) => ({ default: m.CutoutView })));
 const TrendsView = lazy(() => import('./views/TrendsView').then((m) => ({ default: m.TrendsView })));
+const Scene3DView = lazy(() => import('./views/Scene3DView').then((m) => ({ default: m.Scene3DView })));
+const Film3DView = lazy(() => import('./views/Film3DView').then((m) => ({ default: m.Film3DView })));
 const VideoToolsView = lazy(() => import('./views/VideoToolsView').then((m) => ({ default: m.VideoToolsView })));
 
 const viewFallback = (
@@ -112,6 +114,8 @@ const TOOL_VIEW: Record<string, StudioView> = {
   'resize-video': 'videotools',
   trends: 'trends',
   'trend-research': 'trends',
+  '3d-scenes': 'scene3d',
+  '3d-stickman': 'film3d',
 };
 
 const TOOL_LABEL: Record<string, string> = {
@@ -153,6 +157,8 @@ const TOOL_LABEL: Record<string, string> = {
   'resize-video': 'Video tools',
   trends: 'Trend research',
   'trend-research': 'Trend research',
+  '3d-scenes': '3D scenes',
+  '3d-stickman': '3D stickman',
 };
 
 const VIEW_TITLE: Record<StudioView, string> = {
@@ -183,6 +189,8 @@ const VIEW_TITLE: Record<StudioView, string> = {
   cutout: 'Remove background',
   videotools: 'Video tools',
   trends: 'Trend research',
+  scene3d: '3D scenes',
+  film3d: '3D stickman',
 };
 
 const LABS_SUBNAV: Array<{
@@ -1069,6 +1077,23 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
               handoff={handoff}
             />
           ) : null}
+
+          {view === 'film3d' ? (
+            <Film3DView
+              key={account?.creative_owner_id || account?.email || 'signed-out'}
+              owner={account?.creative_owner_id || account?.email || 'signed-out'}
+              caps={caps}
+              offline={offline}
+              initialScript={toolDraft?.view === 'film3d' ? toolDraft.text : ''}
+              onOpenInEditor={hostedGpu ? undefined : (projectId) => {
+                void refreshWorkspace();
+                openProjectEditor(projectId, 1);
+              }}
+              onNotify={notify}
+            />
+          ) : null}
+
+          {view === 'scene3d' ? <Scene3DView onNotify={notify} /> : null}
 
           {view === 'stickman' && nativeStickman ? (
             <StickmanCreatorView key={account?.creative_owner_id || account?.email || 'signed-out'} offline={offline} />

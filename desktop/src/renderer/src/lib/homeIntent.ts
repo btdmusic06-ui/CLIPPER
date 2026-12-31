@@ -23,6 +23,8 @@ const INTENTS: Array<{ test: RegExp; view: StudioView; tab?: ProducerTabId; labe
   { test: /\b(dub\w*|translat\w*)\b/i, view: 'producer', tab: 'dubbing', label: 'Video dubbing' },
   { test: /\b(caption\w*|subtitle\w*|srt|vtt)\b/i, view: 'producer', tab: 'captions', label: 'Auto captions' },
   { test: /\b(thumbnail\w*|cover image)\b/i, view: 'producer', tab: 'thumbnails', label: 'Thumbnails' },
+  { test: /\b(3d (stickman|stick figure|cartoon|story|film|movie)s?|animated story|explainer)\b/i, view: 'film3d', label: '3D stickman' },
+  { test: /\b(3d (scene|video|render|model|animation)s?|hard[- ]surface)\b/i, view: 'scene3d', label: '3D scenes' },
   { test: /\b(motion graphics?|intro|lower[- ]thirds?|waveform)\b/i, view: 'openmotion', label: 'Motion graphics' },
   { test: /\b(generate|animate|ai video|text to video|image to video)\b/i, view: 'videogen', label: 'AI video' },
   { test: /\b(template\w*|inspiration|caption looks?)\b/i, view: 'gallery', label: 'Clip templates' },

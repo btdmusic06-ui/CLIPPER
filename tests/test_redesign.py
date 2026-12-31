@@ -142,7 +142,9 @@ def test_web_studio_rewrites_proxy_local_api():
     for source in ("'/auth/:path*'", "'/projects'", "'/projects/:path*'", "'/api/:path*'", "'/health'", "'/publishing'", "'/publishing/:path*'"):
         assert source in config
     studio_page = Path('web/app/studio/page.tsx').read_text(encoding='utf-8')
-    assert '@studio/App' in studio_page
+    assert 'BrowserStudioEntry' in studio_page and 'WEB_STUDIO_ENABLED' in studio_page
+    entry = Path('web/app/studio/BrowserStudioEntry.tsx').read_text(encoding='utf-8')
+    assert '@studio/App' in entry
     assert Path('desktop/src/renderer/src/App.tsx').is_file()
     assert Path('desktop/src/renderer/src/lib/pending.ts').is_file()
     home = Path('web/app/page.tsx').read_text(encoding='utf-8')

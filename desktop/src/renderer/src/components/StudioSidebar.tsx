@@ -2,6 +2,8 @@ import { isFreeMode } from '../lib/freeMode';
 import { useEffect, useState } from 'react';
 import {
   ArrowLeftToLine,
+  Box,
+  PersonStanding,
   SlidersHorizontal,
   Captions,
   Eraser,
@@ -69,7 +71,9 @@ export type StudioView =
   | 'voice'
   | 'cutout'
   | 'videotools'
-  | 'trends';
+  | 'trends'
+  | 'scene3d'
+  | 'film3d';
 
 export type ProducerTabId = 'produce' | 'comments' | 'thumbnails' | 'captions' | 'dubbing' | 'search';
 
@@ -95,6 +99,8 @@ const CREATE_MENU: Array<{
       { label: 'Faceless video', icon: Clapperboard, view: 'faceless' },
       { label: 'Stickman Creator', icon: Film, view: 'stickman' },
       { label: 'AI video', icon: Sparkles, view: 'videogen' },
+      { label: '3D stickman', icon: PersonStanding, view: 'film3d' },
+      { label: '3D scene', icon: Box, view: 'scene3d' },
       { label: 'Voiceover', icon: Mic, view: 'voice' },
     ],
   },
@@ -207,6 +213,8 @@ export function StudioSidebar({
         { id: 'tools', label: 'All tools', icon: LayoutGrid, targetView: 'tools' },
         { id: 'creative', label: 'Creative Studio', icon: Layers, targetView: 'creative', dot: true },
         { id: 'faceless', label: 'Faceless video', icon: Clapperboard, targetView: 'faceless' },
+        { id: 'film3d', label: '3D stickman', icon: PersonStanding, targetView: 'film3d' },
+        { id: 'scene3d', label: '3D scenes', icon: Box, targetView: 'scene3d' },
         ...(nativeStickman ? [{ id: 'stickman', label: 'Stickman Creator', icon: Film, targetView: 'stickman' as const }] : []),
         { id: 'brand', label: 'Brand kit', icon: Layers, targetView: 'brand', crown: true, dot: true },
         ...(desktopBridge ? [{id:'aiSettings', label:'AI settings', icon:SlidersHorizontal, targetView:'aiSettings' as const}] : []),

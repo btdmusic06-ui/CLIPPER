@@ -8,7 +8,7 @@ _NATIVE_CLOUD_TOKEN = os.environ.pop('CLIPEX_NATIVE_AI_TOKEN', '')
 
 from contextlib import closing
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from concurrent.futures import ThreadPoolExecutor
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request, Response, Depends, Query
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -2780,6 +2780,13 @@ class VoiceSpeakRequest(BaseModel):
     pitch: int = Field(default=0, ge=-50, le=50)
 
 
+class NarrateRequest(BaseModel):
+    lines: list[Annotated[str, Field(min_length=1, max_length=600)]] = Field(min_length=1, max_length=voice_studio.MAX_LINES)
+    voice: str = Field(min_length=6, max_length=80)
+    rate: int = Field(default=0, ge=-50, le=100)
+    pitch: int = Field(default=0, ge=-50, le=50)
+
+
 class CaptionTranslateRequest(BaseModel):
     language: str = Field(min_length=2, max_length=8)
     segments: list[CaptionSegment] = Field(min_length=1, max_length=caption_translate.MAX_SEGMENTS)
@@ -3163,6 +3170,25 @@ def api_voice_studio_speak(body: VoiceSpeakRequest, account: dict = Depends(curr
     except (RuntimeError, subprocess.SubprocessError) as exc:
         raise HTTPException(503, str(exc)[:220])
     return Response(content=audio, media_type='audio/mpeg', headers={'Content-Disposition': 'attachment; filename="clipex-voice.mp3"'})
+
+
+@app.post('/api/voice-studio/narrate')
+def api_voice_studio_narrate(body: NarrateRequest, account: dict = Depends(current_account)):
+    try:
+        return {'lines': voice_studio.narrate(body.lines, body.voice, rate=body.rate, pitch=body.pitch)}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)[:220])
+
+
+# --- 3D films ---
+
+@app.post('/api/films/open-in-editor', status_code=202)
+def api_film_open_in_editor(video: UploadFile = File(...), title: str = Form('', max_length=120), account: dict = Depends(current_account)):
+    """A finished 3D film becomes an ordinary project, without speech analysis or scoring."""
+    return _stage_local_video(video, account=account, words=None, query=title.strip() or '3D film',
+                              caption_mode='source', manual_import_only=True)
 
 
 # --- Background removal ---

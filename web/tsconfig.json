@@ -44,6 +44,9 @@
       "lucide-react": [
         "./node_modules/lucide-react"
       ],
+      "three": [
+        "./node_modules/@types/three"
+      ],
       "zod": [
         "./node_modules/zod"
       ],

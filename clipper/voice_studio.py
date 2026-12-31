@@ -8,6 +8,7 @@ that are joined with FFmpeg, so long scripts do not hit the service's per-reques
 from __future__ import annotations
 
 import asyncio
+import base64
 import re
 import subprocess
 import tempfile
@@ -186,3 +187,61 @@ def synthesize(text: str, voice: str, *, rate: int = 0, pitch: int = 0) -> bytes
             capture_output=True,
         )
         return out.read_bytes()
+
+
+MAX_LINES = 40
+_NARRATION_AT_ONCE = 4
+
+
+def _word_stream(line: str, voice: str, rate: int, pitch: int):
+    """A speech request that also reports when each word is spoken."""
+    import edge_tts
+
+    options = {'voice': voice, 'rate': _signed_percent(rate), 'pitch': _signed_hz(pitch)}
+    try:
+        return edge_tts.Communicate(line, boundary='WordBoundary', **options)
+    except TypeError:  # edge-tts before 7.2 always reports words
+        return edge_tts.Communicate(line, **options)
+
+
+async def _narrate_line(line: str, voice: str, rate: int, pitch: int) -> dict[str, Any]:
+    last: Exception | None = None
+    for attempt in range(3):
+        audio = bytearray()
+        words: list[dict[str, Any]] = []
+        try:
+            async for chunk in _word_stream(line, voice, rate, pitch).stream():
+                if chunk.get('type') == 'audio':
+                    audio.extend(chunk['data'])
+                elif chunk.get('type') == 'WordBoundary':
+                    start = chunk['offset'] / 1e7
+                    words.append({'text': str(chunk['text']), 'start': round(start, 3), 'end': round(start + chunk['duration'] / 1e7, 3)})
+            if audio:
+                return {'audio': base64.b64encode(bytes(audio)).decode('ascii'), 'words': words}
+            last = RuntimeError('The voice service returned no audio.')
+        except Exception as exc:  # network or service error
+            last = exc
+        await asyncio.sleep(0.4 * (attempt + 1))
+    raise RuntimeError(f'Speech could not be made: {str(last)[:160]}')
+
+
+def narrate(lines: list[str], voice: str, *, rate: int = 0, pitch: int = 0) -> list[dict[str, Any]]:
+    """Speech and word times for each line of a film, in order."""
+    if not 1 <= len(lines) <= MAX_LINES:
+        raise ValueError(f'Send 1 to {MAX_LINES} lines.')
+    cleaned = [validate_request(line, voice, rate, pitch) for line in lines]
+    if sum(map(len, cleaned)) > MAX_TEXT:
+        raise ValueError(f'Keep the whole script under {MAX_TEXT} characters.')
+    if not edge_available():
+        raise RuntimeError('Voice Studio needs the edge-tts package in the video engine.')
+
+    async def _run() -> list[dict[str, Any]]:
+        gate = asyncio.Semaphore(_NARRATION_AT_ONCE)
+
+        async def one(line: str) -> dict[str, Any]:
+            async with gate:
+                return await _narrate_line(line, voice, rate, pitch)
+
+        return list(await asyncio.gather(*(one(line) for line in cleaned)))
+
+    return asyncio.run(_run())

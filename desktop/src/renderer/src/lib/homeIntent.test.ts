@@ -19,6 +19,9 @@ describe('routeHomeIntent', () => {
     ['make a thumbnail', 'producer', 'thumbnails'],
     ['generate a sunset over the sea', 'videogen', undefined],
     ['show me templates', 'gallery', undefined],
+    ['generate a 3D scene for my intro', 'scene3d', undefined],
+    ['hard surface modeling', 'scene3d', undefined],
+    ['make captions 3D', 'producer', 'captions'],
     ['schedule my posts', 'calendar', undefined],
     ['find the moment where he laughs', 'producer', 'search'],
   ])('routes "%s"', (text, view, tab) => {
