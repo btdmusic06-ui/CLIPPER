@@ -152,7 +152,7 @@ export async function openProject(props, signal, urls, onOpening = () => {}) {
         phase: 'Checking the original video' });
       return prior;
     });
-  const engineTask = caps ? Promise.resolve(caps) : stage(signal, 5000, 'Local engine features timed out.', s => api.getCapabilities(false, s)).catch(() => null);
+  const engineTask = caps ? Promise.resolve(caps) : stage(signal, 20000, 'Local engine features timed out.', s => api.getCapabilities(false, s)).catch(() => null);
   const [revisions, prior, engine, dubs] = await Promise.all([
     optional(s => api.getRevisions(pid, s)), priorTask, engineTask, optional(s => api.listClipDubs(pid, index, s)),
   ]);
@@ -311,12 +311,16 @@ export async function openProject(props, signal, urls, onOpening = () => {}) {
     generation: prior?.generation ?? null,
     favorites: prior?.favorites || [],
     presets: prior?.presets || [],
-    allowedResolutions: ['720p', '1080p', '1440p', '4k'].filter((id) =>
-      (!Array.isArray(features.resolutions) || features.resolutions.includes(id)) && !isResolutionLocked(id, account).locked
-    ),
+    allowedResolutions: allowedResolutionsFor(features, account),
     account,
     revision: prior?.revision || null,
   };
+}
+
+export function allowedResolutionsFor(features, account) {
+  return ['720p', '1080p', '1440p', '4k'].filter((id) =>
+    (!Array.isArray(features?.resolutions) || features.resolutions.includes(id)) && !isResolutionLocked(id, account).locked
+  );
 }
 
 // A server draft contains its real source clock and audio asset references.

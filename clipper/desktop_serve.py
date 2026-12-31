@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import socket
 import sys
+import threading
 
 import uvicorn
 
@@ -142,6 +143,15 @@ class DesktopServer(uvicorn.Server):
 
     async def serve(self, sockets=None) -> None:  # type: ignore[override]
         watcher = asyncio.create_task(self._watch_parent()) if self.watch_pid else None
+        # Pre-warm hardware/software capability probes in the background so the
+        # first /api/capabilities request does not stall editor startup on Windows.
+        def _warm_capabilities() -> None:
+            try:
+                from clipper import media_env
+                media_env.capabilities()
+            except Exception:
+                pass
+        threading.Thread(target=_warm_capabilities, daemon=True, name="capabilities-warmup").start()
         try:
             await super().serve(sockets=sockets)
         finally:
