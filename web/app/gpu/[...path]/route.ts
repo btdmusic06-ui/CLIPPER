@@ -2,6 +2,7 @@ import { PollingQueueClient } from '@vercel/queue';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { readBoundedBody } from '../../../lib/boundedBody';
+import { HOSTED_BYOK_BLOCKED_PAYLOAD, isCloudAiPath } from '../../../lib/hostedCloudAi';
 import { guardPublicMcp, isNoncanonicalMcpPath, isRetiredCreatorPath, retiredCreatorResponse } from '../../../lib/retiredCreator';
 import {
   acceptHandoff, allowedOrigins, beginHandoff, bindCookie, loginCookies, originOf, receiveIdentity, returnIdentity, sealer,
@@ -58,7 +59,7 @@ async function worker(req: NextRequest, queue: PollingQueueClient) {
       const job = open(String(s), topic);
       // No previously queued MCP request may reach a returning local worker:
       // the public queue has no independently verifiable bearer admission.
-      if (typeof job.path !== 'string' || job.path === '/mcp' || isRetiredCreatorPath(job.path) || isNoncanonicalMcpPath(job.path)) return;
+      if (typeof job.path !== 'string' || job.path === '/mcp' || isCloudAiPath(job.path) || isRetiredCreatorPath(job.path) || isNoncanonicalMcpPath(job.path)) return;
       if (job.expires > Date.now()) messages.push(job);
     }, { limit: 3 });
     return json(messages);
@@ -119,6 +120,7 @@ function signIn(response: NextResponse, login: string) {
 
 async function handle(req: NextRequest, ctx: Context) {
   let path = '/' + (await ctx.params).path.join('/');
+  if (isCloudAiPath(path)) return json(HOSTED_BYOK_BLOCKED_PAYLOAD, 403);
   if (isRetiredCreatorPath(path) || isNoncanonicalMcpPath(path)) return retiredCreatorResponse();
   if (path === '/mcp') {
     if (req.method === 'POST') {

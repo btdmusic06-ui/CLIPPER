@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, Check, Copy, Download, FileUp, Film as FilmIcon, ListChecks, Loader2, Mic, Pause, Play, Plus, Redo2, Scissors, Sparkles, Square, Trash2, Undo2, Upload, X } from 'lucide-react';
 import * as api from '../lib/api';
+import { cloudAiApi, type CloudProviderId, type CloudStatus } from '../lib/cloudAi';
 import type { Capabilities, StudioVoice } from '../lib/types';
 import { CAST } from '../toon/cast';
 import { act, addPerson, addScene, addThen, copyScene, editScene, feel, moveScene, moveTo, propOf, recast, removePerson, removeScene, secondsOf, setProp, speaks } from '../toon/edit';
@@ -118,8 +119,10 @@ export interface Film3DProps {
   owner: string;
   caps: Capabilities | null;
   offline: boolean;
+  nativeCloud?: boolean;
   initialScript?: string;
   initialKind?: 'stickman' | 'freestyle';
+  onOpenAiSettings?: () => void;
   onOpenInEditor?: (projectId: string) => void;
   onNotify: Notify;
 }
@@ -131,7 +134,7 @@ export function Film3DView(props: Film3DProps) {
     : <Start {...props} onOpen={(film, voices = {}) => setOpen({ film, voices, saved: 0 })} />;
 }
 
-function Start({ owner, caps, offline, initialScript = '', initialKind = 'stickman', onNotify, onOpen }: Film3DProps & { onOpen: (film: Film, voices?: Voices) => void }) {
+function Start({ owner, caps, offline, nativeCloud = false, initialScript = '', initialKind = 'stickman', onOpenAiSettings, onNotify, onOpen }: Film3DProps & { onOpen: (film: Film, voices?: Voices) => void }) {
   const [script, setScript] = useState(initialScript);
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState<'stickman' | 'freestyle'>(initialKind);
@@ -143,6 +146,8 @@ function Start({ owner, caps, offline, initialScript = '', initialKind = 'stickm
   const [look, setLook] = useState<Look>('cinema');
   const [films, setFilms] = useState<SavedFilm[]>([]);
   const [voiceList, setVoiceList] = useState<StudioVoice[]>([]);
+  const [cloudStatus, setCloudStatus] = useState<CloudStatus | null>(null);
+  const [directorChoice, setDirectorChoice] = useState<'local' | CloudProviderId>('local');
   const [problem, setProblem] = useState('');
   const [writing, setWriting] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
@@ -154,6 +159,16 @@ function Start({ owner, caps, offline, initialScript = '', initialKind = 'stickm
     alive.current = true;
     return () => void (alive.current = false);
   }, []);
+  useEffect(() => {
+    if (!nativeCloud || offline) {
+      setCloudStatus(null);
+      setDirectorChoice('local');
+      return undefined;
+    }
+    let active = true;
+    void cloudAiApi.status().then((value) => { if (active) setCloudStatus(value); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [nativeCloud, offline]);
   const refresh = useCallback(() => {
     listFilms(owner).then((list) => alive.current && setFilms(list)).catch((error: unknown) => alive.current && setProblem(plain(error)));
   }, [owner]);
@@ -166,7 +181,11 @@ function Start({ owner, caps, offline, initialScript = '', initialKind = 'stickm
     return () => void (on = false);
   }, [canSpeak]);
   const hasLocalVoices = useMemo(() => voiceList.some(isLocalVoice), [voiceList]);
-  const canWrite = caps?.features?.script_writer === true && !offline;
+  const savedDirectors = useMemo(
+    () => (cloudStatus?.providers || []).filter((p) => p.configured),
+    [cloudStatus],
+  );
+  const canWrite = (caps?.features?.script_writer === true || savedDirectors.length > 0) && !offline;
   const words = wordsOf(script).length;
 
   const create = (): void => {
@@ -182,13 +201,33 @@ function Start({ owner, caps, offline, initialScript = '', initialKind = 'stickm
     }
   };
   const write = async (): Promise<void> => {
+    const cloudProvider = directorChoice === 'local' ? null : savedDirectors.find((p) => p.id === directorChoice) || null;
+    if (directorChoice !== 'local' && !cloudProvider) {
+      setProblem('Save an AI Director key in AI settings first, or choose the free local writer.');
+      return;
+    }
+    if (cloudProvider && !window.confirm(
+      `Send this 3D film idea text to ${cloudProvider.label} (${cloudProvider.host}) using ${cloudProvider.model}?\n\n` +
+      `AI Director sends typed text only (no video, images, or audio). Up to ${cloudStatus?.max_output_tokens || 4096} output tokens; ` +
+      `your selected provider may charge your own API account. No automatic retry or fallback. Your 3D film still renders locally for free.`,
+    )) {
+      return;
+    }
     setWriting(true);
     setProblem('');
     try {
-      let draft = await api.startScriptDraft(script, 40, { style: 'story', tone: 'friendly', language: 'English', mode: 'generate' });
+      let draft = cloudProvider
+        ? await cloudAiApi.start(
+            cloudProvider,
+            script,
+            40,
+            { style: 'story', tone: 'friendly', language: 'English', mode: 'generate', scene_count: 5 },
+            cloudStatus?.owner_scope || '',
+          )
+        : await api.startScriptDraft(script, 40, { style: 'story', tone: 'friendly', language: 'English', mode: 'generate' });
       while (draft.status === 'working' && alive.current) {
         await new Promise((resolve) => setTimeout(resolve, 1500));
-        draft = await api.getScriptDraft(draft.id);
+        draft = cloudProvider ? await cloudAiApi.get(draft.id) : await api.getScriptDraft(draft.id);
       }
       if (!alive.current) return;
       if (draft.status !== 'done' || !draft.result) throw new Error(draft.error ?? 'The script could not be written. Try again.');
@@ -213,9 +252,12 @@ function Start({ owner, caps, offline, initialScript = '', initialKind = 'stickm
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 pb-10">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight text-white">3D films</h2>
-        <p className="mt-1 text-sm text-zinc-400">Paste a script and get an animated 3D film with a voice, captions, music and sound effects.</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-white">3D films</h2>
+          <p className="mt-1 text-sm text-zinc-400">Paste a script and get an animated 3D film with a voice, captions, music and sound effects. Free local Three.js rendering is unlimited and default.</p>
+        </div>
+        <span className="inline-flex items-center rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[11px] font-medium text-emerald-200">Free local 3D · Unlimited</span>
       </div>
       {problem ? <p role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-rose-400/30 bg-rose-400/10 px-4 py-3 text-sm text-rose-200">{problem}<button type="button" aria-label="Dismiss" onClick={() => setProblem('')} className={`rounded ${FOCUS}`}><X className="h-4 w-4" /></button></p> : null}
       <section className="space-y-4 rounded-2xl border border-white/[0.08] bg-layer-1 p-5">
@@ -248,7 +290,28 @@ function Start({ owner, caps, offline, initialScript = '', initialKind = 'stickm
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" className={MAIN} disabled={!words || writing} onClick={create}><FilmIcon className="h-4 w-4" /> Create storyboard</button>
-          {canWrite ? <button type="button" className={BUTTON} disabled={!words || writing} onClick={() => void write()}>{writing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {writing ? 'Writing…' : 'Write a script from this idea'}</button> : null}
+          {canWrite ? (
+            <>
+              {nativeCloud && savedDirectors.length ? (
+                <select
+                  aria-label="Script writer provider"
+                  value={directorChoice}
+                  disabled={writing}
+                  onChange={(event) => setDirectorChoice(event.target.value as 'local' | CloudProviderId)}
+                  className={`rounded-xl border border-white/10 bg-layer-2 px-3 py-2 text-xs text-zinc-100 ${FOCUS}`}
+                >
+                  <option value="local">Local writer (Free default)</option>
+                  {savedDirectors.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      AI Director: {p.label} ({p.model})
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              <button type="button" className={BUTTON} disabled={!words || writing} onClick={() => void write()}>{writing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {writing ? 'Writing…' : directorChoice === 'local' ? 'Write a script from this idea' : 'Plan script with AI Director'}</button>
+            </>
+          ) : null}
+          {nativeCloud && onOpenAiSettings ? <button type="button" className={BUTTON} onClick={onOpenAiSettings}>AI Connections</button> : null}
           <button type="button" className={BUTTON} onClick={() => picker.current?.click()}><FileUp className="h-4 w-4" /> Open a storyboard file</button>
           <input ref={picker} type="file" accept="application/json,.json" className="hidden" aria-label="Storyboard file" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void openFile(file); }} />
           {words ? <span className="text-xs text-zinc-400">About {Math.max(3, Math.round(words / 2.5))} seconds</span> : null}

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import * as api from '../lib/api';
 import { shortId } from '../lib/format';
+import { PremiumVideoPanel } from './PremiumVideoPanel';
 import type {
   VideoGenAspect,
   VideoGenJob,
@@ -107,7 +108,9 @@ const QUALITY_NOTES: Record<VideoGenQuality, string> = {
 export function VideoGenView({
   offline,
   hostedGpu = false,
+  nativeCloud = false,
   initialPrompt = '',
+  onOpenAiSettings,
   onOpenInEditor,
   onNotify,
 }: {
@@ -116,9 +119,12 @@ export function VideoGenView({
   initialPrompt?: string;
   // Reached through the /gpu queue gateway: slower polling and a 4 MB upload cap.
   hostedGpu?: boolean;
+  nativeCloud?: boolean;
+  onOpenAiSettings?: () => void;
   onOpenInEditor: (projectId: string) => void;
   onNotify: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }) {
+  const [engineTab, setEngineTab] = useState<'local' | 'higgsfield'>('local');
   const [status, setStatus] = useState<VideoGenStatus | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [jobs, setJobs] = useState<VideoGenJob[]>([]);
@@ -348,6 +354,47 @@ export function VideoGenView({
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-12">
+      {/* Engine Switcher: Local Free Default vs Opt-in Higgsfield BYOK */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/[0.08] bg-layer-1 p-2" role="tablist" aria-label="Video engine mode">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={engineTab === 'local'}
+          onClick={() => setEngineTab('local')}
+          className={`flex-1 min-w-[200px] rounded-xl px-4 py-2.5 text-left text-xs font-semibold transition-colors ${
+            engineTab === 'local' ? 'bg-layer-3 text-white' : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          Local AI Video (Free · On-device)
+          <span className="mt-0.5 block font-normal text-[11px] text-zinc-400">Default local LTX-Video GPU engine — no API key required</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={engineTab === 'higgsfield'}
+          onClick={() => setEngineTab('higgsfield')}
+          className={`flex-1 min-w-[200px] rounded-xl px-4 py-2.5 text-left text-xs font-semibold transition-colors ${
+            engineTab === 'higgsfield' ? 'bg-orange-400/15 text-orange-200 border border-orange-400/35' : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          Premium Video (Higgsfield API · BYOK)
+          <span className="mt-0.5 block font-normal text-[11px] text-zinc-400">
+            {nativeCloud ? 'Optional · Uses your own Higgsfield API key & prepaid balance' : 'Blocked in Hosted Studio — Windows Desktop only'}
+          </span>
+        </button>
+      </div>
+
+      {engineTab === 'higgsfield' ? (
+        <PremiumVideoPanel
+          offline={offline}
+          nativeCloud={nativeCloud}
+          initialPrompt={initialPrompt}
+          onOpenAiSettings={onOpenAiSettings}
+          onOpenInEditor={onOpenInEditor}
+          onNotify={onNotify}
+        />
+      ) : (
+        <>
       {/* Header + Honest Hardware & License Card */}
       <div className="studio-hero-glow rounded-2xl border border-white/[0.08] p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -1019,6 +1066,8 @@ export function VideoGenView({
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

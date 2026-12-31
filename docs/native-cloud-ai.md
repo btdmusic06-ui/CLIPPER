@@ -1,23 +1,50 @@
-# Desktop bring-your-own AI text key
+# AI Connections / Bring Your Own API Key (Desktop vs Hosted)
 
-This feature is optional and available only in the Windows desktop app with its own local CLIPEX engine. It does not activate a public browser processing service. Local Ollama, built-in highlight scoring, local captions, picture engines, narration and publishing remain separate.
+## Capability Matrix
 
-In AI settings, paste one provider API key, confirm its provider, and enter an actual text-generation model ID from that provider. A recognized prefix is only a local suggestion; it cannot select a provider or dispatch a request. Saving, status, removal and refresh do not contact providers or claim a key is valid. ChatGPT/Codex subscription/OAuth login tokens are not API keys.
+| Capability | Windows Desktop (`app://clipper`) | Hosted / Browser Studio (`web/`) |
+| --- | --- | --- |
+| Free local Three.js 3D films (Stickman & Freestyle) | **Supported · Default & Unlimited** | Supported where local browser engine is enabled (no key required) |
+| AI Director BYOK (Claude, OpenAI, Gemini, Grok, Groq — text planning only) | **Supported** (Windows current-user DPAPI per-account vault, masked keys, save/rotate/remove, per-request confirmation) | **Explicitly Blocked** (HTTP 501/403, zero key inputs, zero localStorage/sessionStorage persistence, never queued to owner PC) |
+| Premium Video BYOK (Higgsfield API — documented models, cost estimate/cap, poll/cancel/error, Editor import) | **Supported** (isolated DPAPI video-key vault, strict `api.higgsfield.ai` host, per-generation consent + USD cost cap, media upload consent for I2V, real Editor project handoff) | **Explicitly Blocked** (HTTP 501/403, zero key inputs, never queued to owner PC) |
 
-The native engine encrypts each credential with Windows current-user DPAPI plus account/provider-specific additional entropy. The SQLite database stores ciphertext and non-secret model metadata only. The key input is transient and cleared after submission, never persisted to renderer storage or returned by status. A per-launch nonce added solely to this route family by Electron's app protocol, local session cookie, owner scope, loopback and origin checks protect every key/generation route. The engine consumes and removes the nonce from its inherited environment before importing runtime workers.
+## Why Hosted Studio BYOK Is Explicitly Blocked
 
-Choose the local default or a saved text provider inside Faceless Studio. Each cloud writing or rewriting request displays the selected provider/model, destination, typed text sharing, retention consideration and possible provider charge. Generation sends a single bounded request for the storyboard's text with a requested 4096-output-token ceiling. Provider pricing/limits and charges for incomplete/failed requests depend on its service and account. No automatic retries, fallback, model discovery or media uploads. Output includes script and scene descriptions for review, not actual generated images, audio or video. Removing/replacing a key stops queued requests using the old credential; already-sent requests cannot be recalled.
+The hosted web deployment (`web/`) currently authenticates and proxies `/api/*` through `/gpu/[...path]` to the owner PC worker queue when `CLIPPER_API_URL` is unset, and does not provide an independently verified multi-tenant account auth & encrypted server-side key vault outside the owner PC. Rather than exposing pretend UI, storing secrets in browser `localStorage`/`sessionStorage`, or forwarding customer keys to the owner PC:
 
-## REST interfaces
+* `web/app/api/hosted/cloud-ai/[[...path]]/route.ts` returns HTTP `501` (`Cache-Control: private, no-store`).
+* `web/app/api/native/cloud-ai/[[...path]]/route.ts` returns HTTP `403` (`Cache-Control: private, no-store`).
+* `web/app/gpu/[...path]/route.ts` explicitly rejects `/api/native/cloud-ai*` and `/api/hosted/cloud-ai*` both on ingress (`403`) and in the worker queue poll filter so customer keys can never reach the owner PC.
+* Studio UI (`AiSettings.tsx`, `CloudProvidersPanel.tsx`, `PremiumVideoPanel.tsx`) renders a read-only blocked notice with zero key input fields when running outside the Electron desktop bridge.
 
-* Gemini Developer API: [generateContent](https://ai.google.dev/api/generate-content), `x-goog-api-key`, selected Gemini text model.
-* Claude API: [Messages](https://platform.claude.com/docs/en/api/messages/create), `x-api-key`, [2026-10-21 version](https://platform.claude.com/docs/en/api/versioning).
-* OpenAI API: [Responses](https://developers.openai.com/api/reference/resources/responses/methods/create), bearer API credential, `store: false`, selected text-capable model including supported coding/Codex model IDs.
-* xAI Grok API: [Responses](https://docs.x.ai/developers/rest-api-reference/inference/responses), bearer API credential, `store: false`, selected Grok text model.
-* Groq API: [Chat Completions](https://console.groq.com/docs/api-reference), bearer API credential; no compound search/tool model.
+## Desktop AI Connections (Windows DPAPI Per-Account Vault)
 
-Only fixed HTTPS service hosts, strict model identifiers, TLS validation, bounded response size and deadlines are used. Proxy environment, custom URLs, external redirects, response-body errors and provider credential echo are not accepted. The owner chooses and confirms a real model that supports the provider text endpoint; model availability and pricing are not guaranteed.
+### 1. Free Local Defaults
+Local Three.js 3D film creation (`Film3DView`), local Ollama / rule-based clip scoring, local Faster-Whisper captions, local LTX-Video GPU generation, and local editing/rendering remain **free, unlimited, and default**. CLIPEX never uses an owner API key or automatically starts paid cloud usage.
+
+### 2. AI Director (Text Planning Only)
+* **Primary providers:** Claude (`api.anthropic.com`, `POST /v1/messages`, `x-api-key`, `anthropic-version: 2026-10-21`), OpenAI (`api.openai.com`, `POST /v1/responses`, `Authorization: Bearer`, `store: false`), Gemini (`generativelanguage.googleapis.com`, `POST /v1beta/models/{model}:generateContent`, `x-goog-api-key`), plus existing xAI Grok and Groq text endpoints.
+* **Subscription / OAuth tokens rejected:** ChatGPT, Codex, Claude Pro/Max subscription/OAuth/session tokens (`sk-ant-oat*`, `sk-ant-ort*`, `sk-ant-sid*`, `sess-*`, `chatgpt-*`, `codex-oauth*`, `ya29.*`, JWTs, `Bearer`, URLs) are strictly refused on both client and server.
+* **Vault & masking:** Keys are encrypted with Windows current-user DPAPI (`CryptProtectData`) plus per-account and per-provider entropy. Status responses return a fixed mask (`••••••••••••`) with zero raw key characters or suffixes. Rotating a key mints a fresh revision and invalidates stale queued requests.
+* **Usage:** Opt-in inside Faceless Studio and 3D Films script planning, with explicit per-request confirmation. Sends typed text only — never video, photos, or audio.
+
+### 3. Premium Video (Higgsfield API — BYOK)
+* **Official API reference:** [docs.higgsfield.ai](https://docs.higgsfield.ai) (`https://api.higgsfield.ai`), server-side developer key auth `Authorization: Key <KEY_ID>:<KEY_SECRET>` billed to the customer's own prepaid Higgsfield API USD balance (separate from consumer web subscriptions).
+* **Documented model allowlist & published regular cost estimates:**
+  * `alibaba/happy-wan/text-to-video` — 480p/720p/1080p, 3–15s (~$0.050/s regular estimate)
+  * `alibaba/wan-3.0-prime/text-to-video` — 480p/720p/1080p, 3–15s (~$0.075/s at 720p, ~$0.150/s at 1080p)
+  * `kling-video/v4.0/text-to-video` — 720p/1080p, 3/5/10s (~$0.1257/s at 720p, ~$0.1879/s at 1080p)
+  * `bytedance/seedance-2.5/text-to-video` — 720p/1080p, 4/5/8/10s (~$0.082/s at 720p, ~$0.185/s at 1080p)
+  * `kling-video/v4.0/image-to-video` — 720p/1080p, 3/5/10s (~$0.1257/s at 720p, ~$0.1879/s at 1080p, requires explicit local media upload consent)
+* **Security & Billing Safeguards:**
+  * Isolated Windows DPAPI entropy domain (`CLIPEX cloud video key v1`) per account.
+  * Every generation requires explicit `consent: true`, a per-generation `max_estimated_cost_usd` cap covering the estimated cost, and (for Image-to-Video) explicit `media_upload_consent: true` before uploading a validated PNG/JPEG/WebP image via `POST /files/generate-upload-url`.
+  * Strict SSRF protection: status polling (`GET /requests/{request_id}/status`) and cancellation (`POST /requests/{request_id}/cancel`) always target fixed `https://api.higgsfield.ai` using a validated `request_id` (remote `status_url`/`cancel_url` hosts are ignored). Presigned upload and finished video download URLs require HTTPS port 443, an allowlisted CDN host suffix, public DNS IP verification (blocking loopback/private/link-local/metadata IPs), no redirects, bounded transfer size, and zero `Authorization` header forwarding.
+  * Completed videos download into the per-account job folder and import directly into the real CLIPEX Editor via `POST /api/native/cloud-ai/video/jobs/{job_id}/open-in-editor` (`source.mp4`, `clip-1.mp4`, `manifest.json`, `meta.json`, `jobs` table row — zero secrets stored).
 
 ## Verification
 
-Run the native cloud AI, native settings and script writer tests with a local Windows Python environment and an isolated scratch database. Tests use synthetic keys and mock provider transport; Windows DPAPI encrypt/decrypt is exercised without contacting providers. Build and typecheck the desktop projects as usual. No live paid-provider inference, actual customer API credentials, public browser workflow or direct cloud media generation is claimed by this candidate.
+All verification runs offline using synthetic keys, real Windows DPAPI against isolated temp SQLite stores, and mock HTTP transports (zero live paid calls):
+* `python -B -m unittest -v tests/test_cloud_video.py`
+* `desktop`: TypeScript typecheck (`tsc --noEmit`) + Vitest (`vitest run`, including `nativeAi.test.ts`, `cloudAi.test.ts`, `AiConnections.test.ts`)
+* `web`: `node --experimental-strip-types scripts/test-hosted-cloud-ai.mjs`

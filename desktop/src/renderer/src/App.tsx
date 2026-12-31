@@ -1068,7 +1068,14 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
             />
           ) : null}
 
-          {view === 'aiSettings' && desktopBridge ? <AiSettings key={account?.creative_owner_id || account?.email} caps={caps} onNavigate={navigate} /> : null}
+          {view === 'aiSettings' ? (
+            <AiSettings
+              key={account?.creative_owner_id || account?.email}
+              caps={caps}
+              desktopMode={Boolean(desktopBridge)}
+              onNavigate={navigate}
+            />
+          ) : null}
           {view === 'socials' ? (
             <SocialAccountsView plans={plans} onNavigate={navigate} onNotify={notify} />
           ) : null}
@@ -1095,8 +1102,10 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
               owner={account?.creative_owner_id || account?.email || 'signed-out'}
               caps={caps}
               offline={offline}
+              nativeCloud={Boolean(desktopBridge)}
               initialScript={toolDraft?.view === 'film3d' ? toolDraft.text : ''}
               initialKind={film3DKind}
+              onOpenAiSettings={desktopBridge ? () => navigate('aiSettings') : undefined}
               onOpenInEditor={hostedGpu ? undefined : (projectId) => {
                 void refreshWorkspace();
                 openProjectEditor(projectId, 1);
@@ -1127,7 +1136,9 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
               key={account?.email || 'signed-out'}
               offline={offline}
               hostedGpu={hostedGpu}
+              nativeCloud={Boolean(desktopBridge)}
               initialPrompt={toolDraft?.view === 'videogen' ? toolDraft.text : ''}
+              onOpenAiSettings={desktopBridge ? () => navigate('aiSettings') : undefined}
               onOpenInEditor={(projectId) => {
                 void refreshWorkspace();
                 openProjectEditor(projectId, 1);

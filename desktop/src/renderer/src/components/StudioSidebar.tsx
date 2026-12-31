@@ -217,7 +217,9 @@ export function StudioSidebar({
         { id: 'scene3d', label: '3D scenes', icon: Box, targetView: 'scene3d' },
         ...(nativeStickman ? [{ id: 'stickman', label: 'Stickman Creator', icon: Film, targetView: 'stickman' as const }] : []),
         { id: 'brand', label: 'Brand kit', icon: Layers, targetView: 'brand', crown: true, dot: true },
-        ...(desktopBridge ? [{id:'aiSettings', label:'AI settings', icon:SlidersHorizontal, targetView:'aiSettings' as const}] : []),
+        ...(desktopBridge
+          ? [{ id: 'aiSettings', label: 'AI settings', icon: SlidersHorizontal, targetView: 'aiSettings' as const }]
+          : [{ id: 'aiSettings', label: 'AI connections', icon: SlidersHorizontal, targetView: 'aiSettings' as const }]),
         { id: 'assets', label: 'Asset library', icon: Library, targetView: 'assets' },
       ],
     },
