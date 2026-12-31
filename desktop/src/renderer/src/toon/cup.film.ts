@@ -30,8 +30,8 @@ export const CUP_FILM: Film = {
   scenes: [
     {
       ...base, id: 'ask', line: 'Otto, why are you staring at that coffee?', lead: 0.7,
-      title: { text: 'The 5 Dollar\nCup', at: 0.1, y: 0.13, color: '#ffd23e' },
-      shot: { from: [0.05, 1.12, 1.7], to: [0.02, 1.2, 2.5], look: [0.46, 1.0, 0.25], fov: 36, blur: 0.9 },
+      title: { text: 'The 5 Dollar\nCup', at: 'w0', y: 0.13, color: '#ffd23e' },
+      shot: { from: [0.3, 1.2, 2.5], to: [0.24, 1.25, 2.85], look: [0.62, 1.16, 0.1], fov: 38, blur: 0.8 },
       then: { at: 'w0-0.1', shot: { from: [-0.5, 1.6, 6.0], to: [-0.2, 1.5, 5.5], look: [0, 1.12, 0], fov: 37 } },
       events: [...table(5), { at: 0, type: 'prop', name: 'cup', by: 'otto' }],
       cast: [juno({ speaks: true, mood: 'thinking', cues: [{ at: 0, look: [0.8, 1.4, 0] }, { at: 'w1', move: 'point' }, { at: 'w4', move: 'shrug', mood: 'worried' }] }),

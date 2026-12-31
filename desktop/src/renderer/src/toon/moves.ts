@@ -38,12 +38,17 @@ type Move = (c: MoveContext) => Partial<Body>;
 const TAU = Math.PI * 2;
 const idle = ({ time, seed, talk }: MoveContext): Partial<Body> => {
   const breath = Math.sin(time * 2.1 + seed);
+  // The arms follow the chest a little late, so the body never stops all at once.
+  const late = Math.sin(time * 2.1 + seed - 1.1);
+  const weight = wobble(time * 0.42, seed);
   return {
-    hy: breath * 0.006,
-    hx: wobble(time * 0.35, seed) * 0.035,
-    hr: wobble(time * 0.35, seed) * 0.03,
-    sp: 0.02 + breath * 0.012 - talk * 0.03,
-    sr: -wobble(time * 0.35, seed) * 0.04,
+    hy: breath * 0.008 - Math.abs(weight) * 0.008,
+    hx: weight * 0.05,
+    hr: weight * 0.042,
+    sp: 0.02 + breath * 0.016 - talk * 0.03,
+    sr: -weight * 0.055,
+    lx: late * 0.006, ly: late * 0.009, lz: wobble(time * 0.5, seed + 8) * 0.022,
+    rx: -late * 0.006, ry: late * 0.009, rz: wobble(time * 0.47, seed + 9) * 0.022,
     np: wobble(time * 0.8, seed + 2) * 0.05 - talk * 0.05,
     nr: wobble(time * 0.6, seed + 4) * 0.07 + Math.sin(time * 5.3) * talk * 0.035,
     ny: wobble(time * 0.45, seed + 6) * 0.1,
@@ -157,16 +162,19 @@ export const MOVES = {
   }),
   /** Sitting and reaching out with one hand. */
   reach: (c) => ({
-    ...sit(c), sp: 0.06, np: -0.24, lx: 0.24, ly: 0.22 + 0.02 * Math.sin(c.time * 2), lz: 0.42, rx: -0.24, ry: -0.34, rz: 0.04, el: 0.4, er: 0.6,
+    ...sit(c), sp: 0.06, np: -0.24, nr: 0.05 * Math.sin(c.time * 1.3), hx: 0.012 * Math.sin(c.time * 1.7 + 1), lx: 0.24 + 0.014 * Math.sin(c.time * 2.7 + 1), ly: 0.22 + 0.024 * Math.sin(c.time * 2), lz: 0.42, rx: -0.24, ry: -0.34, rz: 0.04, el: 0.4, er: 0.6,
   }),
   sad: (c) => add(idle(c), { sp: 0.26, np: 0.34, hy: -0.03, lx: 0.2, ly: -0.4, lz: 0.12, rx: -0.2, ry: -0.4, rz: 0.12, el: 0.15, er: 0.15 }),
   scared: ({ time }) => ({
     hy: -0.12, hz: -0.06, sp: -0.12, np: 0.06, hx: 0.008 * Math.sin(time * 47), lx: 0.12, ly: 0.18 + 0.008 * Math.sin(time * 51), lz: 0.2, rx: -0.12, ry: 0.18 + 0.008 * Math.sin(time * 45), rz: 0.2,
     flx: 0.06, frx: -0.06, flp: 0, frp: 0, el: 0.7, er: 0.7,
   }),
-  startle: ({ t }) => {
+  startle: ({ t, time }) => {
     const k = spring(t, 13, 0.4);
-    return { up: 0.17 * Math.max(0, Math.sin(clamp(t / 0.32) * Math.PI)), sq: 0.1 * Math.exp(-t * 6), sp: -0.2 * k, np: -0.08, lx: 0.46 * k, ly: 0.26 * k, lz: 0.1, rx: -0.46 * k, ry: 0.26 * k, rz: 0.1, flx: 0.17, frx: -0.17, hy: -0.04 * k, el: 1, er: 1 };
+    // Shaken hands and quick breaths once the jump is over.
+    const nerves = Math.sin(time * 23) * 0.006;
+    const gasp = Math.sin(time * 6.5) * 0.014;
+    return { hx: nerves * 0.5, nr: 0.04 * Math.sin(time * 3.1), up: 0.17 * Math.max(0, Math.sin(clamp(t / 0.32) * Math.PI)), sq: 0.1 * Math.exp(-t * 6), sp: -0.2 * k, np: -0.08, lx: 0.46 * k + nerves, ly: 0.26 * k + gasp, lz: 0.1, rx: -0.46 * k - nerves, ry: 0.26 * k + gasp, rz: 0.1, flx: 0.17, frx: -0.17, hy: -0.04 * k + gasp * 0.7, el: 1, er: 1 };
   },
   cheer: ({ t, time }) => {
     const hop = Math.abs(Math.sin(t * 5.6));

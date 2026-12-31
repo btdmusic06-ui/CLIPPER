@@ -158,7 +158,7 @@ const TOOL_LABEL: Record<string, string> = {
   trends: 'Trend research',
   'trend-research': 'Trend research',
   '3d-scenes': '3D scenes',
-  '3d-stickman': '3D stickman',
+  '3d-stickman': '3D films',
 };
 
 const VIEW_TITLE: Record<StudioView, string> = {
@@ -190,7 +190,7 @@ const VIEW_TITLE: Record<StudioView, string> = {
   videotools: 'Video tools',
   trends: 'Trend research',
   scene3d: '3D scenes',
-  film3d: '3D stickman',
+  film3d: '3D films',
 };
 
 const LABS_SUBNAV: Array<{

@@ -6,6 +6,8 @@ import type { MoveName } from './moves';
 /** Seconds into the scene, a spoken word ("w3" is the fourth word), or the end ("end-0.5"). */
 export type When = number | string;
 export type PlaceName = 'canyon' | 'meadow' | 'city' | 'studio' | 'engine';
+/** Where people and objects stand in each place. */
+export const CENTER: Record<PlaceName, readonly [number, number]> = { canyon: [0, 12], engine: [0, 0], meadow: [0, 0], city: [0, 0], studio: [0, 0] };
 export type Look = 'cartoon' | 'retro';
 export type Aspect = '9:16' | '16:9';
 export type Cut = 'cut' | 'dissolve' | 'whip' | 'flash' | 'fade' | 'zoom' | 'iris';
@@ -213,4 +215,4 @@ export async function sceneKey(film: Film, index: number, timing: Timing, size: 
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
 }
 /** Raise this when the drawing changes, so old finished scenes are not reused. */
-export const ENGINE = 3;
+export const ENGINE = 4;

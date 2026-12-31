@@ -164,7 +164,9 @@ export async function checkFilm(movie: Movie, film: Film, voices: Voices, { sign
           if (run > STILL_FRAMES) frozen ??= { id: p.id, at: i };
         }
       }
-      const face = view.people.find((p) => p.id === speaker)?.head;
+      // Only while they talk: a film may open on something else.
+      const talking = i / FPS >= (timing.words[0]?.start ?? 0) && i / FPS <= (timing.words[timing.words.length - 1]?.end ?? 0);
+      const face = talking ? view.people.find((p) => p.id === speaker)?.head : undefined;
       if (face) {
         const at = face.clone().project(movie.stage.camera);
         // Lifting a hand out of frame is fine; losing the speaker's face is not.

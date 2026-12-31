@@ -4,9 +4,11 @@ import * as api from '../lib/api';
 import type { Capabilities, StudioVoice } from '../lib/types';
 import { CAST } from '../toon/cast';
 import { act, addPerson, addScene, addThen, copyScene, editScene, feel, moveScene, moveTo, propOf, recast, removePerson, removeScene, secondsOf, setProp, speaks } from '../toon/edit';
+import { CUP_FILM } from '../toon/cup.film';
 import { ENGINE_FILM } from '../toon/engine.film';
 import { MOODS, type Mood } from '../toon/face';
 import { MAX_SECONDS, voiceOf, wordsOf, type Aspect, type Cut, type Film, type FilmScene, type Look, type Music, type PlaceName, type ShotName } from '../toon/film';
+import { planFreestyle } from '../toon/freestyle';
 import { LANTERN } from '../toon/lantern.film';
 import type { LightName } from '../toon/lights';
 import { MOVES, TRAVEL, type MoveName } from '../toon/moves';
@@ -89,6 +91,7 @@ export function Film3DView(props: Film3DProps) {
 function Start({ owner, caps, offline, initialScript = '', onNotify, onOpen }: Film3DProps & { onOpen: (film: Film, voices?: Voices) => void }) {
   const [script, setScript] = useState(initialScript);
   const [title, setTitle] = useState('');
+  const [kind, setKind] = useState<'stickman' | 'freestyle'>('stickman');
   const [host, setHost] = useState('milo');
   const [place, setPlace] = useState<PlaceName | 'auto'>('auto');
   const [aspect, setAspect] = useState<Aspect>('9:16');
@@ -111,7 +114,7 @@ function Start({ owner, caps, offline, initialScript = '', onNotify, onOpen }: F
 
   const create = (): void => {
     try {
-      onOpen(planFilm(script, { title, host, place, aspect, look }));
+      onOpen(kind === 'freestyle' ? planFreestyle(script, { title, place, aspect, look, voice: VOICES[host] }) : planFilm(script, { title, host, place, aspect, look }));
     } catch (error) {
       setProblem(plain(error));
     }
@@ -149,18 +152,28 @@ function Start({ owner, caps, offline, initialScript = '', onNotify, onOpen }: F
   return (
     <div className="mx-auto max-w-5xl space-y-6 pb-10">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight text-white">3D stickman</h2>
-        <p className="mt-1 text-sm text-zinc-400">Paste a script and get an animated 3D film with a voice, lip sync, captions, music and sound effects.</p>
+        <h2 className="text-2xl font-bold tracking-tight text-white">3D films</h2>
+        <p className="mt-1 text-sm text-zinc-400">Paste a script and get an animated 3D film with a voice, captions, music and sound effects.</p>
       </div>
       {problem ? <p role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-rose-400/30 bg-rose-400/10 px-4 py-3 text-sm text-rose-200">{problem}<button type="button" aria-label="Dismiss" onClick={() => setProblem('')} className={`rounded ${FOCUS}`}><X className="h-4 w-4" /></button></p> : null}
       <section className="space-y-4 rounded-2xl border border-white/[0.08] bg-layer-1 p-5">
+        <fieldset className="grid gap-3 sm:grid-cols-2">
+          <legend className="sr-only">Kind of film</legend>
+          {([['stickman', 'Stickman', 'Characters act out your script, with lip sync.'], ['freestyle', 'Freestyle', 'A narrator over 3D objects and places. Good for lessons and product videos.']] as const).map(([id, name, about]) => (
+            <label key={id} className={`cursor-pointer rounded-xl border p-3 focus-within:ring-2 focus-within:ring-orange-400 ${kind === id ? 'border-orange-400 bg-orange-400/10' : 'border-white/10 hover:border-white/25'}`}>
+              <input type="radio" name="film-kind" className="sr-only" checked={kind === id} onChange={() => setKind(id)} />
+              <span className="block text-sm font-semibold text-white">{name}</span>
+              <span className="mt-0.5 block text-xs text-zinc-400">{about}</span>
+            </label>
+          ))}
+        </fieldset>
         <label className="block text-xs font-medium text-zinc-300">
           Script
-          <textarea value={script} rows={8} maxLength={6000} onChange={(event) => setScript(event.target.value)} placeholder={'Every scene is one or two short sentences.\nTo have people talk, start a line with a name: “Bea: Did you hear that?”'} className={`mt-2 w-full resize-y rounded-xl border border-white/10 bg-layer-2 p-3 text-sm leading-relaxed text-white placeholder:text-zinc-500 focus:border-orange-400 ${FOCUS}`} />
+          <textarea value={script} rows={8} maxLength={6000} onChange={(event) => setScript(event.target.value)} placeholder={kind === 'freestyle' ? 'Name the things you want to see, like a solar panel, a phone or the city at night.\nEach one appears as the narrator says it.' : 'Every scene is one or two short sentences.\nTo have people talk, start a line with a name: “Bea: Did you hear that?”'} className={`mt-2 w-full resize-y rounded-xl border border-white/10 bg-layer-2 p-3 text-sm leading-relaxed text-white placeholder:text-zinc-500 focus:border-orange-400 ${FOCUS}`} />
         </label>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <label className="block text-xs text-zinc-400">Title<input className={`${FIELD} mt-1`} value={title} maxLength={60} placeholder="Shown on the first scene" onChange={(event) => setTitle(event.target.value)} /></label>
-          <Choice label="Character" value={host} options={Object.fromEntries(Object.values(CAST).map((c) => [c.id, c.name]))} onChange={setHost} />
+          <Choice label={kind === 'freestyle' ? 'Narrator voice' : 'Character'} value={host} options={Object.fromEntries(Object.values(CAST).map((c) => [c.id, c.name]))} onChange={setHost} />
           <Choice label="Place" value={place} options={{ auto: 'From the script', ...PLACE_NAMES }} onChange={setPlace} />
           <Choice label="Shape" value={aspect} options={{ '9:16': 'Vertical 9:16', '16:9': 'Wide 16:9' }} onChange={setAspect} />
           <Choice label="Look" value={look} options={LOOK_NAMES} onChange={setLook} />
@@ -175,8 +188,8 @@ function Start({ owner, caps, offline, initialScript = '', onNotify, onOpen }: F
       </section>
       <section className="space-y-3">
         <h3 className="text-sm font-semibold text-white">Start from a finished film</h3>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {([[LANTERN, 'A story with a falling bridge, a jump and fireflies.'], [ENGINE_FILM, 'An explainer with a cutaway engine that really runs.']] as const).map(([film, about]) => (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {([[LANTERN, 'A story with a falling bridge, a jump and fireflies.'], [CUP_FILM, 'Two friends talk about coffee and savings.'], [ENGINE_FILM, 'An explainer with a cutaway engine that really runs.']] as const).map(([film, about]) => (
             <button type="button" key={film.id} onClick={() => onOpen({ ...structuredClone(film), id: newId() })} className={`rounded-2xl border border-white/[0.08] bg-layer-1 p-4 text-left hover:border-white/25 ${FOCUS}`}>
               <span className="block text-sm font-semibold text-white">{film.title}</span>
               <span className="mt-1 block text-xs text-zinc-400">{about} {film.scenes.length} scenes.</span>

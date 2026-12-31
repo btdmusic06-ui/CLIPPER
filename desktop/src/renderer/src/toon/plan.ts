@@ -8,19 +8,19 @@ import { canHold, type PropName } from './props';
 
 const has = (text: string, words: string): boolean => new RegExp(`(?:^|[^\\p{L}])(?:${words})(?![\\p{L}])`, 'iu').test(text);
 
-const PLACES: ReadonlyArray<readonly [PlaceName, string]> = [
+export const PLACES: ReadonlyArray<readonly [PlaceName, string]> = [
   ['engine', 'engines?|pistons?|cylinders?|crankshafts?|spark plugs?|exhaust|combustion'],
   ['canyon', 'canyons?|bridges?|deserts?|cliffs?|mountains?|lighthouses?|adventure|cave|jungle'],
   ['city', 'city|cities|street|streets|town|shops?|stores?|office|traffic|cars?|bus|downtown|neighbou?rs?|boss|restaurant|market|school'],
   ['meadow', 'farm|farmer|fields?|garden|village|forest|woods|trees?|flowers?|grass|park|countryside|hills?|windmill|nature|sheep|picnic|cottage|river|once upon'],
 ];
-const LIGHTS: ReadonlyArray<readonly [LightName, string]> = [
+export const LIGHTS: ReadonlyArray<readonly [LightName, string]> = [
   ['night', 'nights?|midnight|dark|darkness|stars?|moon|asleep|dreams?|bedtime'],
   ['dusk', 'dusk|evening|twilight'],
   ['sunset', 'sunset|sunrise|dawn|golden hour'],
   ['day', 'day|morning|noon|sunny|sunshine|afternoon'],
 ];
-const MOODS: ReadonlyArray<readonly [Mood, MoveName, string]> = [
+export const MOODS: ReadonlyArray<readonly [Mood, MoveName, string]> = [
   ['shock', 'startle', 'suddenly|crash(?:ed)?|boom|exploded|gone|stolen|what\\?!|oh no|screamed|gasped'],
   ['scared', 'scared', 'scared|afraid|terrified|fear|monster|ghost|danger|dangerous|trembled'],
   ['sad', 'sad', 'sad|cried|crying|tears|lonely|alone|lost|broke|broken|failed|miss(?:ed)?|sorry|gave up'],
@@ -32,8 +32,13 @@ const MOODS: ReadonlyArray<readonly [Mood, MoveName, string]> = [
   ['thinking', 'think', 'why|how|maybe|wonder(?:ed)?|thought|imagine|think|idea|question|guess|secret'],
   ['smug', 'proud', 'easy|simple|of course|trick|clever|smart|obviously'],
 ];
-const PROPS: ReadonlyArray<readonly [PropName, string]> = [
-  ['bulb', 'ideas?|light ?bulbs?|electricity|inventions?|invented|brain'],
+export const PROPS: ReadonlyArray<readonly [PropName, string]> = [
+  ['battery', 'batter(?:y|ies)|charg(?:e|es|ed|er|ing)|recharge[ds]?'],
+  ['panel', 'solar|panels?'],
+  ['laptop', 'laptops?|computers?|websites?|software|code|coding|dashboard'],
+  ['bottle', 'bottles?|shampoo|perfume|serum|lotion|sunscreen|cosmetics?'],
+  ['headphones', 'headphones?|headsets?|earphones?|earbuds?|music|podcasts?|playlist'],
+  ['bulb', 'ideas?|lights?|light ?bulbs?|electricity|inventions?|invented|brain'],
   ['coin', 'money|coins?|dollars?|cash|savings?|save|price|cost|rich|pay|paid|budget|bank|profit'],
   ['clock', 'time|clock|hours?|minutes?|seconds?|late|deadline|wait(?:ed|ing)?|alarm'],
   ['book', 'books?|read(?:ing)?|learn(?:ed|ing)?|stud(?:y|ied)|stor(?:y|ies)|lessons?|history'],
@@ -49,15 +54,15 @@ const PROPS: ReadonlyArray<readonly [PropName, string]> = [
   ['key', 'keys?|locked|unlock(?:ed)?|secrets?|door|password'],
   ['chart', 'charts?|numbers?|percent|sales|business|results?|data|growth|statistics|stocks?'],
   ['house', 'house|home|rent|mortgage|roof'],
-  ['sun', 'sun|sunlight|solar|summer|heat|hot|warm'],
+  ['sun', 'sun|sunlight|summer|heat|hot|warm'],
   ['moon', 'moon|sleep(?:ing)?|slept|night|bed|dreams?'],
   ['cloud', 'clouds?|rain(?:ed|y)?|storm|weather|water|oxygen|air'],
   ['magnet', 'magnets?|magnetic|attract(?:s|ed)?|pull(?:s|ed)?|force'],
   ['apple', 'apples?|food|fruit|hungry|eat(?:ing)?|ate|lunch|vitamins?'],
   ['trophy', 'troph(?:y|ies)|won|win(?:ner|ning)?|champion|victory|prize|first place'],
 ];
-const TINTS = ['#7cc6c0', '#f6b26b', '#8fa8e8', '#f39aa0', '#b9dd8a', '#c7a6ee'];
-const find = <A extends readonly unknown[]>(table: ReadonlyArray<A>, text: string): A | undefined => table.find((row) => has(text, String(row[row.length - 1])));
+export const TINTS = ['#7cc6c0', '#f6b26b', '#8fa8e8', '#f39aa0', '#b9dd8a', '#c7a6ee'];
+export const find = <A extends readonly unknown[]>(table: ReadonlyArray<A>, text: string): A | undefined => table.find((row) => has(text, String(row[row.length - 1])));
 
 /** Splits a script into lines short enough for one shot each. */
 export function splitScript(script: string, most = 17): Array<{ who: string | null; line: string }> {
@@ -117,7 +122,7 @@ export const VOICES: Record<string, Film['voice']> = {
   otto: { id: 'en-US-BrianMultilingualNeural', rate: 2, pitch: 0 },
   juno: { id: 'en-US-EmmaMultilingualNeural', rate: 6, pitch: 4 },
 };
-const pick = <V>(list: readonly V[], n: number): V => list[n % list.length]!;
+export const pick = <V>(list: readonly V[], n: number): V => list[n % list.length]!;
 export const newId = (): string => Math.random().toString(36).slice(2, 9).padEnd(7, '0');
 
 /** Two people in frame, seen from a slightly different side each time. */

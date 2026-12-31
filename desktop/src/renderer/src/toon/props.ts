@@ -253,16 +253,64 @@ const MAKE = {
     mesh(lathe([[0.001, -0.04], [0.36, -0.04], [0.385, -0.02], [0.385, 0.0], [0.37, 0.012], [0.001, 0.012]], 56), toon({ color: '#c98a52', rim: 0.6, of: 'wood' }), g);
     mesh(lathe([[0.22, -0.7], [0.22, -0.675], [0.06, -0.64], [0.034, -0.56], [0.034, -0.1], [0.09, -0.04]], 28), toon({ color: '#3a3340', rim: 0.8, rough: 0.35 }), g);
   },
+  battery: (g) => {
+    part(g, new T.CylinderGeometry(0.17, 0.17, 0.5, 40), '#2f3542', [0, -0.03, 0]);
+    part(g, new T.CylinderGeometry(0.174, 0.174, 0.14, 40), '#f39a2d', [0, 0.15, 0]);
+    part(g, new T.CylinderGeometry(0.06, 0.06, 0.05, 24), '#c9d0d8', [0, 0.245, 0]);
+    ink(mesh(flat([[0.035, 0.13], [-0.075, -0.02], [-0.008, -0.02], [-0.035, -0.13], [0.075, 0.025], [0.008, 0.025]], 0.02, 0.006), toon({ color: '#7dff8a', glow: '#3ddc5a', glowPower: 0.9, rim: 1 }), g, [0, -0.08, 0.176]), LINE);
+  },
+  panel: (g) => {
+    const tilt = new T.Group();
+    tilt.rotation.x = -0.62;
+    tilt.position.y = 0.06;
+    g.add(tilt);
+    part(tilt, box(0.78, 0.52, 0.035), '#dfe6ee');
+    mesh(box(0.73, 0.47, 0.02), toon({ color: '#1f4fa3', rim: 1, rough: 0.18 }), tilt, [0, 0, 0.014]);
+    for (let i = 1; i < 6; i += 1) mesh(box(0.008, 0.47, 0.004), toon({ color: '#b9d2f5' }), tilt, [-0.365 + i * 0.1217, 0, 0.026]);
+    for (let i = 1; i < 4; i += 1) mesh(box(0.73, 0.008, 0.004), toon({ color: '#b9d2f5' }), tilt, [0, -0.235 + i * 0.1175, 0.026]);
+    part(g, new T.CylinderGeometry(0.03, 0.03, 0.32, 16), '#8b95a3', [0, -0.12, -0.05]);
+    part(g, new T.CylinderGeometry(0.16, 0.18, 0.035, 32), '#8b95a3', [0, -0.28, -0.05]);
+  },
+  laptop: (g) => {
+    part(g, box(0.72, 0.035, 0.46), '#cfd6de', [0, -0.24, 0.06]);
+    mesh(box(0.6, 0.006, 0.2), toon({ color: '#3a4150', rough: 0.6 }), g, [0, -0.22, 0]);
+    mesh(box(0.2, 0.006, 0.11), toon({ color: '#b4bdc8', rough: 0.5 }), g, [0, -0.22, 0.2]);
+    const lid = new T.Group();
+    lid.position.set(0, -0.225, -0.17);
+    lid.rotation.x = -0.24;
+    g.add(lid);
+    part(lid, box(0.72, 0.47, 0.028), '#cfd6de', [0, 0.235, 0]);
+    mesh(box(0.66, 0.4, 0.008), toon({ color: '#5a6bff', glow: '#4456ff', glowPower: 0.55, rough: 0.3 }), lid, [0, 0.24, 0.016]);
+    for (const [w, y, c] of [[0.42, 0.34, '#ffffff'], [0.3, 0.27, '#ffd23e'], [0.36, 0.2, '#c9d2ff']] as const) mesh(box(w, 0.032, 0.006), toon({ color: c, glow: c, glowPower: 0.35 }), lid, [-0.26 + w / 2, y, 0.022]);
+  },
+  bottle: (g) => {
+    ink(mesh(lathe([[0.001, -0.33], [0.14, -0.33], [0.155, -0.31], [0.155, 0.08], [0.13, 0.16], [0.06, 0.2], [0.055, 0.24], [0.001, 0.24]], 40), toon({ color: '#1fb5a8', rim: 1, rough: 0.22 }), g), LINE);
+    part(g, new T.CylinderGeometry(0.068, 0.068, 0.09, 30), '#2f3542', [0, 0.27, 0]);
+    part(g, new T.CylinderGeometry(0.158, 0.158, 0.2, 40, 1, true), '#fff6e6', [0, -0.1, 0]);
+    part(g, new T.SphereGeometry(0.045, 20, 14), '#ff7a45', [0, -0.1, 0.15]).scale.z = 0.3;
+  },
+  headphones: (g) => {
+    part(g, new T.TorusGeometry(0.25, 0.03, 14, 48, Math.PI), '#3a3340', [0, 0.03, 0]);
+    part(g, new T.TorusGeometry(0.235, 0.026, 12, 40, Math.PI * 0.6), '#ff7a45', [0, 0.03, 0]).rotation.z = Math.PI * 0.2;
+    for (const s of [-1, 1]) {
+      part(g, new T.CylinderGeometry(0.115, 0.125, 0.07, 34), '#3a3340', [s * 0.265, -0.06, 0]).rotation.z = Math.PI / 2;
+      part(g, new T.TorusGeometry(0.085, 0.038, 14, 32), '#ff7a45', [s * 0.215, -0.06, 0]).rotation.y = Math.PI / 2;
+    }
+  },
+  plinth: (g) => {
+    mesh(lathe([[0.001, 0.36], [1.16, 0.36], [1.2, 0.33], [1.2, 0.2], [1.17, 0.17], [1.36, 0.17], [1.4, 0.14], [1.4, 0.0]], 72), toon({ color: '#f4ece2', rim: 0.5, rough: 0.45 }), g);
+    mesh(new T.TorusGeometry(1.2, 0.014, 10, 96), toon({ color: '#ff9f43', rim: 0.6, glow: 0.6 }), g, [0, 0.185, 0]).rotation.x = Math.PI / 2;
+  },
 } satisfies Record<string, Make>;
 export type PropName = keyof typeof MAKE;
 /** What the editor offers. Furniture only makes sense where a storyboard puts it. */
-export const PROP_NAMES = (Object.keys(MAKE) as PropName[]).filter((n) => n !== 'table');
+export const PROP_NAMES = (Object.keys(MAKE) as PropName[]).filter((n) => n !== 'table' && n !== 'plinth');
 /** Things a hand can hold, and their size there. */
 const IN_HAND: Partial<Record<PropName, number>> = { cup: 0.44, coin: 0.36, phone: 0.46, book: 0.66, key: 0.5, apple: 0.44, gift: 0.56, plant: 0.62, heart: 0.5, star: 0.5, trophy: 0.62, magnet: 0.52, bulb: 0.52, clock: 0.5, globe: 0.55 };
-export const canHold = (name: PropName): boolean => name in IN_HAND;
+export const canHold = (name: PropName): boolean => Object.hasOwn(IN_HAND, name);
 /** Where a hand is and how it is turned. */
 export type Held = () => { at: T.Vector3; turn: number; tip: number };
-export const isProp = (name: string): name is PropName => name in MAKE;
+export const isProp = (name: string): name is PropName => Object.hasOwn(MAKE, name);
 
 /** Where a prop floats, beside the first character's shoulder. */
 export const PROP_AT = [0.88, 1.32, 0.12] as const;
@@ -320,7 +368,7 @@ class Rain {
 export class Props {
   readonly group = new T.Group();
   private readonly made = new Map<PropName, T.Group>();
-  private shown: Array<{ name: PropName; body: T.Group; at: T.Vector3; since: number; until: number; size: number; held: Held | null; still: boolean; toss: { from: T.Vector3; to: T.Vector3; at: number; over: number } | null }> = [];
+  private shown: Array<{ name: PropName; body: T.Group; at: T.Vector3; since: number; until: number; size: number; held: Held | null; still: boolean; hero: boolean; toss: { from: T.Vector3; to: T.Vector3; at: number; over: number } | null }> = [];
   private level = 0;
 
   private readonly rains = new Map<BurstName, Rain>();
@@ -333,7 +381,7 @@ export class Props {
     this.falling = [];
     this.level = 0;
   }
-  show(name: PropName, time: number, size: number, at: readonly [number, number, number], held: Held | null = null, still = false): void {
+  show(name: PropName, time: number, size: number, at: readonly [number, number, number], held: Held | null = null, still = false, hero = false): void {
     let body = this.made.get(name);
     if (!body) {
       body = new T.Group();
@@ -342,9 +390,9 @@ export class Props {
       this.group.add(body);
     }
     // A new prop in the same spot replaces the old one.
-    if (!held && !still) for (const s of this.shown) if (!s.held && !s.still && s.at.distanceTo(v3(...at)) < 0.3 && s.name !== name) s.until = Math.min(s.until, time + 0.16);
+    if (!held && !still && !hero) for (const s of this.shown) if (!s.held && !s.still && !s.hero && s.at.distanceTo(v3(...at)) < 0.3 && s.name !== name) s.until = Math.min(s.until, time + 0.16);
     this.shown = this.shown.filter((s) => s.name !== name);
-    this.shown.push({ name, body, at: v3(...at), since: time, until: Infinity, size, held, still, toss: null });
+    this.shown.push({ name, body, at: v3(...at), since: time, until: Infinity, size, held, still, hero, toss: null });
   }
   /** Lets go of something so that it flies in an arc and lands at a point. */
   toss(name: PropName, time: number, over: number, to: readonly [number, number, number]): void {
@@ -370,7 +418,7 @@ export class Props {
   }
   draw(time: number): void {
     for (const { rain, since, size } of this.falling) rain.draw(time - since, size);
-    for (const { name, body, at, since, until, size, held, still, toss } of this.shown) {
+    for (const { name, body, at, since, until, size, held, still, hero, toss } of this.shown) {
       const age = time - since;
       const out = until === Infinity ? 1 : 1 - smooth(until - 0.16, until, time);
       const k = still ? size : Math.max(0, spring(age, 11, 0.5)) * (toss ? Number(time < until) : out) * size * (held ? IN_HAND[name] ?? 0.5 : 1);
@@ -397,8 +445,10 @@ export class Props {
         if (name === 'cup' && h.tip) body.rotation.set(0.95 * h.tip * Math.cos(2.4), h.turn + 2.4, 0.95 * h.tip * Math.sin(2.4), 'YXZ');
         continue;
       }
-      body.position.copy(at).add(v3(0, Math.sin(age * 2.2) * 0.035, 0));
-      body.rotation.set(Math.sin(age * 1.3) * 0.07, Math.sin(age * 1.1) * 0.42 + (1 - smooth(0, 0.55, age)) * 4.5, Math.sin(age * 1.7) * 0.05);
+      const land = 1 - smooth(0, 0.55, age);
+      // On a plinth a thing drops in, then turns slowly from side to side so its front stays in view.
+      body.position.copy(at).add(v3(0, hero ? land * land * 0.9 + Math.sin(age * 1.8) * 0.018 : Math.sin(age * 2.2) * 0.035, 0));
+      body.rotation.set(hero ? 0 : Math.sin(age * 1.3) * 0.07, Math.sin(age * (hero ? 0.8 : 1.1)) * (hero ? 0.7 : 0.42) + land * 4.5, hero ? 0 : Math.sin(age * 1.7) * 0.05);
       body.traverse((o) => {
         if (o.name === 'spin') o.rotation.y = age * 1.1;
         else if (o.name === 'wheel') o.rotation.z = age * 0.9;

@@ -2,7 +2,7 @@ import * as T from 'three';
 import { Actor, type CastMember } from './actor';
 import { Canyon, Lantern } from './canyon';
 import { EngineSet } from './engine';
-import { FPS, guessVoice, moment, timeFilm, type EventSpec, type Film, type FilmScene, type PlaceName, type Shot, type ShotName, type Timing, type Voice } from './film';
+import { CENTER, FPS, guessVoice, moment, timeFilm, type EventSpec, type Film, type FilmScene, type PlaceName, type Shot, type ShotName, type Timing, type Voice } from './film';
 import { LIGHTS } from './lights';
 import { clamp, mix, smooth, v3, wobble } from './look';
 import { drawOverlay } from './overlay';
@@ -162,7 +162,7 @@ export class Movie {
     // After the cast is in place, because some things start in someone's hand.
     for (const e of spec.events ?? []) {
       const at = moment(e.at, timing, 0);
-      const run = (): void => (e.type === 'shake' ? void (this.shake = e.value ?? 1) : e.type === 'lantern' ? void (this.lantern.power = e.value ?? 1) : e.type === 'dropLantern' ? this.dropLantern(e.value ?? 1) : e.type === 'burst' ? this.burst(e.name ?? '', Math.max(0, at), e.value ?? 1, e.place ?? null) : e.type === 'prop' || e.type === 'stand' ? this.showProp(e, at) : e.type === 'toss' ? this.toss(e, at) : e.type === 'fill' ? this.props.fill(e.value ?? 0) : place.event(e.type, e.value ?? 1, e.place ?? null));
+      const run = (): void => (e.type === 'shake' ? void (this.shake = e.value ?? 1) : e.type === 'lantern' ? void (this.lantern.power = e.value ?? 1) : e.type === 'dropLantern' ? this.dropLantern(e.value ?? 1) : e.type === 'burst' ? this.burst(e.name ?? '', Math.max(0, at), e.value ?? 1, e.place ?? null) : e.type === 'prop' || e.type === 'stand' || e.type === 'hero' ? this.showProp(e, at) : e.type === 'toss' ? this.toss(e, at) : e.type === 'fill' ? this.props.fill(e.value ?? 0) : place.event(e.type, e.value ?? 1, e.place ?? null));
       if (at <= 0) run();
       else this.queue.push({ at, run });
     }
@@ -214,7 +214,7 @@ export class Movie {
     const keeper = e.type === 'prop' ? this.keeper(e) : null;
     if (keeper) keeper.holding[1] = 'hold';
     const lead = this.film.scenes[this.index]!.cast[0];
-    this.props.show(name, time, size, at ?? [PROP_AT[0] + (lead?.at[0] ?? 0), PROP_AT[1], PROP_AT[2] + (lead?.at[1] ?? 0)], keeper ? () => keeper.held() : null, e.type === 'stand');
+    this.props.show(name, time, size, at ?? [PROP_AT[0] + (lead?.at[0] ?? 0), PROP_AT[1], PROP_AT[2] + (lead?.at[1] ?? 0)], keeper ? () => keeper.held() : null, e.type === 'stand', e.type === 'hero');
   }
   private burst(name: string, time: number, size: number, at: readonly [number, number, number] | null): void {
     if (!isBurst(name)) return;
@@ -264,7 +264,7 @@ export class Movie {
       base.copy(lead.position);
       base.y -= lead.lift * 0.45;
       if (named) turn = spec.cast[0]!.face;
-    }
+    } else if (named) base.set(CENTER[spec.place][0], 0, CENTER[spec.place][1]);
     const at = (a: readonly [number, number, number], b: readonly [number, number, number] | undefined): T.Vector3 => {
       const p = v3(...a);
       if (b) p.lerp(v3(...b), k);

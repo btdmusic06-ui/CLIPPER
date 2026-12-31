@@ -2,6 +2,7 @@ import { CAST } from './cast';
 import type { Mood } from './face';
 import { timeFilm, wordsOf, type Film, type FilmScene, type PlaceName, type Role, type Voice } from './film';
 import type { MoveName } from './moves';
+import { freeScene, heroes } from './freestyle';
 import { newId, planScene, propEvent, secondShot, twoShot } from './plan';
 import type { PropName } from './props';
 
@@ -11,10 +12,22 @@ export const editScene = (film: Film, id: string, change: Partial<FilmScene> | (
   scenes: film.scenes.map((s) => (s.id !== id ? s : typeof change === 'function' ? change(s) : { ...s, ...change })),
 });
 
+/** The objects on a scene's plinth, in order. */
+const standing = (scene: FilmScene): Array<{ name: PropName; word: number }> => (scene.events ?? []).filter((e) => e.type === 'hero').map((e) => ({ name: e.name as PropName, word: Number(/^w(\d+)/.exec(String(e.at))?.[1] ?? 0) }));
 const SPOT: Record<PlaceName, readonly [number, number]> = { canyon: [0, 12], engine: [-0.9, 2.2], meadow: [0, 0], city: [0, 0], studio: [0, 0] };
 /** Moves a scene somewhere else. Actions that only work in the old place are dropped. */
 export function moveScene(scene: FilmScene, place: PlaceName): FilmScene {
   if (scene.place === place) return scene;
+  if (!scene.cast.length) {
+    const indoors = place === 'studio' || place === 'engine';
+    const next = freeScene(scene.line, { id: scene.id, index: 0, place, light: indoors ? 'studio' : scene.light === 'studio' ? 'day' : scene.light, last: false });
+    const row = standing(scene);
+    const { then: _old, lantern: _lamp, ...kept } = scene;
+    return {
+      ...kept, place, light: next.light, shot: next.shot, ...(next.then ? { then: next.then } : {}), labels: [],
+      events: row.length && place !== 'engine' ? [...heroes(place, row), ...(next.events ?? []).filter((e) => e.type !== 'hero' && e.type !== 'stand')] : next.events,
+    };
+  }
   const [x, z] = SPOT[place];
   const people = scene.cast.length;
   const cast = scene.cast.map((role, i): Role => ({
@@ -43,7 +56,7 @@ export const feel = (scene: FilmScene, id: string, mood: Mood): FilmScene => ({
 export function recast(film: Film, sceneId: string, from: string, to: string): Film {
   const member = film.cast.find((c) => c.id === to) ?? CAST[to];
   if (!member || from === to) return film;
-  const next = editScene(film, sceneId, (scene) => (scene.cast.some((r) => r.id === to) ? scene : { ...scene, cast: scene.cast.map((r) => (r.id === from ? { ...r, id: to } : r)) }));
+  const next = editScene(film, sceneId, (scene) => (scene.cast.some((r) => r.id === to) ? scene : { ...scene, cast: scene.cast.map((r) => (r.id === from ? { ...r, id: to } : r)), events: scene.events?.map((e) => (e.by === from ? { ...e, by: to } : e)) }));
   return tidyCast({ ...next, cast: next.cast.some((c) => c.id === to) ? next.cast : [...next.cast, member] });
 }
 export function addPerson(film: Film, sceneId: string, id: string): Film {
@@ -77,18 +90,29 @@ const tidyCast = (film: Film): Film => {
 export const speaks = (scene: FilmScene, id: string): FilmScene => ({ ...scene, cast: scene.cast.map((r) => ({ ...r, speaks: r.id === id })) });
 
 export const propOf = (scene: FilmScene): { name: PropName; word: number } | null => {
-  const event = scene.events?.find((e) => e.type === 'prop');
+  const event = scene.events?.find((e) => e.type === 'prop' || e.type === 'hero');
   return event ? { name: event.name as PropName, word: Number(/^w(\d+)/.exec(String(event.at))?.[1] ?? 0) } : null;
 };
 /** Shows an object when a word is spoken, and frames the shot so it fits. */
 export function setProp(scene: FilmScene, name: PropName | null, word: number): FilmScene {
-  const events = (scene.events ?? []).filter((e) => e.type !== 'prop');
+  const events = (scene.events ?? []).filter((e) => e.type !== 'prop' && e.type !== 'hero' && !(e.type === 'stand' && e.name === 'plinth'));
+  if (!scene.cast.length && scene.place !== 'engine') {
+    // Without characters the object stands on a plinth. The others in the scene keep their places in the row.
+    const row = standing(scene);
+    const old = row[0]?.name;
+    const next = [...(name ? [{ name, word: Math.min(word, Math.max(0, wordsOf(scene.line).length - 1)) }] : []), ...row.slice(1).filter((r) => r.name !== name)];
+    return { ...scene, events: [...(next.length ? heroes(scene.place, next) : []), ...events], labels: scene.labels?.filter((l) => l.on !== old || old === name) };
+  }
   if (!name) return { ...scene, events, shot: scene.shot === 'present' ? 'medium' : scene.shot };
   return { ...scene, events: [...events, propEvent(scene.cast, name, Math.min(word, Math.max(0, wordsOf(scene.line).length - 1)))], shot: scene.cast.length > 1 || scene.place === 'engine' || typeof scene.shot !== 'string' ? scene.shot : 'present' };
 }
 
 /** Gives a scene a second framing that the camera travels to on a word. */
 export function addThen(scene: FilmScene, word: number): FilmScene {
+  if (!scene.cast.length) {
+    const free = freeScene(scene.line, { id: scene.id, index: 1, place: scene.place, light: scene.light, last: false });
+    return { ...scene, then: { at: `w${word}`, shot: free.shot } };
+  }
   const shot = secondShot(scene, 0);
   return shot ? { ...scene, then: { at: `w${word}`, shot } } : gesture(scene, word);
 }
@@ -113,9 +137,13 @@ export function addScene(film: Film, after: string, line: string): { film: Film;
   const at = film.scenes.findIndex((s) => s.id === after);
   const near = film.scenes[at] ?? film.scenes[film.scenes.length - 1]!;
   const id = newId();
+  const scenes = [...film.scenes];
+  if (!film.cast.length) {
+    scenes.splice(at + 1, 0, freeScene(line, { id, index: at + 1, place: near.place, light: near.light, last: false }));
+    return { id, film: { ...film, scenes } };
+  }
   const who = near.cast[0]?.id ?? film.cast[0]?.id ?? 'milo';
   const scene = planScene(line, { id, index: at + 1, who, partner: null, place: near.place, light: near.light, last: false });
-  const scenes = [...film.scenes];
   scenes.splice(at + 1, 0, scene);
   const known = film.cast.some((c) => c.id === who);
   return { id, film: { ...film, scenes, cast: known ? film.cast : [...film.cast, CAST[who]!] } };

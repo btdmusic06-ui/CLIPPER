@@ -5,6 +5,7 @@ import { heatAt, pistonTop, valveLift } from './engine';
 import { CUP_FILM } from './cup.film';
 import { ENGINE_FILM } from './engine.film';
 import { FPS, guessVoice, matchWords, moment, sceneKey, timeFilm, timeScene, voiceOf, wordsOf, type Film } from './film';
+import { planFreestyle } from './freestyle';
 import { LANTERN } from './lantern.film';
 import { hits } from './mixer';
 import { writeMp4 } from './mp4';
@@ -103,7 +104,7 @@ describe('planner', () => {
 
 describe('storyboard files', () => {
   it('opens the built-in films unchanged', () => {
-    for (const film of [LANTERN, ENGINE_FILM]) expect(readFilm(JSON.parse(JSON.stringify(film)))).toEqual(JSON.parse(JSON.stringify(film)));
+    for (const film of [LANTERN, ENGINE_FILM, CUP_FILM]) expect(readFilm(JSON.parse(JSON.stringify(film)))).toEqual(JSON.parse(JSON.stringify(film)));
   });
   it('refuses damaged ones and drops what it does not know', () => {
     const film = (): any => JSON.parse(JSON.stringify(LANTERN));
@@ -159,6 +160,63 @@ describe('targeted edits', () => {
     const moved = moveScene(jump, 'studio');
     expect(moved.cast[0]!.cues?.some((c) => c.to || c.jump) ?? false).toBe(false);
     expect(moved.light).toBe('studio');
+  });
+});
+
+describe('objects in hands', () => {
+  it('puts something small in the speaker’s hand and keeps it there when the person changes', () => {
+    const film = planFilm('I bought a new phone today.');
+    const scene = film.scenes[0]!;
+    const event = scene.events!.find((e) => e.type === 'prop')!;
+    expect(event.by).toBe(scene.cast[0]!.id);
+    const next = recast(film, scene.id, scene.cast[0]!.id, 'juno').scenes[0]!;
+    expect(next.events!.find((e) => e.type === 'prop')!.by).toBe('juno');
+  });
+  it('refuses a toss or a hero object the engine cannot draw', () => {
+    for (const type of ['toss', 'hero', 'stand', 'fill']) {
+      const film = JSON.parse(JSON.stringify(CUP_FILM));
+      film.scenes[0].events = [{ at: 0, type, name: 'constructor' }];
+      expect(() => readFilm(film)).toThrow('object');
+    }
+  });
+  it('only lets people hold things in the scenes they are in', () => {
+    for (const s of CUP_FILM.scenes) for (const e of s.events ?? []) if (e.by) expect(s.cast.map((c) => c.id)).toContain(e.by);
+  });
+});
+
+describe('freestyle', () => {
+  const SCRIPT = 'A solar panel turns sunlight into electricity. At night, a battery keeps the lights on. It saves about 1,500 dollars a year! In the city, whole streets can share the power.';
+  const heroes = (s: { events?: Array<{ type: string; name?: string }> }): string[] => (s.events ?? []).filter((e) => e.type === 'hero').map((e) => e.name!);
+  it('shows what the narrator names, without characters', () => {
+    const film = planFreestyle(SCRIPT, { place: 'studio' });
+    expect(film.cast).toEqual([]);
+    expect(film.scenes.every((s) => s.cast.length === 0)).toBe(true);
+    expect(heroes(film.scenes[0]!)).toEqual(['panel', 'sun', 'bulb']);
+    expect(film.scenes.some((s) => heroes(s).includes('battery'))).toBe(true);
+    expect(film.scenes.some((s) => s.title?.text === '$1,500')).toBe(true);
+    // An empty studio is never shown.
+    expect(film.scenes.every((s) => heroes(s).length > 0)).toBe(true);
+  });
+  it('has no quiet stretches and survives a file', () => {
+    for (const text of [SCRIPT, 'Hi', '...!? 😀 go', 'a '.repeat(900), 'Крыша дома', '1. Save money.\n2. Sleep more.']) {
+      const film = planFreestyle(text);
+      expect(() => readFilm(JSON.parse(JSON.stringify(film)))).not.toThrow();
+    }
+    expect(checkStory(planFreestyle(SCRIPT), {}).notes.filter((n) => n.kind === 'wait')).toEqual([]);
+    expect(() => planFreestyle(' ')).toThrow('Write a script first');
+  });
+  it('can be edited: swap an object, change the place, add a scene', () => {
+    const film = planFreestyle(SCRIPT, { place: 'studio' });
+    const first = film.scenes[0]!;
+    expect(heroes(setProp(first, 'laptop', 2))).toEqual(['laptop', 'sun', 'bulb']);
+    expect(propOf(setProp(first, 'laptop', 2))?.name).toBe('laptop');
+    const moved = moveScene(first, 'meadow');
+    expect(heroes(moved)).toEqual(['panel', 'sun', 'bulb']);
+    expect(moved.light).toBe('day');
+    expect(heroes(moveScene(first, 'engine'))).toEqual([]);
+    const added = addScene(film, first.id, 'Headphones for the ride home.');
+    expect(added.film.cast).toEqual([]);
+    expect(heroes(added.film.scenes[1]!)[0]).toBe('headphones');
   });
 });
 

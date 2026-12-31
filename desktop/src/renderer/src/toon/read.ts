@@ -69,7 +69,7 @@ const shot = (v: unknown): ShotName | Shot => {
 const event = (v: unknown): EventSpec => {
   const r = object(v, 'an effect');
   const type = name(r.type, 'an effect');
-  if (['prop', 'stand', 'toss', 'fill'].includes(type) && !isProp(String(r.name))) bad('it uses an object this version does not have');
+  if (['prop', 'hero', 'stand', 'toss', 'fill'].includes(type) && !isProp(String(r.name))) bad('it uses an object this version does not have');
   if (type === 'burst' && !isBurst(String(r.name))) bad('it uses an effect this version does not have');
   return trim({ at: when(r.at), type, name: maybe(r.name, (x) => name(x, 'an object')), value: maybe(r.value, (x) => num(x, -1000, 1000, 'an effect')), place: maybe(r.place, point), by: maybe(r.by, (x) => name(x, 'a character')) });
 };

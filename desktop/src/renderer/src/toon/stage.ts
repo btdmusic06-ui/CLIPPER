@@ -64,10 +64,12 @@ vec3 at(vec2 uv){float z=dist(uv);return vec3((uv*2.-1.)*uTan*z,-z);}
 void main(){vec3 p=at(vUv);if(-p.z>uClip.y*.9){gl_FragColor=vec4(1.);return;}
  vec2 e=1./uSize;vec3 l=p-at(vUv-vec2(e.x,0.)),r=at(vUv+vec2(e.x,0.))-p,d=p-at(vUv-vec2(0.,e.y)),u=at(vUv+vec2(0.,e.y))-p;
  vec3 n=normalize(cross(abs(l.z)<abs(r.z)?l:r,abs(d.z)<abs(u.z)?d:u));
+ // Close up, the reach shrinks as a whole; cutting it off on each axis would draw square shadows.
+ vec2 span=.65/(uTan*-p.z)*.5;float fit=min(1.,.16/max(span.x,span.y));
  float turn=fract(52.9829189*fract(dot(floor(vUv*uSize)+uTime*5.588,vec2(.06711056,.00583715))))*6.2832;float sum=0.;
  for(int i=0;i<14;i++){float k=(float(i)+.5)/14.;float a=turn+float(i)*2.39996;float R=.62*k*k+.03;
-  vec2 o=vec2(cos(a),sin(a))*R/(uTan*-p.z)*.5;vec3 v=at(vUv+clamp(o,-.16,.16))-p;float vv=dot(v,v);
-  sum+=max(0.,dot(v,n)-.012-.004*-p.z)/(vv+.012)*step(vv,1.1)*R;}
+  vec2 o=vec2(cos(a),sin(a))*R/(uTan*-p.z)*.5*fit;vec3 v=at(vUv+o)-p;float vv=dot(v,v);
+  sum+=max(0.,dot(v,n)-.012-.004*-p.z)/(vv+.012)*smoothstep(.3,.04,vv)*R;}
  gl_FragColor=vec4(vec3(pow(clamp(1.-sum*.62,0.,1.),1.25)),1.);}`;
 
 /** The mood of the light and the colors for one place and time. */
