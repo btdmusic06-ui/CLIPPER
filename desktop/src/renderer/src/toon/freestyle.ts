@@ -55,7 +55,7 @@ const STAND_IN: Partial<Record<string, PropName>> = { shock: 'gift', scared: 'mo
 /** Objects on a plinth. The first is there when the scene opens; the others arrive on their words. */
 export function heroes(place: PlaceName, names: ReadonlyArray<{ name: PropName; word: number }>): EventSpec[] {
   const [x, z] = CENTER[place];
-  const size = names.length > 2 ? 0.82 : names.length > 1 ? 1.0 : 1.35;
+  const size = names.length > 2 ? 0.82 : names.length > 1 ? 1.0 : 1.2;
   const gap = names.length > 2 ? 0.62 : 0.8;
   return [
     { at: 0, type: 'stand', name: 'plinth', value: names.length > 2 ? 0.86 : names.length > 1 ? 0.74 : 0.56, place: [x, 0, z] },

@@ -344,6 +344,9 @@ export class Movie {
       this.pen.drawImage(this.ghost, 0, 0, width, height);
       this.pen.globalAlpha = 1;
     }
+    // Words leave with the picture when a circle closes over it.
+    const left = this.timings[this.index]!.seconds - time;
+    if (this.film.scenes[this.index + 1]?.cut === 'iris' && left < 0.2) return;
     drawOverlay(this.pen, this.film, spec, this.timings[this.index]!, time, width, height, (name) => this.find(name), this.stage.camera);
   }
   /** The 3D picture without words. */

@@ -158,7 +158,7 @@ export const MOVES = {
   sit,
   /** Sitting, curled up. */
   slump: (c) => ({
-    ...sit(c), sp: 0.42 + 0.015 * Math.sin(c.time * 2), np: 0.1, ny: 0, nr: 0.05, lx: 0.15, ly: -0.3, lz: 0.26, rx: -0.15, ry: -0.3, rz: 0.26, el: 0.8, er: 0.8,
+    ...sit(c), sp: 0.42 + 0.03 * Math.sin(c.time * 2), np: 0.1 + 0.02 * Math.sin(c.time * 1.3 + 1), ny: 0, nr: 0.05 + 0.03 * Math.sin(c.time * 0.9 + 2), lx: 0.15, ly: -0.3, lz: 0.26, rx: -0.15, ry: -0.3, rz: 0.26, el: 0.8, er: 0.8,
   }),
   /** Sitting and reaching out with one hand. */
   reach: (c) => ({

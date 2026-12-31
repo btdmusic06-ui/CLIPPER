@@ -148,13 +148,15 @@ function title(g: Paint, scene: FilmScene, timing: Timing, t: number, w: number,
   const rows = spec.text.toUpperCase().split('\n').slice(0, 3);
   let size = Math.min(w, h) * 0.152;
   setFont(g, size);
-  const limit = w * (w > h ? 0.62 : 0.88);
+  // A wide picture of a tall machine or an object has its free space at the side.
+  const beside = w > h && (scene.place === 'engine' || !scene.cast.length);
+  const limit = w * (beside ? 0.33 : w > h ? 0.62 : 0.88);
   const widest = Math.max(...rows.map((r) => g.measureText(r).width));
   if (widest > limit) size *= limit / widest;
   setFont(g, size);
   const out = clamp((t - end) / 0.18);
   g.save();
-  g.translate(w / 2, h * (spec.y ?? 0.17));
+  g.translate(w * (beside ? 0.2 : 0.5), h * (beside && (spec.y ?? 0.17) < 0.3 ? 0.27 : spec.y ?? 0.17));
   g.rotate(-0.035);
   g.textAlign = 'center';
   g.textBaseline = 'middle';

@@ -47,7 +47,7 @@ export const ENGINE_FILM: Film = {
     },
     {
       ...base, id: 'power', line: 'Three. Power! A spark lights it, and the hot gas slams the piston down.', tint: '#ffab7d', cut: 'cut', pause: 0.5,
-      title: { text: '3 Power', at: 'w1', y: 0.1, color: '#ff4d2e' },
+      title: { text: '3 Power', until: 'w7', at: 'w1', y: 0.1, color: '#ff4d2e' },
       labels: [{ text: 'Spark plug', on: 'spark', at: 'w2', until: 'w7', color: '#ffd23e' }, { text: 'Burning gas', on: 'gas', at: 'w8', color: '#ff6b3d', side: 'left' }],
       shot: { from: [0.35, 3.15, 4.0], to: [0.7, 2.75, 5.6], look: [0, 2.95, 0], lookTo: [0, 2.25, 0], fov: 42, blur: 0, shake: 0.3 },
       then: { at: 'w7', shot: { from: [-1.7, 2.0, 5.6], to: [-1.2, 1.8, 5.1], look: [0, 1.95, 0], fov: 44, blur: 0 } },

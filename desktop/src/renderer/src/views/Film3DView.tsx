@@ -575,12 +575,12 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
   const tall = film.aspect === '9:16';
 
   return (
-    <div className="mx-auto flex max-w-[1700px] flex-col gap-4 lg:h-[calc(100vh-6.75rem)] lg:min-h-[34rem]">
+    <div className={`mx-auto flex max-w-[1700px] flex-col gap-4 ${offline ? 'lg:h-[calc(100vh-11.25rem)] lg:min-h-[30rem]' : 'lg:h-[calc(100vh-6.75rem)] lg:min-h-[34rem]'}`}>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={ICON} aria-label="Back to films" title="Back to films" disabled={busy} onClick={onClose}><ArrowLeft className="h-4 w-4" /></button>
-        <input aria-label="Film name" value={film.title} maxLength={80} disabled={busy} onChange={(event) => change((f) => ({ ...f, title: event.target.value }), 'title')} className={`min-w-0 flex-1 rounded-lg bg-transparent px-2 py-1 text-lg font-semibold text-white hover:bg-white/[0.04] sm:max-w-sm ${FOCUS}`} />
+        <input aria-label="Film name" value={film.title} maxLength={80} disabled={busy} onChange={(event) => change((f) => ({ ...f, title: event.target.value }), 'title')} className={`min-w-[11rem] flex-1 rounded-lg bg-transparent px-2 py-1 text-lg font-semibold text-white hover:bg-white/[0.04] sm:max-w-sm ${FOCUS}`} />
         <span role="status" className={`text-xs ${saveState === 'failed' ? 'text-rose-300' : 'text-zinc-500'}`}>{saveState === 'failed' ? 'Not saved' : saveState === 'saving' ? 'Saving…' : 'Saved on this device'}</span>
-        <span className="flex-1" />
+        <span className="hidden sm:block sm:flex-1" />
         <button type="button" className={ICON} aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!past.length || busy} onClick={() => step(true)}><Undo2 className="h-4 w-4" /></button>
         <button type="button" className={ICON} aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!future.length || busy} onClick={() => step(false)}><Redo2 className="h-4 w-4" /></button>
         <button type="button" className={BUTTON} onClick={() => api.downloadBlob(new Blob([JSON.stringify(film, null, 1)], { type: 'application/json' }), `${fileName(film)}.clipex-film.json`)}><Download className="h-3.5 w-3.5" /> Storyboard file</button>
