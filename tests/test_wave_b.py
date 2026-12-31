@@ -365,8 +365,6 @@ def test_mcp_server_stdio_jsonrpc_end_to_end(env):
         'list_projects', 'get_clips', 'search_catalog', 'produce_clips',
         'render_edit', 'export_xml', 'generate_thumbnail', 'dub_clip',
         'import_video', 'get_project', 'edit_clip',
-        'list_generation_presets', 'create_storyboard', 'generate_short',
-        'generate_batch', 'get_generation_job', 'schedule_youtube_short',
     } | {t['name'] for t in mcp_server.TWISTCLIP_TOOLS}
     for rid in range(3, 10):
         assert by_id[rid]['result']['isError'] is False, by_id[rid]

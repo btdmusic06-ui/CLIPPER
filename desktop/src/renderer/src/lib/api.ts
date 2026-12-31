@@ -1088,7 +1088,7 @@ export async function getSocialAnalytics(): Promise<SocialAnalyticsSummary> {
 
 // --- Voice Studio, background removal and caption translation ---
 
-export async function listStudioVoices(refresh = false): Promise<{ voices: StudioVoice[]; max_text: number }> {
+export async function listStudioVoices(refresh = false): Promise<{ engine?: string; voices: StudioVoice[]; max_text: number }> {
   return request(`/api/voice-studio/voices${refresh ? '?refresh=true' : ''}`);
 }
 
@@ -1112,6 +1112,20 @@ export async function speakText(body: { text: string; voice: string; rate: numbe
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
+}
+
+/** Speech and word times for every line of a 3D film. */
+export async function narrateLines(body: { lines: string[]; voice: string; rate: number; pitch: number }): Promise<Array<{ audio: string; mime?: string; words: Array<{ text: string; start: number; end: number }> }>> {
+  return (await jsonRequest<{ lines: Array<{ audio: string; mime?: string; words: Array<{ text: string; start: number; end: number }> }> }>('/api/voice-studio/narrate', 'POST', body)).lines;
+}
+
+/** Makes an ordinary project from a finished 3D film, without speech analysis. */
+export async function openFilmInEditor(video: Blob, title: string): Promise<{ id: string; status: string }> {
+  if (!video || !video.size) throw new Error('Export the video before opening it in the editor.');
+  const form = new FormData();
+  form.set('video', new File([video], 'film.mp4', { type: 'video/mp4' }));
+  form.set('title', title.trim().slice(0, 120) || '3D film');
+  return request('/api/films/open-in-editor', { method: 'POST', body: form });
 }
 
 export async function getCutoutStatus(): Promise<CutoutStatus> {

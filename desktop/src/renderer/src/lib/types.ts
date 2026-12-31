@@ -135,6 +135,7 @@ export interface Capabilities {
     source_audio_regions?: boolean;
     timeline_media?: boolean;
     voice_studio?: boolean;
+    film_studio?: boolean;
     background_removal?: boolean;
     caption_translation?: boolean;
     video_tools?: boolean;
@@ -1051,6 +1052,8 @@ export interface StudioVoice {
   gender: string;
   personalities: string[];
   styles: string[];
+  local?: boolean;
+  engine?: string;
 }
 
 export interface CutoutStatus {

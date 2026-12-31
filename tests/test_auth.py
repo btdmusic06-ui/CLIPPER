@@ -1,6 +1,7 @@
 import os, json, time, uuid, tempfile, unittest, hashlib
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 from datetime import datetime, timezone, timedelta
 from concurrent.futures import ThreadPoolExecutor
 
@@ -174,6 +175,10 @@ class AuthTests(unittest.TestCase):
         self.register(self.c); self.login(self.c)
         aid=self.account_id()
         long_words=json.dumps([{'start':0,'end':7260,'text':'Long.'}])
+        # Uploads are probed before they are billed, so stand in readable videos of known length.
+        probe={'valid':True,'has_video':True,'has_audio':True,'width':1280,'height':720,'duration':7260.0}
+        probed=patch.object(api.media_env,'probe_media',side_effect=lambda *a,**k:dict(probe))
+        probed.start(); self.addCleanup(probed.stop)
         r=self.c.post('/projects',files={'video':('x.mp4',b'x')},data={'transcript':long_words})
         self.assertEqual(r.status_code,402,r.text)
         self.assertIn('Daily allowance exceeded', r.json()['detail']['message'])
@@ -181,12 +186,13 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(self.c.get('/projects').json(),[])
         self.assertEqual([p.name for p in self.root.iterdir()],['jobs.db'])
         with closing(api.db()) as db: self.assertEqual(db.execute('SELECT COUNT(*) FROM jobs').fetchone()[0],0)
-        ok_words=json.dumps([{'start':0,'end':7200,'text':'Exactly.'}])
+        ok_words=json.dumps([{'start':0,'end':7200,'text':'Exactly.'}]); probe['duration']=7200.0
         r=self.c.post('/projects',files={'video':('x.mp4',b'x')},data={'transcript':ok_words})
         self.assertEqual(r.status_code,202,r.text); pid=r.json()['id']
         self.assertEqual(r.json()['billed_minutes'],120)
         self.assertEqual(self.c.get('/auth/me').json()['used'],120)
         self.assertIn(self.wait_terminal(self.c,pid),('failed','complete'))
+        probe['duration']=60.0
         over=self.c.post('/projects',files={'video':('x.mp4',b'x')},data={'transcript':json.dumps([{'start':0,'end':60,'text':'More.'}])})
         self.assertEqual(over.status_code,402)
         self.assertEqual(self.c.get('/auth/me').json()['used'],120)

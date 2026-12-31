@@ -8,7 +8,7 @@ _NATIVE_CLOUD_TOKEN = os.environ.pop('CLIPEX_NATIVE_AI_TOKEN', '')
 
 from contextlib import closing
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from concurrent.futures import ThreadPoolExecutor
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request, Response, Depends, Query
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -885,6 +885,9 @@ def _complete_manual_import(id, qid, source_probe, transcription_meta, req_data,
                                  message='Preparing original footage for manual editing without automatic captions')
     t0 = time.perf_counter()
     clip, manual_info = manual_import.prepare(p, source_probe, reason, req_data.get('caption_mode', 'auto'))
+    source_meta = req_data.get('source_meta') or {}
+    if source_meta.get('origin') == 'film3d' and isinstance(source_meta.get('title'), str) and source_meta['title'].strip():
+        clip['title'] = source_meta['title'].strip()[:120]
     if queue_worker.is_canceled(qdb, qid):
         state(id, 'canceled', 'Canceled by user')
         return
@@ -1532,6 +1535,15 @@ def status(id: str, account: dict = Depends(current_account)):
     if meta_file.is_file():
         try:
             info['meta'] = json.loads(meta_file.read_text())
+        except Exception:
+            pass
+    req_file = ROOT / id / 'request.json'
+    if req_file.is_file():
+        try:
+            req = json.loads(req_file.read_text())
+            source = req.get('source_meta') or {}
+            if source.get('title'):
+                info['title'] = source['title']
         except Exception:
             pass
     pj = queue_worker.get_job_for_project(db_path(), id)
@@ -2780,6 +2792,13 @@ class VoiceSpeakRequest(BaseModel):
     pitch: int = Field(default=0, ge=-50, le=50)
 
 
+class NarrateRequest(BaseModel):
+    lines: list[Annotated[str, Field(min_length=1, max_length=600)]] = Field(min_length=1, max_length=voice_studio.MAX_LINES)
+    voice: str = Field(min_length=6, max_length=80)
+    rate: int = Field(default=0, ge=-50, le=100)
+    pitch: int = Field(default=0, ge=-50, le=50)
+
+
 class CaptionTranslateRequest(BaseModel):
     language: str = Field(min_length=2, max_length=8)
     segments: list[CaptionSegment] = Field(min_length=1, max_length=caption_translate.MAX_SEGMENTS)
@@ -3151,7 +3170,7 @@ def api_voice_studio_voices(refresh: bool = False, account: dict = Depends(curre
         voices = voice_studio.list_voices(refresh=refresh)
     except RuntimeError as exc:
         raise HTTPException(503, str(exc))
-    return {'engine': 'edge-tts', 'voices': voices, 'max_text': voice_studio.MAX_TEXT}
+    return {'engine': voice_studio.primary_engine(voices) or 'edge-tts', 'voices': voices, 'max_text': voice_studio.MAX_TEXT}
 
 
 @app.post('/api/voice-studio/speak')
@@ -3163,6 +3182,27 @@ def api_voice_studio_speak(body: VoiceSpeakRequest, account: dict = Depends(curr
     except (RuntimeError, subprocess.SubprocessError) as exc:
         raise HTTPException(503, str(exc)[:220])
     return Response(content=audio, media_type='audio/mpeg', headers={'Content-Disposition': 'attachment; filename="clipex-voice.mp3"'})
+
+
+@app.post('/api/voice-studio/narrate')
+def api_voice_studio_narrate(body: NarrateRequest, account: dict = Depends(current_account)):
+    try:
+        return {'lines': voice_studio.narrate(body.lines, body.voice, rate=body.rate, pitch=body.pitch)}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)[:220])
+
+
+# --- 3D films ---
+
+@app.post('/api/films/open-in-editor', status_code=202)
+def api_film_open_in_editor(video: UploadFile = File(...), title: str = Form('', max_length=120), account: dict = Depends(current_account)):
+    """A finished 3D film becomes an ordinary project, without speech analysis or scoring."""
+    clean_title = title.strip() or '3D film'
+    return _stage_local_video(video, account=account, words=None, query=clean_title,
+                              source_meta={'title': clean_title, 'origin': 'film3d'},
+                              caption_mode='source', manual_import_only=True)
 
 
 # --- Background removal ---

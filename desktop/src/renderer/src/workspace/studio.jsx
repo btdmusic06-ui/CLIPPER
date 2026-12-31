@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDraft } from './useDraft';
-import { makeCaptions, inspectVideo, revisionAsset, prepareRevisionRestore } from './project';
+import { makeCaptions, inspectVideo, revisionAsset, prepareRevisionRestore, allowedResolutionsFor } from './project';
 import { storeRevisionDraft } from './drafts';
 import { nativeParts, checkRevision, checkDirectExport, verifyDirectCapture, renderRevision, prepareLocalDownloadBlob } from './revision';
 import * as api from '../lib/api';
@@ -992,6 +992,15 @@ export function useStudioState(narrow, session, host) {
     if (hasMissingBundledAudio(p, assets)) return setExportError(missingBundledAudioMessage);
 
     if (mode === 'revision') {
+      if (!session.features?.timeline_media) {
+        const liveCaps = host.caps?.features?.timeline_media
+          ? host.caps
+          : await api.getCapabilities(false).catch(() => null);
+        if (liveCaps?.features) {
+          session.features = liveCaps.features;
+          session.allowedResolutions = allowedResolutionsFor(liveCaps.features, session.account);
+        }
+      }
       const issue = checkRevision(session, p, resId, fps);
       if (issue) return setExportError(issue);
       if (native) return finishRevision(p, resId, fps, native, null, { resId, fps, dims, mode });

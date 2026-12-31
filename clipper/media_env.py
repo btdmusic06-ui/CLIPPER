@@ -21,12 +21,33 @@ _DLL_HANDLES: list[Any] = []
 _CUDA_DLLS_CONFIGURED = False
 
 
+# Speech and video models plus source footage need real space. Many PCs have a small F: partition
+# (recovery, EFI, a USB stick), so the letter alone does not make it the CLIPPER storage drive.
+STORAGE_DRIVE = Path('F:/')
+MIN_STORAGE_DRIVE_BYTES = 20 * 1024 ** 3
+
+
+def _storage_drive_is_roomy() -> bool:
+    # Total size, not free space: a full storage drive must not silently move the data folder.
+    try:
+        return os.name == 'nt' and shutil.disk_usage(STORAGE_DRIVE).total >= MIN_STORAGE_DRIVE_BYTES
+    except OSError:
+        return False
+
+
+def _uses_storage_drive() -> bool:
+    if _storage_drive_is_roomy():
+        return True
+    # Keep existing accounts and projects reachable even when the drive is small.
+    return os.name == 'nt' and (STORAGE_DRIVE / 'CLIPPER' / 'data' / 'jobs.db').is_file()
+
+
 def clipper_home() -> Path:
     env_home = os.environ.get('CLIPPER_HOME')
     if env_home:
         return Path(env_home)
-    if os.name == 'nt' and Path('F:/').exists():
-        return Path('F:/CLIPPER')
+    if _uses_storage_drive():
+        return STORAGE_DRIVE / 'CLIPPER'
     return Path.cwd()
 
 
@@ -34,7 +55,7 @@ def default_data_dir() -> Path:
     env_data = os.environ.get('CLIPPER_DATA')
     if env_data:
         return Path(env_data).resolve()
-    if os.name == 'nt' and Path('F:/').exists():
+    if _uses_storage_drive():
         path = clipper_home() / 'data'
         path.mkdir(parents=True, exist_ok=True)
         return path.resolve()
@@ -45,8 +66,11 @@ def models_dir() -> Path:
     env_models = os.environ.get('CLIPPER_MODELS')
     if env_models:
         path = Path(env_models)
-    elif os.name == 'nt' and Path('F:/').exists():
+    elif _storage_drive_is_roomy():
         path = clipper_home() / 'models'
+    elif _uses_storage_drive() and not os.environ.get('CLIPPER_DATA'):
+        # The data folder is on a small drive that cannot hold the models.
+        path = Path.home() / '.clipper' / 'models'
     else:
         path = default_data_dir() / 'models'
     path.mkdir(parents=True, exist_ok=True)
@@ -513,6 +537,7 @@ def capabilities(refresh: bool = False) -> dict[str, Any]:
                 'catalog_search': bool(fts5.get('available')),
                 'ai_video_gen': bool(vgen.get('ready')),
                 'voice_studio': True,
+                'film_studio': bool(ff.get('available') and fp.get('available')),
                 'background_removal': True,
                 'caption_translation': True,
                 'video_tools': bool(ff.get('available') and fp.get('available')),

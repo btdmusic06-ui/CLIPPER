@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
-import { clip, audioClip, ratios, title } from '../../desktop/src/renderer/src/workspace/model.js';
 
 // Match Next's shared renderer aliases and run the actual API adapter against
 // an in-memory fetch stub. No server, account or media files are required.
@@ -10,6 +9,7 @@ const hook = registerHooks({
   resolve(id, context, next) {
     if (id.startsWith('@studio/lib/')) return next(new URL(id.slice(12) + '.ts', library).href);
     if (context.parentURL?.includes('/workspace/') && id.startsWith('../lib/')) return next(id + '.ts');
+    if (/\/(workspace|effects)\//.test(context.parentURL ?? '') && /^((\.\.\/)+effects\/|\.\/)\w+$/.test(id)) return next(id + '.ts');
     if (context.parentURL?.includes('/workspace/') && id === '@fix-webm-duration/fix') return next(id, { ...context, parentURL: import.meta.url });
     if (context.parentURL?.startsWith(library.href)) {
       if (id.startsWith('./')) return next(id + '.ts');
@@ -18,6 +18,8 @@ const hook = registerHooks({
     return next(id);
   },
 });
+// Loaded after the hook, which static imports would run ahead of.
+const { clip, audioClip, ratios, title } = await import('../../desktop/src/renderer/src/workspace/model.js');
 const { nativeParts, checkRevision, renderRevision } = await import('../../desktop/src/renderer/src/workspace/revision.js');
 const { makeCaptions, compatibleRevision } = await import('../../desktop/src/renderer/src/workspace/project.js');
 hook.deregister();
