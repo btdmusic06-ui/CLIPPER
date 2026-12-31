@@ -215,3 +215,54 @@ export const trouser = (t: number, a: number): number => {
   const low = Math.exp(-(((t - 0.8) / 0.08) ** 2));
   return base + (0.003 * knee + 0.0045 * low) * Math.sin(t * 88 + Math.sin(a + 1) * 2) + 0.0015 * Math.sin(a * 3 + t * 7);
 };
+
+/** Realistic proportional tailored coat/jacket over three bones (hip=0.80, chest=1.22). */
+export const cinemaJacketShape = (): T.BufferGeometry => kept('cinema-jacket', () => sculpt({ grain: 0.0085, lumps: [
+  { a: [0, 0.80, 0], r: 1, s: [0.168, 0.082, 0.128], bone: 0, melt: 0.05 },
+  { a: [0, 0.93, 0], r: 1, s: [0.156, 0.125, 0.122], bone: 1, melt: 0.08 },
+  { a: [0, 1.07, 0.004], r: 1, s: [0.172, 0.14, 0.128], bone: 1, melt: 0.09 },
+  { a: [0, 1.21, 0.004], r: 1, s: [0.194, 0.132, 0.126], bone: 2, melt: 0.09 },
+  { a: [-0.142, 1.265, -0.004], b: [0.142, 1.265, -0.004], r: 0.068, bone: 2, melt: 0.05 },
+  { a: [0, 1.315, -0.015], r: 1, s: [0.082, 0.048, 0.078], bone: 2, melt: 0.03 },
+  { a: [0, 0.715, 0], r: 1, s: [0.32, 0.06, 0.32], bone: 0, melt: 0.012, cut: true },
+], carve: (x, y, z, d) => {
+  const a = Math.atan2(x, z);
+  const drape = smooth(0.95, 0.82, y) * smooth(0.76, 0.81, y);
+  const seam = smooth(0.14, 0.19, Math.abs(x)) * smooth(1.08, 1.24, y);
+  return d + 0.0038 * drape * Math.sin(a * 8 + Math.sin(a * 3) * 1.5) + 0.003 * seam * Math.sin(y * 46 + a * 2);
+}, uv: (x, y, z) => [0.5 + Math.atan2(x, z) / (Math.PI * 2), clamp((y - 0.75) / 0.58)] }));
+
+export const cinemaSeatShape = (): T.BufferGeometry => kept('cinema-seat', () => sculpt({ grain: 0.0085, lumps: [
+  { a: [0, 0.77, 0], r: 1, s: [0.148, 0.082, 0.114] },
+  { a: [0.078, 0.73, 0], r: 0.074, melt: 0.045 },
+  { a: [-0.078, 0.73, 0], r: 0.074, melt: 0.045 },
+] }));
+
+export const cinemaSleeve = (t: number, a: number): number => {
+  const cuff = smooth(0.9, 0.92, t) * smooth(1.0, 0.985, t);
+  const base = mix(0.062, 0.043, smooth(0, 0.7, t)) - 0.004 * smooth(0.7, 0.9, t);
+  const elbow = Math.exp(-(((t - 0.5) / 0.11) ** 2));
+  const wrist = Math.exp(-(((t - 0.84) / 0.07) ** 2));
+  return mix(base, 0.037, cuff) + (0.0024 * elbow + 0.003 * wrist) * Math.sin(t * 92 + Math.sin(a) * 1.5);
+};
+
+export const cinemaTrouser = (t: number, a: number): number => {
+  const base = mix(0.074, 0.047, smooth(0, 0.82, t)) + 0.003 * smooth(0.88, 0.92, t);
+  const knee = Math.exp(-(((t - 0.48) / 0.1) ** 2));
+  const ankle = Math.exp(-(((t - 0.84) / 0.08) ** 2));
+  return base + (0.002 * knee + 0.0026 * ankle) * Math.sin(t * 84 + Math.sin(a + 1) * 1.6);
+};
+
+/** Sleek ergonomic torso for the Pro Stickman 3D rig (hip=0.80, chest=1.22). */
+export const stickmanTorsoShape = (): T.BufferGeometry => kept('stickman-torso', () => sculpt({ grain: 0.0075, lumps: [
+  { a: [0, 0.81, 0], r: 1, s: [0.095, 0.065, 0.078], bone: 0, melt: 0.05 },
+  { a: [0, 0.99, 0], r: 1, s: [0.088, 0.14, 0.072], bone: 1, melt: 0.08 },
+  { a: [0, 1.19, 0], r: 1, s: [0.132, 0.125, 0.086], bone: 2, melt: 0.08 },
+  { a: [-0.125, 1.24, 0], b: [0.125, 1.24, 0], r: 0.048, bone: 2, melt: 0.04 },
+  { a: [0, 1.32, 0], b: [0, 1.25, 0], r: 0.036, rb: 0.042, bone: 2, melt: 0.025 },
+] }));
+
+export const stickmanLimb = (t: number): number => {
+  const joint = Math.exp(-(((t - 0.5) / 0.08) ** 2));
+  return mix(0.036, 0.028, smooth(0, 0.9, t)) + 0.005 * joint;
+};

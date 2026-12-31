@@ -1,4 +1,4 @@
-import { CAST } from './cast';
+import { CAST, cinemaMember } from './cast';
 import type { Mood } from './face';
 import { timeFilm, wordsOf, type Film, type FilmScene, type PlaceName, type Role, type Voice } from './film';
 import type { MoveName } from './moves';
@@ -54,15 +54,17 @@ export const feel = (scene: FilmScene, id: string, mood: Mood): FilmScene => ({
 });
 /** Swaps who is in a scene. The new person takes the same place and action. */
 export function recast(film: Film, sceneId: string, from: string, to: string): Film {
-  const member = film.cast.find((c) => c.id === to) ?? CAST[to];
-  if (!member || from === to) return film;
+  const base = film.cast.find((c) => c.id === to) ?? CAST[to];
+  if (!base || from === to) return film;
+  const member = film.cast.some((c) => c.id === to) ? base : film.look === 'cinema' || film.look === 'stickman' ? cinemaMember(base) : base;
   const next = editScene(film, sceneId, (scene) => (scene.cast.some((r) => r.id === to) ? scene : { ...scene, cast: scene.cast.map((r) => (r.id === from ? { ...r, id: to } : r)), events: scene.events?.map((e) => (e.by === from ? { ...e, by: to } : e)) }));
   return tidyCast({ ...next, cast: next.cast.some((c) => c.id === to) ? next.cast : [...next.cast, member] });
 }
 export function addPerson(film: Film, sceneId: string, id: string): Film {
   const scene = film.scenes.find((s) => s.id === sceneId);
-  const member = film.cast.find((c) => c.id === id) ?? CAST[id];
-  if (!scene || !member || scene.cast.some((r) => r.id === id)) return film;
+  const base = film.cast.find((c) => c.id === id) ?? CAST[id];
+  if (!scene || !base || scene.cast.some((r) => r.id === id)) return film;
+  const member = film.cast.some((c) => c.id === id) ? base : film.look === 'cinema' || film.look === 'stickman' ? cinemaMember(base) : base;
   const lead = scene.cast[0];
   const [x, z] = lead?.at ?? SPOT[scene.place];
   const role: Role = { id, at: lead ? [x + 0.52, z - 0.05] : [x, z], face: lead ? -0.6 : 0.1, move: 'stand', mood: 'happy', speaks: !lead };
@@ -139,14 +141,15 @@ export function addScene(film: Film, after: string, line: string): { film: Film;
   const id = newId();
   const scenes = [...film.scenes];
   if (!film.cast.length) {
-    scenes.splice(at + 1, 0, freeScene(line, { id, index: at + 1, place: near.place, light: near.light, last: false }));
+    scenes.splice(at + 1, 0, freeScene(line, { id, index: at + 1, place: near.place, light: near.light, last: false, look: film.look }));
     return { id, film: { ...film, scenes } };
   }
-  const who = near.cast[0]?.id ?? film.cast[0]?.id ?? 'milo';
-  const scene = planScene(line, { id, index: at + 1, who, partner: null, place: near.place, light: near.light, last: false });
+  const who = near.cast[0]?.id ?? film.cast[0]?.id ?? 'otto';
+  const scene = planScene(line, { id, index: at + 1, who, partner: null, place: near.place, light: near.light, last: false, look: film.look });
   scenes.splice(at + 1, 0, scene);
   const known = film.cast.some((c) => c.id === who);
-  return { id, film: { ...film, scenes, cast: known ? film.cast : [...film.cast, CAST[who]!] } };
+  const member = film.look === 'cinema' || film.look === 'stickman' ? cinemaMember(CAST[who]!) : CAST[who]!;
+  return { id, film: { ...film, scenes, cast: known ? film.cast : [...film.cast, member] } };
 }
 export function copyScene(film: Film, id: string): { film: Film; id: string } {
   const at = film.scenes.findIndex((s) => s.id === id);

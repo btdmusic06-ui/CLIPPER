@@ -92,7 +92,8 @@ function inkMaterial(width: number, color: T.ColorRepresentation): T.MeshBasicMa
       #endif
       vec2 inkD=(projectionMatrix*vec4(normalize(normalMatrix*inkN),0.)).xy*vec2(uAspect,1.);
       float inkL=length(inkD);
-      if(inkL>.0001)gl_Position.xy+=inkD/inkL/vec2(uAspect,1.)*uWidth*uInk*min(gl_Position.w,mix(4.,gl_Position.w,.35));`,
+      if(uInk<.01){gl_Position.z=2.*gl_Position.w;}
+      else if(inkL>.0001)gl_Position.xy+=inkD/inkL/vec2(uAspect,1.)*uWidth*uInk*min(gl_Position.w,mix(4.,gl_Position.w,.35));`,
     )}`;
   };
   return material;

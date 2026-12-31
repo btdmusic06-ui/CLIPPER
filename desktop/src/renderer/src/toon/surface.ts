@@ -84,7 +84,7 @@ export function dress(material: T.MeshStandardMaterial, surface: Surface, rim: n
         outgoingLight+=uRim*uAmount*(pow(f,2.6)*side*.95+pow(f,4.)*.08)*(.35+.65*diffuseColor.rgb);
         vec3 L=normalize((viewMatrix*vec4(uSun,0.)).xyz);float nl=dot(normal,L);
         #if SURFACE==3
-          outgoingLight+=diffuseColor.rgb*vec3(.34,.085,.05)*smoothstep(-.55,.05,nl)*smoothstep(.62,.0,nl);
+          outgoingLight+=diffuseColor.rgb*vec3(.22,.08,.055)*smoothstep(-.5,.08,nl)*smoothstep(.6,.0,nl);
         #elif SURFACE==5
           outgoingLight+=diffuseColor.rgb*vec3(.9,1.,.35)*max(0.,-nl)*.42*(.4+.6*pow(max(0.,dot(-V,L)),2.));
         #elif SURFACE==2

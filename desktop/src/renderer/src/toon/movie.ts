@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { Actor, type CastMember } from './actor';
+import { Actor, type ActorStyle, type CastMember } from './actor';
 import { Canyon, Lantern } from './canyon';
 import { EngineSet } from './engine';
 import { CENTER, FPS, guessVoice, moment, timeFilm, type EventSpec, type Film, type FilmScene, type PlaceName, type Shot, type ShotName, type Timing, type Voice } from './film';
@@ -20,14 +20,14 @@ export const addPlace = (name: PlaceName, make: PlaceMaker): void => void (MAKER
 
 /** Camera positions around a character at the origin facing +z. */
 const SHOTS: Record<ShotName, Shot> = {
-  wide: { from: [1.5, 1.7, 6.4], to: [1.1, 1.55, 5.6], look: [0, 1.05, 0], fov: 38, follow: true },
-  medium: { from: [0.75, 1.42, 3.7], to: [0.5, 1.38, 3.25], look: [0, 1.1, 0], fov: 36, follow: true },
-  close: { from: [0.42, 1.48, 2.25], to: [0.26, 1.46, 1.95], look: [0, 1.36, 0], fov: 36, follow: true },
-  low: { from: [0.9, 0.4, 3.5], to: [0.5, 0.45, 3.0], look: [0, 1.12, 0], fov: 40, follow: true },
-  side: { from: [3.6, 1.3, 1.6], to: [3.3, 1.3, 1.9], look: [0, 1.02, 0], fov: 36, follow: true },
-  orbit: { from: [2.7, 1.7, 3.0], to: [-1.7, 1.5, 3.6], look: [0, 1.08, 0], fov: 37, follow: true },
-  behind: { from: [1.1, 1.75, -3.6], to: [0.8, 1.65, -3.1], look: [0, 1.2, 2], fov: 40, follow: true },
-  present: { from: [0.75, 1.5, 5.2], to: [0.55, 1.46, 4.7], look: [0.4, 1.08, 0], fov: 38, follow: true, blur: 0.5 },
+  wide: { from: [1.5, 1.7, 6.4], to: [1.1, 1.55, 5.6], look: [0, 1.05, 0], fov: 38, follow: true, blur: 0.35 },
+  medium: { from: [0.75, 1.42, 3.7], to: [0.5, 1.38, 3.25], look: [0, 1.15, 0], fov: 36, follow: true, blur: 0.55 },
+  close: { from: [0.42, 1.5, 2.25], to: [0.26, 1.48, 1.95], look: [0, 1.4, 0], fov: 35, follow: true, blur: 0.85 },
+  low: { from: [0.9, 0.45, 3.5], to: [0.5, 0.5, 3.0], look: [0, 1.18, 0], fov: 40, follow: true, blur: 0.48 },
+  side: { from: [3.6, 1.32, 1.6], to: [3.3, 1.32, 1.9], look: [0, 1.1, 0], fov: 36, follow: true, blur: 0.65 },
+  orbit: { from: [2.7, 1.7, 3.0], to: [-1.7, 1.5, 3.6], look: [0, 1.12, 0], fov: 37, follow: true, blur: 0.5 },
+  behind: { from: [1.1, 1.75, -3.6], to: [0.8, 1.65, -3.1], look: [0, 1.24, 2], fov: 40, follow: true, blur: 0.4 },
+  present: { from: [0.75, 1.5, 5.2], to: [0.55, 1.46, 4.7], look: [0.4, 1.12, 0], fov: 38, follow: true, blur: 0.55 },
 };
 interface Timed {
   at: number;
@@ -98,15 +98,15 @@ export class Movie {
     return { index, t: clamp(time - (this.timings[index]?.start ?? 0), 0, (this.timings[index]?.seconds ?? 0) - 1 / FPS) };
   }
 
-  private actor(member: CastMember, order: number): Actor {
-    const recipe = JSON.stringify(member);
+  private actor(member: CastMember, order: number, style: ActorStyle): Actor {
+    const recipe = JSON.stringify([member, style]);
     const known = this.actors.get(member.id);
     if (known && this.made.get(member.id) === recipe) return known;
     if (known) {
       this.scene.remove(known.root, ...known.extras);
       known.dispose();
     }
-    const actor = new Actor(member, order);
+    const actor = new Actor(member, order, style);
     this.actors.set(member.id, actor);
     this.made.set(member.id, recipe);
     this.scene.add(actor.root, ...actor.extras);
@@ -139,9 +139,11 @@ export class Movie {
       a.root.visible = false;
       for (const extra of a.extras) extra.visible = false;
     }
+    const activeLook = spec.look ?? film.look;
+    const actorStyle: ActorStyle = activeLook === 'cinema' ? 'cinema' : activeLook === 'stickman' ? 'stickman' : 'cartoon';
     spec.cast.forEach((role) => {
       const order = film.cast.findIndex((c) => c.id === role.id);
-      const actor = this.actor(film.cast[order]!, order);
+      const actor = this.actor(film.cast[order]!, order, actorStyle);
       actor.root.visible = true;
       for (const extra of actor.extras) extra.visible = true;
       actor.reset(role.at[0], role.at[1], role.face, role.move, role.mood, (x, z) => place.ground(x, z));
@@ -209,9 +211,9 @@ export class Movie {
     if (!isProp(name)) return;
     // Things that are there from the start do not pop in.
     const time = when <= 0 && (e.by || e.type === 'stand') ? -2 : Math.max(0, when);
-    const size = e.value ?? 1;
     const at = e.place;
     const keeper = e.type === 'prop' ? this.keeper(e) : null;
+    const size = (e.value ?? 1) * (keeper && (this.film.scenes[this.index]!.look ?? this.film.look) !== 'cartoon' ? 0.72 : 1);
     if (keeper) keeper.holding[1] = 'hold';
     const lead = this.film.scenes[this.index]!.cast[0];
     this.props.show(name, time, size, at ?? [PROP_AT[0] + (lead?.at[0] ?? 0), PROP_AT[1], PROP_AT[2] + (lead?.at[1] ?? 0)], keeper ? () => keeper.held() : null, e.type === 'stand', e.type === 'hero');
@@ -355,17 +357,21 @@ export class Movie {
     const timing = this.timings[this.index]!;
     const time = this.ticks * TICK;
     const { width, height } = this.output;
-    const retro = (spec.look ?? this.film.look) === 'retro';
+    const look = spec.look ?? this.film.look;
+    const retro = look === 'retro';
+    const cinema = look === 'cinema';
+    const stick = look === 'stickman';
     this.stage.resize(width, height, retro);
     const light = LIGHTS[spec.light];
-    const night = spec.light === 'night' ? 1 : spec.light === 'dusk' ? 0.55 : 0;
+    const night = spec.light === 'night' ? 1 : spec.light === 'dramatic' ? 0.72 : spec.light === 'dusk' ? 0.55 : 0;
     const lead = this.actors.get(spec.cast[0]?.id ?? '');
     const centre = lead ? lead.position.clone().setY(lead.position.y + 0.8) : this.aim.clone();
     this.stage.camera.userData.height = retro ? 576 : height;
     this.stage.camera.userData.night = night;
     this.stage.light(this.scene, light, centre, this.place!.reach);
-    this.sky.set(light, night, time + this.index * 9, this.stage.camera.position, spec.place === 'studio' || spec.place === 'engine' ? 0 : 1);
-    this.sky.mesh.visible = spec.place !== 'studio' && spec.place !== 'engine';
+    const outdoor = spec.place !== 'studio' && spec.place !== 'engine';
+    this.sky.set(light, night, time + this.index * 9, this.stage.camera.position, outdoor ? 1 : 0);
+    this.sky.mesh.visible = outdoor;
     if (this.place instanceof Canyon) this.place.haze(light.fog);
     this.place!.draw(time, this.stage.camera);
     this.lantern.draw(time, night);
@@ -373,7 +379,12 @@ export class Movie {
     for (const role of spec.cast) this.actors.get(role.id)!.finish();
 
     const focus = lead ? lead.headAt().distanceTo(this.stage.camera.position) : this.aim.distanceTo(this.stage.camera.position);
-    const finish: Finish = { ...PLAIN, retro, focus, focusRange: 0.9 + focus * 0.5, blur: this.shot.blur ?? 0.75, lines: this.shot.lines ?? 0 };
+    const shafts = !outdoor || retro ? 0 : spec.light === 'golden' || spec.light === 'sunset' ? 0.34 : spec.light === 'dusk' ? 0.2 : spec.light === 'day' && cinema ? 0.14 : 0;
+    const focusRange = cinema ? 0.52 + focus * 0.26 : stick ? 0.68 + focus * 0.34 : 0.9 + focus * 0.5;
+    const finish: Finish = {
+      ...PLAIN, retro, focus, focusRange, blur: this.shot.blur ?? (cinema ? 0.82 : 0.75), lines: this.shot.lines ?? 0,
+      shafts, ink: cinema ? 0 : stick ? 0.28 : 1, vignette: cinema ? 0.32 : stick ? 0.26 : 0.24, grain: cinema ? 0.015 : 0.018,
+    };
     this.transition(finish, time, timing.seconds, spec, this.film.scenes[this.index + 1]);
     this.stage.render(this.scene, light, finish, time + this.index * 9);
   }

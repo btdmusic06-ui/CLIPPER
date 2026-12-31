@@ -395,47 +395,57 @@ export class City implements Place {
   }
 }
 
-/** A paper backdrop with a round stage, for explaining things. */
+/** An architectural cinema cyclorama soundstage with soft-box light panels and a layered plinth. */
 export class StudioSet implements Place {
   readonly group = new T.Group();
   readonly wind = [0, 0, -0.35] as const;
-  readonly reach = 4;
-  tint = '#7cc6c0';
-  private readonly paper = toon({ color: '#ffffff', rim: 0, side: T.DoubleSide });
-  private readonly low = toon({ color: '#ffffff', rim: 0.3 });
-  private readonly shapes: T.Mesh[] = [];
+  readonly reach = 5.5;
+  tint = '#344154';
+  private readonly paper = toon({ color: '#ffffff', rim: 0.12, of: 'plaster', rough: 0.86, side: T.DoubleSide });
+  private readonly low = toon({ color: '#ffffff', rim: 0.42, of: 'plaster', rough: 0.62 });
+  private readonly trim = toon({ color: '#d7c4a5', rim: 0.75, of: 'metal', rough: 0.34, metal: 0.55 });
+  private readonly glowBar = toon({ color: '#fff2dc', glow: '#ffd69e', glowPower: 0.9, rim: 0.2, rough: 0.3 });
+  private readonly panels: T.Mesh[] = [];
 
   constructor() {
-    const curve = Array.from({ length: 22 }, (_, i) => {
-      const a = (i / 21) * (Math.PI / 2);
-      return new T.Vector2(6 + Math.sin(a) * 3.4, 3.4 - Math.cos(a) * 3.4);
+    const curve = Array.from({ length: 24 }, (_, i) => {
+      const a = (i / 23) * (Math.PI / 2);
+      return new T.Vector2(6.5 + Math.sin(a) * 3.8, 3.8 - Math.cos(a) * 3.8);
     });
-    mesh(new T.LatheGeometry([new T.Vector2(0.01, 0), ...curve, new T.Vector2(9.4, 16)], 64, Math.PI * 0.36, Math.PI * 1.28), this.paper, this.group).castShadow = false;
+    mesh(new T.LatheGeometry([new T.Vector2(0.01, 0), ...curve, new T.Vector2(10.3, 18)], 64, Math.PI * 0.32, Math.PI * 1.36), this.paper, this.group).castShadow = false;
     const floor = mesh(new T.CircleGeometry(30, 48), this.paper, this.group, [0, -0.004, 0]);
     floor.rotation.x = -Math.PI / 2;
     floor.castShadow = false;
-    ink(mesh(new T.CylinderGeometry(1.75, 1.82, 0.12, 64), this.low, this.group, [0.35, 0.02, -0.1]), 0.0026);
-    // Big soft shapes give the background depth.
-    for (const [x, y, z, r, k] of [[-1.35, 0.62, -3.4, 0.62, 0], [2.0, 1.0, -4.2, 0.95, 1], [-1.7, 3.35, -4.8, 0.55, 2], [1.5, 3.9, -5.2, 0.42, 0], [4.4, 0.5, -3.2, 0.5, 2], [-4.2, 1.3, -4.4, 1.0, 1]] as const) {
-      const g = k === 0 ? new T.SphereGeometry(r, 40, 28) : k === 1 ? new T.TorusGeometry(r, r * 0.32, 20, 56) : new T.CapsuleGeometry(r * 0.5, r * 1.1, 8, 24);
-      const m = ink(mesh(g, this.low, this.group, [x, y, z]), 0.0022);
-      m.rotation.set(0.5 * k, 0.4, 0.5 * k);
-      this.shapes.push(m);
+    // Layered architectural studio stage deck with warm brass/champagne rim accent.
+    mesh(new T.CylinderGeometry(2.15, 2.26, 0.06, 64), this.low, this.group, [0.18, 0.01, -0.1]);
+    mesh(new T.CylinderGeometry(1.78, 1.84, 0.08, 64), this.low, this.group, [0.18, 0.04, -0.1]);
+    const rim = mesh(new T.TorusGeometry(1.81, 0.016, 12, 72), this.trim, this.group, [0.18, 0.082, -0.1]);
+    rim.rotation.x = Math.PI / 2;
+    // Architectural fluted backdrop columns and cinema softbox light strips for rich depth bokeh.
+    for (const [x, z, h, r] of [[-4.8, -5.2, 6.2, 0.56], [-2.55, -5.8, 6.8, 0.42], [2.75, -5.8, 6.8, 0.42], [4.95, -5.1, 6.2, 0.56]] as const) {
+      mesh(new T.CylinderGeometry(r, r * 1.04, h, 24), this.low, this.group, [x, h / 2, z]);
     }
+    // Diffused vertical cinema key-rim light tubes behind the columns.
+    for (const [x, z, y, h] of [[-3.65, -5.55, 2.5, 4.2], [3.85, -5.55, 2.5, 4.2], [0, -6.15, 3.85, 0.14]] as const) {
+      const bar = mesh(h < 0.5 ? box(4.6, 0.14, 0.08) : box(0.14, h, 0.08), this.glowBar, this.group, [x, y, z]);
+      bar.castShadow = false;
+      this.panels.push(bar);
+    }
+    // Subtle architectural horizon plinth bench in far background.
+    mesh(box(9.6, 0.34, 1.1), this.low, this.group, [0, 0.17, -5.6]);
   }
   ground(x: number, z: number): number {
-    return Math.hypot(x - 0.35, z + 0.1) < 1.78 ? 0.08 : 0;
+    return Math.hypot(x - 0.18, z + 0.1) < 1.82 ? 0.08 : Math.hypot(x - 0.18, z + 0.1) < 2.22 ? 0.04 : 0;
   }
   reset(): void {}
   event(): void {}
   step(): void {}
   draw(time: number): void {
     this.paper.color.set(this.tint);
-    this.low.color.set(this.tint).lerp(new T.Color('#ffffff'), 0.26);
-    this.shapes.forEach((m, i) => {
-      m.position.y += (Math.sin(time * 0.7 + i * 2) * 0.12 - (m.userData.bob ?? 0));
-      m.userData.bob = Math.sin(time * 0.7 + i * 2) * 0.12;
-      m.rotation.y = 0.4 + time * mix(0.08, 0.2, hash(i));
+    this.low.color.set(this.tint).lerp(new T.Color('#ffffff'), 0.18);
+    this.panels.forEach((m, i) => {
+      const mat = m.material as T.MeshStandardMaterial;
+      mat.emissiveIntensity = 0.8 + Math.sin(time * 0.9 + i * 1.5) * 0.12;
     });
   }
   dispose(): void {

@@ -14,7 +14,7 @@ import type { LightName } from '../toon/lights';
 import { MOVES, TRAVEL, type MoveName } from '../toon/moves';
 import { narrate, ownVoice, unspoken } from '../toon/narrate';
 import { loadFont } from '../toon/overlay';
-import { newId, planFilm, VOICES } from '../toon/plan';
+import { newId, planFilm, VOICES, type CameraStyle } from '../toon/plan';
 import { Player } from '../toon/player';
 import { PROP_NAMES, type PropName } from '../toon/props';
 import { readFilm } from '../toon/read';
@@ -31,11 +31,12 @@ const BUTTON = `inline-flex items-center justify-center gap-2 rounded-xl border 
 const MAIN = `inline-flex items-center justify-center gap-2 rounded-xl bg-orange-400 px-4 py-2.5 text-sm font-semibold text-black hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`;
 const ICON = `grid h-8 w-8 place-items-center rounded-lg text-zinc-300 hover:bg-white/[0.07] hover:text-white disabled:opacity-35 ${FOCUS}`;
 
-const PLACE_NAMES: Record<PlaceName, string> = { studio: 'Studio', meadow: 'Meadow', city: 'City street', canyon: 'Canyon', engine: 'Engine cutaway' };
-const LIGHT_NAMES: Record<LightName, string> = { day: 'Day', sunset: 'Sunset', dusk: 'Dusk', night: 'Night', studio: 'Studio' };
+const PLACE_NAMES: Record<PlaceName, string> = { studio: 'Studio stage', meadow: 'Meadow', city: 'City street', canyon: 'Canyon', engine: 'Engine cutaway' };
+const LIGHT_NAMES: Record<LightName, string> = { day: 'Day', golden: 'Golden hour', sunset: 'Sunset', dusk: 'Dusk', night: 'Night', dramatic: 'Dramatic cinema', studio: 'Studio' };
 const SHOT_NAMES: Record<ShotName, string> = { wide: 'Wide', medium: 'Medium', close: 'Close-up', low: 'Low angle', side: 'From the side', orbit: 'Circle around', behind: 'From behind', present: 'Beside an object' };
 const CUT_NAMES: Record<Cut, string> = { cut: 'Straight cut', dissolve: 'Dissolve', whip: 'Whip pan', flash: 'Flash', fade: 'Fade', zoom: 'Zoom', iris: 'Circle' };
-const LOOK_NAMES: Record<Look, string> = { cartoon: '3D cartoon', retro: 'Retro console' };
+const LOOK_NAMES: Record<Look, string> = { cinema: 'Cinematic 3D', stickman: 'Pro Stickman', cartoon: 'Stylized 3D', retro: 'Retro console' };
+const CAMERA_NAMES: Record<CameraStyle, string> = { cinematic: 'Cinematic lens', dynamic: 'Dynamic motion', intimate: 'Intimate portrait' };
 const MUSIC_NAMES: Record<Music, string> = { hopeful: 'Hopeful', bright: 'Bright', tense: 'Tense', none: 'No music' };
 const CAPTION_NAMES: Record<Film['captions']['style'], string> = { pop: 'Pop', clean: 'Clean', box: 'Box', none: 'No captions' };
 const MOVE_NAMES: Partial<Record<MoveName, string>> = { stand: 'Stand', talk: 'Talk', wave: 'Wave', point: 'Point', present: 'Present', shrug: 'Shrug', think: 'Think', proud: 'Proud', cheer: 'Cheer', startle: 'Jump back', scared: 'Scared', sad: 'Sad', lookup: 'Look up', reach: 'Reach', sit: 'Sit', slump: 'Slump' };
@@ -134,10 +135,12 @@ function Start({ owner, caps, offline, initialScript = '', initialKind = 'stickm
   const [script, setScript] = useState(initialScript);
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState<'stickman' | 'freestyle'>(initialKind);
-  const [host, setHost] = useState('milo');
+  const [host, setHost] = useState('auto');
   const [place, setPlace] = useState<PlaceName | 'auto'>('auto');
+  const [light, setLight] = useState<LightName | 'auto'>('auto');
+  const [camera, setCamera] = useState<CameraStyle>('cinematic');
   const [aspect, setAspect] = useState<Aspect>('9:16');
-  const [look, setLook] = useState<Look>('cartoon');
+  const [look, setLook] = useState<Look>('cinema');
   const [films, setFilms] = useState<SavedFilm[]>([]);
   const [voiceList, setVoiceList] = useState<StudioVoice[]>([]);
   const [problem, setProblem] = useState('');
@@ -169,9 +172,10 @@ function Start({ owner, caps, offline, initialScript = '', initialKind = 'stickm
   const create = (): void => {
     try {
       const localMap = localCastVoices(voiceList);
+      const narratorId = host === 'auto' ? 'bea' : host;
       const planned = kind === 'freestyle'
-        ? planFreestyle(script, { title, place, aspect, look, voice: localMap?.[host] ?? VOICES[host] })
-        : applyLocalVoices(planFilm(script, { title, host, place, aspect, look }), voiceList);
+        ? planFreestyle(script, { title, place, light, aspect, look, voice: localMap?.[narratorId] ?? VOICES[narratorId] })
+        : applyLocalVoices(planFilm(script, { title, host, place, light, camera, aspect, look }), voiceList);
       onOpen(planned);
     } catch (error) {
       setProblem(plain(error));
@@ -217,7 +221,7 @@ function Start({ owner, caps, offline, initialScript = '', initialKind = 'stickm
       <section className="space-y-4 rounded-2xl border border-white/[0.08] bg-layer-1 p-5">
         <fieldset className="grid gap-3 sm:grid-cols-2">
           <legend className="sr-only">Kind of film</legend>
-          {([['stickman', 'Stickman', 'Characters act out your script, with lip sync.'], ['freestyle', 'Freestyle', 'A narrator over 3D objects and places. Good for lessons and product videos.']] as const).map(([id, name, about]) => (
+          {([['stickman', 'Stickman', 'Cinematic 3D characters or Pro Stickman act out your script with lip sync and camera direction.'], ['freestyle', 'Freestyle', 'A narrator over 3D objects and cinematic environments. Good for lessons and product videos.']] as const).map(([id, name, about]) => (
             <label key={id} className={`cursor-pointer rounded-xl border p-3 focus-within:ring-2 focus-within:ring-orange-400 ${kind === id ? 'border-orange-400 bg-orange-400/10' : 'border-white/10 hover:border-white/25'}`}>
               <input type="radio" name="film-kind" className="sr-only" checked={kind === id} onChange={() => setKind(id)} />
               <span className="block text-sm font-semibold text-white">{name}</span>
@@ -229,12 +233,18 @@ function Start({ owner, caps, offline, initialScript = '', initialKind = 'stickm
           Script
           <textarea value={script} rows={8} maxLength={6000} onChange={(event) => setScript(event.target.value)} placeholder={kind === 'freestyle' ? 'Name the things you want to see, like a solar panel, a phone or the city at night.\nEach one appears as the narrator says it.' : 'Every scene is one or two short sentences.\nTo have people talk, start a line with a name: “Bea: Did you hear that?”'} className={`mt-2 w-full resize-y rounded-xl border border-white/10 bg-layer-2 p-3 text-sm leading-relaxed text-white placeholder:text-zinc-500 focus:border-orange-400 ${FOCUS}`} />
         </label>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="block text-xs text-zinc-400">Title<input className={`${FIELD} mt-1`} value={title} maxLength={60} placeholder="Shown on the first scene" onChange={(event) => setTitle(event.target.value)} /></label>
-          <Choice label={kind === 'freestyle' ? 'Narrator voice' : 'Character'} value={host} options={Object.fromEntries(Object.values(CAST).map((c) => [c.id, c.name]))} onChange={setHost} />
-          <Choice label="Place" value={place} options={{ auto: 'From the script', ...PLACE_NAMES }} onChange={setPlace} />
-          <Choice label="Shape" value={aspect} options={{ '9:16': 'Vertical 9:16', '16:9': 'Wide 16:9' }} onChange={setAspect} />
           <Choice label="Look" value={look} options={LOOK_NAMES} onChange={setLook} />
+          <Choice label={kind === 'freestyle' ? 'Narrator voice' : 'Character'} value={host} options={{ auto: kind === 'freestyle' ? 'Director default' : 'Auto (Director)', ...Object.fromEntries(Object.values(CAST).map((c) => [c.id, c.name])) }} onChange={setHost} />
+          <Choice label="Shape" value={aspect} options={{ '9:16': 'Vertical 9:16', '16:9': 'Wide 16:9' }} onChange={setAspect} />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Choice label="Place" value={place} options={{ auto: 'From the script', ...PLACE_NAMES }} onChange={setPlace} />
+          <Choice label="Lighting" value={light} options={{ auto: 'From the script', ...LIGHT_NAMES }} onChange={setLight} />
+          {kind === 'stickman'
+            ? <Choice label="Camera style" value={camera} options={CAMERA_NAMES} onChange={setCamera} />
+            : <div className="flex items-end pb-1 text-xs text-zinc-400">Director matches lens depth, lighting and pacing to each beat.</div>}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" className={MAIN} disabled={!words || writing} onClick={create}><FilmIcon className="h-4 w-4" /> Create storyboard</button>

@@ -107,6 +107,9 @@ export interface Finish {
   shafts: number;
   zoom: number;
   iris: number;
+  ink?: number;
+  vignette?: number;
+  grain?: number;
 }
 export const PLAIN: Finish = { retro: false, focus: 4, focusRange: 2.2, blur: 0.8, lines: 0, flash: 0, fade: 0, whip: 0, depth: 1, shafts: 0, zoom: 0, iris: 1 };
 
@@ -248,6 +251,7 @@ export class Stage {
   render(scene: T.Scene, light: Light, finish: Finish, time: number, parts = 1): void {
     const { renderer, target, mips, quad, flat, small, last, camera } = this;
     shared.uTime.value = time;
+    shared.uInk.value = finish.retro ? 0 : (finish.ink ?? 1);
     if (parts > 1) camera.setViewOffset(target.width, target.height, ((this.exposed * 0.618) % 1) - 0.5, ((this.exposed * 0.382 + 0.25) % 1) - 0.5, target.width, target.height);
     else if (camera.view) camera.clearViewOffset();
     renderer.setRenderTarget(target);
@@ -308,6 +312,8 @@ export class Stage {
     (u.uLift!.value as T.Vector3).set(...light.lift);
     (u.uGain!.value as T.Vector3).set(...light.gain);
     u.uBloom!.value = light.bloom;
+    u.uVignette!.value = finish.vignette ?? 0.24;
+    u.uGrain!.value = finish.grain ?? 0.018;
     u.uDof!.value = finish.retro ? 0 : finish.blur;
     u.uRetro!.value = finish.retro ? 1 : 0;
     u.uTime!.value = time % 61;

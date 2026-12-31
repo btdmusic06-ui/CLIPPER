@@ -8,7 +8,7 @@ import { isBurst, isProp } from './props';
 const PLACES: readonly PlaceName[] = ['canyon', 'meadow', 'city', 'studio', 'engine'];
 const SHOTS: readonly ShotName[] = ['wide', 'medium', 'close', 'low', 'side', 'orbit', 'behind', 'present'];
 const CUTS: readonly Cut[] = ['cut', 'dissolve', 'whip', 'flash', 'fade', 'zoom', 'iris'];
-const LOOKS: readonly Look[] = ['cartoon', 'retro'];
+const LOOKS: readonly Look[] = ['cinema', 'cartoon', 'stickman', 'retro'];
 const HAIR: ReadonlyArray<CastMember['hair']> = ['swoop', 'bun', 'curly', 'cap', 'none'];
 
 class Bad extends Error {}

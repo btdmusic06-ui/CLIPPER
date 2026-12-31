@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAST } from './cast';
+import { CAST, cinemaMember } from './cast';
 import { act, addPerson, addScene, copyScene, editScene, moveScene, moveTo, propOf, recast, removePerson, removeScene, setProp } from './edit';
 import { heatAt, pistonTop, valveLift } from './engine';
 import { CUP_FILM } from './cup.film';
@@ -391,5 +391,44 @@ describe('dissolves', () => {
     const key = async (f: Film): Promise<string[]> => { const t = timeFilm(f, {}); return Promise.all(t.map((x, i) => sceneKey(f, i, x, 's', t[i - 1]))); };
     const [a, b] = [await key(base), await key(next)];
     expect(b.flatMap((k, i) => (k === a[i] ? [] : [i]))).toEqual([1, 2]);
+  });
+});
+
+describe('cinema director quality', () => {
+  const ARBITRARY = 'Every great idea begins as a quiet spark in the dark.\nStep forward, and watch the horizon turn to gold.';
+  it('plans arbitrary prompts with Cinematic 3D defaults, rich environment, lighting arc, and motion', () => {
+    const film = planFilm(ARBITRARY, { title: 'Quiet Spark' });
+    expect(film.look).toBe('cinema');
+    expect(film.captions.style).toBe('clean');
+    expect(film.cast[0]!.hairColor).not.toBe(CAST.milo!.hairColor);
+    expect(film.scenes[0]!.place).not.toBe('studio');
+    expect(film.scenes[0]!.light).toBe('night');
+    expect(film.scenes.at(-1)!.light).toBe('golden');
+    expect(film.scenes[0]!.title?.until).toBeDefined();
+    expect(typeof film.scenes[0]!.shot).toBe('object');
+    expect(checkStory(film, {}).notes.filter((n) => n.kind === 'wait' || n.kind === 'cuts')).toEqual([]);
+    expect(readFilm(JSON.parse(JSON.stringify(film)))).toEqual(JSON.parse(JSON.stringify(film)));
+  });
+
+  it('supports Pro Stickman and Stylized 3D looks while preserving built-in approved films', () => {
+    for (const look of ['cinema', 'stickman', 'cartoon', 'retro'] as const) {
+      const film = planFilm(ARBITRARY, { look });
+      expect(film.look).toBe(look);
+      expect(() => readFilm(JSON.parse(JSON.stringify(film)))).not.toThrow();
+    }
+    expect(cinemaMember(CAST.milo!).hairColor).not.toBe(CAST.milo!.hairColor);
+    expect(cinemaMember({ ...CAST.milo!, hairColor: '#123456' }).hairColor).toBe('#123456');
+    expect(LANTERN.look).toBe('cartoon');
+    expect(CUP_FILM.look).toBe('cartoon');
+    expect(ENGINE_FILM.look).toBe('cartoon');
+  });
+
+  it('places arbitrary Freestyle sky/rocket prompts in living outdoor worlds with labels and lens depth', () => {
+    const film = planFreestyle('A bright red rocket climbs fast above soft white clouds.\nHigh above the planet, sunlight turns into clean power.', { title: 'Skyward' });
+    expect(film.look).toBe('cinema');
+    expect(film.scenes[0]!.place).toBe('meadow');
+    expect(film.scenes[0]!.labels?.length).toBeGreaterThan(0);
+    expect(typeof film.scenes[0]!.shot === 'object' && (film.scenes[0]!.shot.blur ?? 0) > 0.5).toBe(true);
+    expect(() => readFilm(JSON.parse(JSON.stringify(film)))).not.toThrow();
   });
 });
