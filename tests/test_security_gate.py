@@ -5,6 +5,8 @@ Everything is synthetic and offline: temp databases, fake keys, mocked provider 
 from __future__ import annotations
 
 import logging
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 import threading
 import time
 from contextlib import closing
@@ -196,6 +198,59 @@ def test_a_network_hiccup_does_not_throw_away_a_paid_video(vault, monkeypatch):
     monkeypatch.setattr(cloud_video, '_download_asset', download)
     done = cloud_video.poll_job(vault[0], vault[1], job['id'], 'alice')
     assert done['status'] == 'completed' and done['error'] == '' and done['has_media']
+
+
+@pytest.mark.parametrize('account', [False, True])
+def test_delete_drains_video_download(vault, monkeypatch, account):
+    db, root = vault
+    monkeypatch.setattr(cloud_video, '_request_json', accept([]))
+    job = submit(vault)
+    monkeypatch.setattr(cloud_video, '_request_json', lambda *_: {
+        'status': 'completed', 'video': {'url': 'https://cdn.higgsfield.ai/out.mp4'}})
+    entered, release = threading.Event(), threading.Event()
+
+    def download(_url, dest):
+        entered.set()
+        assert release.wait(5)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(MP4)
+        return len(MP4)
+
+    monkeypatch.setattr(cloud_video, '_download_asset', download)
+    with ThreadPoolExecutor(2) as pool:
+        poll = pool.submit(cloud_video.poll_job, db, root, job['id'], 'alice')
+        assert entered.wait(5)
+        if account:
+            deletion = pool.submit(cloud_video.erase_owner_media, db, root, 'alice')
+        else:
+            deletion = pool.submit(cloud_video.delete_job, db, root, job['id'], 'alice')
+        try:
+            with pytest.raises(TimeoutError):
+                deletion.result(timeout=0.1)
+        finally:
+            release.set()
+        poll.result()
+        deletion.result()
+    assert not (root / '_cloud_video_jobs' / job['id']).exists()
+    assert not cloud_video.list_jobs(db, 'alice')
+
+
+def test_failed_editor_link_rolls_back_project(vault, monkeypatch):
+    db, root = vault
+    monkeypatch.setattr(cloud_video, '_request_json', accept([]))
+    job = submit(vault)
+    video = root / '_cloud_video_jobs' / job['id'] / 'output.mp4'
+    video.parent.mkdir(parents=True)
+    video.write_bytes(MP4)
+    cloud_video._update_job(db, job['id'], 'alice', status='completed', local_video_path=str(video))
+    with closing(sqlite3.connect(db)) as c:
+        c.execute('CREATE TABLE jobs(id TEXT PRIMARY KEY,status TEXT,error TEXT)')
+        c.execute("CREATE TRIGGER fail_link BEFORE UPDATE OF editor_project_id ON native_cloud_video_jobs "
+                  "BEGIN SELECT RAISE(ABORT, 'link failure'); END")
+        with pytest.raises(sqlite3.IntegrityError, match='link failure'):
+            cloud_video.promote_to_editor_project(db, root, job['id'], 'alice')
+        assert not c.execute('SELECT id FROM jobs').fetchall()
+    assert not list(root.glob('*/source.mp4'))
 
 
 def test_polling_gives_up_eventually(vault, monkeypatch):

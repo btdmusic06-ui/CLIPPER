@@ -18,6 +18,7 @@ import { App } from './App';
 export type EditorProps = {
   projectId: string;
   initialClipIndex?: number;
+  onClipChange?: (index: number) => void;
   restoreRevision?: string;
   initialTool?: 'Effects';
   localBrowser?: boolean;
@@ -93,7 +94,10 @@ export default function Workspace(props: EditorProps) {
   return (
     <Guard key={key} fallback={fallback}>
       <Surface pending={pending}>
-        <App {...props} index={index} changeClip={(current) => select({ project: props.projectId, initial: clipIndex, current })}
+        <App {...props} index={index} changeClip={(current) => {
+            select({ project: props.projectId, initial: clipIndex, current });
+            props.onClipChange?.(current);
+          }}
           pending={pending} onOpening={(details) => status(details)} onError={(error, details) => status(details, error)} />
       </Surface>
     </Guard>

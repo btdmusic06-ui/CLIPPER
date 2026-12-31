@@ -126,9 +126,17 @@ class CloudAiByokTests(unittest.TestCase):
         cloud_script.erase_owner(self.db, 'bob')
         self.assertFalse(cloud_video.status(self.db, 'bob')['configured'])
 
+    def test_signed_storage_headers(self):
+        signed = {'content-type': 'image/png', 'x-amz-tagging': 'retention=temporary'}
+        self.assertEqual(cloud_video._upload_headers(signed, 'image/png', 42), {
+            'Content-Type': 'image/png', 'Content-Length': '42', 'x-amz-tagging': 'retention=temporary'})
+        for bad in (None, {'Authorization': 'key'}, {'Content-Length': '1'}, {'x-amz-tagging': 'x\r\ny'}):
+            with self.assertRaises(cloud_video.VideoCloudError):
+                cloud_video._upload_headers(bad, 'image/png', 42)
+
     def test_documented_models_and_cost_estimates(self):
         est_wan = cloud_video.estimate_cost('alibaba/happy-wan/text-to-video', 10, '1080p', '9:16')
-        self.assertAlmostEqual(est_wan['estimated_cost_usd'], 0.50, places=4)
+        self.assertAlmostEqual(est_wan['estimated_cost_usd'], 2.00, places=4)
         self.assertFalse(est_wan['requires_media_upload'])
 
         est_kling = cloud_video.estimate_cost('kling-video/v4.0/text-to-video', 5, '1080p', '16:9')
@@ -167,7 +175,7 @@ class CloudAiByokTests(unittest.TestCase):
                     duration_s=5, resolution='720p', aspect_ratio='9:16',
                     consent=False, max_estimated_cost_usd=1.00,
                 )
-            # Estimated cost exceeds cap ($0.25 > $0.10)
+            # Estimated cost exceeds cap ($0.50 > $0.10)
             with self.assertRaises(ValueError):
                 cloud_video.create_job(
                     self.db, self.root, 'alice',
@@ -304,7 +312,7 @@ class CloudAiByokTests(unittest.TestCase):
                 consent=True, max_estimated_cost_usd=0.50,
             )
             self.assertEqual(created['status'], 'queued')
-            self.assertEqual(created['estimated_cost_usd'], 0.25)
+            self.assertEqual(created['estimated_cost_usd'], 0.50)
             self.assertNotIn(SYNTH_HF_KEY, json.dumps(created))
 
             # Cross-account denial for bob
@@ -436,7 +444,7 @@ class CloudAiByokTests(unittest.TestCase):
 
         with mock.patch.object(cloud_video, '_request_json', side_effect=mock_i2v), \
              mock.patch.object(cloud_video, '_resolve_public_ips', return_value=['203.0.113.10']), \
-             mock.patch.object(cloud_video, '_upload_asset', side_effect=lambda u, ct, d: uploaded.append((u, ct, len(d)))):
+             mock.patch.object(cloud_video, '_upload_asset', side_effect=lambda u, ct, d, headers: uploaded.append((u, ct, len(d)))):
             i2v_job = cloud_video.create_job(
                 self.db, self.root, 'alice',
                 model_id='kling-video/v4.0/image-to-video',

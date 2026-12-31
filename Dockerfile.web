@@ -2,7 +2,9 @@
 FROM node:20-slim AS build
 WORKDIR /repo
 ARG CLIPPER_API_URL=http://backend:8000
-ENV CLIPPER_API_URL=$CLIPPER_API_URL \
+ARG CLIPEX_WEB_STUDIO=
+ENV CLIPEX_WEB_STUDIO=$CLIPEX_WEB_STUDIO \
+    CLIPPER_API_URL=$CLIPPER_API_URL \
     NEXT_TELEMETRY_DISABLED=1
 COPY web/package.json web/package-lock.json* ./web/
 RUN cd web && (npm ci || npm install)
