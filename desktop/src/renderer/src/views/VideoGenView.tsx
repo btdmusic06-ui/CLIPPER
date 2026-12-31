@@ -365,8 +365,8 @@ export function VideoGenView({
             engineTab === 'local' ? 'bg-layer-3 text-white' : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
-          Local AI Video (Free · On-device)
-          <span className="mt-0.5 block font-normal text-[11px] text-zinc-400">Default local LTX-Video GPU engine — no API key required</span>
+          {hostedGpu ? 'Hosted AI Video (Owner PC)' : 'Local AI Video (Free · On-device)'}
+          <span className="mt-0.5 block font-normal text-[11px] text-zinc-400">{hostedGpu ? 'LTX-Video runs on the owner’s hosted GPU — uploads go to that PC' : 'Default local LTX-Video GPU engine — no API key required'}</span>
         </button>
         <button
           type="button"

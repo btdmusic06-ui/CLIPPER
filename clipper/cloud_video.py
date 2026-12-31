@@ -53,8 +53,8 @@ POLL_RETRY_AFTER = 10
 POLL_GIVE_UP = 24 * 3600
 UNCERTAIN = ('Higgsfield did not confirm this request, so it may have been billed. Check your Higgsfield usage '
              'first. To send the same request again, delete this entry.')
-_polling: set[str] = set()
-_polling_lock = threading.Lock()
+_polling: dict[str, str] = {}  # job ID -> owner
+_polling_lock = threading.Condition()
 
 _REQUEST_ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$')
 _JOB_ID = re.compile(r'^[a-f0-9]{32}$')
@@ -86,8 +86,8 @@ HIGGSFIELD_MODELS: dict[str, dict[str, Any]] = {
         'default_aspect_ratio': '9:16',
         'durations': [3, 5, 8, 10, 15],
         'default_duration': 5,
-        'rates_per_sec_usd': {'480p': 0.050, '720p': 0.050, '1080p': 0.050},
-        'pricing_source': 'Published regular Higgsfield API rate ($0.050/s)',
+        'rates_per_sec_usd': {'480p': 0.05, '720p': 0.10, '1080p': 0.20},
+        'pricing_source': 'Published regular Higgsfield API rate ($0.05/s at 480p, $0.10/s at 720p, $0.20/s at 1080p)',
     },
     'alibaba/wan-3.0-prime/text-to-video': {
         'id': 'alibaba/wan-3.0-prime/text-to-video',
@@ -101,8 +101,8 @@ HIGGSFIELD_MODELS: dict[str, dict[str, Any]] = {
         'default_aspect_ratio': '9:16',
         'durations': [3, 5, 8, 10, 15],
         'default_duration': 5,
-        'rates_per_sec_usd': {'480p': 0.075, '720p': 0.075, '1080p': 0.150},
-        'pricing_source': 'Published regular Higgsfield API rate ($0.075/s at 720p, $0.150/s at 1080p)',
+        'rates_per_sec_usd': {'480p': 0.051, '720p': 0.105, '1080p': 0.210},
+        'pricing_source': 'Published regular Higgsfield API rate ($0.051/s at 480p, $0.105/s at 720p, $0.210/s at 1080p)',
     },
     'kling-video/v4.0/text-to-video': {
         'id': 'kling-video/v4.0/text-to-video',
@@ -131,8 +131,8 @@ HIGGSFIELD_MODELS: dict[str, dict[str, Any]] = {
         'default_aspect_ratio': '9:16',
         'durations': [4, 5, 8, 10],
         'default_duration': 5,
-        'rates_per_sec_usd': {'720p': 0.082, '1080p': 0.185},
-        'pricing_source': 'Published regular Higgsfield API rate ($0.082/s at 720p, $0.185/s at 1080p)',
+        'rates_per_sec_usd': {'720p': 0.2647, '1080p': 0.6518},
+        'pricing_source': 'Published regular Higgsfield API rate ($0.2647/s at 720p, $0.6518/s at 1080p)',
     },
     'kling-video/v4.0/image-to-video': {
         'id': 'kling-video/v4.0/image-to-video',
@@ -485,16 +485,34 @@ def _validate_https_asset_url(url: Any) -> tuple[str, str]:
     return host, target_path
 
 
-def _upload_asset(url: str, content_type: str, data: bytes) -> None:
+def _upload_headers(raw: Any, content_type: str, size: int) -> dict[str, str]:
+    headers = {'Content-Type': content_type, 'Content-Length': str(size)}
+    invalid = 'Unsupported or invalid Higgsfield upload headers.'
+    if not isinstance(raw, dict):
+        raise VideoCloudError(invalid)
+    seen = set()
+    for name, value in raw.items():
+        if not isinstance(name, str) or not isinstance(value, str) or not re.fullmatch(r'[!-~][ -~]{0,8191}', value):
+            raise VideoCloudError(invalid)
+        field = name.lower()
+        if field in seen:
+            raise VideoCloudError(invalid)
+        seen.add(field)
+        if field == 'x-amz-tagging':
+            headers[field] = value
+        elif field not in ('content-type', 'content-length') or headers[field.title()] != value:
+            raise VideoCloudError(invalid)
+    return headers
+
+
+def _upload_asset(url: str, content_type: str, data: bytes, upload_headers: Any) -> None:
     """Upload customer reference image to a validated presigned HTTPS URL without API auth headers."""
     host, target_path = _validate_https_asset_url(url)
+    headers = _upload_headers(upload_headers, content_type, len(data))
     conn = http.client.HTTPSConnection(host, 443, timeout=30, context=ssl.create_default_context())
     conn.set_debuglevel(0)
     try:
-        conn.request('PUT', target_path, body=data, headers={
-            'Content-Type': content_type,
-            'Content-Length': str(len(data)),
-        })
+        conn.request('PUT', target_path, body=data, headers=headers)
         response = conn.getresponse()
         if response.status not in (200, 201, 204):
             raise VideoCloudError('Could not upload the reference image to Higgsfield storage.')
@@ -720,7 +738,7 @@ def create_job(
             if not isinstance(upload_url, str) or not isinstance(public_url, str):
                 raise VideoCloudError('Higgsfield did not return a valid image upload destination.')
             _validate_https_asset_url(public_url)
-            _upload_asset(upload_url, content_type, reference_image)
+            _upload_asset(upload_url, content_type, reference_image, up_reply.get('upload_headers', {}))
             payload['image_url'] = public_url
     except Exception:
         _forget_reservation(db_path, job_id, owner)  # the paid request was never sent
@@ -772,12 +790,13 @@ def poll_job(db_path: Path | str, root: Path | str, job_id: str, owner: str) -> 
     with _polling_lock:
         if job_id in _polling:  # an earlier poll is still downloading this video
             return _serialize_job(row)
-        _polling.add(job_id)
+        _polling[job_id] = owner
     try:
         return _poll_job(db_path, root, job_id, owner)
     finally:
         with _polling_lock:
-            _polling.discard(job_id)
+            del _polling[job_id]
+            _polling_lock.notify_all()
 
 
 def _poll_job(db_path: Path | str, root: Path | str, job_id: str, owner: str) -> dict[str, Any]:
@@ -854,17 +873,22 @@ def resolve_job_media(db_path: Path | str, root: Path | str, job_id: str, owner:
 
 
 def delete_job(db_path: Path | str, root: Path | str, job_id: str, owner: str) -> dict[str, Any]:
-    _refuse_while_submitting(_get_row(db_path, job_id, owner))
-    with closing(_connect(db_path)) as c, c:
-        c.execute('DELETE FROM native_cloud_video_jobs WHERE id=? AND owner=?', (job_id, owner))
+    with _polling_lock:
+        _polling_lock.wait_for(lambda: job_id not in _polling)
+        _refuse_while_submitting(_get_row(db_path, job_id, owner))
+        with closing(_connect(db_path)) as c, c:
+            c.execute('DELETE FROM native_cloud_video_jobs WHERE id=? AND owner=?', (job_id, owner))
     shutil.rmtree(_job_dir(root, job_id), ignore_errors=True)
     return {'deleted': True, 'id': job_id}
 
 
 def erase_owner_media(db_path: Path | str, root: Path | str, owner: str) -> None:
-    """Delete the generated files of a closing account; cloud_script.erase_owner drops the rows."""
-    with closing(_connect(db_path)) as c:
-        ids = [row[0] for row in c.execute('SELECT id FROM native_cloud_video_jobs WHERE owner=?', (owner,))]
+    """Drain downloads and retire their rows before another poll can start."""
+    with _polling_lock:
+        _polling_lock.wait_for(lambda: owner not in _polling.values())
+        with closing(_connect(db_path)) as c, c:
+            ids = [row[0] for row in c.execute('SELECT id FROM native_cloud_video_jobs WHERE owner=?', (owner,))]
+            c.execute('DELETE FROM native_cloud_video_jobs WHERE owner=?', (owner,))
     for job_id in ids:
         shutil.rmtree(_job_dir(root, job_id), ignore_errors=True)
 
@@ -943,7 +967,12 @@ def promote_to_editor_project(db_path: Path | str, root: Path | str, job_id: str
                 'INSERT INTO jobs(id,status,error,owner,team_id) VALUES(?,?,NULL,?,NULL)',
                 (project_id, 'complete', owner),
             )
-        _update_job(db_path, job_id, owner, editor_project_id=project_id)
+            linked = c.execute(
+                'UPDATE native_cloud_video_jobs SET editor_project_id=?, updated_at=? WHERE id=? AND owner=?',
+                (project_id, int(time.time()), job_id, owner),
+            )
+            if not linked.rowcount:
+                raise KeyError('Job not found')
     except Exception:
         shutil.rmtree(pdir, ignore_errors=True)
         raise

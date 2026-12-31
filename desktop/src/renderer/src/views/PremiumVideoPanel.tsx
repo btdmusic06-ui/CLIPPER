@@ -54,15 +54,21 @@ export function PremiumVideoPanel({
   const [cancelingId, setCancelingId] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [refreshRequired, setRefreshRequired] = useState(false);
+  const loadVersion = useRef(0);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadAll = useCallback(async () => {
+    const version = ++loadVersion.current;
     if (!nativeCloud || offline) {
       setLoading(false);
       return;
     }
     try {
       const [cloudStatus, list] = await Promise.all([services.status(), services.listVideoJobs()]);
+      if (version !== loadVersion.current) return;
+      setRefreshRequired(false);
+      setError('');
       setStatus(cloudStatus);
       setJobs(list.jobs || []);
       const models = cloudStatus.video?.models || [];
@@ -76,6 +82,7 @@ export function PremiumVideoPanel({
         setCostCap(Math.max(0.5, Math.ceil(est * 2) / 2).toFixed(2));
       }
     } catch {
+      if (version !== loadVersion.current) return;
       setError('Could not load Premium Video settings. Check the local Windows engine.');
     } finally {
       setLoading(false);
@@ -168,34 +175,32 @@ export function PremiumVideoPanel({
     );
   }
 
-  if (!videoStatus?.configured) {
-    return (
-      <section className="rounded-2xl border border-white/10 bg-layer-1 p-6 space-y-4">
-        <div className="flex items-start gap-3">
-          <KeyRound className="h-5 w-5 text-orange-400 shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <h3 className="text-base font-semibold text-white">Connect your own Higgsfield API key</h3>
-            <p className="text-sm text-zinc-400">
-              Premium Video runs strictly on your own Higgsfield developer API key and prepaid API balance (<code>api.higgsfield.ai</code>). CLIPEX never uses an owner key or triggers paid rendering automatically.
-            </p>
-          </div>
+  const setup = videoStatus?.configured === false ? (
+    <section className="lg:col-span-6 rounded-2xl border border-white/10 bg-layer-1 p-6 space-y-4">
+      <div className="flex items-start gap-3">
+        <KeyRound className="h-5 w-5 text-orange-400 shrink-0 mt-0.5" />
+        <div className="space-y-1">
+          <h3 className="text-base font-semibold text-white">Connect your own Higgsfield API key</h3>
+          <p className="text-sm text-zinc-400">
+            Premium Video runs strictly on your own Higgsfield developer API key and prepaid API balance (<code>api.higgsfield.ai</code>). CLIPEX never uses an owner key or triggers paid rendering automatically.
+          </p>
         </div>
-        {onOpenAiSettings ? (
-          <button
-            type="button"
-            onClick={onOpenAiSettings}
-            className="inline-flex items-center gap-2 rounded-xl bg-orange-400 px-4 py-2 text-sm font-semibold text-black hover:brightness-110"
-          >
-            <KeyRound className="h-4 w-4" /> Open AI Connections (Add Higgsfield Key)
-          </button>
-        ) : null}
-      </section>
-    );
-  }
+      </div>
+      {onOpenAiSettings ? (
+        <button
+          type="button"
+          onClick={onOpenAiSettings}
+          className="inline-flex items-center gap-2 rounded-xl bg-orange-400 px-4 py-2 text-sm font-semibold text-black hover:brightness-110"
+        >
+          <KeyRound className="h-4 w-4" /> Open AI Connections (Add Higgsfield Key)
+        </button>
+      ) : null}
+    </section>
+  ) : null;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!status || !activeModel || submitting) return;
+    if (!status || !activeModel || submitting || refreshRequired || offline) return;
     setError('');
     if (prompt.trim().length < 4) {
       setError('Enter a video prompt (at least 4 characters).');
@@ -220,6 +225,7 @@ export function PremiumVideoPanel({
       }
     }
 
+    ++loadVersion.current;
     setSubmitting(true);
     try {
       const created = await services.createVideoJob({
@@ -235,13 +241,15 @@ export function PremiumVideoPanel({
         reference_image: activeModel.requires_media_upload ? refImage : null,
       });
       setJobs((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
-      // Require fresh explicit confirmation for any subsequent request.
-      setConsentChecked(false);
-      setMediaConsentChecked(false);
       onNotify(`Submitted ${activeModel.label} to Higgsfield (${created.status}).`, 'success');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Higgsfield request failed. No automatic retry was sent.');
+      setRefreshRequired(true);
+      await loadAll();
+      const reason = err instanceof Error ? err.message : 'No confirmation received.';
+      setError(reason + ' Check the job history before confirming another paid request.');
     } finally {
+      setConsentChecked(false);
+      setMediaConsentChecked(false);
       setSubmitting(false);
     }
   }
@@ -286,7 +294,19 @@ export function PremiumVideoPanel({
 
   return (
     <div className="grid gap-6 lg:grid-cols-12">
-      <form
+      {error ? (
+        <p role="alert" className="lg:col-span-12 flex items-start gap-2 rounded-xl border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-xs text-rose-200">
+          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+          <span>{error}</span>
+        </p>
+      ) : null}
+
+      {refreshRequired && !submitting ? (
+        <p role="alert" className="lg:col-span-12 text-sm text-amber-300">
+          The request may have been accepted. Refresh jobs successfully before trying again.
+        </p>
+      ) : null}
+      {videoStatus?.configured ? <form
         onSubmit={(e) => void handleSubmit(e)}
         className="lg:col-span-6 space-y-4 rounded-2xl border border-white/[0.08] bg-layer-1 p-6"
       >
@@ -476,17 +496,10 @@ export function PremiumVideoPanel({
           </div>
         ) : null}
 
-        {error ? (
-          <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-xs text-rose-200">
-            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-            <span>{error}</span>
-          </p>
-        ) : null}
-
         <button
           type="submit"
           disabled={
-            submitting ||
+            submitting || refreshRequired || offline ||
             !activeModel ||
             !consentChecked ||
             !capCoversEstimate ||
@@ -503,7 +516,7 @@ export function PremiumVideoPanel({
           <ShieldCheck className="h-4 w-4 shrink-0 text-orange-300" />
           No automatic retries or background generation. Your API key stays encrypted in the local Windows vault and is never logged or exposed to the renderer.
         </p>
-      </form>
+      </form> : setup}
 
       {/* Right: Jobs & Editor Handoff */}
       <section className="lg:col-span-6 space-y-4 rounded-2xl border border-white/[0.08] bg-layer-1 p-6">
@@ -511,6 +524,7 @@ export function PremiumVideoPanel({
           <h3 className="text-base font-semibold text-white">Premium Video Jobs</h3>
           <button
             type="button"
+            disabled={offline || submitting}
             onClick={() => void loadAll()}
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-layer-2 px-2.5 py-1.5 text-xs text-zinc-200 hover:border-white/25"
           >

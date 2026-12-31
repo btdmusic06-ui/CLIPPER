@@ -24,7 +24,10 @@ function sameSite(req: Request): boolean {
 /** The HTTP status to refuse with, or null when the request may go on. */
 export function refuseTranslate(req: Request, now = Date.now()): 403 | 429 | null {
   if (!sameSite(req)) return 403;
-  const client = req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for')?.split(',').pop()?.trim() || 'web';
+  // Direct self-hosted requests share a window; only Vercel supplies trusted IP headers.
+  const client = process.env.VERCEL === '1'
+    ? req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for')?.split(',').pop()?.trim() || 'web'
+    : 'web';
   const seen = clients.get(client);
   if (seen && now - seen.start < TRANSLATE_WINDOW_MS) {
     if (seen.count >= TRANSLATE_MAX_REQUESTS) return 429;

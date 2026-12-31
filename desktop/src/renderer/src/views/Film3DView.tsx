@@ -188,7 +188,9 @@ function Start({ owner, caps, offline, nativeCloud = false, initialScript = '', 
     () => (cloudStatus?.providers || []).filter((p) => p.configured),
     [cloudStatus],
   );
-  const canWrite = (caps?.features?.script_writer === true || savedDirectors.length > 0) && !offline;
+  const localWriter = caps?.features?.script_writer === true;
+  const showWriters = !offline && (localWriter || savedDirectors.length > 0);
+  const canWrite = !offline && (directorChoice === 'local' ? localWriter : savedDirectors.some((p) => p.id === directorChoice));
   const words = wordsOf(script).length;
 
   const create = (): void => {
@@ -204,6 +206,7 @@ function Start({ owner, caps, offline, nativeCloud = false, initialScript = '', 
     }
   };
   const write = async (): Promise<void> => {
+    if (!canWrite) return;
     const cloudProvider = directorChoice === 'local' ? null : savedDirectors.find((p) => p.id === directorChoice) || null;
     if (directorChoice !== 'local' && !cloudProvider) {
       setProblem('Save an AI Director key in AI settings first, or choose the free local writer.');
@@ -293,7 +296,7 @@ function Start({ owner, caps, offline, nativeCloud = false, initialScript = '', 
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" className={MAIN} disabled={!words || writing} onClick={create}><FilmIcon className="h-4 w-4" /> Create storyboard</button>
-          {canWrite ? (
+          {showWriters ? (
             <>
               {nativeCloud && savedDirectors.length ? (
                 <select
@@ -303,7 +306,7 @@ function Start({ owner, caps, offline, nativeCloud = false, initialScript = '', 
                   onChange={(event) => setDirectorChoice(event.target.value as 'local' | CloudProviderId)}
                   className={`rounded-xl border border-white/10 bg-layer-2 px-3 py-2 text-xs text-zinc-100 ${FOCUS}`}
                 >
-                  <option value="local">Local writer (Free default)</option>
+                  <option value="local">Local writer ({localWriter ? 'Free default' : 'Unavailable'})</option>
                   {savedDirectors.map((p) => (
                     <option key={p.id} value={p.id}>
                       AI Director: {p.label} ({p.model})
@@ -311,7 +314,7 @@ function Start({ owner, caps, offline, nativeCloud = false, initialScript = '', 
                   ))}
                 </select>
               ) : null}
-              <button type="button" className={BUTTON} disabled={!words || writing} onClick={() => void write()}>{writing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {writing ? 'Writing…' : directorChoice === 'local' ? 'Write a script from this idea' : 'Plan script with AI Director'}</button>
+              <button type="button" className={BUTTON} disabled={!canWrite || !words || writing} onClick={() => void write()}>{writing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {writing ? 'Writing…' : directorChoice === 'local' ? 'Write a script from this idea' : 'Plan script with AI Director'}</button>
             </>
           ) : null}
           {nativeCloud && onOpenAiSettings ? <button type="button" className={BUTTON} onClick={onOpenAiSettings}>AI Connections</button> : null}

@@ -26,6 +26,7 @@ services:
       context: .
       dockerfile: Dockerfile.web
       args:
+        CLIPEX_WEB_STUDIO: "${CLIPEX_WEB_STUDIO:-}"
         CLIPPER_API_URL: http://backend:8000
     ports:
       - "3000:3000"

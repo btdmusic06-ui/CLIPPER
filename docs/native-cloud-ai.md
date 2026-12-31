@@ -31,10 +31,16 @@ Local Three.js 3D film creation (`Film3DView`), local Ollama / rule-based clip s
 ### 3. Premium Video (Higgsfield API — BYOK)
 * **Official API reference:** [docs.higgsfield.ai](https://docs.higgsfield.ai) (`https://api.higgsfield.ai`), server-side developer key auth `Authorization: Key <KEY_ID>:<KEY_SECRET>` billed to the customer's own prepaid Higgsfield API USD balance (separate from consumer web subscriptions).
 * **Documented model allowlist & published regular cost estimates:**
-  * `alibaba/happy-wan/text-to-video` — 480p/720p/1080p, 3–15s (~$0.050/s regular estimate)
-  * `alibaba/wan-3.0-prime/text-to-video` — 480p/720p/1080p, 3–15s (~$0.075/s at 720p, ~$0.150/s at 1080p)
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:924c6e6974f03f4322a901b41be7da708553a971db20b2e61d8cf3d9a0f0cd68 -->
+
+  * `alibaba/happy-wan/text-to-video` — 480p/720p/1080p, 3–15s ($0.05/s at 480p, $0.10/s at 720p, $0.20/s at 1080p)
+  * `alibaba/wan-3.0-prime/text-to-video` — 480p/720p/1080p, 3–15s ($0.051/s at 480p, $0.105/s at 720p, $0.210/s at 1080p)
   * `kling-video/v4.0/text-to-video` — 720p/1080p, 3/5/10s (~$0.1257/s at 720p, ~$0.1879/s at 1080p)
-  * `bytedance/seedance-2.5/text-to-video` — 720p/1080p, 4/5/8/10s (~$0.082/s at 720p, ~$0.185/s at 1080p)
+  * `bytedance/seedance-2.5/text-to-video` — 720p/1080p, 4/5/8/10s ($0.2647/s at 720p, $0.6518/s at 1080p)
+
+<!-- /coderabbit-ai-generated:v1 -->
   * `kling-video/v4.0/image-to-video` — 720p/1080p, 3/5/10s (~$0.1257/s at 720p, ~$0.1879/s at 1080p, requires explicit local media upload consent)
 * **Security & Billing Safeguards:**
   * Isolated Windows DPAPI entropy domain (`CLIPEX cloud video key v1`) per account.

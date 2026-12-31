@@ -56,12 +56,34 @@ export function EditHubView({
     setName(file.name);
     setPhase('uploading');
     try {
+      const video = document.createElement('video');
+      const url = URL.createObjectURL(file);
+      try {
+        await new Promise<void>((resolve, reject) => {
+          video.preload = 'metadata';
+          video.onloadedmetadata = () => resolve();
+          video.onerror = () => reject(new Error('Could not read this video’s duration. Choose another file.'));
+          video.src = url;
+        });
+        if (!Number.isFinite(video.duration) || video.duration <= 0 || video.duration > 120) {
+          throw new Error('Choose a video up to 120 seconds long, or use Clip a long video.');
+        }
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      if (!alive.current) return;
+      let limited = false;
       const { id } = await api.importForEditing(file, titleFromFile(file.name));
       onImported();
       if (!alive.current) return onNotify(`${file.name} is being prepared. Find it in My Projects.`, 'info');
       setPhase('preparing');
-      if (await waitUntilEditable(id, { getProject: api.getProject, isAlive: () => alive.current })) {
+      if (await waitUntilEditable(id, { getProject: async (projectId) => {
+        const project = await api.getProject(projectId);
+        limited = Boolean(project.meta?.manual_import?.limited);
+        return project;
+      }, isAlive: () => alive.current })) {
         onImported();
+        if (limited && !window.confirm('Only the first 120 seconds are editable. The full original is saved. Open the shortened timeline?')) return;
         onOpenEditor(id, 1);
       }
     } catch (reason) {
@@ -110,7 +132,7 @@ export function EditHubView({
                 : offline
                   ? 'Reconnect the local engine to import a video.'
                   : canImport
-                    ? 'Drop a file here or choose one. It opens uncut, with no automatic clipping or captions.'
+                    ? 'Drop or choose a video up to 120 seconds long. No automatic clipping or captions.'
                     : 'Straight-to-timeline import is not available on this engine. Import from Home instead, then open the result here.'}
           </p>
           {error ? <p role="alert" className="mt-2 text-sm text-rose-200">{error}</p> : null}

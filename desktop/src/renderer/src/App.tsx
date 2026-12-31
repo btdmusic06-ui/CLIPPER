@@ -265,8 +265,6 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
   const setLeaveGuard = useCallback((guard: LeaveGuard | null) => { leaveGuard.current = guard; }, []);
   const lastAiVideoMode = useRef<Pick<AiVideoMode, 'view' | 'filmKind'>>({ view: 'faceless' });
   const [lastProjectId, setLastProjectId] = useState<string>('');
-  const [openMotionProjectId, setOpenMotionProjectId] = useState<string>('');
-  const [openMotionClipIndex, setOpenMotionClipIndex] = useState<number>(0);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -589,8 +587,6 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
     setProjects([]);
     setPlans([]);
     setLastProjectId('');
-    setOpenMotionProjectId('');
-    setOpenMotionClipIndex(0);
     // The next account must not be able to go Back into this one's projects.
     setNav(startHistory());
   }
@@ -626,7 +622,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
       view: safeView,
       ...(nextProducerTab ? { producerTab: nextProducerTab } : {}),
       ...(filmKind ? { filmKind } : {}),
-      ...(nextView !== 'editor' && nextView !== 'results' ? { projectId: null, clipIndex: 1 } : {}),
+      ...(nextView === 'openmotion' ? { projectId: lastProjectId || null, clipIndex: 0 } : nextView !== 'editor' && nextView !== 'results' ? { projectId: null, clipIndex: 1 } : {}),
     });
   }
 
@@ -1130,11 +1126,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
               account={account}
               onBack={() => (before?.view === 'projects' ? stepNav(-1) : navigate('projects'))}
               onEditClip={(idx) => openProjectEditor(activeProjectId, idx)}
-              onOpenMotion={(pid, clipIdx) => {
-                setOpenMotionProjectId(pid);
-                setOpenMotionClipIndex(clipIdx);
-                navigate('openmotion');
-              }}
+              onOpenMotion={(projectId, clipIndex) => openPlace({ view: 'openmotion', projectId, clipIndex })}
               onOpenTool={(tab) => navigate('producer', tab)}
               onRefreshPlans={refreshWorkspace}
               onOpenSocials={() => navigate('socials')}
@@ -1146,6 +1138,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
             <Editor
               projectId={activeProjectId}
               initialClipIndex={editorClipIndex}
+              onClipChange={(clipIndex) => setNav((current) => replacePlace(current, { clipIndex, restoreId: undefined, initialTool: undefined }))}
               restoreRevision={editorRestoreId}
               initialTool={editorInitialTool}
               caps={caps}
@@ -1288,8 +1281,8 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
               key={account?.email || 'signed-out'}
               projects={projects}
               offline={offline}
-              initialProjectId={openMotionProjectId || lastProjectId}
-              initialClipIndex={openMotionClipIndex}
+              initialProjectId={activeProjectId || ''}
+              initialClipIndex={editorClipIndex}
               onNotify={notify}
             />
           ) : null}
