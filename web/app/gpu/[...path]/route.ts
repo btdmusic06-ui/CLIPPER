@@ -94,13 +94,14 @@ const allowed = [
   /^POST \/api\/openmotion\/(analyze-reference|jobs(\/[a-f0-9]{32}\/cancel)?)$/,
   /^GET \/projects\/[a-f0-9]{32}(\/(clips|transcript|revisions|poster|clips\/1\/download))?$/,
   /^GET \/api\/(voice-studio\/voices|cutout\/status)$/,
-  /^POST \/api\/(voice-studio\/speak|cutout)$/,
+  /^POST \/api\/(voice-studio\/(speak|narrate)|cutout)$/,
 ];
 // Signed-in requests to these paths may carry more than the default 4 KB body.
 const bodyLimits: Record<string, number> = {
   '/api/video-gen/jobs': 4200000,
   '/api/cutout': 4200000,
   '/api/voice-studio/speak': 64000,
+  '/api/voice-studio/narrate': 64000,
 };
 
 function redirect(path: string | URL, base: string) {

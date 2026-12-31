@@ -29,7 +29,7 @@ ROUTES = re.compile(
     r'|GET /api/openmotion/(?:status|styles|jobs(?:/[a-f0-9]{32}(?:/(?:media|package))?)?)'
     r'|POST /api/openmotion/(?:analyze-reference|jobs(?:/[a-f0-9]{32}/cancel)?)'
     r'|GET /api/(?:voice-studio/voices|cutout/status)'
-    r'|POST /api/(?:voice-studio/speak|cutout)'
+    r'|POST /api/(?:voice-studio/(?:speak|narrate)|cutout)'
     r'|GET /projects/[a-f0-9]{32}(?:/(?:clips|transcript|revisions|poster|clips/1/download))?'
     r'|POST /mcp'
     r'|GET /api/generator/(?:presets|jobs/[a-f0-9]{32}(?:/frames/[0-3])?)'
@@ -88,6 +88,7 @@ def error(code, message):
 
 
 # Voice Studio and background removal: each approved account gets this many requests per window.
+VOICE_ROUTES = {'/api/voice-studio/speak', '/api/voice-studio/narrate'}
 TOOL_LIMITS = {'/api/voice-studio/speak': (30, 600.0), '/api/cutout': (60, 600.0)}
 
 
@@ -180,9 +181,11 @@ async def dispatch(app, path: Path, msg: dict):
         return httpx.Response(200, json=[])
     if route == '/api/capabilities':
         return httpx.Response(200, json={'features': {'ai_video_gen': True, **quick_tools()}})
-    if route in TOOL_LIMITS:
-        limit, window = TOOL_LIMITS[route]
-        ok, _ = auth.auth_rate_limiter.check('gpu-tool:' + uid + ':' + route, limit=limit, window=window)
+    # Both speech endpoints share the existing per-account voice budget.
+    tool = '/api/voice-studio/speak' if route in VOICE_ROUTES else route
+    if tool in TOOL_LIMITS:
+        limit, window = TOOL_LIMITS[tool]
+        ok, _ = auth.auth_rate_limiter.check('gpu-tool:' + uid + ':' + tool, limit=limit, window=window)
         if not ok:
             return error(429, 'Please wait a few minutes before trying again.')
     if route.startswith('/projects/') and route.split('/')[2] not in generated_projects(path, uid):
@@ -194,7 +197,7 @@ async def dispatch(app, path: Path, msg: dict):
         route += '?variant=' + variant
 
     headers = {'cookie': 'clipper_session=' + token}
-    if raw and route == '/api/voice-studio/speak':
+    if raw and route in VOICE_ROUTES:
         if len(raw) > 64_000 or not re.fullmatch(r'application/json(?:; *charset=utf-8)?', msg['type'], re.I):
             return error(415, 'Send the voiceover request as JSON.')
         headers['content-type'] = 'application/json'

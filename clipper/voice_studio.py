@@ -312,6 +312,20 @@ def _resolve_local_fallback(voice: str) -> str | None:
     return str(locals_[0]['id'])
 
 
+def _synthesis_voice(voice: str) -> str:
+    if is_local_voice(voice):
+        return voice
+    allow_remote = remote_allowed()
+    if allow_remote and edge_available():
+        return voice
+    fallback = _resolve_local_fallback(voice)
+    if fallback:
+        return fallback
+    if not allow_remote:
+        raise RuntimeError('Remote AI is disabled. Install a local voice to use Voice Studio.')
+    raise RuntimeError('Voice Studio needs an installed local voice or the edge-tts package in the video engine.')
+
+
 def _synthesize_local_wav(text: str, voice: str, out_wav: Path) -> tuple[list[dict[str, Any]], float]:
     if _KOKORO_VOICE_ID.match(voice):
         from . import faceless_kokoro
@@ -376,11 +390,7 @@ def _speak_chunk(text: str, voice: str, rate: int, pitch: int, out_mp3: Path) ->
 def synthesize(text: str, voice: str, *, rate: int = 0, pitch: int = 0) -> bytes:
     """Speech for `text` as MP3 bytes."""
     cleaned = validate_request(text, voice, rate, pitch)
-    target = voice
-    if not is_local_voice(target) and (not remote_allowed() or not edge_available()):
-        fallback = _resolve_local_fallback(target)
-        if fallback:
-            target = fallback
+    target = _synthesis_voice(voice)
     if is_local_voice(target):
         with tempfile.TemporaryDirectory(prefix='clipex-voice-') as tmp:
             root = Path(tmp)
@@ -388,8 +398,6 @@ def synthesize(text: str, voice: str, *, rate: int = 0, pitch: int = 0) -> bytes
             mp3_path = root / 'speech.mp3'
             _synthesize_local_wav(cleaned, target, wav_path)
             return _wav_to_mp3(wav_path, mp3_path)
-    if not edge_available():
-        raise RuntimeError('Voice Studio needs an installed local voice or the edge-tts package in the video engine.')
     chunks = _chunk_tts_text(cleaned, max_chars=420)
     with tempfile.TemporaryDirectory(prefix='clipex-voice-') as tmp:
         root = Path(tmp)
@@ -474,15 +482,9 @@ def narrate(lines: list[str], voice: str, *, rate: int = 0, pitch: int = 0) -> l
     cleaned = [validate_request(line, voice, rate, pitch) for line in lines]
     if sum(map(len, cleaned)) > MAX_TEXT:
         raise ValueError(f'Keep the whole script under {MAX_TEXT} characters.')
-    target = voice
-    if not is_local_voice(target) and (not remote_allowed() or not edge_available()):
-        fallback = _resolve_local_fallback(target)
-        if fallback:
-            target = fallback
+    target = _synthesis_voice(voice)
     if is_local_voice(target):
         return _narrate_local(cleaned, target)
-    if not edge_available():
-        raise RuntimeError('Voice Studio needs an installed local voice or the edge-tts package in the video engine.')
 
     async def _run() -> list[dict[str, Any]]:
         gate = asyncio.Semaphore(_NARRATION_AT_ONCE)

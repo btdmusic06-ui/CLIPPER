@@ -15,8 +15,8 @@ def local(tmp_path, monkeypatch):
     user = {'email': 'gpu@example.invalid', 'password': 'Temporary test only 123'}
     accounts.register(path, **user)
 
-    def send(route, token='', method='GET', body=b''):
-        msg = dict(method=method, path=route, token=token, ip='test', range='', type='application/json',
+    def send(route, token='', method='GET', body=b'', content_type='application/json'):
+        msg = dict(method=method, path=route, token=token, ip='test', range='', type=content_type,
                    body=base64.b64encode(body).decode())
         return asyncio.run(gpu_bridge.dispatch(api.app, path, msg))
 
@@ -54,6 +54,33 @@ def test_bridge_denies_other_local_services_and_ends_session(local):
     assert send('/projects/' + 'a' * 32, token).status_code == 404
     assert send('/auth/logout', token, 'POST').is_success
     assert send('/api/video-gen/jobs', token).status_code == 401
+
+
+def test_narration_requires_approval_and_bounded_json_and_shares_voice_limit(local, monkeypatch):
+    path, email, send, login = local
+    route = '/api/voice-studio/narrate'
+    body = json.dumps({'lines': ['Hello'], 'voice': 'en-US-AvaMultilingualNeural'}).encode()
+    assert send(route, method='POST', body=body).status_code == 401
+    gpu_bridge.manage(path, 'approve', email)
+    token = login().extensions['login']
+    assert send(route, token, 'POST', body, 'text/plain').status_code == 415
+    assert send(route, token, 'POST', b' ' * 64_001).status_code == 415
+
+    calls = []
+
+    def narrate(lines, voice, **kwargs):
+        calls.append(lines)
+        return [{'audio': 'QQ==', 'words': []}]
+
+    monkeypatch.setattr(api.voice_studio, 'narrate', narrate)
+    monkeypatch.setattr(api.voice_studio, 'synthesize', lambda *_args, **_kwargs: b'mp3')
+    response = send(route, token, 'POST', body)
+    assert response.status_code == 200
+    assert response.json() == {'lines': [{'audio': 'QQ==', 'words': []}]}
+    monkeypatch.setitem(gpu_bridge.TOOL_LIMITS, '/api/voice-studio/speak', (3, 600.0))
+    spoken = json.dumps({'text': 'Hello', 'voice': 'en-US-AvaMultilingualNeural'}).encode()
+    assert send('/api/voice-studio/speak', token, 'POST', spoken).status_code == 429
+    assert calls == [['Hello']]
 
 
 def test_provider_requires_approved_account_and_proof_before_link(local):
