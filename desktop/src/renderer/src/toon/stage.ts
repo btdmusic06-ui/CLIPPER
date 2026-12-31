@@ -29,7 +29,7 @@ void main(){
   vec3 b1=texture2D(tB1,uv).rgb,b2=texture2D(tB2,uv).rgb;
   c=mix(c,mix(b1,b2,smoothstep(.45,1.,k)),smoothstep(0.,.45,k));
  }
- if(uAo>0.){float o=0.,w=0.;vec2 px=1.6/uSize;float z0=dist(uv);for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){vec2 at=uv+vec2(x,y)*px;float k=exp(-abs(dist(at)-z0)*6./z0);o+=texture2D(tAo,at).r*k;w+=k;}
+ if(uAo>0.){float o=0.,w=0.;vec2 px=2./uSize;float z0=dist(uv);for(int x=-3;x<=3;x++)for(int y=-3;y<=3;y++){vec2 at=uv+vec2(x,y)*px;float k=exp(-abs(dist(at)-z0)*9./z0-float(x*x+y*y)*.07);o+=texture2D(tAo,at).r*k;w+=k;}
   o=mix(1.,o/max(w,.001),uAo);c*=mix(vec3(1.),mix(vec3(.2,.12,.16),vec3(1.),o),1.);}
  if(uRay.z>0.){vec2 to=(uRay.xy-uv);float len=length(to*vec2(uSize.x/uSize.y,1.));to*=min(1.,.62/max(len,.001));vec3 s=vec3(0.);float j=h(uv*uSize+uTime);
   for(int i=0;i<22;i++){vec2 at=uv+to*(float(i)+j)/22.;if(at.x<0.||at.y<0.||at.x>1.||at.y>1.)continue;float sky=step(.99995,texture2D(tDepth,at).r);s+=min(texture2D(tB2,at).rgb,vec3(3.))*sky*(1.-float(i)/24.);}

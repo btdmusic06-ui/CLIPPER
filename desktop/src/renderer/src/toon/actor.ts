@@ -1,11 +1,14 @@
 import * as T from 'three';
-import { FACE, FACE_KEYS, FACE_SIZE, MOODS, drawFace, speechAt, type Face, type Mood, type Word } from './face';
-import { box, brush, canvasTexture, clamp, hash, ink, lathe, mesh, mix, seeded, shade, smooth, toon, v3, wobble } from './look';
+import { FACE, FACE_KEYS, MOODS, speechAt, type Face, type Mood, type Word } from './face';
+import { gripFor, Hand, type GripName } from './hand';
+import { brush, canvasTexture, clamp, hash, mesh, mix, shade, smooth, toon, v3, wobble } from './look';
 import { BODY, BODY_KEYS, SUDDEN, TRAVEL, poseFor, type Body, type MoveName } from './moves';
+import { capShape, hairShape, hoodShape, jacketShape, seatShape, shoeShape, sleeve, trouser, type HairStyle } from './parts';
 import { disposeAll } from './place';
 import { Chain, Strand } from './strand';
+import { Visage } from './visage';
 
-export type HairStyle = 'swoop' | 'bun' | 'curly' | 'cap' | 'none';
+export type { HairStyle };
 /** A character's look. The same recipe always builds the same character. */
 export interface CastMember {
   id: string;
@@ -27,7 +30,9 @@ const ARM = 0.285;
 const HIP = 0.66;
 const CHEST = 0.95;
 const HEAD = 0.345;
-const LIMB = '#2a1e2c';
+/** Trousers, so that everyone keeps the same pair in every scene. */
+const TROUSERS = ['#3b4a6e', '#5b4a63', '#3f5550', '#6b5644'] as const;
+const UNDER_CAP = '#3b2620';
 
 /** A bending limb: one skin over two bones. */
 class Limb {
@@ -41,22 +46,37 @@ class Limb {
   private readonly d1 = v3();
   private readonly q = new T.Quaternion();
 
-  constructor(parent: T.Object3D, private readonly length: number, thick: number, thin: number) {
+  /** `shape` gives the thickness along (0 to 1) and around the cloth, folds included. */
+  constructor(parent: T.Object3D, private readonly length: number, shape: (t: number, a: number) => number, cloth: T.Material, until = 1) {
     const total = length * 2;
-    const rings = 22;
-    const geometry = new T.CylinderGeometry(1, 1, total, 10, rings, true);
-    geometry.translate(0, -length, 0);
+    const around = 36;
+    const rings = 84;
+    const geometry = new T.CylinderGeometry(1, 1, total, around, rings, true);
     const p = geometry.attributes.position!;
     const skinIndex: number[] = [];
     const skinWeight: number[] = [];
+    // Round at the top, where it goes into the body, and folded in at the end.
+    const top = shape(0, 0) / total;
     for (let i = 0; i < p.count; i += 1) {
-      const d = -p.getY(i);
-      const r = mix(thick, thin, d / total);
-      p.setX(i, p.getX(i) * r);
-      p.setZ(i, p.getZ(i) * r);
-      const w = smooth(length * 0.68, length * 1.32, d);
+      const ring = Math.floor(i / (around + 1));
+      const a = ((i % (around + 1)) / around) * Math.PI * 2;
+      const t = ring === rings ? until : mix(-top, until, ring / (rings - 1));
+      const r = shape(clamp(t), a) * (t < 0 ? Math.sqrt(Math.max(0, 1 - (t / top) ** 2)) : 1) * (ring === rings ? 0.88 : 1);
+      const d = t * total;
+      p.setXYZ(i, Math.sin(a) * r, -d, Math.cos(a) * r);
+      const w = smooth(length * 0.76, length * 1.24, d);
       skinIndex.push(0, 1, 0, 0);
       skinWeight.push(1 - w, w, 0, 0);
+    }
+    geometry.computeVertexNormals();
+    const n = geometry.attributes.normal!;
+    // Both sides of the seam share one slope, so the seam cannot be seen.
+    for (let ring = 0; ring <= rings; ring += 1) {
+      const i = ring * (around + 1);
+      const j = i + around;
+      tmp.set(n.getX(i) + n.getX(j), n.getY(i) + n.getY(j), n.getZ(i) + n.getZ(j)).normalize();
+      n.setXYZ(i, tmp.x, tmp.y, tmp.z);
+      n.setXYZ(j, tmp.x, tmp.y, tmp.z);
     }
     geometry.setAttribute('skinIndex', new T.Uint16BufferAttribute(skinIndex, 4));
     geometry.setAttribute('skinWeight', new T.Float32BufferAttribute(skinWeight, 4));
@@ -64,7 +84,7 @@ class Limb {
     this.upper.add(this.lower);
     this.end.position.y = -length;
     this.lower.add(this.end);
-    const skin = new T.SkinnedMesh(geometry, toon({ color: LIMB, rim: 0.9 }));
+    const skin = new T.SkinnedMesh(geometry, cloth);
     skin.add(this.upper);
     skin.bind(new T.Skeleton([this.upper, this.lower]));
     skin.castShadow = skin.receiveShadow = true;
@@ -95,83 +115,6 @@ class Limb {
   }
 }
 const DOWN = v3(0, -1, 0);
-
-function hairGeometry(style: HairStyle): T.BufferGeometry[] {
-  const out: T.BufferGeometry[] = [];
-  const R = HEAD * 1.035;
-  const at = (theta: number, phi: number, lift: number): T.Vector3 => v3(Math.sin(theta) * Math.sin(phi), Math.cos(theta), Math.sin(theta) * Math.cos(phi)).multiplyScalar(R * lift);
-  // The cap follows the hairline: high over the face, low at the back. Its edge folds under, so it has thickness.
-  const cap = new T.SphereGeometry(R, 112, 44);
-  const p = cap.attributes.position!;
-  const uv = cap.attributes.uv!;
-  const line = (phi: number): number => mix(0.98, 2.2, smooth(0.5, 1.75, Math.abs(phi)));
-  for (let i = 0; i < p.count; i += 1) {
-    // From the grid, not the position: at the poles every column shares one point.
-    const turn = (uv.getX(i) - 0.25) * Math.PI * 2;
-    const phi = Math.atan2(Math.sin(turn), Math.cos(turn));
-    const down = 1 - uv.getY(i);
-    const along = Math.min(1, down / 0.88);
-    const under = clamp((down - 0.88) / 0.12);
-    const to = at(along * line(phi) + Math.sin(under * Math.PI) * 0.012, phi, 1.095 + 0.012 * Math.sin(along * Math.PI) - under * 0.16);
-    p.setXYZ(i, to.x, to.y, to.z);
-    // Strokes run from the crown down.
-    uv.setXY(i, down * 0.8, uv.getX(i) * 6);
-  }
-  cap.computeVertexNormals();
-  out.push(cap);
-  const lock = (from: readonly [number, number], to: readonly [number, number], width: number, puff: number, flick = 0): void => {
-    const n = 14;
-    const strand = new Strand(n, (t) => width * (0.35 + 0.65 * Math.sin(Math.min(1, t * 1.5 + 0.12) * Math.PI * 0.5)) * (1 - t ** 3 * 0.97), (t) => width * 0.52 * (1 - t ** 2 * 0.94), 10);
-    const points = Array.from({ length: n }, (_, i) => {
-      const t = i / (n - 1);
-      return at(mix(from[0], to[0], t), mix(from[1], to[1], t), 1.0 + puff * Math.sin(t * Math.PI * 0.8) + flick * t ** 3);
-    });
-    const mid = at((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, 1);
-    strand.update(points, v3().crossVectors(mid, v3().subVectors(points[n - 1]!, points[0]!)).normalize());
-    out.push(strand.geometry);
-  };
-  if (style === 'swoop') {
-    // A fringe swept to one side, with a cowlick on top.
-    for (const [a, b, w, f] of [[-0.95, 0.62, 0.1, 0.05], [-0.62, 0.3, 0.115, 0.06], [-0.28, -0.02, 0.12, 0.05], [0.08, -0.36, 0.115, 0.04], [0.42, -0.72, 0.1, 0.06]] as const) lock([0.35, a + 0.5], [1.06 + Math.abs(b) * 0.4, b], w, 0.13, f);
-    for (const s of [-1, 1]) {
-      lock([0.6, s * 1.2], [1.62, s * 1.12], 0.085, 0.1, 0.05);
-      lock([0.6, s * 1.7], [2.05, s * 1.6], 0.11, 0.12, 0.1);
-      lock([0.6, s * 2.3], [2.38, s * 2.15], 0.13, 0.12, 0.1);
-      lock([0.6, s * 2.75], [2.42, s * 2.65], 0.12, 0.12, 0.1);
-    }
-    lock([0.6, 3.1], [2.45, 3.1], 0.13, 0.12, 0.1);
-    lock([0.2, 0.6], [0.55, -1.4], 0.075, 0.2, 0.42);
-    lock([0.25, 2.2], [0.5, 1.5], 0.06, 0.16, 0.36);
-  } else if (style === 'bun') {
-    for (const s of [-1, 1]) {
-      lock([0.2, s * 0.2], [1.25, s * 0.78], 0.13, 0.08);
-      lock([0.3, s * 0.7], [1.72, s * 1.1], 0.09, 0.07, 0.06);
-      lock([0.4, s * 1.6], [1.8, s * 1.7], 0.13, 0.08);
-      lock([0.5, s * 2.5], [1.9, s * 2.5], 0.14, 0.08);
-    }
-    const bun = new T.SphereGeometry(HEAD * 0.42, 28, 18);
-    bun.scale(1, 0.86, 1);
-    bun.translate(0, HEAD * 1.3, -HEAD * 0.22);
-    out.push(bun);
-    const tie = new T.TorusGeometry(HEAD * 0.26, HEAD * 0.07, 10, 28);
-    tie.rotateX(Math.PI / 2 - 0.2);
-    tie.translate(0, HEAD * 1.0, -HEAD * 0.16);
-    out.push(tie);
-  } else if (style === 'curly') {
-    const random = seeded(5);
-    for (let i = 0; i < 46; i += 1) {
-      const theta = Math.acos(1 - (i + 0.5) / 46 * 1.35);
-      const phi = i * 2.39996;
-      const front = Math.abs(((phi + Math.PI) % (Math.PI * 2)) - Math.PI);
-      if (theta > 0.92 && front < 1.0) continue;
-      const curl = new T.SphereGeometry(HEAD * (0.24 + random() * 0.09), 14, 10);
-      const c = at(theta, phi, 1.06);
-      curl.translate(c.x, c.y, c.z);
-      out.push(curl);
-    }
-  }
-  return out;
-}
 
 function jacketTexture(member: CastMember): T.CanvasTexture {
   return canvasTexture(1024, 512, (g, w, h) => {
@@ -254,9 +197,8 @@ export class Actor {
   private readonly vel: Body = Object.fromEntries(BODY_KEYS.map((k) => [k, 0])) as Body;
   private readonly face: Face = { ...FACE };
   private readonly faceVel: Face = Object.fromEntries(FACE_KEYS.map((k) => [k, 0])) as unknown as Face;
-  private readonly canvas = document.createElement('canvas');
-  private readonly skin: T.CanvasTexture;
-  private readonly cheek: string;
+  private readonly visage: Visage;
+  private readonly hands: [Hand, Hand];
   private readonly tail: Strand | null = null;
   private readonly cloth: Chain | null = null;
   private readonly eyes: [number, number] = [0, 0];
@@ -278,27 +220,9 @@ export class Actor {
 
   constructor(readonly member: CastMember, index = 0) {
     this.seed = index * 7 + 1;
-    this.cheek = '#ff8f8a';
     this.root.add(this.body);
 
     // Body: one jacket over three bones.
-    const outline: Array<[number, number]> = [[0.02, 0.555], [0.13, 0.558], [0.172, 0.585], [0.188, 0.64], [0.196, 0.74], [0.194, 0.85], [0.184, 0.95], [0.163, 1.04], [0.125, 1.105], [0.07, 1.14], [0.02, 1.15]];
-    const curve = new T.CatmullRomCurve3(outline.map(([x, y]) => v3(x, y)));
-    const shell = lathe(curve.getPoints(34).map((p) => [Math.max(0.001, p.x), p.y] as const), 44);
-    shell.rotateY(Math.PI);
-    shell.scale(1.04, 1, 0.9);
-    const at = shell.attributes.position!;
-    const index4: number[] = [];
-    const weight4: number[] = [];
-    for (let i = 0; i < at.count; i += 1) {
-      const y = at.getY(i);
-      const a = smooth(0.62, 0.84, y);
-      const b = smooth(0.8, 1.02, y);
-      index4.push(0, 1, 2, 0);
-      weight4.push(1 - a, a * (1 - b), a * b, 0);
-    }
-    shell.setAttribute('skinIndex', new T.Uint16BufferAttribute(index4, 4));
-    shell.setAttribute('skinWeight', new T.Float32BufferAttribute(weight4, 4));
     this.hips.position.y = HIP;
     this.spine.position.y = 0.1;
     this.chest.position.y = CHEST - HIP - 0.1;
@@ -306,126 +230,80 @@ export class Actor {
     this.spine.add(this.chest);
     this.body.add(this.hips);
     this.body.updateMatrixWorld(true);
-    const jacket = new T.SkinnedMesh(shell, toon({ map: jacketTexture(member), rim: 0.75 }));
+    const jacket = new T.SkinnedMesh(jacketShape(), toon({ map: jacketTexture(member), rim: 0.6, of: 'cloth' }));
     jacket.frustumCulled = false;
     jacket.castShadow = jacket.receiveShadow = true;
     this.body.add(jacket);
     jacket.bind(new T.Skeleton([this.hips, this.spine, this.chest]));
-    ink(jacket);
+    const denim = toon({ color: TROUSERS[[...member.id].reduce((n, c) => n + c.charCodeAt(0), 0) % TROUSERS.length]!, rim: 0.55, of: 'cloth' });
+    mesh(seatShape(), denim, this.hips, [0, -HIP, 0]);
 
     // Head.
-    this.canvas.width = this.canvas.height = FACE_SIZE;
-    this.skin = new T.CanvasTexture(this.canvas);
-    this.skin.colorSpace = T.SRGBColorSpace;
-    this.skin.anisotropy = 8;
-    this.skin.generateMipmaps = true;
-    this.skin.minFilter = T.LinearMipmapLinearFilter;
-    const ball = new T.SphereGeometry(HEAD, 128, 96);
-    const bp = ball.attributes.position!;
-    const buv = ball.attributes.uv!;
-    for (let i = 0; i < bp.count; i += 1) {
-      tmp.set(bp.getX(i), bp.getY(i), bp.getZ(i)).normalize();
-      const angle = Math.acos(clamp(tmp.z, -1, 1));
-      const r = (angle / ((100 * Math.PI) / 180)) * 0.5;
-      const flat = Math.hypot(tmp.x, tmp.y) || 1;
-      buv.setXY(i, 0.5 + (tmp.x / flat) * r, 0.5 + (tmp.y / flat) * r);
-      // A touch of cheek and chin instead of a perfect ball.
-      const low = smooth(0.2, -0.7, tmp.y);
-      bp.setXYZ(i, bp.getX(i) * (1.03 + low * 0.025), bp.getY(i) * 0.985, bp.getZ(i) * (1 - low * 0.02));
-    }
-    ball.computeVertexNormals();
     this.head.position.y = HEAD * 0.9 + 0.185;
     this.chest.add(this.head);
-    ink(mesh(ball, toon({ map: this.skin, rim: 0.5 }), this.head));
-    const hairMaterial = toon({ map: canvasTexture(256, 128, (g, w, h) => {
-      const fill = g.createLinearGradient(0, 0, w, 0);
-      for (const [at, tone] of [[0, -0.34], [0.26, -0.06], [0.44, 0.3], [0.56, 0.02], [1, -0.4]] as const) fill.addColorStop(at, shade(member.hairColor, tone));
-      g.fillStyle = fill;
-      g.fillRect(0, 0, w, h);
-      const random = seeded(4);
-      for (let i = 0; i < 60; i += 1) {
-        g.globalAlpha = 0.12 + random() * 0.2;
-        g.strokeStyle = shade(member.hairColor, random() < 0.5 ? -0.5 : 0.35);
-        g.lineWidth = 0.6 + random() * 2;
-        const y = random() * h;
-        g.beginPath();
-        g.moveTo(random() * w * 0.4, y);
-        g.lineTo(w * (0.5 + random() * 0.5), y + (random() - 0.5) * 6);
-        g.stroke();
-      }
-    }), rim: 0.9 });
-    for (const geometry of member.hair === 'none' || member.hair === 'cap' ? [] : hairGeometry(member.hair)) ink(mesh(geometry, hairMaterial, this.head), 0.0036);
-    if (member.hair === 'cap') {
-      const cloth = toon({ color: member.hairColor, rim: 0.9 });
-      const dome = lathe([...Array.from({ length: 18 }, (_, i) => [Math.max(0.003, Math.sin((i / 17) * 1.5) * 1.1), 0.22 + Math.cos((i / 17) * 1.5) * 0.95] as const), [0.92, 0.27] as const].map(([x, y]) => [x * HEAD, y * HEAD] as const), 72);
+    const capped = member.hair === 'cap';
+    const hairColor = capped ? UNDER_CAP : member.hairColor;
+    this.visage = new Visage(member.skin, shade(hairColor, -0.25), member.id);
+    this.head.add(this.visage.group);
+    if (member.hair !== 'none') mesh(hairShape(member.hair), toon({ color: hairColor, rim: 0.7, of: 'hair' }), this.head);
+    if (capped) {
       const hat = new T.Group();
-      hat.rotation.x = -0.16;
+      hat.rotation.x = -0.1;
+      hat.position.y = 0.012;
       this.head.add(hat);
-      ink(mesh(dome, cloth, hat));
-      ink(mesh(new T.TorusGeometry(HEAD * 1.075, HEAD * 0.045, 10, 72), toon({ color: shade(member.hairColor, -0.3), rim: 0.6 }), hat, [0, HEAD * 0.3, 0])).rotation.x = Math.PI / 2;
-      ink(mesh(new T.SphereGeometry(HEAD * 0.09, 18, 12), toon({ color: shade(member.hairColor, -0.3) }), hat, [0, HEAD * 1.18, 0]));
-      const brim = new T.SphereGeometry(HEAD * 0.84, 48, 20);
-      brim.scale(1, 0.09, 0.78);
-      const peak = ink(mesh(brim, toon({ color: shade(member.hairColor, -0.12), rim: 0.6 }), hat, [0, HEAD * 0.3, HEAD * 0.92]));
-      peak.rotation.x = 0.42;
+      mesh(capShape('dome'), toon({ color: member.hairColor, rim: 0.7, of: 'cloth' }), hat);
+      mesh(capShape('band'), toon({ color: shade(member.hairColor, -0.28), rim: 0.5, of: 'cloth' }), hat);
+      mesh(capShape('brim'), toon({ color: shade(member.hairColor, -0.12), rim: 0.6, of: 'cloth' }), hat);
     }
     if (member.glasses) {
-      const rim = toon({ color: '#2b1c2e', rim: 1 });
+      const rim = toon({ color: '#2b1c2e', rim: 1, rough: 0.25 });
       for (const s of [-1, 1]) {
-        const ring = mesh(new T.TorusGeometry(0.088, 0.012, 10, 36), rim, this.head, [s * 0.125, -0.002, HEAD * 0.95]);
-        ring.rotation.y = s * 0.36;
+        const ring = mesh(new T.TorusGeometry(0.098, 0.0095, 12, 44), rim, this.head, [s * 0.118, 0.002, 0.338]);
+        ring.rotation.y = s * 0.26;
+        // From the hinge back to the ear.
+        mesh(new T.TubeGeometry(new T.LineCurve3(v3(s * 0.212, 0.012, 0.312), v3(s * 0.352, 0.014, -0.02)), 1, 0.007, 8), rim, this.head);
       }
-      mesh(new T.CapsuleGeometry(0.01, 0.045, 4, 8), rim, this.head, [0, 0.01, HEAD * 1.03]).rotation.z = Math.PI / 2;
+      mesh(new T.CapsuleGeometry(0.0085, 0.028, 4, 8), rim, this.head, [0, 0.01, 0.364]).rotation.z = Math.PI / 2;
     }
 
-    this.arms = [new Limb(this.body, ARM, 0.033, 0.028), new Limb(this.body, ARM, 0.033, 0.028)];
-    this.legs = [new Limb(this.body, LEG, 0.041, 0.034), new Limb(this.body, LEG, 0.041, 0.034)];
-    [this.handL, this.handR].forEach((hand, i) => {
-      const s = i ? -1 : 1;
-      const glove = toon({ color: LIMB, rim: 1 });
-      const palm = mesh(new T.SphereGeometry(0.054, 20, 14), glove, hand);
-      palm.scale.set(0.82, 1.08, 0.95);
-      const thumb = mesh(new T.CapsuleGeometry(0.017, 0.034, 4, 10), glove, hand, [-s * 0.034, 0.012, 0.036]);
-      thumb.rotation.set(0.7, 0, s * 0.55);
-      this.body.add(hand);
-    });
-    const shoe = toon({ color: member.shoes, rim: 0.8 });
+    const cloth = toon({ color: member.jacket, rim: 0.6, of: 'cloth' });
+    this.arms = [new Limb(this.body, ARM, sleeve, cloth, 0.955), new Limb(this.body, ARM, sleeve, cloth, 0.955)];
+    this.legs = [new Limb(this.body, LEG, trouser, denim), new Limb(this.body, LEG, trouser, denim)];
+    const glove = toon({ color: member.skin, rim: 0.5, of: 'skin' });
+    this.hands = [new Hand(this.handL, 1, glove), new Hand(this.handR, -1, glove)];
+    this.body.add(this.handL, this.handR);
+    const shoe = toon({ color: member.shoes, rim: 0.7, of: 'cloth', rough: 0.6 });
+    const cap = toon({ color: shade(member.shoes, -0.14), rim: 0.7, rough: 0.4 });
     const sole = toon({ color: '#fff3df', rim: 0.3 });
     this.feet = [0, 1].map(() => {
       const foot = new T.Group();
-      const upper = new T.SphereGeometry(0.075, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.62);
-      upper.scale(0.88, 1.0, 1.5);
-      ink(mesh(upper, shoe, foot, [0, 0.035, 0.045]), 0.0036);
-      const base = new T.CylinderGeometry(0.075, 0.078, 0.034, 30);
-      base.scale(0.93, 1, 1.52);
-      ink(mesh(base, sole, foot, [0, 0.017, 0.045]), 0.0036);
-      for (const z of [0.058, 0.082]) {
-        const lace = mesh(new T.TorusGeometry(0.052, 0.0065, 8, 18, Math.PI), sole, foot, [0, 0.055 - (z - 0.058) * 0.5, z]);
-        lace.rotation.x = -0.35;
-      }
+      mesh(shoeShape('upper'), shoe, foot);
+      mesh(shoeShape('cap'), cap, foot);
+      mesh(shoeShape('sole'), sole, foot);
+      mesh(shoeShape('lace'), sole, foot);
       this.body.add(foot);
       return foot;
     }) as [T.Group, T.Group];
+    if (!member.scarf) mesh(hoodShape(), cloth, this.chest);
 
     if (member.scarf) {
-      const cloth = toon({ color: member.scarf, rim: 0.8 });
+      const wool = toon({ color: member.scarf, rim: 0.7, of: 'cloth' });
       const wrap = new T.TorusGeometry(0.115, 0.048, 14, 36);
       wrap.rotateX(Math.PI / 2);
       wrap.scale(1.12, 1.1, 1);
-      const ring = ink(mesh(wrap, cloth, this.chest, [0, 0.165, 0.005]), 0.0036);
+      const ring = mesh(wrap, wool, this.chest, [0, 0.165, 0.005]);
       ring.rotation.set(0.1, 0, 0.08);
-      const second = ink(mesh(wrap, cloth, this.chest, [0, 0.125, 0.012]), 0.0036);
+      const second = mesh(wrap, wool, this.chest, [0, 0.125, 0.012]);
       second.rotation.set(0.16, 0, -0.1);
       second.scale.setScalar(1.1);
       const n = 11;
       this.tail = new Strand(n, (t) => 0.052 + 0.02 * t, () => 0.013, 10);
-      const tailMesh = mesh(this.tail.geometry, toon({ rim: 0.7, map: canvasTexture(256, 64, (g, w, h) => {
+      const tailMesh = mesh(this.tail.geometry, toon({ rim: 0.7, of: 'cloth', map: canvasTexture(256, 64, (g, w, h) => {
         brush(g, w, h, member.scarf!, 3);
         g.fillStyle = member.trim;
         for (const x of [0.62, 0.74, 0.86]) g.fillRect(w * x, 0, w * 0.055, h);
       }) }));
       tailMesh.frustumCulled = false;
-      ink(tailMesh, 0.0034);
       this.cloth = new Chain(Array.from({ length: n }, () => v3()), 0.052, 5, 0.06);
       this.cloth.pinned.add(0);
       this.cloth.pinned.add(1);
@@ -444,6 +322,8 @@ export class Actor {
     this.blob.renderOrder = 1;
     this.extras.push(this.blob);
   }
+  /** What each hand must keep doing whatever the body does, such as holding a cup. */
+  readonly holding: [GripName | null, GripName | null] = [null, null];
   /** The pose a gesture started from, while it winds up. */
   private windUp: Body | null = null;
   /** Things that live in the scene beside the body. */
@@ -553,6 +433,8 @@ export class Actor {
       }
     }
 
+    for (const i of [0, 1] as const) this.hands[i].step(dt, this.holding[i] ?? gripFor(this.move, i), this.time, this.seed + i * 5);
+
     // Face.
     const goal: Face = { ...FACE, ...MOODS[this.mood] };
     if (speech) {
@@ -625,7 +507,7 @@ export class Actor {
     const target = v3();
     for (const i of [0, 1] as const) {
       const s = i ? -1 : 1;
-      const shoulder = toBody(this.chest.localToWorld(v3(s * 0.168, 0.075, 0)));
+      const shoulder = toBody(this.chest.localToWorld(v3(s * 0.152, 0.075, 0)));
       target.set(i ? b.rx : b.lx, i ? b.ry : b.ly, i ? b.rz : b.lz);
       // Hands follow half of the chest's turn, which keeps poses readable.
       const world = this.chest.localToWorld(target.clone());
@@ -663,8 +545,8 @@ export class Actor {
     const beat = Math.floor(this.time / 2.7);
     const at = beat * 2.7 + 0.5 + hash(beat + this.seed) * 1.7;
     const blink = this.face.open > 1.15 ? 0 : Math.max(0, 1 - Math.abs(this.time - at) / 0.085);
-    drawFace(this.canvas.getContext('2d')!, this.face, this.eyes, blink, this.member.skin, this.cheek);
-    this.skin.needsUpdate = true;
+    this.visage.draw(this.face, this.eyes, blink, this.time);
+    this.visage.flush(this.face.blush);
     if (this.cloth && this.tail) this.tail.update(this.cloth.points, v3(1, 0, 0.35).applyQuaternion(this.root.quaternion));
   }
   /** Forgets the time spent settling. */

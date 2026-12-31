@@ -4,7 +4,7 @@ import { shared } from './look';
 /** What a thing is made of. Each has its own grain, bumps and way of catching light. */
 export type Surface = 'plain' | 'rock' | 'cloth' | 'skin' | 'wood' | 'leaf' | 'soil' | 'hair' | 'metal' | 'plaster';
 const NUMBER: Record<Surface, number> = { plain: 0, rock: 1, cloth: 2, skin: 3, wood: 4, leaf: 5, soil: 6, hair: 7, metal: 8, plaster: 9 };
-export const ROUGH: Record<Surface, number> = { plain: 0.55, rock: 0.92, cloth: 0.88, skin: 0.52, wood: 0.72, leaf: 0.62, soil: 0.95, hair: 0.46, metal: 0.28, plaster: 0.85 };
+export const ROUGH: Record<Surface, number> = { plain: 0.55, rock: 0.92, cloth: 0.88, skin: 0.52, wood: 0.72, leaf: 0.62, soil: 0.95, hair: 0.62, metal: 0.28, plaster: 0.85 };
 
 const NOISE = `
 float nh(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
@@ -24,7 +24,7 @@ const GRAIN = `
  H=(thin*.075+lump*.2+crack*.07+layer*.06);R*=mix(.8,1.1,lump);
 #elif SURFACE==2
  float fold=fb(P*vec3(9.,5.,9.),F*9.);float weave=(sin(P.y*1150.)+sin((P.x+P.z)*1150.))*clamp(1.4-F*900.,0.,1.);
- diffuseColor.rgb*=.93+.11*fold+.025*weave;H=fold*.006+weave*.00022;
+ diffuseColor.rgb*=.93+.11*fold+.012*weave;H=fold*.006+weave*.00009;
 #elif SURFACE==3
  float pore=fb(P*34.,F*34.);diffuseColor.rgb*=.975+.05*pore;H=pore*.0007;
 #elif SURFACE==4
@@ -35,8 +35,8 @@ const GRAIN = `
  float clod=fb(P*vec3(2.6),F*2.6),grit=fb(P*21.,F*21.),big=fb(P*.35,F*.35);
  diffuseColor.rgb*=mix(.76,1.18,clod)*mix(.86,1.1,grit)*mix(.84,1.12,big);H=clod*.05+grit*.012;
 #elif SURFACE==7
- float strand=nz(vec3(vUvS.y*62.,vUvS.x*3.,2.));strand=mix(strand,nz(vec3(vUvS.y*150.,vUvS.x*5.,8.)),.4);
- diffuseColor.rgb*=.76+.42*strand;H=strand*.0042;R*=.8+.4*strand;
+ float strand=mix(fb(P*vec3(26.,5.,26.),F*26.),fb(P*vec3(70.,9.,70.),F*70.),.4);
+ diffuseColor.rgb*=.72+.5*strand;H=strand*.0024;R*=.8+.4*strand;
 #elif SURFACE==8
  float brush=nz(vec3(P.x*8.,P.y*210.,P.z*8.));R*=.8+.45*brush*clamp(1.2-F*100.,0.,1.);
 #elif SURFACE==9
@@ -55,7 +55,9 @@ export function dress(material: T.MeshStandardMaterial, surface: Surface, rim: n
   const uAmount = { value: rim };
   const uMapBump = { value: bumpMap };
   const uSway = { value: sway };
-  material.defines = { ...material.defines, SURFACE: NUMBER[surface] };
+  // Three.js reads `defines` on every material, but its types list it only on shader materials.
+  const open = material as T.MeshStandardMaterial & { defines?: Record<string, unknown> };
+  open.defines = { ...open.defines, SURFACE: NUMBER[surface] };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uRim: shared.uRim, uRimDir: shared.uRimDir, uGlow: shared.uGlow, uGlowDir: shared.uGlowDir, uSun: shared.uSun, uAmount, uMapBump, uSway, uTime: shared.uTime, uSnap: shared.uSnap, uAspect: shared.uAspect });
     // Fixed things take their grain from the world; anything that can move keeps its own.

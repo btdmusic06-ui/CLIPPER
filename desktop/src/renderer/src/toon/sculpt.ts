@@ -241,3 +241,31 @@ export function kept(key: string, make: () => T.BufferGeometry): T.BufferGeometr
   }
   return g;
 }
+
+/** How far forward a sculpted shape reaches at any point beside and above its middle. */
+export function frontOf(geometry: T.BufferGeometry, half = 0.36, cells = 60): (x: number, y: number) => number {
+  const at = geometry.attributes.position!;
+  const n = cells + 1;
+  const grid = new Float32Array(n * n).fill(-1);
+  const cell = (v: number): number => Math.round(((v + half) / (half * 2)) * cells);
+  for (let i = 0; i < at.count; i += 1) {
+    const x = cell(at.getX(i));
+    const y = cell(at.getY(i));
+    if (x >= 0 && x < n && y >= 0 && y < n) grid[y * n + x] = Math.max(grid[y * n + x]!, at.getZ(i));
+  }
+  const get = (x: number, y: number): number => grid[Math.min(cells, Math.max(0, y)) * n + Math.min(cells, Math.max(0, x))]!;
+  return (px, py) => {
+    const x = ((px + half) / (half * 2)) * cells;
+    const y = ((py + half) / (half * 2)) * cells;
+    let sum = 0;
+    let weight = 0;
+    // A small soft window hides the steps between cells.
+    for (let j = Math.floor(y) - 1; j <= Math.floor(y) + 2; j += 1) for (let i = Math.floor(x) - 1; i <= Math.floor(x) + 2; i += 1) {
+      const z = get(i, j);
+      const w = z <= -1 ? 0 : Math.max(0, 1 - Math.hypot(i - x, j - y) / 2);
+      sum += z * w;
+      weight += w;
+    }
+    return weight ? sum / weight : 0;
+  };
+}

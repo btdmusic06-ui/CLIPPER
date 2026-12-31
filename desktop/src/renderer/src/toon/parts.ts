@@ -18,7 +18,13 @@ export const headShape = (): T.BufferGeometry => kept('head', () => sculpt({ gra
   ]),
   { a: [0, -0.052, 0.322], r: 1, s: [0.039, 0.031, 0.036], melt: 0.026 },
   { a: [0, -0.22, -0.035], b: [0, -0.43, -0.045], r: 0.078, rb: 0.074, melt: 0.05 },
-] }));
+], uv: (x, y, z) => {
+  // Straight on at the middle, so the cheeks can be painted without stretching.
+  const angle = Math.atan2(Math.hypot(x, y), z);
+  const flat = Math.hypot(x, y) || 1;
+  const r = (angle / ((100 * Math.PI) / 180)) * 0.5;
+  return [0.5 + (x / flat) * r, 0.5 + (y / flat) * r];
+} }));
 
 /** Five parts of a hand: the palm and four fingers that bend twice. The thumb points forward. */
 export const FINGERS = [
@@ -72,7 +78,7 @@ const lock = (way: readonly Way[], width: number, tip = 0.12, flat = 0.55): Lump
   return strand(way.map(([d, a, l = 1.06]) => scalp(d, a, l)), (t) => width * (0.55 + 0.45 * smooth(0, 0.35, t)) * mix(1, tip, smooth(0.45, 1, t)), { flat, face: [m.x, m.y, m.z], melt: 0.01 }, 10);
 };
 /** Hair close to the head, open at the face and neck. */
-const shell = (thick: number, brow = 0.13): Lump[] => [
+const shell = (thick: number, brow = 0.15): Lump[] => [
   { a: [0, 0.03, -0.02], r: 1, s: [SKULL[0] * thick, SKULL[1] * thick, SKULL[2] * thick * 1.02] },
   { a: [0, -0.13, 0.27], r: 1, s: [0.272, 0.1 + brow * 1.55, 0.3], melt: 0.03, cut: true },
   { a: [0, -0.36, 0.05], r: 1, s: [0.42, 0.2, 0.42], melt: 0.03, cut: true },
@@ -86,19 +92,19 @@ const grooves = (deep: number, many: number, cx = 0, cz = -0.03) => (x: number, 
 export type HairStyle = 'swoop' | 'bun' | 'curly' | 'cap' | 'none';
 export const hairShape = (style: Exclude<HairStyle, 'none'>): T.BufferGeometry => kept(`hair-${style}`, () => {
   if (style === 'curly') {
-    const lumps: Lump[] = shell(1.08, 0.12);
-    for (let i = 0; i < 88; i += 1) {
-      const down = Math.acos(1 - ((i + 0.5) / 88) * 1.42);
+    const lumps: Lump[] = shell(1.08, 0.15);
+    for (let i = 0; i < 170; i += 1) {
+      const down = Math.acos(1 - ((i + 0.5) / 170) * 1.46);
       const around = i * 2.39996;
       const front = Math.abs(Math.atan2(Math.sin(around), Math.cos(around)));
-      if (down > 0.98 && front < 1.12) continue;
-      lumps.push({ a: scalp(down, around, 1.13 + hash(i) * 0.09), r: 0.056 + hash(i + 40) * 0.028, melt: 0.013 });
+      if (down > 0.84 && front < 1.14) continue;
+      lumps.push({ a: scalp(down, around, 1.09 + hash(i) * 0.12), r: 0.041 + hash(i + 40) * 0.022, melt: 0.016 });
     }
     // Each curl has its own little spiral.
     return sculpt({ grain: 0.0095, lumps, carve: (x, y, z, d) => d + 0.0035 * Math.sin(x * 95 + Math.sin(y * 70) * 2) * Math.sin(y * 95 + Math.sin(z * 70) * 2) });
   }
   if (style === 'bun') return sculpt({ grain: 0.0088, carve: grooves(0.007, 30, 0, -0.12), lumps: [
-    ...shell(1.085, 0.115),
+    ...shell(1.085, 0.15),
     ...[-1, 1].flatMap((s) => [
       ...lock([[0.22, s * 0.25], [0.72, s * 0.5, 1.12], [1.12, s * 0.92, 1.1], [1.42, s * 1.28, 1.08]], 0.088, 0.3),
       ...lock([[1.0, s * 1.22, 1.08], [1.55, s * 1.2, 1.12], [2.02, s * 1.12, 1.1], [2.3, s * 0.98, 1.04]], 0.036, 0.15, 0.7),
@@ -122,7 +128,7 @@ export const hairShape = (style: Exclude<HairStyle, 'none'>): T.BufferGeometry =
   ] });
   // Swept to one side from a parting, with a cowlick that will not lie down.
   return sculpt({ grain: 0.0088, carve: grooves(0.0065, 26, 0.06), lumps: [
-    ...shell(1.085, 0.12),
+    ...shell(1.085, 0.145),
     ...lock([[0.18, 0.9], [0.62, 0.62, 1.16], [1.02, 0.2, 1.17], [1.24, -0.2, 1.1]], 0.1, 0.06),
     ...lock([[0.14, 0.4], [0.58, 0.12, 1.17], [1.0, -0.32, 1.17], [1.28, -0.66, 1.1]], 0.1, 0.06),
     ...lock([[0.14, -0.2], [0.6, -0.42, 1.14], [1.05, -0.8, 1.14], [1.42, -1.04, 1.08]], 0.095, 0.06),
@@ -152,9 +158,10 @@ export const capShape = (part: 'dome' | 'brim' | 'band'): T.BufferGeometry => ke
   } })
   : part === 'brim'
     ? sculpt({ grain: 0.008, lumps: [
-      { a: [0, 0.112, 0.36], r: 1, s: [0.255, 0.018, 0.2], turn: [0.24, 0, 0], melt: 0.01 },
-      { a: [0.15, 0.09, 0.32], r: 1, s: [0.12, 0.016, 0.16], turn: [0.24, 0, -0.26], melt: 0.03 },
-      { a: [-0.15, 0.09, 0.32], r: 1, s: [0.12, 0.016, 0.16], turn: [0.24, 0, 0.26], melt: 0.03 },
+      // A ball flattened over a bigger one, so the peak curves down at both sides.
+      { a: [0, 0.115, 0.31], r: 1, s: [0.27, 0.13, 0.205], turn: [0.16, 0, 0], melt: 0.01 },
+      { a: [0, -0.42, 0.3], r: 1, s: [0.62, 0.55, 0.9], melt: 0.008, cut: true },
+      { a: [0, 0.96, 0.3], r: 1, s: [1.6, 0.8, 1.8], melt: 0.008, cut: true },
     ] })
     : sculpt({ grain: 0.0085, lumps: [
       { a: [0, 0.112, -0.02], r: 1, s: [0.388, 0.03, 0.385] },
