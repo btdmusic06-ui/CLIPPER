@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, Check, Copy, Download, FileUp, Film as FilmIcon, ListChecks, Loader2, Mic, Pause, Play, Plus, Redo2, Scissors, Sparkles, Square, Trash2, Undo2, Upload, X } from 'lucide-react';
 import * as api from '../lib/api';
 import type { Capabilities, StudioVoice } from '../lib/types';
@@ -308,6 +308,9 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'failed'>('saved');
   const [round, setRound] = useState(0);
   const [recording, setRecording] = useState<MediaRecorder | null>(null);
+  const microphonePending = useRef(false);
+  const activeRecorder = useRef<MediaRecorder | null>(null);
+  const pendingSave = useRef<(() => void) | null>(null);
   const [voiceList, setVoiceList] = useState<StudioVoice[]>([]);
   const [voicesLoaded, setVoicesLoaded] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
@@ -355,11 +358,17 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
     setFilm(target);
   }, [past, future]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
       abort.current?.abort();
+      const recorder = activeRecorder.current;
+      if (recorder) {
+        if (recorder.state !== 'inactive') recorder.stop();
+        recorder.stream.getTracks().forEach((track) => track.stop());
+      }
+      pendingSave.current?.();
     };
   }, []);
 
@@ -414,16 +423,21 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
     }, 60);
     return () => window.clearTimeout(id);
   }, [film, heard, busy]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     setSaveState('saving');
-    const id = window.setTimeout(() => {
-      saveFilm(owner, film, voices).then(() => alive.current && setSaveState('saved')).catch((error: unknown) => {
-        if (!alive.current) return;
-        setSaveState('failed');
-        onNotify(plain(error), 'error');
-      });
-    }, 500);
-    return () => window.clearTimeout(id);
+    const isLatest = (): boolean => alive.current && live.current.film === film && live.current.voices === voices;
+    const flush = (): void => {
+      pendingSave.current = null;
+      void saveFilm(owner, film, voices)
+        .then(() => { if (isLatest()) setSaveState('saved'); })
+        .catch((error: unknown) => {
+          if (isLatest()) setSaveState('failed');
+          if (!alive.current || isLatest()) onNotify(plain(error), 'error');
+        });
+    };
+    pendingSave.current = flush;
+    const timer = window.setTimeout(flush, 500);
+    return () => window.clearTimeout(timer);
   }, [film, voices, owner, onNotify]);
 
   // Storyboard pictures are drawn while nothing else needs the graphics card.
@@ -501,7 +515,7 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
   useEffect(() => {
     if (greeted.current || !canSpeak || !voicesLoaded) return;
     greeted.current = true;
-    speakAll().catch((error: unknown) => alive.current && onNotify(`${plain(error)} You can still edit and export without a voice.`, 'error'));
+    speakAll().catch((error: unknown) => alive.current && onNotify(`${plain(error)} You can still export without making new voices.`, 'error'));
   }, [canSpeak, voicesLoaded, speakAll, onNotify]);
 
   const goTo = (id: string): void => {
@@ -538,7 +552,7 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
     return () => window.removeEventListener('keydown', press);
   }, [toggle, step, busy]);
 
-  const exportFilm = async (): Promise<{ made: RenderResult; film: Film } | null> => {
+  const exportFilm = async (makeVoices = true): Promise<{ made: RenderResult; film: Film } | null> => {
     const p = player.current;
     if (!p || busy) return null;
     p.pause();
@@ -546,12 +560,15 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
     abort.current = control;
     setProgress({ phase: 'picture', done: 0, scene: 0, scenes: film.scenes.length });
     try {
-      let spoken = voices;
-      try {
-        spoken = await speakAll();
-      } catch (error) {
-        throw new Error(`${plain(error)} Check your local voice engine and export again, or record your own voice.`);
+      let spoken = live.current.voices;
+      if (makeVoices) {
+        try {
+          spoken = await speakAll();
+        } catch (error) {
+          throw new Error(`${plain(error)} You can export without making new voices.`);
+        }
       }
+      if (!alive.current || control.signal.aborted) return null;
       const now = live.current.film;
       if (secondsOf(now, current(now, spoken)) > MAX_SECONDS) throw new Error(`Films can be up to ${MAX_SECONDS / 60} minutes long. Remove a few scenes.`);
       const made = await renderFilm(p.movie, now, current(now, spoken), { size, signal: control.signal, store: sceneStore(owner), onProgress: (value) => alive.current && !control.signal.aborted && setProgress(value) });
@@ -626,34 +643,47 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
     try {
       const line = live.current.film.scenes.find((s) => s.id === id)?.line ?? '';
       const made = await ownVoice(line, blob);
-      setVoices((list) => ({ ...list, [id]: made }));
+      if (alive.current) setVoices((list) => ({ ...list, [id]: made }));
     } catch (error) {
-      onNotify(plain(error), 'error');
+      if (alive.current) onNotify(plain(error), 'error');
     }
   };
   const record = async (): Promise<void> => {
-    if (recording) return recording.stop();
-    let stream: MediaStream;
+    if (activeRecorder.current) {
+      if (activeRecorder.current.state !== 'inactive') activeRecorder.current.stop();
+      return;
+    }
+    if (microphonePending.current) return;
+    microphonePending.current = true;
+    let stream: MediaStream | undefined;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!alive.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      const recorder = new MediaRecorder(stream);
+      const parts: Blob[] = [];
+      const id = scene.id;
+      recorder.ondataavailable = (event) => parts.push(event.data);
+      recorder.onstop = () => {
+        recorder.stream.getTracks().forEach((track) => track.stop());
+        activeRecorder.current = null;
+        if (!alive.current) return;
+        setRecording(null);
+        void setOwnVoice(new Blob(parts, { type: recorder.mimeType }), id);
+      };
+      player.current?.pause();
+      recorder.start();
+      activeRecorder.current = recorder;
+      setRecording(recorder);
     } catch {
-      return onNotify('CLIPEX could not use your microphone. Allow it, or upload a recording.', 'error');
+      stream?.getTracks().forEach((track) => track.stop());
+      if (alive.current) onNotify('CLIPEX could not record from your microphone. Check access, or upload a recording.', 'error');
+    } finally {
+      microphonePending.current = false;
     }
-    const parts: Blob[] = [];
-    const id = scene.id;
-    const recorder = new MediaRecorder(stream);
-    recorder.ondataavailable = (event) => parts.push(event.data);
-    recorder.onstop = () => {
-      stream.getTracks().forEach((track) => track.stop());
-      if (!alive.current) return;
-      setRecording(null);
-      void setOwnVoice(new Blob(parts, { type: recorder.mimeType }), id);
-    };
-    player.current?.pause();
-    recorder.start();
-    setRecording(recorder);
   };
-  useEffect(() => () => void (recording && recording.state !== 'inactive' && recording.stop()), [recording]);
 
   const words = wordsOf(scene.line);
   const prop = propOf(scene);
@@ -854,6 +884,11 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
                     <button type="button" disabled={Boolean(problem) || talking} onClick={() => void exportFilm()} className={`${MAIN} flex-1`}>Export video</button>
                   </div>
                 )}
+                {!ready && missing.length > 0 && canSpeak ? (
+                  <button type="button" disabled={Boolean(problem) || talking} onClick={() => void exportFilm(false)} className={`${BUTTON} w-full`}>
+                    {Object.keys(heard).length ? 'Export with existing voices' : 'Export without voices'}
+                  </button>
+                ) : null}
               </>
             )}
           </div>

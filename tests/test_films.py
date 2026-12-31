@@ -69,6 +69,17 @@ def test_narrate_says_when_speech_fails(monkeypatch, options):
         voice_studio.narrate(['Hello there'], VOICE)
 
 
+def test_speech_never_calls_remote_when_disabled_without_local_voices(monkeypatch):
+    monkeypatch.setenv('CLIPPER_NO_REMOTE_AI', '1')
+    monkeypatch.setattr(voice_studio, 'local_voices', lambda: [])
+    seen = _fake_edge(monkeypatch)
+    with pytest.raises(RuntimeError, match='Install a local voice'):
+        voice_studio.narrate(['Private film script'], VOICE)
+    with pytest.raises(RuntimeError, match='Install a local voice'):
+        voice_studio.synthesize('Private voiceover', VOICE)
+    assert seen['lines'] == []
+
+
 def test_narrate_limits(monkeypatch):
     _fake_edge(monkeypatch)
     with pytest.raises(ValueError):
