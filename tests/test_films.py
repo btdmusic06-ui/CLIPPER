@@ -124,5 +124,34 @@ def test_film_endpoints(monkeypatch, tmp_path):
     video = {'video': ('film.mp4', b'\0\0\0\x18ftypmp42', 'video/mp4')}
     assert client.post('/api/films/open-in-editor', files=video, data={'title': '  My film '}).status_code == 202
     assert staged['query'] == 'My film' and staged['manual_import_only'] is True and staged['caption_mode'] == 'source'
+    assert staged['source_meta'] == {'title': 'My film', 'origin': 'film3d'}
     assert client.post('/api/films/open-in-editor', files=video, data={'title': 'x' * 121}).status_code == 422
     assert anonymous.post('/api/films/open-in-editor', files=video, data={'title': 'x'}).status_code in (401, 403)
+
+
+def test_local_tts_narrate_and_offline_fallback(monkeypatch):
+    calls = []
+
+    def fake_local_wav(text, voice, out_wav):
+        calls.append((text, voice))
+        out_wav.write_bytes(b'RIFF\x24\x00\x00\x00WAVEfmt ')
+        return ([{'text': w, 'start': i * 0.3, 'end': i * 0.3 + 0.25} for i, w in enumerate(text.split())], 0.9)
+
+    monkeypatch.setattr(voice_studio, '_synthesize_local_wav', fake_local_wav)
+    monkeypatch.setattr(voice_studio, 'local_voices', lambda: [
+        {'id': 'local:kokoro:am_michael', 'name': 'Kokoro · Michael', 'locale': 'en-US', 'language': 'English (United States)', 'language_code': 'en', 'gender': 'male', 'personalities': ['Neural', 'Local'], 'styles': ['Local', 'Narration'], 'local': True, 'engine': 'kokoro'},
+        {'id': 'local:kokoro:af_heart', 'name': 'Kokoro · Heart', 'locale': 'en-US', 'language': 'English (United States)', 'language_code': 'en', 'gender': 'female', 'personalities': ['Neural', 'Local'], 'styles': ['Local', 'Narration'], 'local': True, 'engine': 'kokoro'},
+    ])
+    out = voice_studio.narrate(['Hello stickman.', 'Hello freestyle.'], 'local:kokoro:am_michael')
+    assert len(out) == 2
+    assert out[0]['mime'] == 'audio/wav'
+    assert base64.b64decode(out[0]['audio']).startswith(b'RIFF')
+    assert [w['text'] for w in out[0]['words']] == ['Hello', 'stickman.']
+
+    monkeypatch.setenv('CLIPPER_NO_REMOTE_AI', '1')
+    voices = voice_studio.list_voices()
+    assert [v['id'] for v in voices] == ['local:kokoro:am_michael', 'local:kokoro:af_heart']
+    calls.clear()
+    out_offline = voice_studio.narrate(['Offline line.'], VOICE)
+    assert len(out_offline) == 1 and out_offline[0]['mime'] == 'audio/wav'
+    assert calls == [('Offline line.', 'local:kokoro:af_heart')]

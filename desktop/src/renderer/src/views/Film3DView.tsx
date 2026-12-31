@@ -51,6 +51,47 @@ const current = (film: Film, voices: Voices): Voices => {
   const stale = new Set(unspoken(film, voices).map((i) => film.scenes[i]!.id));
   return Object.fromEntries(Object.entries(voices).filter(([id]) => !stale.has(id)));
 };
+const isLocalVoice = (voice: StudioVoice): boolean =>
+  Boolean(voice.local) || voice.id.startsWith('local:') || voice.id.startsWith('windows:');
+function localCastVoices(list: readonly StudioVoice[]): Record<string, Film['voice']> | null {
+  const locals = list.filter(isLocalVoice);
+  if (!locals.length) return null;
+  const byId = new Map(locals.map((v) => [v.id, v]));
+  const pickVoice = (preferred: readonly string[], gender: 'male' | 'female', offset: number): string => {
+    for (const id of preferred) if (byId.has(id)) return id;
+    const same = locals.filter((v) => v.gender === gender);
+    return (same[offset % same.length] ?? locals[offset % locals.length] ?? locals[0]!).id;
+  };
+  return {
+    milo: { ...VOICES.milo!, id: pickVoice(['local:kokoro:am_michael', 'local:kokoro:am_adam'], 'male', 0) },
+    bea: { ...VOICES.bea!, id: pickVoice(['local:kokoro:af_heart', 'local:kokoro:af_bella'], 'female', 0) },
+    otto: { ...VOICES.otto!, id: pickVoice(['local:kokoro:am_adam', 'local:kokoro:bm_george', 'local:kokoro:am_michael'], 'male', 1) },
+    juno: { ...VOICES.juno!, id: pickVoice(['local:kokoro:af_bella', 'local:kokoro:bf_emma', 'local:kokoro:af_heart'], 'female', 1) },
+  };
+}
+function applyLocalVoices(film: Film, list: readonly StudioVoice[]): Film {
+  const map = localCastVoices(list);
+  if (!map) return film;
+  const available = new Set(list.map((v) => v.id));
+  const byEdgeId: Record<string, Film['voice']> = {
+    [VOICES.milo!.id]: map.milo!,
+    [VOICES.bea!.id]: map.bea!,
+    [VOICES.otto!.id]: map.otto!,
+    [VOICES.juno!.id]: map.juno!,
+  };
+  const resolve = (currentVoice: Film['voice'], castId?: string): Film['voice'] => {
+    if (available.has(currentVoice.id) && (currentVoice.id.startsWith('local:') || currentVoice.id.startsWith('windows:'))) {
+      return currentVoice;
+    }
+    const mapped = (castId && map[castId]) || byEdgeId[currentVoice.id] || map.milo!;
+    return { ...currentVoice, id: mapped.id };
+  };
+  return {
+    ...film,
+    voice: resolve(film.voice, film.cast[0]?.id),
+    cast: film.cast.map((c) => (c.voice ? { ...c, voice: resolve(c.voice, c.id) } : c)),
+  };
+}
 
 function Choice<V extends string>({ label, value, options, onChange, extra }: { label: string; value: V | ''; options: Partial<Record<V, string>>; onChange: (value: V) => void; extra?: string }) {
   return (
@@ -77,6 +118,7 @@ export interface Film3DProps {
   caps: Capabilities | null;
   offline: boolean;
   initialScript?: string;
+  initialKind?: 'stickman' | 'freestyle';
   onOpenInEditor?: (projectId: string) => void;
   onNotify: Notify;
 }
@@ -88,19 +130,23 @@ export function Film3DView(props: Film3DProps) {
     : <Start {...props} onOpen={(film, voices = {}) => setOpen({ film, voices, saved: 0 })} />;
 }
 
-function Start({ owner, caps, offline, initialScript = '', onNotify, onOpen }: Film3DProps & { onOpen: (film: Film, voices?: Voices) => void }) {
+function Start({ owner, caps, offline, initialScript = '', initialKind = 'stickman', onNotify, onOpen }: Film3DProps & { onOpen: (film: Film, voices?: Voices) => void }) {
   const [script, setScript] = useState(initialScript);
   const [title, setTitle] = useState('');
-  const [kind, setKind] = useState<'stickman' | 'freestyle'>('stickman');
+  const [kind, setKind] = useState<'stickman' | 'freestyle'>(initialKind);
   const [host, setHost] = useState('milo');
   const [place, setPlace] = useState<PlaceName | 'auto'>('auto');
   const [aspect, setAspect] = useState<Aspect>('9:16');
   const [look, setLook] = useState<Look>('cartoon');
   const [films, setFilms] = useState<SavedFilm[]>([]);
+  const [voiceList, setVoiceList] = useState<StudioVoice[]>([]);
   const [problem, setProblem] = useState('');
   const [writing, setWriting] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
+  useEffect(() => {
+    setKind(initialKind);
+  }, [initialKind]);
   useEffect(() => {
     alive.current = true;
     return () => void (alive.current = false);
@@ -109,12 +155,24 @@ function Start({ owner, caps, offline, initialScript = '', onNotify, onOpen }: F
     listFilms(owner).then((list) => alive.current && setFilms(list)).catch((error: unknown) => alive.current && setProblem(plain(error)));
   }, [owner]);
   useEffect(refresh, [refresh]);
+  const canSpeak = Boolean((caps?.features?.voice_studio || caps?.features?.film_studio) && !offline);
+  useEffect(() => {
+    if (!canSpeak) return undefined;
+    let on = true;
+    api.listStudioVoices().then((list) => on && setVoiceList(list.voices)).catch(() => undefined);
+    return () => void (on = false);
+  }, [canSpeak]);
+  const hasLocalVoices = useMemo(() => voiceList.some(isLocalVoice), [voiceList]);
   const canWrite = caps?.features?.script_writer === true && !offline;
   const words = wordsOf(script).length;
 
   const create = (): void => {
     try {
-      onOpen(kind === 'freestyle' ? planFreestyle(script, { title, place, aspect, look, voice: VOICES[host] }) : planFilm(script, { title, host, place, aspect, look }));
+      const localMap = localCastVoices(voiceList);
+      const planned = kind === 'freestyle'
+        ? planFreestyle(script, { title, place, aspect, look, voice: localMap?.[host] ?? VOICES[host] })
+        : applyLocalVoices(planFilm(script, { title, host, place, aspect, look }), voiceList);
+      onOpen(planned);
     } catch (error) {
       setProblem(plain(error));
     }
@@ -190,7 +248,7 @@ function Start({ owner, caps, offline, initialScript = '', onNotify, onOpen }: F
         <h3 className="text-sm font-semibold text-white">Start from a finished film</h3>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {([[LANTERN, 'A story with a falling bridge, a jump and fireflies.'], [CUP_FILM, 'Two friends talk about coffee and savings.'], [ENGINE_FILM, 'An explainer with a cutaway engine that really runs.']] as const).map(([film, about]) => (
-            <button type="button" key={film.id} onClick={() => onOpen({ ...structuredClone(film), id: newId() })} className={`rounded-2xl border border-white/[0.08] bg-layer-1 p-4 text-left hover:border-white/25 ${FOCUS}`}>
+            <button type="button" key={film.id} onClick={() => onOpen(applyLocalVoices({ ...structuredClone(film), id: newId() }, voiceList))} className={`rounded-2xl border border-white/[0.08] bg-layer-1 p-4 text-left hover:border-white/25 ${FOCUS}`}>
               <span className="block text-sm font-semibold text-white">{film.title}</span>
               <span className="mt-1 block text-xs text-zinc-400">{about} {film.scenes.length} scenes.</span>
             </button>
@@ -213,7 +271,7 @@ function Start({ owner, caps, offline, initialScript = '', onNotify, onOpen }: F
           </ul>
         </section>
       ) : null}
-      <p className="text-xs text-zinc-500">Films are drawn and saved on this device. {caps?.features?.voice_studio && !offline ? 'To make voices, the words of the script are sent to Microsoft’s free online voice service.' : 'You can record or upload your own voice for each scene.'}</p>
+      <p className="text-xs text-zinc-500">Films are drawn and saved on this device. {canSpeak ? (hasLocalVoices ? 'Voices are generated locally on this device.' : 'Voices use your configured CLIPEX voice service.') : 'You can record or upload your own voice for each scene.'}</p>
     </div>
   );
 }
@@ -241,6 +299,7 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
   const [round, setRound] = useState(0);
   const [recording, setRecording] = useState<MediaRecorder | null>(null);
   const [voiceList, setVoiceList] = useState<StudioVoice[]>([]);
+  const [voicesLoaded, setVoicesLoaded] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const player = useRef<Player | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -251,7 +310,8 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
   const live = useRef({ film, voices, heard });
   live.current = { film, voices, heard };
 
-  const canSpeak = caps?.features?.film_studio === true && !offline;
+  const canSpeak = Boolean((caps?.features?.voice_studio || caps?.features?.film_studio) && !offline);
+  const canOpenInEditor = Boolean(onOpenInEditor && caps?.features?.film_studio === true && !offline);
   const missing = useMemo(() => unspoken(film, voices), [film, voices]);
   const index = Math.max(0, film.scenes.findIndex((s) => s.id === active));
   const scene = film.scenes[index]!;
@@ -383,9 +443,28 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
   const thumbsRef = useRef(thumbs);
 
   useEffect(() => {
-    if (!canSpeak) return undefined;
+    if (!canSpeak) {
+      setVoicesLoaded(false);
+      return undefined;
+    }
     let on = true;
-    api.listStudioVoices().then((list) => on && setVoiceList(list.voices)).catch(() => undefined);
+    api.listStudioVoices()
+      .then((list) => {
+        if (!on) return;
+        setVoiceList(list.voices);
+        // If this film has no voice recordings yet and local voices exist, bind default voices to local TTS.
+        if (!Object.keys(live.current.voices).length && list.voices.some(isLocalVoice)) {
+          const next = applyLocalVoices(live.current.film, list.voices);
+          if (next.voice.id !== live.current.film.voice.id || next.cast.some((c, i) => c.voice?.id !== live.current.film.cast[i]?.voice?.id)) {
+            live.current.film = next;
+            setFilm(next);
+          }
+        }
+        setVoicesLoaded(true);
+      })
+      .catch(() => {
+        if (on) setVoicesLoaded(true);
+      });
     return () => void (on = false);
   }, [canSpeak]);
 
@@ -407,13 +486,13 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
       if (alive.current) setTalking(false);
     }
   }, [canSpeak]);
-  // A new film gets its voices straight away.
+  // A new film gets its voices straight away once available voices are known.
   const greeted = useRef(false);
   useEffect(() => {
-    if (greeted.current || !canSpeak) return;
+    if (greeted.current || !canSpeak || !voicesLoaded) return;
     greeted.current = true;
     speakAll().catch((error: unknown) => alive.current && onNotify(`${plain(error)} You can still edit and export without a voice.`, 'error'));
-  }, [canSpeak, speakAll, onNotify]);
+  }, [canSpeak, voicesLoaded, speakAll, onNotify]);
 
   const goTo = (id: string): void => {
     setActive(id);
@@ -461,10 +540,10 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
       try {
         spoken = await speakAll();
       } catch (error) {
-        throw new Error(`${plain(error)} Connect to the internet and export again, or record your own voice.`);
+        throw new Error(`${plain(error)} Check your local voice engine and export again, or record your own voice.`);
       }
-      if (total > MAX_SECONDS) throw new Error(`Films can be up to ${MAX_SECONDS / 60} minutes long. Remove a few scenes.`);
       const now = live.current.film;
+      if (secondsOf(now, current(now, spoken)) > MAX_SECONDS) throw new Error(`Films can be up to ${MAX_SECONDS / 60} minutes long. Remove a few scenes.`);
       const made = await renderFilm(p.movie, now, current(now, spoken), { size, signal: control.signal, store: sceneStore(owner), onProgress: (value) => alive.current && !control.signal.aborted && setProgress(value) });
       if (!alive.current) return null;
       setResult((old) => {
@@ -508,7 +587,9 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
     if (review) void check(next);
   };
   const ready = result && result.film === film && result.voices === voices && result.size === size ? result : null;
-  useEffect(() => () => void (result && URL.revokeObjectURL(result.url)), []);
+  const resultUrl = useRef<string | null>(null);
+  resultUrl.current = result?.url ?? null;
+  useEffect(() => () => void (resultUrl.current && URL.revokeObjectURL(resultUrl.current)), []);
 
   const toEditor = async (): Promise<void> => {
     if (!ready || !onOpenInEditor) return;
@@ -518,7 +599,9 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
       for (let wait = 0; alive.current; wait += 1) {
         const project = await api.getProject(id);
         if (project.status === 'complete') return onOpenInEditor(id);
-        if (project.status === 'error' || project.status === 'failed') throw new Error(project.error || 'The editor could not open this film.');
+        if (project.status === 'error' || project.status === 'failed' || project.status === 'canceled' || project.status === 'needs_source') {
+          throw new Error(project.error || 'The editor could not open this film.');
+        }
         if (wait > 240) throw new Error('The editor is taking too long. Look for the film in your projects.');
         await new Promise((resolve) => setTimeout(resolve, 700));
       }
@@ -567,9 +650,11 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
   const speaking = voiceOf(film, scene);
   const speaker = film.cast.find((c) => c.id === scene.cast.find((r) => r.speaks)?.id);
   const languages = useMemo(() => {
-    const code = film.voice.id.split('-')[0];
-    return voiceList.filter((v) => v.language_code === code || v.id === film.voice.id);
-  }, [voiceList, film.voice.id]);
+    const selected = voiceList.find((v) => v.id === speaking.id);
+    const code = selected?.language_code ?? (/^[a-z]{2,3}-/i.test(speaking.id) ? speaking.id.split('-')[0]!.toLowerCase() : 'en');
+    const matched = voiceList.filter((v) => isLocalVoice(v) || v.language_code === code || v.id === speaking.id);
+    return matched.length ? matched : voiceList;
+  }, [voiceList, speaking.id]);
   const changeVoice = (id: string): void => change((f) => (speaker?.voice ? { ...f, cast: f.cast.map((c) => (c.id === speaker.id ? { ...c, voice: { ...c.voice!, id } } : c)) } : { ...f, voice: { ...f.voice, id } }));
   const others = Object.values(CAST).filter((c) => !scene.cast.some((r) => r.id === c.id));
   const tall = film.aspect === '9:16';
@@ -751,7 +836,7 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
                   <>
                     <p role="status" className="flex items-start gap-1.5 text-xs text-zinc-300"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" /> <span>Ready, {(ready.made.blob.size / 1e6).toFixed(0)} MB. {ready.made.reused.length ? `${ready.made.drawn.length} of ${film.scenes.length} scenes were redrawn.` : ''}</span></p>
                     <button type="button" className={`${MAIN} w-full`} onClick={() => api.downloadBlob(ready.made.blob, `${fileName(film)}.mp4`)}><Download className="h-4 w-4" /> Save video</button>
-                    {onOpenInEditor && canSpeak ? <button type="button" className={`${BUTTON} w-full`} disabled={opening} onClick={() => void toEditor()}>{opening ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Scissors className="h-3.5 w-3.5" />} {opening ? 'Opening…' : 'Open in the editor'}</button> : null}
+                    {canOpenInEditor ? <button type="button" className={`${BUTTON} w-full`} disabled={opening} onClick={() => void toEditor()}>{opening ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Scissors className="h-3.5 w-3.5" />} {opening ? 'Opening…' : 'Open in the editor'}</button> : null}
                   </>
                 ) : (
                   <div className="flex gap-2">

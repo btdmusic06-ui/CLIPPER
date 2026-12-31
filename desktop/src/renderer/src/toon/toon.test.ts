@@ -103,8 +103,12 @@ describe('planner', () => {
 });
 
 describe('storyboard files', () => {
-  it('opens the built-in films unchanged', () => {
+  it('opens the built-in films unchanged and accepts local voice IDs', () => {
     for (const film of [LANTERN, ENGINE_FILM, CUP_FILM]) expect(readFilm(JSON.parse(JSON.stringify(film)))).toEqual(JSON.parse(JSON.stringify(film)));
+    for (const id of ['local:kokoro:am_michael', 'windows:Microsoft David Desktop', 'local:espeak']) {
+      const localFilm = { ...structuredClone(LANTERN), voice: { id, rate: 0, pitch: 0 } };
+      expect(readFilm(JSON.parse(JSON.stringify(localFilm))).voice.id).toBe(id);
+    }
   });
   it('refuses damaged ones and drops what it does not know', () => {
     const film = (): any => JSON.parse(JSON.stringify(LANTERN));
@@ -238,6 +242,9 @@ describe('voices', () => {
     expect(calls.map((c) => c.lines)).toEqual([['Something else.']]);
     expect(second[film.scenes[0]!.id]).toBe(first[film.scenes[0]!.id]);
     expect(second[film.scenes[1]!.id]!.of).toBe(voiceKey(next, 1));
+    const wav = await narrate(planFilm('Local voice test.'), {}, async (body) =>
+      body.lines.map((line) => ({ audio: btoa(line), mime: 'audio/wav', words: [{ text: 'Local', start: 0, end: 0.3 }] })));
+    expect(Object.values(wav)[0]!.audio?.type).toBe('audio/wav');
   });
   it('never replaces a person’s own recording', () => {
     const film = planFilm('One line here.');

@@ -3,7 +3,7 @@ import { guessVoice, matchWords, voiceOf, type Film, type Voice } from './film';
 import type { Word } from './face';
 import type { SavedVoice } from './store';
 
-export type Speak = (body: { lines: string[]; voice: string; rate: number; pitch: number }) => Promise<Array<{ audio: string; words: Word[] }>>;
+export type Speak = (body: { lines: string[]; voice: string; rate: number; pitch: number }) => Promise<Array<{ audio: string; mime?: string; words: Word[] }>>;
 
 /** Changes when a scene needs a new recording. */
 export function voiceKey(film: Film, index: number): string {
@@ -30,9 +30,9 @@ export async function narrate(film: Film, voices: Readonly<Record<string, SavedV
     const made = await speak({ lines: indexes.map((i) => film.scenes[i]!.line), voice: id, rate, pitch });
     if (made.length !== indexes.length) throw new Error('The voice service did not return every line. Try again.');
     for (const [n, i] of indexes.entries()) {
-      const { audio, words } = made[n]!;
+      const { audio, mime, words } = made[n]!;
       const scene = film.scenes[i]!;
-      const blob = new Blob([bytes(audio)], { type: 'audio/mpeg' });
+      const blob = new Blob([bytes(audio)], { type: mime || 'audio/mpeg' });
       const end = words[words.length - 1]?.end;
       out[scene.id] = { audio: blob, words: matchWords(scene.line, words), seconds: end ? end + 0.12 : (await decode(blob)).length / 48_000, of: voiceKey(film, i) };
     }

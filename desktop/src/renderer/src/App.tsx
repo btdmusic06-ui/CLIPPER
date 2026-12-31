@@ -116,6 +116,10 @@ const TOOL_VIEW: Record<string, StudioView> = {
   'trend-research': 'trends',
   '3d-scenes': 'scene3d',
   '3d-stickman': 'film3d',
+  '3d-freestyle': 'film3d',
+  freestyle: 'film3d',
+  film3d: 'film3d',
+  '3d-films': 'film3d',
 };
 
 const TOOL_LABEL: Record<string, string> = {
@@ -159,6 +163,10 @@ const TOOL_LABEL: Record<string, string> = {
   'trend-research': 'Trend research',
   '3d-scenes': '3D scenes',
   '3d-stickman': '3D films',
+  '3d-freestyle': '3D films (Freestyle)',
+  freestyle: '3D films (Freestyle)',
+  film3d: '3D films',
+  '3d-films': '3D films',
 };
 
 const VIEW_TITLE: Record<StudioView, string> = {
@@ -271,6 +279,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
   // Text typed on Home that a tool should start with (a script for a faceless video or a voiceover).
   // Text typed elsewhere for a tool to start with. 'brief' is a description to write a script from.
   const [toolDraft, setToolDraft] = useState<{ view: StudioView; text: string; kind?: 'brief' } | null>(null);
+  const [film3DKind, setFilm3DKind] = useState<'stickman' | 'freestyle'>('stickman');
   const [handoff, setHandoff] = useState<Record<string, unknown> | null>(null);
 
   const desktopBridge = typeof window !== 'undefined' ? window.clipper : undefined;
@@ -368,6 +377,8 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
 
     const tool = params.get('tool') || '';
     if (tool && TOOL_VIEW[tool]) setView(TOOL_VIEW[tool]);
+    if (tool === '3d-freestyle' || tool === 'freestyle') setFilm3DKind('freestyle');
+    else if (tool === '3d-stickman') setFilm3DKind('stickman');
     if (tool === 'stabilize') setPendingVideoTool('stabilize');
     else if (tool === 'slow-motion') setPendingVideoTool('slow_motion');
     else if (tool === 'resize-video') setPendingVideoTool('resize');
@@ -1085,6 +1096,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
               caps={caps}
               offline={offline}
               initialScript={toolDraft?.view === 'film3d' ? toolDraft.text : ''}
+              initialKind={film3DKind}
               onOpenInEditor={hostedGpu ? undefined : (projectId) => {
                 void refreshWorkspace();
                 openProjectEditor(projectId, 1);

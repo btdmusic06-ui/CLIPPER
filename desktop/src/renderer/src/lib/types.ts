@@ -1052,6 +1052,8 @@ export interface StudioVoice {
   gender: string;
   personalities: string[];
   styles: string[];
+  local?: boolean;
+  engine?: string;
 }
 
 export interface CutoutStatus {

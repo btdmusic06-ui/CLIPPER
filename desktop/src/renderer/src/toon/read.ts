@@ -31,9 +31,21 @@ const spot = (v: unknown): readonly [number, number] => (Array.isArray(v) && v.l
 /** Leaves out settings that were not given. */
 const trim = <V extends object>(v: V): V => Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)) as V;
 
+const voiceId = (v: unknown): string => {
+  if (typeof v !== 'string') return bad('a voice is damaged');
+  if (
+    /^[\w-]{1,60}$/.test(v) ||
+    /^local:kokoro:[a-z]{2}_[a-z]{2,20}$/.test(v) ||
+    /^windows:[A-Za-z0-9 _().-]{1,64}$/.test(v) ||
+    v === 'local:espeak'
+  ) {
+    return v;
+  }
+  return bad('a voice is damaged');
+};
 const voice = (v: unknown): Film['voice'] => {
   const r = object(v, 'a voice');
-  return { id: name(r.id, 'a voice'), rate: num(r.rate, -50, 100, 'the voice speed'), pitch: num(r.pitch, -50, 50, 'the voice pitch') };
+  return { id: voiceId(r.id), rate: num(r.rate, -50, 100, 'the voice speed'), pitch: num(r.pitch, -50, 50, 'the voice pitch') };
 };
 const member = (v: unknown): CastMember => {
   const r = object(v, 'a character');
