@@ -59,7 +59,7 @@ Billing is off by default. To enable it, fill the `STRIPE_*` values in `.env` (c
 python3 -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"   # includes Faster-Whisper speech-to-text
-# optional speaker diarization and face tracking:
+# optional speaker diarization, face tracking and NVIDIA speed-up:
 # pip install -e ".[analysis]"
 # export HF_TOKEN=...   # required before pyannote.audio can load models
 uvicorn clipper.api:app --host 127.0.0.1 --port 8000

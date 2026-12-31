@@ -6,6 +6,8 @@ import {
   Activity,
   Bell,
   BookOpen,
+  ChevronLeft,
+  ChevronRight,
   Clapperboard,
   Crown,
   FlaskConical,
@@ -17,10 +19,10 @@ import {
   Moon,
   MoreHorizontal,
   RefreshCw,
+  Scissors,
   Search,
   Sparkles,
   Sun,
-  Wand2,
   X,
   Zap,
 } from 'lucide-react';
@@ -37,6 +39,11 @@ import { UpgradeResolutionModal } from './components/UpgradeResolutionModal';
 import * as api from './lib/api';
 import { useStudioTheme } from './lib/theme';
 import { shortId } from './lib/format';
+import {
+  aiVideoModeOf, aiVideoModes, canGoBack, canGoForward, currentPlace, leaveThrough, previousPlace, PRIMARY_SECTIONS,
+  pushPlace, replacePlace, sectionOf, startHistory, stepHistory,
+  type AiVideoMode, type LeaveGuard, type Place, type SectionId,
+} from './lib/studioNav';
 import { setPendingVideoTool } from './lib/videoTools';
 import type { Account, Capabilities, ProjectSummary, PublishingPlan } from './lib/types';
 import { Dashboard } from './views/Dashboard';
@@ -45,6 +52,7 @@ const BrandKitView = lazy(() => import('./views/BrandKit').then((m) => ({ defaul
 const CalendarView = lazy(() => import('./views/Calendar').then((m) => ({ default: m.CalendarView })));
 const DeveloperApiView = lazy(() => import('./views/DeveloperApiView').then((m) => ({ default: m.DeveloperApiView })));
 const DefaultEditor = lazy(() => import('./workspace/Workspace'));
+const EditHubView = lazy(() => import('./views/EditHubView').then((m) => ({ default: m.EditHubView })));
 const EnginesView = lazy(() => import('./views/Engines').then((m) => ({ default: m.EnginesView })));
 const CreativeStudioView = lazy(() => import('./views/CreativeStudioView').then((m) => ({ default: m.CreativeStudioView })));
 const GalleryView = lazy(() => import('./views/GalleryView').then((m) => ({ default: m.GalleryView })));
@@ -64,6 +72,8 @@ const AllToolsView = lazy(() => import('./views/AllToolsView').then((m) => ({ de
 const VoiceStudioView = lazy(() => import('./views/VoiceStudioView').then((m) => ({ default: m.VoiceStudioView })));
 const CutoutView = lazy(() => import('./views/CutoutView').then((m) => ({ default: m.CutoutView })));
 const TrendsView = lazy(() => import('./views/TrendsView').then((m) => ({ default: m.TrendsView })));
+const Scene3DView = lazy(() => import('./views/Scene3DView').then((m) => ({ default: m.Scene3DView })));
+const Film3DView = lazy(() => import('./views/Film3DView').then((m) => ({ default: m.Film3DView })));
 const VideoToolsView = lazy(() => import('./views/VideoToolsView').then((m) => ({ default: m.VideoToolsView })));
 
 const viewFallback = (
@@ -74,6 +84,8 @@ const viewFallback = (
 
 const TOOL_VIEW: Record<string, StudioView> = {
   effects: 'effects',
+  edit: 'edit',
+  editor: 'edit',
   'video-gen': 'videogen',
   'ai-video': 'videogen',
   faceless: 'faceless',
@@ -112,6 +124,12 @@ const TOOL_VIEW: Record<string, StudioView> = {
   'resize-video': 'videotools',
   trends: 'trends',
   'trend-research': 'trends',
+  '3d-scenes': 'scene3d',
+  '3d-stickman': 'film3d',
+  '3d-freestyle': 'film3d',
+  freestyle: 'film3d',
+  film3d: 'film3d',
+  '3d-films': 'film3d',
 };
 
 const TOOL_LABEL: Record<string, string> = {
@@ -123,7 +141,8 @@ const TOOL_LABEL: Record<string, string> = {
   'ai-producer': 'AI Producer',
   'clip-anything': 'ClipAnything',
   'ai-b-roll': 'AI B-Roll',
-  editor: 'Editor',
+  edit: 'Edit',
+  editor: 'Edit',
   'ai-dubbing': 'AI video dubbing',
   captions: 'Animated captions',
   scheduler: 'Social scheduler',
@@ -153,14 +172,21 @@ const TOOL_LABEL: Record<string, string> = {
   'resize-video': 'Video tools',
   trends: 'Trend research',
   'trend-research': 'Trend research',
+  '3d-scenes': '3D scenes',
+  '3d-stickman': '3D films',
+  '3d-freestyle': '3D films (Freestyle)',
+  freestyle: '3D films (Freestyle)',
+  film3d: '3D films',
+  '3d-films': '3D films',
 };
 
 const VIEW_TITLE: Record<StudioView, string> = {
   home: 'Home',
-  projects: 'My projects',
+  edit: 'Edit',
+  projects: 'My Projects',
   results: 'Clip Results',
   editor: 'AI Editor',
-  brand: 'Brand kit',
+  brand: 'Brand Kit',
   assets: 'Asset library',
   effects: 'Effects',
   calendar: 'Calendar',
@@ -175,14 +201,16 @@ const VIEW_TITLE: Record<StudioView, string> = {
   teams: 'Team Workspaces',
   gallery: 'Clip templates',
   creative: 'Creative Studio',
-  aiSettings: 'AI settings',
+  aiSettings: 'Settings',
   api: 'MCP & API',
   engines: 'Local AI Engines',
-  tools: 'All tools',
+  tools: 'All Tools',
   voice: 'Voice Studio',
   cutout: 'Remove background',
   videotools: 'Video tools',
   trends: 'Trend research',
+  scene3d: '3D scenes',
+  film3d: '3D films',
 };
 
 const LABS_SUBNAV: Array<{
@@ -193,7 +221,6 @@ const LABS_SUBNAV: Array<{
 }> = [
   { id: 'labs', label: 'Overview', view: 'labs' },
   { id: 'openmotion', label: 'OpenMotion', view: 'openmotion' },
-  { id: 'videogen', label: 'AI Video Gen', view: 'videogen' },
   { id: 'producer', label: 'AI Producer', view: 'producer', producerTab: 'produce' },
   { id: 'clipanything', label: 'ClipAnything', view: 'producer', producerTab: 'search' },
   { id: 'dubbing', label: 'AI Dubbing', view: 'producer', producerTab: 'dubbing' },
@@ -229,13 +256,15 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
   const [caps, setCaps] = useState<Capabilities | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [plans, setPlans] = useState<PublishingPlan[]>([]);
-  const [view, setView] = useState<StudioView>('home');
-  const [producerTab, setProducerTab] = useState<ProducerTabId>('produce');
-  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  // One history entry holds everything that says which page is open, so Back restores it exactly.
+  const [nav, setNav] = useState(startHistory);
+  const { view, producerTab, filmKind: film3DKind, projectId: activeProjectId, clipIndex: editorClipIndex,
+    restoreId: editorRestoreId, initialTool: editorInitialTool } = currentPlace(nav);
+  // While an editor is open it must save, or ask about, its draft before Studio navigates away.
+  const leaveGuard = useRef<LeaveGuard | null>(null);
+  const setLeaveGuard = useCallback((guard: LeaveGuard | null) => { leaveGuard.current = guard; }, []);
+  const lastAiVideoMode = useRef<Pick<AiVideoMode, 'view' | 'filmKind'>>({ view: 'faceless' });
   const [lastProjectId, setLastProjectId] = useState<string>('');
-  const [editorClipIndex, setEditorClipIndex] = useState<number>(1);
-  const [editorRestoreId, setEditorRestoreId] = useState<string>();
-  const [editorInitialTool, setEditorInitialTool] = useState<'Effects'>();
   const [openMotionProjectId, setOpenMotionProjectId] = useState<string>('');
   const [openMotionClipIndex, setOpenMotionClipIndex] = useState<number>(0);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -315,6 +344,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
   // Parse URL params & sessionStorage handoff
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const start: Partial<Place> = {};
     const nextUrl = params.get('url')?.trim() || '';
     if (nextUrl) setLaunchUrl(nextUrl);
     if (params.get('mode') === 'auto-edit') setLaunchAutoEdit(true);
@@ -322,7 +352,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
 
     const projectParam = params.get('project')?.trim();
     if (projectParam) {
-      setActiveProjectId(projectParam);
+      start.projectId = projectParam;
       const clipParam = params.get('clip') || params.get('clipIndex');
       const revision = params.get('revision') || params.get('restoreRevision');
       const editorLink = ['editor', 'source-editor', 'source'].includes(params.get('view') || '') ||
@@ -331,10 +361,10 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
         !!(revision && /^[a-f0-9]{32}$/.test(revision));
       if (editorLink) {
         const clip = Number(clipParam || '1');
-        setEditorClipIndex(Number.isSafeInteger(clip) && clip > 0 ? clip : 1);
-        setEditorRestoreId(revision && /^[a-f0-9]{32}$/.test(revision) ? revision : undefined);
-        setView('editor');
-      } else setView('results');
+        start.clipIndex = Number.isSafeInteger(clip) && clip > 0 ? clip : 1;
+        start.restoreId = revision && /^[a-f0-9]{32}$/.test(revision) ? revision : undefined;
+        start.view = 'editor';
+      } else start.view = 'results';
     }
 
     try {
@@ -351,7 +381,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
         if (parsed.query) setLaunchQuery(parsed.query);
         if (parsed.auto_edit) setLaunchAutoEdit(true);
         sessionStorage.removeItem('clipper_pending_import');
-        setView('producer');
+        start.view = 'producer';
         notify('Loaded your AI Producer preset handoff.', 'success');
       }
     } catch {
@@ -359,14 +389,18 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
     }
 
     const tool = params.get('tool') || '';
-    if (tool && TOOL_VIEW[tool]) setView(TOOL_VIEW[tool]);
+    // A link to a project's own editor or results wins over the general Edit page.
+    if (tool && TOOL_VIEW[tool] && !(projectParam && TOOL_VIEW[tool] === 'edit')) start.view = TOOL_VIEW[tool];
+    if (tool === '3d-freestyle' || tool === 'freestyle') start.filmKind = 'freestyle';
+    else if (tool === '3d-stickman') start.filmKind = 'stickman';
     if (tool === 'stabilize') setPendingVideoTool('stabilize');
     else if (tool === 'slow-motion') setPendingVideoTool('slow_motion');
     else if (tool === 'resize-video') setPendingVideoTool('resize');
-    if (tool === 'thumbnails') setProducerTab('thumbnails');
-    else if (tool === 'captions' || tool === 'enhance-speech') setProducerTab('captions');
-    else if (tool === 'ai-dubbing') setProducerTab('dubbing');
-    else if (tool === 'clip-anything') setProducerTab('search');
+    if (tool === 'thumbnails') start.producerTab = 'thumbnails';
+    else if (tool === 'captions' || tool === 'enhance-speech') start.producerTab = 'captions';
+    else if (tool === 'ai-dubbing') start.producerTab = 'dubbing';
+    else if (tool === 'clip-anything') start.producerTab = 'search';
+    setNav((current) => replacePlace(current, start));
     if (tool) {
       notify(`Opened ${TOOL_LABEL[tool] || tool}.`, 'info');
     }
@@ -554,46 +588,96 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
     setAccount(null);
     setProjects([]);
     setPlans([]);
-    setActiveProjectId(null);
     setLastProjectId('');
     setOpenMotionProjectId('');
     setOpenMotionClipIndex(0);
-    setView('home');
+    // The next account must not be able to go Back into this one's projects.
+    setNav(startHistory());
   }
 
   useEffect(() => {
     if (toolDraft && view !== toolDraft.view) setToolDraft(null);
   }, [view, toolDraft]);
 
-  function navigate(nextView: StudioView, nextProducerTab?: ProducerTabId) {
-    const safeView: StudioView = nextView === 'stickman' && !nativeStickman ? 'home' : nextView === 'engines' && account?.role !== 'admin' && account?.role !== 'owner' ? 'labs' : nextView;
-    setView(safeView);
+  useEffect(() => {
+    if (sectionOf(view) === 'aiVideo') lastAiVideoMode.current = { view, filmKind: film3DKind };
+  }, [view, film3DKind]);
+
+  function closePopovers() {
+    setSearchOpen(false);
     setNotificationsOpen(false);
     setSupportOpen(false);
-    if (nextProducerTab) setProducerTab(nextProducerTab);
-    if (nextView !== 'editor' && nextView !== 'results') {
-      setActiveProjectId(null);
+  }
+
+  /** Runs `go` at once, or after the open editor has saved its draft. */
+  function leaveEditor(go: () => void) {
+    leaveThrough(leaveGuard.current, go);
+  }
+
+  /** Opens a page as a new Back step. */
+  function openPlace(change: Partial<Place>) {
+    closePopovers();
+    leaveEditor(() => setNav((current) => pushPlace(current, change)));
+  }
+
+  function navigate(nextView: StudioView, nextProducerTab?: ProducerTabId, filmKind?: Place['filmKind']) {
+    const safeView: StudioView = nextView === 'stickman' && !nativeStickman ? 'home' : nextView === 'engines' && account?.role !== 'admin' && account?.role !== 'owner' ? 'labs' : nextView;
+    openPlace({
+      view: safeView,
+      ...(nextProducerTab ? { producerTab: nextProducerTab } : {}),
+      ...(filmKind ? { filmKind } : {}),
+      ...(nextView !== 'editor' && nextView !== 'results' ? { projectId: null, clipIndex: 1 } : {}),
+    });
+  }
+
+  function openSection(section: SectionId) {
+    if (section === 'aiVideo') {
+      // Already inside: stay on the current mode rather than reloading it.
+      if (sectionOf(view) !== 'aiVideo') navigate(lastAiVideoMode.current.view, undefined, lastAiVideoMode.current.filmKind);
+      return;
     }
+    navigate(section);
+  }
+
+  function stepNav(by: -1 | 1) {
+    closePopovers();
+    leaveEditor(() => setNav((current) => stepHistory(current, by)));
+  }
+
+  /** The editor's own Back: it has already saved its draft. A direct link has no earlier page. */
+  function closeEditor() {
+    setNav((current) => (canGoBack(current) ? stepHistory(current, -1) : replacePlace(current, { view: 'results', restoreId: undefined, initialTool: undefined })));
   }
 
   function openProjectResults(projectId: string) {
-    setActiveProjectId(projectId);
     setLastProjectId(projectId);
-    setView('results');
-    setSearchOpen(false);
-    setNotificationsOpen(false);
+    openPlace({ view: 'results', projectId, clipIndex: 1 });
   }
 
   function openProjectEditor(projectId: string, clipIndex = 1, initialTool?: 'Effects') {
-    setActiveProjectId(projectId);
     setLastProjectId(projectId);
-    setEditorClipIndex(clipIndex);
-    setEditorRestoreId(undefined);
-    setEditorInitialTool(initialTool);
-    setView('editor');
-    setSearchOpen(false);
-    setNotificationsOpen(false);
+    openPlace({ view: 'editor', projectId, clipIndex, initialTool });
   }
+
+  const stepNavRef = useRef(stepNav);
+  stepNavRef.current = stepNav;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented) return;
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      // Alt+Arrow moves the caret by a word in some text fields. The editor sits in a shadow root.
+      const target = event.composedPath()[0];
+      if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'))) return;
+      // A dialog above the page (including inside the editor shadow root) owns the keyboard.
+      const dialogQuery = 'dialog[open], [role="dialog"], [aria-modal="true"]';
+      if (document.querySelector(dialogQuery)) return;
+      if (document.querySelector('[data-clipex-workspace="1"]')?.shadowRoot?.querySelector(dialogQuery)) return;
+      event.preventDefault();
+      stepNavRef.current(event.key === 'ArrowLeft' ? -1 : 1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     if (!booting) onReady?.();
@@ -643,7 +727,13 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
   const isEditor = view === 'editor';
   const labsSubnav = isAdmin ? LABS_SUBNAV : LABS_SUBNAV.filter((item) => item.id !== 'engines');
   const showLabsStrip =
-    view === 'videogen' || view === 'openmotion' || view === 'producer' || view === 'gallery' || (isAdmin && view === 'engines');
+    view === 'openmotion' || view === 'producer' || view === 'gallery' || (isAdmin && view === 'engines');
+  const section = sectionOf(view);
+  const sectionLabel = PRIMARY_SECTIONS.find((item) => item.id === section)?.label;
+  const modes = aiVideoModes(nativeStickman);
+  const activeMode = section === 'aiVideo' ? aiVideoModeOf(view, film3DKind) : null;
+  const pageTitle = modes.find((mode) => mode.id === activeMode)?.label ?? VIEW_TITLE[view];
+  const before = previousPlace(nav);
   const free = isFreeMode(account);
   const showUpgradePill = !free && (account?.plan === 'free' || account?.plan === 'starter');
   const activeEngine = caps?.faster_whisper.available
@@ -668,6 +758,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
         onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
         onCloseMobile={() => setMobileMenuOpen(false)}
         onNavigate={navigate}
+        onOpenSection={openSection}
         onOpenQuickTour={() => setQuickTourOpen(true)}
         onOpenGuide={desktopApp ? openGuide : undefined}
         onLogout={onLogout}
@@ -693,6 +784,29 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
               >
                 <Menu className="h-4 w-4" />
               </button>
+              <div role="group" aria-label="Page history" className="flex shrink-0 items-center rounded-lg border border-white/[0.08] bg-layer-2">
+                <button
+                  type="button"
+                  disabled={!canGoBack(nav)}
+                  onClick={() => stepNav(-1)}
+                  title={before ? `Back to ${VIEW_TITLE[before.view]} (Alt+Left)` : 'Back'}
+                  aria-label={before ? `Back to ${VIEW_TITLE[before.view]}` : 'Back'}
+                  className="inline-flex h-10 min-w-10 items-center justify-center gap-1 rounded-l-lg px-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-40 disabled:hover:bg-transparent sm:h-8 sm:min-w-8"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  <span className="hidden sm:inline">Back</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!canGoForward(nav)}
+                  onClick={() => stepNav(1)}
+                  title="Forward (Alt+Right)"
+                  aria-label="Forward"
+                  className="hidden h-8 w-8 place-items-center rounded-r-lg border-l border-white/[0.08] text-zinc-200 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-40 disabled:hover:bg-transparent sm:grid"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
@@ -702,8 +816,11 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
               >
                 <Search className="h-4 w-4" />
               </button>
-              <span className="truncate text-sm font-semibold text-white lg:sr-only">
-                {VIEW_TITLE[view]}
+              <span aria-live="polite" className="truncate text-sm font-semibold text-white">
+                {sectionLabel && sectionLabel !== pageTitle ? (
+                  <span className="hidden font-normal text-zinc-400 sm:inline">{sectionLabel} / </span>
+                ) : null}
+                {pageTitle}
               </span>
             </div>
 
@@ -906,6 +1023,26 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
             </div>
           ) : null}
 
+          {/* AI Video Studio modes */}
+          {section === 'aiVideo' ? (
+            <nav aria-label="AI Video Studio modes" className="mx-auto mb-6 flex max-w-[1160px] items-center gap-1 overflow-x-auto scrollbar-none rounded-xl border border-white/[0.06] bg-layer-1 p-1">
+              {modes.map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  title={mode.hint}
+                  aria-current={mode.id === activeMode ? 'page' : undefined}
+                  onClick={() => navigate(mode.view, undefined, mode.filmKind)}
+                  className={`min-h-9 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                    mode.id === activeMode ? 'bg-layer-3 text-white' : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </nav>
+          ) : null}
+
           {/* Labs Navigation Strip for AI tools */}
           {showLabsStrip ? (
             <div className="mx-auto mb-6 flex max-w-[1160px] items-center gap-2 overflow-x-auto scrollbar-none rounded-xl border border-white/[0.06] bg-layer-1 p-1">
@@ -960,6 +1097,20 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
             />
           ) : null}
 
+          {view === 'edit' ? (
+            <EditHubView
+              key={account?.creative_owner_id || account?.email || 'signed-out'}
+              projects={projects}
+              owner={account?.creative_owner_id}
+              offline={offline}
+              canImport={!hostedGpu && caps?.features?.film_studio === true}
+              onOpenEditor={(projectId, clipIndex) => openProjectEditor(projectId, clipIndex)}
+              onImported={() => void refreshWorkspace().catch(() => undefined)}
+              onClipLongVideo={() => navigate('home')}
+              onNotify={notify}
+            />
+          ) : null}
+
           {view === 'projects' ? (
             <ProjectsView
               projects={projects}
@@ -977,7 +1128,7 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
             <ProjectResults
               projectId={activeProjectId}
               account={account}
-              onBack={() => navigate('projects')}
+              onBack={() => (before?.view === 'projects' ? stepNav(-1) : navigate('projects'))}
               onEditClip={(idx) => openProjectEditor(activeProjectId, idx)}
               onOpenMotion={(pid, clipIdx) => {
                 setOpenMotionProjectId(pid);
@@ -999,10 +1150,13 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
               initialTool={editorInitialTool}
               caps={caps}
               account={account}
-              onBack={() => setView('results')}
+              onBack={closeEditor}
+              backLabel={before ? `Back to ${VIEW_TITLE[before.view]}` : undefined}
+              onLeaveGuard={setLeaveGuard}
               onNotify={notify}
               onRefreshPlans={refreshWorkspace}
-              onOpenSocials={() => navigate('socials')}
+              // The editor saves its draft before calling this, as it does for onBack.
+              onOpenSocials={() => setNav((current) => pushPlace(current, { view: 'socials', projectId: null, clipIndex: 1 }))}
             />
           ) : null}
 
@@ -1049,7 +1203,14 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
             />
           ) : null}
 
-          {view === 'aiSettings' && desktopBridge ? <AiSettings key={account?.creative_owner_id || account?.email} caps={caps} onNavigate={navigate} /> : null}
+          {view === 'aiSettings' ? (
+            <AiSettings
+              key={account?.creative_owner_id || account?.email}
+              caps={caps}
+              desktopMode={Boolean(desktopBridge)}
+              onNavigate={navigate}
+            />
+          ) : null}
           {view === 'socials' ? (
             <SocialAccountsView plans={plans} onNavigate={navigate} onNotify={notify} />
           ) : null}
@@ -1069,6 +1230,27 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
               handoff={handoff}
             />
           ) : null}
+
+          {view === 'film3d' ? (
+            <Film3DView
+              key={account?.creative_owner_id || account?.email || 'signed-out'}
+              owner={account?.creative_owner_id || account?.email || 'signed-out'}
+              caps={caps}
+              offline={offline}
+              nativeCloud={Boolean(desktopBridge)}
+              initialScript={toolDraft?.view === 'film3d' ? toolDraft.text : ''}
+              initialKind={film3DKind}
+              onKindChange={(filmKind) => setNav((current) => replacePlace(current, { filmKind }))}
+              onOpenAiSettings={desktopBridge ? () => navigate('aiSettings') : undefined}
+              onOpenInEditor={hostedGpu ? undefined : (projectId) => {
+                void refreshWorkspace();
+                openProjectEditor(projectId, 1);
+              }}
+              onNotify={notify}
+            />
+          ) : null}
+
+          {view === 'scene3d' ? <Scene3DView onNotify={notify} /> : null}
 
           {view === 'stickman' && nativeStickman ? (
             <StickmanCreatorView key={account?.creative_owner_id || account?.email || 'signed-out'} offline={offline} />
@@ -1090,7 +1272,9 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
               key={account?.email || 'signed-out'}
               offline={offline}
               hostedGpu={hostedGpu}
+              nativeCloud={Boolean(desktopBridge)}
               initialPrompt={toolDraft?.view === 'videogen' ? toolDraft.text : ''}
+              onOpenAiSettings={desktopBridge ? () => navigate('aiSettings') : undefined}
               onOpenInEditor={(projectId) => {
                 void refreshWorkspace();
                 openProjectEditor(projectId, 1);
@@ -1168,9 +1352,9 @@ export default function App({ onReady, gateway = false, renderPhoneSignIn, Edito
             {(
               [
                 { id: 'home', label: 'Home', icon: Home, active: view === 'home', action: () => navigate('home') },
-                { id: 'projects', label: 'Projects', icon: FolderKanban, active: view === 'projects' || view === 'results', action: () => navigate('projects') },
-                { id: 'faceless', label: 'Faceless', icon: Clapperboard, active: view === 'faceless', action: () => navigate('faceless') },
-                { id: 'producer', label: 'Tools', icon: Wand2, active: view === 'tools' || view === 'voice' || view === 'cutout' || view === 'videotools' || view === 'producer' || view === 'openmotion' || view === 'videogen', action: () => navigate('tools') },
+                { id: 'edit', label: 'Edit', icon: Scissors, active: section === 'edit', action: () => navigate('edit') },
+                { id: 'projects', label: 'Projects', icon: FolderKanban, active: section === 'projects', action: () => navigate('projects') },
+                { id: 'aiVideo', label: 'AI Video', icon: Clapperboard, active: section === 'aiVideo', action: () => openSection('aiVideo') },
                 { id: 'more', label: 'More', icon: MoreHorizontal, active: mobileMenuOpen, action: () => setMobileMenuOpen(true) },
               ] as const
             ).map((item) => {

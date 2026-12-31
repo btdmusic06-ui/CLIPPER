@@ -26,8 +26,8 @@ describe('warm stone Studio palette', () => {
     for (const name of ['canvas','layer-1','layer-2','layer-3','layer-4','layer-5','fiery','fiery-soft']) {
       expect(token(native, 'color-' + name)).toBe(token(browser, 'color-' + name));
     }
-    expect(token(native, 'color-canvas')).toBe('#191816');
-    expect(token(native, 'color-fiery')).toBe('#d9cbb6');
+    expect(token(native, 'color-canvas')).toBe('#0b0b0d');
+    expect(token(native, 'color-fiery')).toBe('#d6b074');
   });
   it('keeps normal text at WCAG AA contrast on all chrome layers and the primary button legible', () => {
     const native = read(base), dark = read(chrome).split('/* Captions and footage')[0]!;
@@ -35,7 +35,7 @@ describe('warm stone Studio palette', () => {
     for (const layer of layers) for (const name of ['white','zinc-300','zinc-400','zinc-500','zinc-600','orange-400']) {
       expect(contrast(token(dark, 'color-' + name), layer)).toBeGreaterThanOrEqual(4.5);
     }
-    expect(contrast('#211e1a', token(native, 'color-fiery'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast('#14110b', token(native, 'color-fiery'))).toBeGreaterThanOrEqual(4.5);
   });
   it('preserves true media colors and the existing light theme', () => {
     const css = read(chrome);
@@ -48,10 +48,10 @@ describe('warm stone Studio palette', () => {
   });
   it('keeps modern shadow-editor controls consistent and readable', () => {
     const css = read(workbench);
-    expect(token(css,'shell')).toBe('#191816');
-    expect(token(css,'accent')).toBe('#d9cbb6');
+    expect(token(css,'shell')).toBe('#0b0b0d');
+    expect(token(css,'accent')).toBe('#d6b074');
     expect(contrast(token(css,'fg'),token(css,'panel'))).toBeGreaterThanOrEqual(4.5);
-    expect(contrast('#211e1a',token(css,'accent'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast('#14110b',token(css,'accent'))).toBeGreaterThanOrEqual(4.5);
     expect(css).toContain('outline: 2px solid var(--accent)');
   });
 });

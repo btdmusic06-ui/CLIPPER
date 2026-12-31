@@ -43,10 +43,11 @@ for (const [name, env, gateway] of cases) {
 console.log('next.config gateway flag matches the rewrites');
 
 // The web Studio page hands the build's mode to the Studio; the desktop app never sets it.
-const page = readFileSync(path.join(web, 'app/studio/page.tsx'), 'utf8');
-assert.match(page, /gateway=\{process\.env\.CLIPPER_GATEWAY === '1'\}/, 'studio page passes the build flag');
+const entry = readFileSync(path.join(web, 'app/studio/BrowserStudioEntry.tsx'), 'utf8');
+assert.match(entry, /const gateway = process\.env\.CLIPPER_GATEWAY === '1';/, 'studio entry reads the build flag');
+assert.match(entry, /<StudioLaunch [^>]*gateway=\{gateway\}/, 'studio entry passes the build flag');
 const splash = readFileSync(path.join(repo, 'desktop/src/renderer/src/components/StartSplash.tsx'), 'utf8');
-assert.match(splash, /<Studio onReady=\{onReady\} gateway=\{gateway\} \/>/, 'StudioLaunch passes gateway on');
+assert.match(splash, /<Studio [^>]*gateway=\{gateway\}/, 'StudioLaunch passes gateway on');
 
 // No renderer code may guess the mode from where the page is served.
 const renderer = path.join(repo, 'desktop/src/renderer/src');

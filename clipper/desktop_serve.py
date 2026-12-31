@@ -2,8 +2,10 @@
 import asyncio
 import os
 from pathlib import Path
+import re
 import socket
 import sys
+import threading
 
 import uvicorn
 
@@ -135,6 +137,35 @@ def _pid_alive(pid: int) -> bool:
     return True
 
 
+class LoopbackHostOnly:
+    """Serve only requests addressed to this computer by its loopback name.
+
+    A website can point its own domain at 127.0.0.1 (DNS rebinding) and then call the engine as
+    "same origin". The browser still sends that domain as Host, so it is refused here.
+    """
+
+    _HOST = re.compile(r'(?:127\.0\.0\.1|localhost)(?::\d{1,5})?')
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] in ("http", "websocket"):
+            hosts = [value.decode("latin-1") for name, value in scope.get("headers", []) if name.lower() == b"host"]
+            if len(hosts) != 1 or not self._HOST.fullmatch(hosts[0].lower()):
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 1008})
+                    return
+                body = b'{"detail":"Use the CLIPEX app on this computer."}'
+                await send({"type": "http.response.start", "status": 403, "headers": [
+                    (b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()),
+                    (b"cache-control", b"no-store"),
+                ]})
+                await send({"type": "http.response.body", "body": body})
+                return
+        await self.app(scope, receive, send)
+
+
 class DesktopServer(uvicorn.Server):
     def __init__(self, config: uvicorn.Config, watch_pid: int | None) -> None:
         super().__init__(config)
@@ -142,6 +173,15 @@ class DesktopServer(uvicorn.Server):
 
     async def serve(self, sockets=None) -> None:  # type: ignore[override]
         watcher = asyncio.create_task(self._watch_parent()) if self.watch_pid else None
+        # Pre-warm hardware/software capability probes in the background so the
+        # first /api/capabilities request does not stall editor startup on Windows.
+        def _warm_capabilities() -> None:
+            try:
+                from clipper import media_env
+                media_env.capabilities()
+            except Exception:
+                pass
+        threading.Thread(target=_warm_capabilities, daemon=True, name="capabilities-warmup").start()
         try:
             await super().serve(sockets=sockets)
         finally:
@@ -181,7 +221,6 @@ def main() -> None:
     with listener:
         print(f"CLIPEX_ENGINE_PORT={port}", flush=True)
         print(f"CLIPEX_ENGINE_PORT_FALLBACK={'1' if used_fallback else '0'}", flush=True)
-        api_app = "clipper.api:app"
         if "--browser-studio" in sys.argv:
             from clipper import media_env
             import tempfile
@@ -194,6 +233,9 @@ def main() -> None:
             from clipper.local_browser import LoopbackBrowserStudio
             api_app = LoopbackBrowserStudio(api.app, directory, port)
             print(f"CLIPEX_BROWSER_STUDIO=http://127.0.0.1:{port}/local-studio/", flush=True)
+        else:
+            from clipper import api
+            api_app = LoopbackHostOnly(api.app)
         config = uvicorn.Config(api_app, host="127.0.0.1", port=port, workers=1, proxy_headers=False)
         DesktopServer(config, _watch_pid()).run(sockets=[listener])
 

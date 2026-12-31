@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os';
 import { basename, extname, isAbsolute, join, relative, sep } from 'node:path';
 import type { EffectApplyRequest, EffectClipRequest, EffectFileRequest, EffectFormat } from '@shared/ipc';
 
-const FOLDERS: Record<string, string> = { transitions: 'Transitions', overlays: 'Overlays', looks: 'Looks', sounds: 'Sounds', titles: 'Titles' };
+const FOLDERS: Record<string, string> = { transitions: 'Transitions', overlays: 'Overlays', looks: 'Looks', sounds: 'Sounds', titles: 'Titles', scenes: '3D Scenes' };
 const WRITTEN: ReadonlySet<EffectFormat> = new Set(['wav', 'cube']);
-const RENDERED: ReadonlySet<EffectFormat> = new Set(['mov']);
+const RENDERED: ReadonlySet<EffectFormat> = new Set(['mov', 'mp4']);
 const MAX_WRITE = 64 * 1024 * 1024;
 const VIDEO = new Set(['.mp4', '.mov', '.m4v', '.mkv', '.webm']);
 const plainName = (name: unknown, fallback: string): string =>
@@ -33,12 +33,16 @@ const whole = (value: unknown, low: number, high: number, what: string): number 
 };
 
 export function ffmpegArguments(request: EffectClipRequest, output: string): string[] {
+  const color = ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv'];
   const input = ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${request.width}x${request.height}`, '-r', String(request.fps), '-i', 'pipe:0'];
+  if (request.format === 'mp4') {
+    return [...input, '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium', '-crf', '16', ...color, '-movflags', '+faststart', '-f', 'mp4', output];
+  }
   return [
     ...input,
     '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuva444p10le',
     '-c:v', 'prores_ks', '-profile:v', '4444', '-alpha_bits', '16', '-vendor', 'apl0',
-    '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv',
+    ...color,
     '-f', 'mov', output,
   ];
 }
@@ -106,6 +110,9 @@ export class EffectFiles {
     whole(request.height, 16, 4096, 'height');
     whole(request.fps, 1, 60, 'frame rate');
     whole(request.frames, 1, 60 * 20, 'length');
+    // 3D scenes are whole videos; every other clip needs the transparency that only .mov keeps.
+    if ((request.format === 'mp4') !== (request.kind === 'scenes')) throw new Error('Invalid effect file');
+    if (request.format === 'mp4' && (request.width % 2 || request.height % 2)) throw new Error('Invalid size');
     const path = await this.target(request, RENDERED);
     if (existsSync(path)) return { path };
     if (this.jobs.size >= 2) throw new Error('Another effect is still rendering. Wait for it to finish.');
@@ -193,7 +200,7 @@ export class EffectFiles {
     const effect = this.owned(request.effect);
     whole(request.width, 16, 8192, 'width');
     whole(request.height, 16, 8192, 'height');
-    if (!Object.hasOwn(FOLDERS, request.kind) || !Number.isFinite(request.start) || request.start < 0 || request.start > 86_400) throw new Error('Invalid effect');
+    if (!Object.hasOwn(FOLDERS, request.kind) || request.kind === 'scenes' || !Number.isFinite(request.start) || request.start < 0 || request.start > 86_400) throw new Error('Invalid effect');
     if (this.applying) throw new Error('Another video is still being made. Wait for it to finish.');
     const job: { child: ChildProcess | null; cancelled: boolean } = { child: null, cancelled: false };
     this.applying = job;

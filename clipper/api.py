@@ -8,16 +8,16 @@ _NATIVE_CLOUD_TOKEN = os.environ.pop('CLIPEX_NATIVE_AI_TOKEN', '')
 
 from contextlib import closing
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from concurrent.futures import ThreadPoolExecutor
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request, Response, Depends, Query
+from fastapi import BackgroundTasks, FastAPI, UploadFile, File, Form, HTTPException, Request, Response, Depends, Query
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, ConfigDict
 from starlette.concurrency import run_in_threadpool
 
 from clipper import media_env
 from clipper import ingestion, manual_import, editor_assets, editor_media, gaming_highlights
-from clipper import cloud_script, vision, provider_routes
+from clipper import cloud_script, cloud_video, vision, provider_routes
 from clipper import faceless, faceless_desk, faceless_soundtrack, native_stickman
 from clipper import caption_translate, creative_video, cutout, script_writer, trends, video_tools, voice_studio
 from clipper import accounts, admin, api_keys, audio_ops, auth, auto_edit, billing, branding, catalog, dubbing, gallery, gateway_security, openmotion, producer, publishing, queue_worker, remote_mcp, render_engines, social, social_api, storage, supabase_store, teams, telemetry, thumbnails, video_gen, visual_index, watermark
@@ -473,6 +473,21 @@ LOGIN_FAILURES_PER_ACCOUNT = 30
 LOGIN_WINDOW_SECONDS = 900.0
 
 
+def _confirm_password(account_id: str, password: str, failure: str) -> None:
+    """Re-check the password of a signed-in account, limited so a stolen session cannot guess it."""
+    key = f'{db_path()}:confirm-password:{account_id}'
+    limited = os.environ.get('CLIPPER_AUTH_RATELIMIT', '1') != '0'
+    if limited:
+        retry = auth.auth_rate_limiter.retry_after(key, limit=LOGIN_FAILURES_PER_IP, window=LOGIN_WINDOW_SECONDS)
+        if retry:
+            raise HTTPException(429, 'Too many incorrect passwords', headers={'Retry-After': str(retry)})
+    if not accounts.verify_by_id(db_path(), account_id, password):
+        if limited:
+            auth.auth_rate_limiter.record(key)
+        raise HTTPException(401, failure)
+    auth.auth_rate_limiter.clear_key(key)
+
+
 @app.post('/auth/login')
 def auth_login(body: Credentials, request: Request, response: Response):
     email = body.email.strip().lower()
@@ -513,8 +528,7 @@ def auth_logout_all(response: Response, account: dict = Depends(current_account)
 
 @app.post('/auth/change-password')
 def auth_change_password(body: ChangePasswordRequest, request: Request, response: Response, account: dict = Depends(current_account)):
-    if not accounts.verify_by_id(db_path(), account['id'], body.current_password):
-        raise HTTPException(401, 'Current password is incorrect')
+    _confirm_password(account['id'], body.current_password, 'Current password is incorrect')
     try:
         accounts.update_password(db_path(), account['id'], body.new_password)
     except ValueError as exc:
@@ -885,6 +899,9 @@ def _complete_manual_import(id, qid, source_probe, transcription_meta, req_data,
                                  message='Preparing original footage for manual editing without automatic captions')
     t0 = time.perf_counter()
     clip, manual_info = manual_import.prepare(p, source_probe, reason, req_data.get('caption_mode', 'auto'))
+    source_meta = req_data.get('source_meta') or {}
+    if source_meta.get('origin') == 'film3d' and isinstance(source_meta.get('title'), str) and source_meta['title'].strip():
+        clip['title'] = source_meta['title'].strip()[:120]
     if queue_worker.is_canceled(qdb, qid):
         state(id, 'canceled', 'Canceled by user')
         return
@@ -1354,9 +1371,14 @@ async def _native_cloud_json(request: Request, maximum: int):
         data.clear()
 
 
+def _native_cloud_payload(qdb: Path | str, owner: str, director_status: dict | None = None) -> dict:
+    base = director_status if director_status is not None else cloud_script.status(qdb, owner)
+    return {**base, 'video': cloud_video.status(qdb, owner)}
+
+
 @app.get('/api/native/cloud-ai')
 def native_cloud_status(owner=Depends(_native_cloud_owner)):
-    return JSONResponse(cloud_script.status(db_path(), owner), headers=_CLOUD_PRIVATE)
+    return JSONResponse(_native_cloud_payload(db_path(), owner), headers=_CLOUD_PRIVATE)
 
 
 @app.put('/api/native/cloud-ai')
@@ -1367,8 +1389,9 @@ async def native_cloud_save(request: Request, owner=Depends(_native_cloud_owner)
     if body['owner_scope'] != cloud_script.owner_scope(owner):
         raise HTTPException(409, 'Your local workspace account changed. Refresh AI settings.')
     try:
-        value = await run_in_threadpool(cloud_script.save, db_path(), owner, body['provider'], body['model'], body['key'])
-        return JSONResponse(value, headers=_CLOUD_PRIVATE)
+        qdb = db_path()
+        value = await run_in_threadpool(cloud_script.save, qdb, owner, body['provider'], body['model'], body['key'])
+        return JSONResponse(_native_cloud_payload(qdb, owner, value), headers=_CLOUD_PRIVATE)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
     except cloud_script.SecretStoreError as exc:
@@ -1383,9 +1406,194 @@ async def native_cloud_remove(provider: str, request: Request, owner=Depends(_na
     if set(body) != {'owner_scope'} or body['owner_scope'] != cloud_script.owner_scope(owner):
         raise HTTPException(409, 'Your local workspace account changed. Refresh AI settings.')
     try:
-        return JSONResponse(cloud_script.remove(db_path(), owner, provider), headers=_CLOUD_PRIVATE)
+        qdb = db_path()
+        value = cloud_script.remove(qdb, owner, provider)
+        return JSONResponse(_native_cloud_payload(qdb, owner, value), headers=_CLOUD_PRIVATE)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
+
+
+@app.put('/api/native/cloud-ai/video/key')
+async def native_cloud_video_save_key(request: Request, owner=Depends(_native_cloud_owner)):
+    body = await _native_cloud_json(request, 4096)
+    if set(body) != {'key', 'owner_scope'}:
+        raise HTTPException(400, 'Provide your Higgsfield API key and current workspace scope.')
+    if body['owner_scope'] != cloud_script.owner_scope(owner):
+        raise HTTPException(409, 'Your local workspace account changed. Refresh AI settings.')
+    try:
+        qdb = db_path()
+        video_state = await run_in_threadpool(cloud_video.save_key, qdb, owner, body['key'])
+        return JSONResponse({**cloud_script.status(qdb, owner), 'video': video_state}, headers=_CLOUD_PRIVATE)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except cloud_script.SecretStoreError as exc:
+        raise HTTPException(503, str(exc)) from None
+    finally:
+        body.pop('key', None)
+
+
+@app.delete('/api/native/cloud-ai/video/key')
+async def native_cloud_video_remove_key(request: Request, owner=Depends(_native_cloud_owner)):
+    body = await _native_cloud_json(request, 1024)
+    if set(body) != {'owner_scope'} or body['owner_scope'] != cloud_script.owner_scope(owner):
+        raise HTTPException(409, 'Your local workspace account changed. Refresh AI settings.')
+    qdb = db_path()
+    video_state = cloud_video.remove_key(qdb, owner)
+    return JSONResponse({**cloud_script.status(qdb, owner), 'video': video_state}, headers=_CLOUD_PRIVATE)
+
+
+@app.post('/api/native/cloud-ai/video/estimate')
+async def native_cloud_video_estimate(request: Request, owner=Depends(_native_cloud_owner)):
+    body = await _native_cloud_json(request, 2048)
+    if not {'model_id', 'duration_s', 'resolution'} <= set(body) <= {'model_id', 'duration_s', 'resolution', 'aspect_ratio'}:
+        raise HTTPException(400, 'Specify model_id, duration_s, resolution, and optional aspect_ratio.')
+    try:
+        est = cloud_video.estimate_cost(
+            body['model_id'],
+            body['duration_s'],
+            body['resolution'],
+            body.get('aspect_ratio', '9:16'),
+        )
+        return JSONResponse(est, headers=_CLOUD_PRIVATE)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+@app.get('/api/native/cloud-ai/video/jobs')
+def native_cloud_video_list_jobs(limit: int = 25, owner=Depends(_native_cloud_owner)):
+    return JSONResponse({'jobs': cloud_video.list_jobs(db_path(), owner, limit=limit)}, headers=_CLOUD_PRIVATE)
+
+
+@app.post('/api/native/cloud-ai/video/jobs', status_code=202)
+async def native_cloud_video_create_job(request: Request, owner=Depends(_native_cloud_owner)):
+    ctype = request.headers.get('content-type', '').split(';')[0].strip().lower()
+    reference_image: bytes | None = None
+    if ctype == 'application/json':
+        body = await _native_cloud_json(request, 16384)
+        allowed_keys = {
+            'owner_scope', 'model_id', 'prompt', 'duration_s', 'resolution',
+            'aspect_ratio', 'consent', 'max_estimated_cost_usd', 'media_upload_consent',
+        }
+        if not {'owner_scope', 'model_id', 'prompt', 'duration_s', 'resolution', 'consent', 'max_estimated_cost_usd'} <= set(body) <= allowed_keys:
+            raise HTTPException(400, 'Provide model, prompt, duration, resolution, consent, cost cap, and account scope.')
+        owner_scope_val = body.get('owner_scope')
+        model_id = body.get('model_id')
+        prompt = body.get('prompt')
+        duration_s = body.get('duration_s')
+        resolution = body.get('resolution')
+        aspect_ratio = body.get('aspect_ratio', '9:16')
+        consent = body.get('consent') is True
+        max_cost = body.get('max_estimated_cost_usd')
+        media_consent = body.get('media_upload_consent') is True
+    elif ctype == 'multipart/form-data':
+        form = await request.form()
+        owner_scope_val = str(form.get('owner_scope') or '')
+        model_id = str(form.get('model_id') or '')
+        prompt = str(form.get('prompt') or '')
+        duration_s = form.get('duration_s')
+        resolution = str(form.get('resolution') or '')
+        aspect_ratio = str(form.get('aspect_ratio') or '9:16')
+        consent = str(form.get('consent') or '').lower() == 'true'
+        max_cost = form.get('max_estimated_cost_usd')
+        media_consent = str(form.get('media_upload_consent') or '').lower() == 'true'
+        upload = form.get('reference_image')
+        if upload is not None and hasattr(upload, 'read'):
+            raw = await upload.read(cloud_video.MAX_IMAGE_UPLOAD_BYTES + 1)
+            if len(raw) > cloud_video.MAX_IMAGE_UPLOAD_BYTES:
+                raise HTTPException(413, 'Reference image exceeds the 10 MB upload limit.')
+            reference_image = raw
+    else:
+        raise HTTPException(400, 'Unsupported request format for Premium Video.')
+
+    if owner_scope_val != cloud_script.owner_scope(owner):
+        raise HTTPException(409, 'Your local workspace account changed. Refresh AI settings.')
+    try:
+        job = await run_in_threadpool(
+            cloud_video.create_job,
+            db_path(),
+            ROOT,
+            owner,
+            model_id=model_id,
+            prompt=prompt,
+            duration_s=duration_s,
+            resolution=resolution,
+            aspect_ratio=aspect_ratio,
+            consent=consent,
+            max_estimated_cost_usd=max_cost,
+            media_upload_consent=media_consent,
+            reference_image=reference_image,
+        )
+        return JSONResponse(job, status_code=202, headers=_CLOUD_PRIVATE)
+    except cloud_video.DuplicateSubmission as exc:
+        raise HTTPException(409, str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except cloud_script.SecretStoreError as exc:
+        raise HTTPException(503, str(exc)) from None
+    except cloud_script.CloudError as exc:
+        raise HTTPException(502, str(exc)) from None
+
+
+@app.get('/api/native/cloud-ai/video/jobs/{job_id}')
+async def native_cloud_video_get_job(job_id: str, owner=Depends(_native_cloud_owner)):
+    try:
+        job = await run_in_threadpool(cloud_video.poll_job, db_path(), ROOT, job_id, owner)
+        return JSONResponse(job, headers=_CLOUD_PRIVATE)
+    except KeyError:
+        raise HTTPException(404, 'That Premium Video job was not found.') from None
+    except cloud_script.SecretStoreError as exc:
+        raise HTTPException(503, str(exc)) from None
+
+
+@app.post('/api/native/cloud-ai/video/jobs/{job_id}/cancel')
+async def native_cloud_video_cancel_job(job_id: str, request: Request, owner=Depends(_native_cloud_owner)):
+    body = await _native_cloud_json(request, 1024)
+    if set(body) != {'owner_scope'} or body['owner_scope'] != cloud_script.owner_scope(owner):
+        raise HTTPException(409, 'Your local workspace account changed. Refresh AI settings.')
+    try:
+        job = await run_in_threadpool(cloud_video.cancel_job, db_path(), job_id, owner)
+        return JSONResponse(job, headers=_CLOUD_PRIVATE)
+    except KeyError:
+        raise HTTPException(404, 'That Premium Video job was not found.') from None
+    except cloud_script.CloudError as exc:
+        raise HTTPException(502, str(exc)) from None
+
+
+@app.get('/api/native/cloud-ai/video/jobs/{job_id}/media')
+def native_cloud_video_media(job_id: str, owner=Depends(_native_cloud_owner)):
+    try:
+        target = cloud_video.resolve_job_media(db_path(), ROOT, job_id, owner)
+    except (KeyError, FileNotFoundError):
+        raise HTTPException(404, 'Generated video media is not available.') from None
+    return FileResponse(target, media_type='video/mp4', headers=_CLOUD_PRIVATE)
+
+
+@app.post('/api/native/cloud-ai/video/jobs/{job_id}/open-in-editor')
+async def native_cloud_video_open_in_editor(job_id: str, request: Request, owner=Depends(_native_cloud_owner)):
+    body = await _native_cloud_json(request, 1024)
+    if set(body) != {'owner_scope'} or body['owner_scope'] != cloud_script.owner_scope(owner):
+        raise HTTPException(409, 'Your local workspace account changed. Refresh AI settings.')
+    try:
+        result = await run_in_threadpool(cloud_video.promote_to_editor_project, db_path(), ROOT, job_id, owner)
+        return JSONResponse(result, headers=_CLOUD_PRIVATE)
+    except KeyError:
+        raise HTTPException(404, 'That Premium Video job was not found.') from None
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
+@app.delete('/api/native/cloud-ai/video/jobs/{job_id}')
+async def native_cloud_video_delete_job(job_id: str, request: Request, owner=Depends(_native_cloud_owner)):
+    body = await _native_cloud_json(request, 1024)
+    if set(body) != {'owner_scope'} or body['owner_scope'] != cloud_script.owner_scope(owner):
+        raise HTTPException(409, 'Your local workspace account changed. Refresh AI settings.')
+    try:
+        result = await run_in_threadpool(cloud_video.delete_job, db_path(), ROOT, job_id, owner)
+        return JSONResponse(result, headers=_CLOUD_PRIVATE)
+    except cloud_video.VideoCloudError as exc:
+        raise HTTPException(409, str(exc)) from None
+    except KeyError:
+        raise HTTPException(404, 'That Premium Video job was not found.') from None
 
 
 @app.get('/api/capabilities')
@@ -1532,6 +1740,15 @@ def status(id: str, account: dict = Depends(current_account)):
     if meta_file.is_file():
         try:
             info['meta'] = json.loads(meta_file.read_text())
+        except Exception:
+            pass
+    req_file = ROOT / id / 'request.json'
+    if req_file.is_file():
+        try:
+            req = json.loads(req_file.read_text())
+            source = req.get('source_meta') or {}
+            if source.get('title'):
+                info['title'] = source['title']
         except Exception:
             pass
     pj = queue_worker.get_job_for_project(db_path(), id)
@@ -2780,6 +2997,13 @@ class VoiceSpeakRequest(BaseModel):
     pitch: int = Field(default=0, ge=-50, le=50)
 
 
+class NarrateRequest(BaseModel):
+    lines: list[Annotated[str, Field(min_length=1, max_length=600)]] = Field(min_length=1, max_length=voice_studio.MAX_LINES)
+    voice: str = Field(min_length=6, max_length=80)
+    rate: int = Field(default=0, ge=-50, le=100)
+    pitch: int = Field(default=0, ge=-50, le=50)
+
+
 class CaptionTranslateRequest(BaseModel):
     language: str = Field(min_length=2, max_length=8)
     segments: list[CaptionSegment] = Field(min_length=1, max_length=caption_translate.MAX_SEGMENTS)
@@ -3151,7 +3375,7 @@ def api_voice_studio_voices(refresh: bool = False, account: dict = Depends(curre
         voices = voice_studio.list_voices(refresh=refresh)
     except RuntimeError as exc:
         raise HTTPException(503, str(exc))
-    return {'engine': 'edge-tts', 'voices': voices, 'max_text': voice_studio.MAX_TEXT}
+    return {'engine': voice_studio.primary_engine(voices) or 'edge-tts', 'voices': voices, 'max_text': voice_studio.MAX_TEXT}
 
 
 @app.post('/api/voice-studio/speak')
@@ -3163,6 +3387,27 @@ def api_voice_studio_speak(body: VoiceSpeakRequest, account: dict = Depends(curr
     except (RuntimeError, subprocess.SubprocessError) as exc:
         raise HTTPException(503, str(exc)[:220])
     return Response(content=audio, media_type='audio/mpeg', headers={'Content-Disposition': 'attachment; filename="clipex-voice.mp3"'})
+
+
+@app.post('/api/voice-studio/narrate')
+def api_voice_studio_narrate(body: NarrateRequest, account: dict = Depends(current_account)):
+    try:
+        return {'lines': voice_studio.narrate(body.lines, body.voice, rate=body.rate, pitch=body.pitch)}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)[:220])
+
+
+# --- 3D films ---
+
+@app.post('/api/films/open-in-editor', status_code=202)
+def api_film_open_in_editor(video: UploadFile = File(...), title: str = Form('', max_length=120), account: dict = Depends(current_account)):
+    """A finished 3D film becomes an ordinary project, without speech analysis or scoring."""
+    clean_title = title.strip() or '3D film'
+    return _stage_local_video(video, account=account, words=None, query=clean_title,
+                              source_meta={'title': clean_title, 'origin': 'film3d'},
+                              caption_mode='source', manual_import_only=True)
 
 
 # --- Background removal ---
@@ -4092,14 +4337,19 @@ class DeleteAccountRequest(BaseModel):
 
 
 @app.post('/auth/forgot-password')
-def auth_forgot_password(body: ForgotPasswordRequest):
+def auth_forgot_password(body: ForgotPasswordRequest, request: Request, background: BackgroundTasks):
+    if os.environ.get('CLIPPER_AUTH_RATELIMIT', '1') != '0':
+        ok, retry = auth.auth_rate_limiter.check(f'{db_path()}:forgot:{_client_ip(request)}', limit=10, window=900.0)
+        if not ok:
+            raise HTTPException(429, 'Too many password reset requests', headers={'Retry-After': str(retry)})
     email = body.email.strip().lower()
     raw_token = accounts.create_password_reset(db_path(), email)
-    supa_sent = supabase_store.send_password_reset(email) if raw_token else False
+    # Sent after the reply: neither its content nor its timing may tell whether the account exists.
+    if raw_token:
+        background.add_task(supabase_store.send_password_reset, email)
     out: dict = {
         'status': 'ok',
         'message': 'If an account matches that email, a password reset link has been issued.',
-        'email_dispatched': bool(supa_sent),
     }
     if raw_token and os.environ.get('CLIPPER_EXPOSE_RESET_TOKEN', '0') == '1':
         out['reset_token'] = raw_token
@@ -4197,12 +4447,12 @@ def _native_stickman_account_delete(qdb, root, owner):
 @app.delete('/api/account')
 def api_delete_account(body: DeleteAccountRequest, response: Response, account: dict = Depends(current_account)):
     aid = account['id']
-    if not accounts.verify_by_id(db_path(), aid, body.password):
-        raise HTTPException(401, 'Password confirmation failed')
+    _confirm_password(aid, body.password, 'Password confirmation failed')
     qdb = db_path()
     with faceless.soundtrack_account_deletion(qdb, ROOT, aid) as purge_soundtrack, creative_video.account_deletion(qdb, ROOT, aid), _native_stickman_account_delete(qdb, ROOT, aid):
         purge_soundtrack()
         social.forget_owner(qdb, aid)
+        cloud_video.erase_owner_media(qdb, ROOT, aid)
         cloud_script.erase_owner(qdb, aid)
         with closing(db()) as c:
             pids = [r[0] for r in c.execute('SELECT id FROM jobs WHERE owner=?', (aid,))]
@@ -4277,7 +4527,11 @@ async def api_storage_local_put(token: str, request: Request):
     payload = storage.verify_token(token)
     if payload.get('op') != 'put':
         raise HTTPException(403, 'Invalid upload token')
-    data = await request.body()
+    owner = accounts.account(db_path(), payload['owner'])
+    if not owner:
+        raise HTTPException(403, 'Invalid upload token')
+    data = await storage.read_body(request)
+    storage.check_quota(db_path(), payload['owner'], owner.get('plan'), len(data))
     ctype = request.headers.get('content-type') or 'application/octet-stream'
     return storage.put_bytes_private(
         db_path(), ROOT, payload['owner'], payload['key'], data, content_type=ctype
@@ -4303,8 +4557,8 @@ def api_storage_multipart_init(body: InitMultipartRequest, account: dict = Depen
 
 @app.put('/api/storage/uploads/{upload_id}/parts/{part_number}')
 async def api_storage_multipart_part(upload_id: str, part_number: int, request: Request, account: dict = Depends(current_account)):
-    data = await request.body()
-    return storage.upload_part(db_path(), ROOT, account['id'], upload_id, part_number, data)
+    data = await storage.read_body(request)
+    return storage.upload_part(db_path(), ROOT, account['id'], upload_id, part_number, data, plan=account.get('plan'))
 
 
 @app.post('/api/storage/uploads/{upload_id}/complete')

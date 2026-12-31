@@ -152,3 +152,34 @@ def test_batched_failure_falls_back_to_sequential_on_same_device(fakes):
     assert meta['device'] == 'cuda'
     assert meta['batch_size'] == 0
     assert 'out of memory' in meta['batched_error']
+
+
+MISSING = 'Library cublas64_12.dll is not found or cannot be loaded'
+
+
+def test_missing_cuda_library_is_not_retried_on_the_same_model(fakes):
+    """After this error the model hangs forever, so asking it again would leave the project stuck."""
+    with patch.object(FakePipeline, 'transcribe', side_effect=RuntimeError(MISSING)), \
+            pytest.raises(RuntimeError, match='cublas64_12'):
+        ingestion._run_whisper('x.mp4', 'small', 'cuda', 'float16', None)
+    assert fakes.calls == []
+
+
+def test_missing_cuda_library_uses_the_cpu_from_then_on(monkeypatch):
+    devices = []
+
+    def fake_run(path, size, device, compute_type, language):
+        devices.append(device)
+        if device == 'cuda':
+            raise RuntimeError(MISSING)
+        return [], {'device': device}
+
+    monkeypatch.delenv('CLIPPER_WHISPER_DEVICE', raising=False)
+    monkeypatch.setattr(ingestion, '_MISSING_CUDA_LIBRARY', None)
+    with patch.object(ingestion.media_env, 'capabilities', return_value={'cuda': {'available': True}}), \
+            patch.object(ingestion, '_run_whisper', side_effect=fake_run):
+        for _ in range(2):
+            _, meta = ingestion.transcribe_video('x.mp4')
+            assert meta['fallback_from_cuda'] is True
+            assert 'cublas64_12' in meta['cuda_error']
+    assert devices == ['cuda', 'cpu', 'cpu']

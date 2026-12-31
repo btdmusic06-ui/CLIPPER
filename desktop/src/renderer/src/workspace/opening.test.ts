@@ -154,4 +154,16 @@ describe('Editor opening stages',()=>{
     await vi.advanceTimersByTimeAsync(60);await asserted;
     expect(child?.aborted).toBe(true);
   });
+  it('waits past 5s for cold-start capabilities when props.caps is not yet loaded',async()=>{
+    vi.useFakeTimers();
+    mocks.getCapabilities.mockImplementation((_refresh:boolean, sig?:AbortSignal)=>new Promise((resolve,reject)=>{
+      const t=setTimeout(()=>resolve(caps), 8000);
+      sig?.addEventListener('abort',()=>{clearTimeout(t);reject(new Error('Aborted'));},{once:true});
+    }));
+    const pending=openProject({...props,caps:null},new AbortController().signal,new Set());
+    await vi.advanceTimersByTimeAsync(8500);
+    const result=await pending;
+    expect(result.features.timeline_media).toBe(true);
+    expect(result.allowedResolutions).toEqual(['1080p']);
+  });
 });

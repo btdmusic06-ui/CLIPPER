@@ -17,7 +17,8 @@ from fastapi.testclient import TestClient
 from clipper import api, auth, ingestion, manual_import, media_env
 from clipper.analysis import diarization
 
-MODEL = Path(r'F:\CLIPPER\models\faster-whisper\models--Systran--faster-whisper-small\snapshots\536b0662742c02347bc0e980a01041f333bce120')
+MODEL = (media_env.models_dir() / 'faster-whisper' / 'models--Systran--faster-whisper-small' / 'snapshots'
+         / '536b0662742c02347bc0e980a01041f333bce120')
 
 
 @pytest.fixture
@@ -138,7 +139,7 @@ def never(*a,**kw):
 
 
 def use_cached_whisper(monkeypatch):
-    if not MODEL.is_dir():
+    if not (MODEL / 'model.bin').is_file():
         pytest.skip('Exact offline Whisper model is not available on this test machine')
     from faster_whisper import WhisperModel
     model=WhisperModel(str(MODEL),device='cpu',compute_type='int8',

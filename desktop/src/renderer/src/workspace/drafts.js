@@ -18,6 +18,12 @@ function value(request) {
     request.onerror = () => reject(request.error);
   });
 }
+/** Keys of every saved draft on this device. Reads no draft contents. */
+export async function draftKeys() {
+  const db = await database();
+  try { return await value(db.transaction('drafts').objectStore('drafts').getAllKeys()); }
+  finally { db.close(); }
+}
 async function readRecord(db, storeName, recordKey, key) {
   const tx = db.transaction([storeName, 'imports']);
   const draft = await value(tx.objectStore(storeName).get(recordKey));

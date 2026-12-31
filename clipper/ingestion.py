@@ -571,6 +571,15 @@ def sanitize_words(raw_words: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return cleaned
 
 
+# Why the graphics card cannot be used in this process, once a CUDA library turns out to be missing.
+_MISSING_CUDA_LIBRARY: str | None = None
+
+
+def _is_missing_library(exc: Exception) -> bool:
+    """True for CTranslate2's 'Library cublas64_12.dll is not found or cannot be loaded'."""
+    return 'is not found or cannot be loaded' in str(exc)
+
+
 def _get_whisper_model(model_size: str, device: str, compute_type: str):
     key = (model_size, device, compute_type)
     if key in _WHISPER_CACHE:
@@ -721,6 +730,9 @@ def _run_whisper(video_path: str, model_size: str, device: str, compute_type: st
             # Segments are generated lazily, so decoding errors surface while collecting.
             raw_words = _collect_words(segments_gen)
         except Exception as exc:
+            # A model that hit a missing library never answers again, so do not retry it.
+            if _is_missing_library(exc):
+                raise
             batched_error = str(exc)[:240]
             LOG.warning('Batched Whisper failed on %s (%s); retrying sequentially', device, batched_error)
             raw_words = None
@@ -776,12 +788,18 @@ def transcribe_video(
         return _run_whisper(str(video_path), size, 'cpu', 'int8', language)
 
     # Try RTX 5070 CUDA float16 first under GPU_LOCK, falling back cleanly to CPU int8 on any CUDA/cuDNN error
-    cuda_error: str | None = None
-    try:
-        with media_env.GPU_LOCK:
-            return _run_whisper(str(video_path), size, 'cuda', 'float16', language)
-    except Exception as exc:
-        cuda_error = str(exc)
+    global _MISSING_CUDA_LIBRARY
+    cuda_error = _MISSING_CUDA_LIBRARY
+    if cuda_error is None:
+        try:
+            with media_env.GPU_LOCK:
+                return _run_whisper(str(video_path), size, 'cuda', 'float16', language)
+        except Exception as exc:
+            cuda_error = str(exc)
+            if _is_missing_library(exc):
+                _MISSING_CUDA_LIBRARY = cuda_error
+                _WHISPER_CACHE.pop((size, 'cuda', 'float16'), None)
+                LOG.warning('Transcribing on the CPU, which is slower: %s', cuda_error)
 
     words, meta = _run_whisper(str(video_path), size, 'cpu', 'int8', language)
     meta['fallback_from_cuda'] = True

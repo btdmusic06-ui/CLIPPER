@@ -151,7 +151,7 @@ export function ProjectsView({
   return (
     <div className="mx-auto max-w-[1160px] space-y-6 pb-16">
       <div className="space-y-4">
-        <h2 className="text-[22px] font-bold tracking-tight text-white">My projects</h2>
+        <h2 className="text-[22px] font-bold tracking-tight text-white">My Projects</h2>
 
         {/* Underline Tabs */}
         <div className="flex items-center gap-6 border-b border-white/[0.06] text-[13px]">

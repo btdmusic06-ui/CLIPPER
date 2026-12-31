@@ -1,20 +1,20 @@
 /* Neumorphic Soft UI Auth System — Warm Stone Light & Obsidian Soft Dark */
 
 .stage {
-  --bg: #191816;
-  --surface: #22211e;
-  --surface-alt: #2b2925;
+  --bg: #0b0b0d;
+  --surface: #111114;
+  --surface-alt: #17171b;
   --shadow-dark: rgba(5, 6, 9, 0.78);
   --shadow-light: rgba(255, 255, 255, 0.045);
   --inset-dark: rgba(4, 5, 8, 0.85);
   --inset-light: rgba(255, 255, 255, 0.04);
-  --text: #f3eee6;
-  --text-muted: #c3baad;
-  --icon-muted: #b9b1a5;
+  --text: #f5f0e6;
+  --text-muted: #bdb6a9;
+  --icon-muted: #ada698;
   --border-subtle: rgba(255, 255, 255, 0.03);
-  --accent: #d9cbb6;
-  --accent-soft: rgba(217, 203, 182, 0.14);
-  --dot-idle: #3d3933;
+  --accent: #d6b074;
+  --accent-soft: rgba(214, 176, 116, 0.14);
+  --dot-idle: #2a2a30;
 
   min-height: calc(100vh - 140px);
   width: 100%;
@@ -51,20 +51,20 @@
 }
 
 .themeDark {
-  --bg: #191816;
-  --surface: #22211e;
-  --surface-alt: #2b2925;
+  --bg: #0b0b0d;
+  --surface: #111114;
+  --surface-alt: #17171b;
   --shadow-dark: rgba(5, 6, 9, 0.82);
   --shadow-light: rgba(255, 255, 255, 0.045);
   --inset-dark: rgba(4, 5, 8, 0.88);
   --inset-light: rgba(255, 255, 255, 0.04);
-  --text: #f3eee6;
-  --text-muted: #c3baad;
-  --icon-muted: #b9b1a5;
+  --text: #f5f0e6;
+  --text-muted: #bdb6a9;
+  --icon-muted: #ada698;
   --border-subtle: rgba(255, 255, 255, 0.03);
-  --accent: #d9cbb6;
-  --accent-soft: rgba(217, 203, 182, 0.16);
-  --dot-idle: #3d3933;
+  --accent: #d6b074;
+  --accent-soft: rgba(214, 176, 116, 0.16);
+  --dot-idle: #2a2a30;
 }
 
 .shell {

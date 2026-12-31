@@ -1,25 +1,25 @@
 @import "tailwindcss";
 
 @theme {
-  --color-obsidian: #191816;
-  --color-surface: #22211e;
-  --color-elevated: #2b2925;
-  --color-fiery: #d9cbb6;
-  --color-fiery-soft: #e1d4c2;
+  --color-obsidian: #0b0b0d;
+  --color-surface: #111114;
+  --color-elevated: #17171b;
+  --color-fiery: #d6b074;
+  --color-fiery-soft: #e6c792;
   /* Theme colours: these are the dark values; studio-ui.css holds the light ones. */
-  --color-canvas: #191816;
-  --color-layer-1: #22211e;
-  --color-layer-2: #2b2925;
-  --color-layer-3: #33302b;
-  --color-layer-4: #3d3933;
-  --color-layer-5: #46413a;
+  --color-canvas: #0b0b0d;
+  --color-layer-1: #111114;
+  --color-layer-2: #17171b;
+  --color-layer-3: #1f1f24;
+  --color-layer-4: #2a2a30;
+  --color-layer-5: #35353c;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 html, body {
-  background-color: #191816;
-  color: #f3eee6;
+  background-color: #0b0b0d;
+  color: #f5f0e6;
   color-scheme: dark;
 }
 
@@ -38,7 +38,7 @@ html, body {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(217, 203, 182, 0.55);
+  background: rgba(214, 176, 116, 0.55);
 }
 
 input[type="range"] {
@@ -56,18 +56,18 @@ input[type="range"]::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
   border-radius: 999px;
-  background: #f3eee6;
-  border: 2px solid #d9cbb6;
+  background: #f5f0e6;
+  border: 2px solid #d6b074;
   cursor: pointer;
-  box-shadow: 0 0 0 3px rgba(217, 203, 182, 0.25);
+  box-shadow: 0 0 0 3px rgba(214, 176, 116, 0.25);
 }
 
 input[type="range"]::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border-radius: 999px;
-  background: #f3eee6;
-  border: 2px solid #d9cbb6;
+  background: #f5f0e6;
+  border: 2px solid #d6b074;
   cursor: pointer;
 }
 

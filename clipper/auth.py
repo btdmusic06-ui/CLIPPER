@@ -180,14 +180,26 @@ def api_rate_limit_for_plan(plan: str | None) -> int | None:
 class AuthRateLimiter:
     """Thread-safe sliding-window rate limiter for /auth/login and /auth/register."""
 
+    MAX_KEYS = 10_000  # tidy up beyond this many callers
+    MAX_AGE = 3600.0  # longer than every window in use
+
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._hits: dict[str, deque[float]] = {}
+        self._tidied = float('-inf')
+
+    def _tidy(self, now: float) -> None:
+        """Forget idle callers, so made-up emails or addresses cannot fill the memory."""
+        if len(self._hits) <= self.MAX_KEYS or now - self._tidied < 60:
+            return
+        self._tidied = now
+        self._hits = {k: q for k, q in self._hits.items() if q and q[-1] > now - self.MAX_AGE}
 
     def check(self, key: str, *, limit: int = 10, window: float = 900.0) -> tuple[bool, int]:
         now = time.monotonic()
         cutoff = now - window
         with self._lock:
+            self._tidy(now)
             q = self._hits.setdefault(key, deque())
             while q and q[0] <= cutoff:
                 q.popleft()
@@ -216,8 +228,10 @@ class AuthRateLimiter:
 
     def record(self, key: str) -> None:
         """Count one attempt against `key` (e.g. a failed login)."""
+        now = time.monotonic()
         with self._lock:
-            self._hits.setdefault(key, deque()).append(time.monotonic())
+            self._tidy(now)
+            self._hits.setdefault(key, deque()).append(now)
 
     def clear_key(self, key: str) -> None:
         with self._lock:

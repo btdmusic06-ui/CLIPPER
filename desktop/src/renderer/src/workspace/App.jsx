@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useStudioState } from './studio';
-import { openProject } from './project';
+import { openProject, allowedResolutionsFor } from './project';
 import { Editor, Button, Icon, Select, pointerDrag, useStudio } from './ui';
 import { clamp, file, find, finish, time, lane } from './model';
 import { Library } from './Library';
@@ -33,7 +33,7 @@ function Header() {
   return (
     <header className="topbar">
       <div className="bar-start" ref={group}>
-        <Button icon="ChevronLeft" size={18} label="Back to clips" onClick={() => s.leave(s.host.onBack)} />
+        <Button icon="ChevronLeft" size={18} label={s.host.backLabel || 'Back to clips'} onClick={() => s.leave(s.host.onBack)} />
         {mobile && phone && !narrow ? (
           <Button label="Desktop view" icon="Monitor" size={18} onClick={() => setMobile(false)} />
         ) : (
@@ -430,6 +430,22 @@ export function App(host) {
       for (const url of urls) URL.revokeObjectURL(url);
     };
   }, []);
+  useEffect(() => {
+    if (!session || !host.caps?.features) return;
+    if (session.features && Object.keys(session.features).length > 0) return;
+    const features = host.caps.features;
+    ready((prev) =>
+      prev && Object.keys(prev.features || {}).length === 0
+        ? {
+            ...prev,
+            features,
+            allowedResolutions: allowedResolutionsFor(features, prev.account),
+            dubbingReady: host.caps.wave_b?.ai_video_dubbing === 'ready',
+            dubLanguages: host.caps.tts?.languages || prev.dubLanguages,
+          }
+        : prev,
+    );
+  }, [session, host.caps]);
   if (error) return host.onError(error, opening);
   if (!session) return opening ? host.onOpening(opening) : host.pending;
   return <WorkspaceEditor session={session} host={host} />;
@@ -442,6 +458,14 @@ function WorkspaceEditor({ session, host }) {
     return () => window.removeEventListener('resize', on);
   }, []);
   const s = useStudioState(narrow, session, host);
+  // Studio navigation outside the editor (history shortcuts, search) leaves through the same
+  // save-or-confirm step as the editor's own Back button.
+  const leave = useRef(s.leave);
+  leave.current = s.leave;
+  useEffect(() => {
+    host.onLeaveGuard?.((go) => void leave.current(go));
+    return () => host.onLeaveGuard?.(null);
+  }, [host.onLeaveGuard]);
   return (
     <Editor.Provider value={s}>
       <Shell />

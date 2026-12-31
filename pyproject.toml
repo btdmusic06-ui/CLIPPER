@@ -15,7 +15,8 @@ dependencies = [
   "python-multipart",
   "httpx",
   "yt-dlp[default]",
-  "opencv-python-headless",
+  # OpenCV 5 removed CascadeClassifier, which face tracking and reframing need.
+  "opencv-python-headless>=4.10,<5",
   "Pillow>=10",
   "numpy",
   "stripe>=11.0",
@@ -25,6 +26,8 @@ dependencies = [
   "faster-whisper>=1.0",
   "av>=11,<19",
   "edge-tts>=6.1",
+  # Windows and slim Linux images have no system time-zone database for zoneinfo.
+  "tzdata",
 ]
 
 [project.optional-dependencies]
@@ -34,7 +37,8 @@ analysis = [
   "pyannote.audio>=3.1,<4",
   "insightface>=0.7",
   "onnxruntime>=1.18",
-  "opencv-python-headless",
+  # OpenCV 5 removed CascadeClassifier, which face tracking and reframing need.
+  "opencv-python-headless>=4.10,<5",
   "numpy",
   # pyannote.audio 3.x passes use_auth_token, which huggingface_hub 1.0 removed.
   "huggingface_hub<1.0",

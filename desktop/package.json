@@ -29,10 +29,12 @@
     "electron-updater": "^6.6.2"
   },
   "devDependencies": {
+    "@fix-webm-duration/fix": "^1.0.1",
     "@tailwindcss/vite": "^4.1.11",
     "@types/node": "^24.0.0",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
+    "@types/three": "0.180.0",
     "@vitejs/plugin-react": "^5.0.0",
     "electron": "45.8.2",
     "electron-builder": "^26.0.12",
@@ -41,11 +43,11 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "tailwindcss": "^4.1.11",
+    "three": "0.180.0",
     "typescript": "^5.8.3",
     "vite": "^7.0.0",
     "vitest": "5.1.2",
-    "zod": "4.6.7",
-    "@fix-webm-duration/fix": "^1.0.1"
+    "zod": "4.6.7"
   },
   "overrides": {
     "semver@>=7.0.0 <7.8.6": "7.8.6",
