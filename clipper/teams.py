@@ -176,10 +176,13 @@ def add_or_invite_member(
         acct = c.execute('SELECT id, email FROM accounts WHERE email=?', (clean_email,)).fetchone()
         if acct:
             existing = c.execute(
-                'SELECT id FROM team_members WHERE team_id=? AND account_id=?',
+                'SELECT id, role FROM team_members WHERE team_id=? AND account_id=?',
                 (team_id, acct['id']),
             ).fetchone()
             if existing:
+                # Otherwise an admin could "invite" the owner as a viewer, then remove them.
+                if existing['role'] == 'owner':
+                    raise ValueError("The team owner's role cannot be changed")
                 c.execute('UPDATE team_members SET role=? WHERE id=?', (role, existing['id']))
                 mid = existing['id']
             else:
@@ -226,6 +229,9 @@ def remove_member(path: Path | str, team_id: str, actor_id: str, member_id: str)
         ).fetchone()
         if m:
             if m['role'] == 'owner':
+                actor = c.execute('SELECT role FROM team_members WHERE team_id=? AND account_id=?', (team_id, actor_id)).fetchone()
+                if not actor or actor['role'] != 'owner':
+                    raise ValueError('Only an owner can remove a team owner')
                 owners = c.execute("SELECT COUNT(*) FROM team_members WHERE team_id=? AND role='owner'", (team_id,)).fetchone()[0]
                 if owners <= 1:
                     raise ValueError('Cannot remove the sole team owner')

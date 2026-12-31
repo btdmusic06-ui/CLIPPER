@@ -1,8 +1,11 @@
 import { isFreeMode } from '../lib/freeMode';
 import { useEffect, useState } from 'react';
 import {
-  ArrowLeftToLine,
+  PanelLeftClose,
   Box,
+  Ellipsis,
+  Palette,
+  Scissors,
   PersonStanding,
   SlidersHorizontal,
   Captions,
@@ -39,6 +42,7 @@ import {
   X,
 } from 'lucide-react';
 import * as api from '../lib/api';
+import { PRIMARY_SECTIONS, sectionOf, type SectionId } from '../lib/studioNav';
 import type { Center } from '../lib/studioGuides';
 import { StudioGuideLink } from './StudioGuideLink';
 import { DesktopUpdatePanel } from './DesktopUpdatePanel';
@@ -46,6 +50,7 @@ import type { Account, TeamItem } from '../lib/types';
 
 export type StudioView =
   | 'home'
+  | 'edit'
   | 'projects'
   | 'results'
   | 'editor'
@@ -77,16 +82,15 @@ export type StudioView =
 
 export type ProducerTabId = 'produce' | 'comments' | 'thumbnails' | 'captions' | 'dubbing' | 'search';
 
-interface NavItem {
-  id: string;
-  label: string;
-  icon: typeof Home;
-  targetView: StudioView;
-  producerTab?: ProducerTabId;
-  badge?: number;
-  crown?: boolean;
-  dot?: boolean;
-}
+const SECTION_ICON: Record<SectionId, typeof Home> = {
+  home: Home,
+  edit: Scissors,
+  projects: FolderOpen,
+  tools: LayoutGrid,
+  creative: Layers,
+  aiVideo: Clapperboard,
+  brand: Palette,
+};
 
 const CREATE_MENU: Array<{
   heading: string;
@@ -95,6 +99,7 @@ const CREATE_MENU: Array<{
   {
     heading: 'Make',
     items: [
+      { label: 'Edit a video', icon: Scissors, view: 'edit' },
       { label: 'Shorts from a long video', icon: Film, view: 'home' },
       { label: 'Faceless video', icon: Clapperboard, view: 'faceless' },
       { label: 'Stickman Creator', icon: Film, view: 'stickman' },
@@ -129,6 +134,7 @@ export interface StudioSidebarProps {
   onToggleCollapse: () => void;
   onCloseMobile: () => void;
   onNavigate: (view: StudioView, producerTab?: ProducerTabId) => void;
+  onOpenSection: (section: SectionId) => void;
   onOpenQuickTour: () => void;
   onOpenGuide?: (center: Center, trigger: HTMLElement) => void;
   onLogout: () => Promise<void>;
@@ -152,6 +158,7 @@ export function StudioSidebar({
   onToggleCollapse,
   onCloseMobile,
   onNavigate,
+  onOpenSection,
   onOpenQuickTour,
   onOpenGuide,
   onLogout,
@@ -163,6 +170,7 @@ export function StudioSidebar({
   const [workspaceId, setWorkspaceId] = useState<string>('personal');
   const [wsMenuOpen, setWsMenuOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     if (!createOpen) return;
@@ -204,52 +212,20 @@ export function StudioSidebar({
 
   const teamCount = workspaceId === 'personal' ? teams.length : 1;
 
-  const sections: Array<{ heading: string; items: NavItem[] }> = [
-    {
-      heading: 'Create',
-      items: [
-        { id: 'home', label: 'Home', icon: Home, targetView: 'home' },
-        { id: 'projects', label: 'My projects', icon: FolderOpen, targetView: 'projects', badge: projectsCount || undefined },
-        { id: 'tools', label: 'All tools', icon: LayoutGrid, targetView: 'tools' },
-        { id: 'creative', label: 'Creative Studio', icon: Layers, targetView: 'creative', dot: true },
-        { id: 'faceless', label: 'Faceless video', icon: Clapperboard, targetView: 'faceless' },
-        { id: 'film3d', label: '3D films', icon: PersonStanding, targetView: 'film3d' },
-        { id: 'scene3d', label: '3D scenes', icon: Box, targetView: 'scene3d' },
-        ...(nativeStickman ? [{ id: 'stickman', label: 'Stickman Creator', icon: Film, targetView: 'stickman' as const }] : []),
-        { id: 'brand', label: 'Brand kit', icon: Layers, targetView: 'brand', crown: true, dot: true },
-        ...(desktopBridge ? [{id:'aiSettings', label:'AI settings', icon:SlidersHorizontal, targetView:'aiSettings' as const}] : []),
-        { id: 'assets', label: 'Asset library', icon: Library, targetView: 'assets' },
-      ],
-    },
-    {
-      heading: 'Post',
-      items: [
-        { id: 'calendar', label: 'Calendar', icon: CalendarDays, targetView: 'calendar', badge: plansCount || undefined },
-        { id: 'analytics', label: 'Analytics', icon: BarChart2, targetView: 'analytics' },
-        { id: 'socials', label: 'Social accounts', icon: Link2, targetView: 'socials' },
-      ],
-    },
+  const activeSection = sectionOf(activeView);
+  const badges: Partial<Record<SectionId, number>> = { projects: projectsCount };
+  const secondary: Array<{ label: string; icon: typeof Home; view: StudioView; badge?: number }> = [
+    { label: 'Asset library', icon: Library, view: 'assets' },
+    { label: 'Calendar', icon: CalendarDays, view: 'calendar', badge: plansCount },
+    { label: 'Analytics', icon: BarChart2, view: 'analytics' },
+    { label: 'Social accounts', icon: Link2, view: 'socials' },
+    { label: 'CLIPEX Labs', icon: FlaskConical, view: 'labs' },
   ];
-
-  function isItemActive(targetView: StudioView): boolean {
-    if (targetView === 'tools') {
-      return activeView === 'tools' || activeView === 'voice' || activeView === 'cutout' || activeView === 'videotools';
-    }
-    if (targetView === 'projects') {
-      return activeView === 'projects' || activeView === 'results' || activeView === 'editor';
-    }
-    if (targetView === 'labs') {
-      return (
-        activeView === 'labs' ||
-        activeView === 'videogen' ||
-        activeView === 'openmotion' ||
-        activeView === 'producer' ||
-        activeView === 'gallery' ||
-        activeView === 'engines'
-      );
-    }
-    return activeView === targetView;
-  }
+  const settingsActive = activeView === 'aiSettings';
+  const rowClass = (showFull: boolean, active: boolean) =>
+    `flex w-full items-center rounded-lg transition-colors ${showFull ? 'gap-2 px-2.5 py-2' : 'justify-center p-3'} ${
+      active ? 'bg-layer-3 font-medium text-white' : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
+    }`;
 
   const sidebarContent = (isMobile: boolean) => {
     const showFull = isMobile || !collapsed;
@@ -289,7 +265,7 @@ export function StudioSidebar({
               title="Collapse sidebar"
               aria-label="Collapse sidebar"
             >
-              <ArrowLeftToLine className="h-4 w-4" />
+              <PanelLeftClose className="h-4 w-4" />
             </button>
           ) : null}
         </div>
@@ -568,85 +544,99 @@ export function StudioSidebar({
           ) : null}
         </div>
 
-        {/* Primary Navigation Sections */}
-        <nav className="mt-3 flex-1 space-y-6 overflow-y-auto px-2.5">
-          {sections.map((section) => (
-            <div key={section.heading} className="space-y-0.5">
-              {showFull ? (
-                <p className="px-2.5 pb-1 text-[11px] font-medium text-zinc-500">{section.heading}</p>
-              ) : null}
-              {section.items.map((item) => {
-                const Icon = item.icon;
-                const active = isItemActive(item.targetView);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    title={item.label}
-                    onClick={() => {
-                      onNavigate(item.targetView, item.producerTab);
-                      if (isMobile) onCloseMobile();
-                    }}
-                    className={`flex w-full items-center rounded-lg transition-colors ${
-                      showFull ? 'gap-2 px-2.5 py-2' : 'justify-center p-3'
-                    } ${
-                      active
-                        ? 'bg-layer-3 font-medium text-white'
-                        : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
-                    }`}
-                  >
-                    <span className="relative shrink-0">
-                      <Icon className={`h-4 w-4 ${active ? 'text-white' : 'text-zinc-400'}`} />
-                      {item.dot && !active ? (
-                        <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-red-500" />
-                      ) : null}
-                    </span>
-                    {showFull ? (
-                      <>
-                        <span className="truncate text-[13px]">{item.label}</span>
-                        {!free && item.crown ? (
-                          <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                        ) : null}
-                        {item.badge ? (
-                          <span className="ml-auto shrink-0 rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
-                            {item.badge}
-                          </span>
-                        ) : null}
-                      </>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
+        {/* One scroll region: primary sections first at full height, utilities beneath */}
+        <div data-rail-scroll className="mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {/* The seven primary sections */}
+        <nav aria-label="Studio sections" className="shrink-0 space-y-0.5 px-2.5 pb-3">
+          {PRIMARY_SECTIONS.map((section) => {
+            const Icon = SECTION_ICON[section.id];
+            const active = section.id === activeSection;
+            const badge = badges[section.id];
+            return (
+              <button
+                key={section.id}
+                type="button"
+                title={section.label}
+                aria-label={showFull ? undefined : section.label}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => {
+                  onOpenSection(section.id);
+                  if (isMobile) onCloseMobile();
+                }}
+                className={rowClass(showFull, active)}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                {showFull ? <span className="truncate text-[13px]">{section.label}</span> : null}
+                {showFull && badge ? (
+                  <span className="ml-auto shrink-0 rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">{badge}</span>
+                ) : null}
+              </button>
+            );
+          })}
         </nav>
 
-        {/* Pinned Bottom Utility Links */}
-        <div className="mt-auto space-y-0.5 border-t border-white/[0.05] px-2.5 py-3">
+        {/* Secondary: settings, publishing and help */}
+        <div data-rail-utilities className="mt-auto shrink-0 space-y-0.5 border-t border-white/[0.05] px-2.5 py-3">
+          <button
+            type="button"
+            title="Settings"
+            aria-label={showFull ? undefined : 'Settings'}
+            aria-current={settingsActive ? 'page' : undefined}
+            onClick={() => {
+              onNavigate('aiSettings');
+              if (isMobile) onCloseMobile();
+            }}
+            className={rowClass(showFull, settingsActive)}
+          >
+            <SlidersHorizontal className="h-4 w-4 shrink-0" />
+            {showFull ? <span className="truncate text-[13px]">Settings</span> : null}
+          </button>
+          <button
+            type="button"
+            title="More"
+            aria-label={showFull ? undefined : 'More'}
+            aria-expanded={showFull && moreOpen}
+            onClick={() => {
+              if (showFull) return setMoreOpen((open) => !open);
+              setMoreOpen(true);
+              onToggleCollapse();
+            }}
+            className={rowClass(showFull, !(showFull && moreOpen) && activeSection === null && secondary.some((item) => item.view === activeView))}
+          >
+            <Ellipsis className="h-4 w-4 shrink-0" />
+            {showFull ? (
+              <>
+                <span className="truncate text-[13px]">More</span>
+                <ChevronDown className={`ml-auto h-3.5 w-3.5 transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
+              </>
+            ) : null}
+          </button>
+          {showFull && moreOpen ? secondary.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.view}
+                type="button"
+                aria-current={activeView === item.view ? 'page' : undefined}
+                onClick={() => {
+                  onNavigate(item.view);
+                  if (isMobile) onCloseMobile();
+                }}
+                className={rowClass(true, activeView === item.view)}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="truncate text-[13px]">{item.label}</span>
+                {item.badge ? (
+                  <span className="ml-auto shrink-0 rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">{item.badge}</span>
+                ) : null}
+              </button>
+            );
+          }) : null}
           {desktopBridge ? (showFull ? <DesktopUpdatePanel /> : (
             <button type="button" onClick={onToggleCollapse} title="Software updates" aria-label="Expand software update controls" className="grid w-full place-items-center rounded-lg p-2.5 text-zinc-400 hover:bg-white/[0.05] hover:text-white">
               <Download className="h-4 w-4" />
             </button>
           )) : null}
-          <button
-            type="button"
-            title="CLIPEX Labs"
-            onClick={() => {
-              onNavigate('labs');
-              if (isMobile) onCloseMobile();
-            }}
-            className={`flex w-full items-center rounded-lg transition-colors ${
-              showFull ? 'gap-2 px-2.5 py-2' : 'justify-center p-3'
-            } ${
-              isItemActive('labs')
-                ? 'bg-layer-3 font-medium text-white'
-                : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
-            }`}
-          >
-            <FlaskConical className={`h-4 w-4 shrink-0 ${isItemActive('labs') ? 'text-white' : 'text-zinc-400'}`} />
-            {showFull ? <span className="truncate text-[13px]">CLIPEX Labs</span> : null}
-          </button>
-
           <button
             type="button"
             title="Quick tour"
@@ -684,6 +674,7 @@ export function StudioSidebar({
             <HelpCircle className="h-4 w-4 shrink-0" />
             {showFull ? <span className="truncate text-[13px]">Help center</span> : null}
           </StudioGuideLink>
+        </div>
         </div>
       </div>
     );

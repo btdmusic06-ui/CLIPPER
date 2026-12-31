@@ -10,5 +10,5 @@
 :root:not([data-studio-theme='light']) :is(.fd-kicker,.fd-status,.fd-plan li,.fd-plan dt,.fd-empty){color:var(--color-zinc-300)}
 :root:not([data-studio-theme='light']) :is(.fd-modes,.fd-steps,.fd-chips,.fd-actions,.fd-nav) button{color:var(--color-zinc-100)}
 :root:not([data-studio-theme='light']) :is(.fd-steps button[aria-current=step],.fd-modes button[aria-pressed=true],.fd-chips button[aria-pressed=true]){border-color:var(--color-fiery);color:var(--color-fiery-soft);background:color-mix(in srgb,var(--color-fiery) 12%,transparent)}
-:root:not([data-studio-theme='light']) :is(.fd-primary,.fd-actions .fd-primary,.fd-nav .fd-primary){background:var(--color-fiery);color:#211e1a}
+:root:not([data-studio-theme='light']) :is(.fd-primary,.fd-actions .fd-primary,.fd-nav .fd-primary){background:var(--color-fiery);color:#14110b}
 :root:not([data-studio-theme='light']) .fd-desk button:focus-visible{outline-color:var(--color-fiery)}

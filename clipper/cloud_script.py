@@ -92,10 +92,15 @@ def key_value(provider: str, value: Any) -> str:
     hint = suggest_provider(key)
     if hint and hint != provider:
         raise ValueError('The key prefix belongs to a different provider. Confirm the provider before saving.')
-    # Never accept account/session OAuth tokens or generic URLs. The user must
-    # create a provider API credential; consumer subscription tokens aren't keys.
-    if key.startswith(('eyJ', 'Bearer', 'http:', 'https:', 'sk-ant-oat', 'sk-ant-oauth', 'ya29.', 'sess-')) or re.fullmatch(r'[^.]+\.[^.]+\.[^.]+', key):
-        raise ValueError('Use a provider API key, not a login token or URL.')
+    # Never accept account/session OAuth tokens, consumer subscription logins
+    # (ChatGPT/Codex/Claude Pro/Max), or generic URLs.
+    lower = key.lower()
+    if (key.startswith(('eyJ', 'Bearer', 'Basic', 'Key', 'http:', 'https:', 'sk-ant-oat', 'sk-ant-ort',
+                        'sk-ant-oauth', 'sk-ant-sid', 'ya29.', 'sess-', 'chatgpt-', 'codex-oauth', 'oa-sess'))
+            or 'sessionkey' in lower
+            or 'oauth' in lower
+            or re.fullmatch(r'[^.]+\.[^.]+\.[^.]+', key)):
+        raise ValueError('Use an official provider API key, not a ChatGPT/Codex/Claude subscription login token, OAuth token, or URL.')
     return key
 
 
@@ -108,10 +113,10 @@ def _blob(data: bytes):
     return _Blob(len(data), buffer), buffer
 
 
-def _dpapi(payload: bytes, owner: str, provider: str, *, protect: bool) -> bytes:
+def _dpapi_raw(payload: bytes, entropy_label: str, *, protect: bool) -> bytes:
     if not available():
         raise SecretStoreError('Windows protected storage is unavailable. No key was saved or sent.')
-    entropy = hashlib.sha256(f'CLIPEX cloud text key v1\0{owner}\0{provider}'.encode('utf-8')).digest()
+    entropy = hashlib.sha256(entropy_label.encode('utf-8')).digest()
     source, source_buffer = _blob(payload)
     extra, entropy_buffer = _blob(entropy)
     out = _Blob()
@@ -140,6 +145,18 @@ def _dpapi(payload: bytes, owner: str, provider: str, *, protect: bool) -> bytes
             local_free(ctypes.cast(out.pbData, ctypes.c_void_p))
 
 
+def _dpapi(payload: bytes, owner: str, provider: str, *, protect: bool) -> bytes:
+    return _dpapi_raw(payload, f'CLIPEX cloud text key v1\0{owner}\0{provider}', protect=protect)
+
+
+def dpapi_protect(payload: bytes, domain: str, owner: str, provider: str) -> bytes:
+    return _dpapi_raw(payload, f'{domain}\0{owner}\0{provider}', protect=True)
+
+
+def dpapi_unprotect(payload: bytes, domain: str, owner: str, provider: str) -> bytes:
+    return _dpapi_raw(payload, f'{domain}\0{owner}\0{provider}', protect=False)
+
+
 def _connect(db_path: Path | str) -> sqlite3.Connection:
     c = sqlite3.connect(db_path, timeout=10)
     c.execute('''CREATE TABLE IF NOT EXISTS native_cloud_text_keys (
@@ -154,6 +171,10 @@ def owner_scope(owner: str) -> str:
     return hashlib.sha256(f'CLIPEX cloud key scope v1\0{owner}'.encode()).hexdigest()
 
 
+MASKED_KEY = '••••••••••••'
+PRIMARY_DIRECTOR_PROVIDERS = ('claude', 'openai', 'gemini')
+
+
 def status(db_path, owner) -> dict[str, Any]:
     # No decryption, provider contacts, secret fingerprints, key suffixes or
     # active credentials in status. A saved key is not a verified working key.
@@ -161,6 +182,9 @@ def status(db_path, owner) -> dict[str, Any]:
         rows = dict(c.execute('SELECT provider, model FROM native_cloud_text_keys WHERE owner=?', (owner,)))
     return {'available': available(), 'owner_scope': owner_scope(owner), 'max_output_tokens': OUTPUT_TOKENS,
             'providers': [{'id': key, 'label': meta['label'], 'configured': key in rows,
+                           'masked_key': MASKED_KEY if key in rows else '',
+                           'role': 'director',
+                           'tier': 'primary' if key in PRIMARY_DIRECTOR_PROVIDERS else 'additional',
                            'model': rows.get(key, ''), 'host': meta['host']}
                           for key, meta in PROVIDERS.items()]}
 
@@ -188,6 +212,10 @@ def erase_owner(db_path, owner) -> None:
     with closing(sqlite3.connect(db_path, timeout=10)) as c, c:
         if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='native_cloud_text_keys'").fetchone():
             c.execute('DELETE FROM native_cloud_text_keys WHERE owner=?', (owner,))
+        if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='native_cloud_video_keys'").fetchone():
+            c.execute('DELETE FROM native_cloud_video_keys WHERE owner=?', (owner,))
+        if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='native_cloud_video_jobs'").fetchone():
+            c.execute('DELETE FROM native_cloud_video_jobs WHERE owner=?', (owner,))
 
 
 def revision_for(db_path, owner, provider, model) -> str:

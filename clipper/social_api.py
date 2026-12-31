@@ -25,7 +25,7 @@ _PUBLIC_SOCIAL_GET_RE = re.compile(
 
 
 class _OAuthCallbackAccessFilter(logging.Filter):
-    """Uvicorn access records include the request path and query in args[2]."""
+    """Uvicorn access records include the request path and query in args[2]. Drops OAuth codes and signed URL tokens."""
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args
         if isinstance(args, tuple) and len(args) == 5 and isinstance(args[2], str):
@@ -33,6 +33,9 @@ class _OAuthCallbackAccessFilter(logging.Filter):
             if sep and (re.fullmatch(r'/api/social/oauth/[^/]+/callback', path)
                         or path == social_relay.RETURN_PATH or path == '/oauth/authorize'):
                 record.args = (*args[:2], path, *args[3:])
+            signed = re.match(r'/api/(?:storage/(?:upload|download)|social/media)/', path)
+            if signed:
+                record.args = (*args[:2], signed.group() + '[token]', *args[3:])
         return True
 
 

@@ -12,6 +12,7 @@ import { OpeningWorkspace, type OpeningDetails } from './OpeningWorkspace';
 import workspaceStyles from '../../../../../web/public/workspace.css?raw';
 import gamingStyles from './gaming-split.css?raw';
 import type { Account, Capabilities } from '../lib/types';
+import type { LeaveGuard } from '../lib/studioNav';
 import { App } from './App';
 
 export type EditorProps = {
@@ -23,6 +24,10 @@ export type EditorProps = {
   caps: Capabilities | null;
   account?: Account | null;
   onBack: () => void;
+  /** Where Back goes, for example "Back to Edit". Defaults to the project's clips. */
+  backLabel?: string;
+  /** Receives the open editor's save-or-confirm step, and null once it has closed. */
+  onLeaveGuard?: (guard: LeaveGuard | null) => void;
   onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
   onRefreshPlans?: () => Promise<void>;
   onOpenSocials?: () => void;
@@ -65,7 +70,7 @@ function Surface({ children, pending }: { children: ReactNode; pending: ReactNod
       <div
         ref={box}
         data-clipex-workspace="1"
-        style={{ position: 'fixed', inset: 0, zIndex: 80, background: '#191816', isolation: 'isolate' }}
+        style={{ position: 'fixed', inset: 0, zIndex: 80, background: '#0b0b0d', isolation: 'isolate' }}
       />
       {target ? createPortal(children, target) : pending}
     </>,
@@ -81,7 +86,7 @@ export default function Workspace(props: EditorProps) {
   const index = selection.project === props.projectId && selection.initial === clipIndex ? selection.current : clipIndex;
   const again = () => retry(i => i + 1);
   const status = (details?: OpeningDetails | null, error?: string) =>
-    <OpeningWorkspace back={props.onBack} retry={again} details={details} error={error} />;
+    <OpeningWorkspace back={props.onBack} backLabel={props.backLabel} retry={again} details={details} error={error} />;
   const pending = status();
   const fallback = status(null, "The editor couldn't open. Retry or return to clips.");
   const key = [props.account?.creative_owner_id || props.account?.email, props.projectId, index, props.restoreRevision || '', props.initialTool || '', attempt].join('/');

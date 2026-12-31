@@ -36,11 +36,26 @@ describe('trusted native AI nonce header routing', () => {
       expect(headers.has(NATIVE_AI_HEADER)).toBe(false);
     }
   });
-  it('preserves the pre-existing BYOK subtree route behavior', () => {
-    for (const path of ['/api/native/cloud-ai','/api/native/cloud-ai/script-drafts','/api/native/cloud-ai/google']) {
-      const headers = new Headers();
-      expect(attachNativeAiHeader(headers,path,'clipper')).toBe(true);
-      expect(headers.get(NATIVE_AI_HEADER)===nativeAiToken).toBe(true);
+  it('preserves the pre-existing BYOK subtree route behavior including Premium Video routes', () => {
+    const jobId = 'b'.repeat(32);
+    for (const path of [
+      '/api/native/cloud-ai',
+      '/api/native/cloud-ai/script-drafts',
+      '/api/native/cloud-ai/google',
+      '/api/native/cloud-ai/video/key',
+      '/api/native/cloud-ai/video/estimate',
+      '/api/native/cloud-ai/video/jobs',
+      `/api/native/cloud-ai/video/jobs/${jobId}`,
+      `/api/native/cloud-ai/video/jobs/${jobId}/cancel`,
+      `/api/native/cloud-ai/video/jobs/${jobId}/media`,
+      `/api/native/cloud-ai/video/jobs/${jobId}/open-in-editor`,
+    ]) {
+      const headers = new Headers({ [NATIVE_AI_HEADER]: 'forged' });
+      expect(attachNativeAiHeader(headers, path, 'clipper')).toBe(true);
+      expect(headers.get(NATIVE_AI_HEADER) === nativeAiToken).toBe(true);
+      const badHost = new Headers({ [NATIVE_AI_HEADER]: 'forged' });
+      expect(attachNativeAiHeader(badHost, path, '127.0.0.1')).toBe(true);
+      expect(badHost.has(NATIVE_AI_HEADER)).toBe(false);
     }
   });
 });

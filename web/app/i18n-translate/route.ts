@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { readBoundedBody } from '../../lib/boundedBody';
+import { refuseTranslate, TRANSLATE_BODY_LIMIT } from '../../lib/translateGuard';
 
 const SEP = '\n\n[[CLIPEX_SEP]]\n\n';
 const SEP_SPLIT = /\s*\[\[\s*CLIPEX_SEP\s*\]\]\s*/i;
@@ -111,9 +113,15 @@ async function translateSingle(text: string, target: string): Promise<string> {
 }
 
 export async function POST(request: Request) {
+  const refused = refuseTranslate(request);
+  if (refused) {
+    return NextResponse.json({ error: refused === 429 ? 'Too many translation requests' : 'Cross-origin request rejected' }, { status: refused });
+  }
+  const raw = await readBoundedBody(request, TRANSLATE_BODY_LIMIT);
+  if (!raw) return NextResponse.json({ error: 'Translation batch too large' }, { status: 413 });
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(new TextDecoder().decode(raw));
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }

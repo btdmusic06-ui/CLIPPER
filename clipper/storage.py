@@ -480,6 +480,23 @@ def init_multipart_upload(
     }
 
 
+# One signed PUT or multipart part is held in memory; larger files are sent as several parts.
+MAX_BODY_BYTES = 128 * 1024 * 1024
+
+
+async def read_body(request: Any) -> bytes:
+    """Read an upload without buffering more than MAX_BODY_BYTES, whatever Content-Length says."""
+    declared = request.headers.get('content-length') or ''
+    if declared.isascii() and declared.isdecimal() and int(declared) > MAX_BODY_BYTES:
+        raise HTTPException(413, 'Upload is too large. Send it in smaller parts.')
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > MAX_BODY_BYTES:
+            raise HTTPException(413, 'Upload is too large. Send it in smaller parts.')
+        data.extend(chunk)
+    return bytes(data)
+
+
 def upload_part(
     db_path: Path | str,
     root: Path,
@@ -487,6 +504,8 @@ def upload_part(
     upload_id: str,
     part_number: int,
     data: bytes,
+    *,
+    plan: str | None = None,
 ) -> dict[str, Any]:
     if not 1 <= part_number <= 10000:
         raise HTTPException(422, 'Invalid part number')
@@ -500,6 +519,9 @@ def upload_part(
         raise HTTPException(409, f"Upload session is {row['status']}")
 
     parts: list[dict[str, Any]] = json.loads(row['parts_json'] or '[]')
+    # Parts count while they arrive, not only once the upload is completed.
+    kept = sum(int(p['size_bytes']) for p in parts if int(p['part_number']) != part_number)
+    check_quota(db_path, owner_id, plan, kept + len(data))
     if row['r2_upload_id'] and is_r2_configured():
         client = _s3_client()
         resp = client.upload_part(
