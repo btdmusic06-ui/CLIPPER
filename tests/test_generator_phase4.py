@@ -102,6 +102,8 @@ def test_made_for_kids_defaults_to_general_audience(tmp_path: Path):
         title='General',
         publish_at=publish_at,
         access_token='yt-test-token',
+        # Without a manifest the counter lives in the working directory and would outlast this run.
+        quota_file=tmp_path / 'youtube_quota.json',
         http_client=_client(seen),
     )
     assert result['made_for_kids'] is False

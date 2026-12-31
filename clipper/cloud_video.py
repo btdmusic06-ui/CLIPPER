@@ -10,6 +10,7 @@ Auth header: Authorization: Key <HF_API_KEY_ID>:<HF_API_KEY_SECRET>
 """
 from __future__ import annotations
 
+import hashlib
 import http.client
 import ipaddress
 import json
@@ -18,6 +19,7 @@ import shutil
 import socket
 import sqlite3
 import ssl
+import threading
 import time
 import urllib.parse
 import uuid
@@ -42,6 +44,17 @@ MAX_DOWNLOAD_BYTES = 200 * 1024 * 1024
 MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024
 REQUEST_TIMEOUT = 30
 DOWNLOAD_TIMEOUT = 120
+
+# A paid request is written down before it is sent. SUBMIT_TIMEOUT is longer than all of its
+# network steps together, so an older 'submitting' row was cut off by a crash.
+SUBMIT_TIMEOUT = 300
+DUPLICATE_WINDOW = 15
+POLL_RETRY_AFTER = 10
+POLL_GIVE_UP = 24 * 3600
+UNCERTAIN = ('Higgsfield did not confirm this request, so it may have been billed. Check your Higgsfield usage '
+             'first. To send the same request again, delete this entry.')
+_polling: set[str] = set()
+_polling_lock = threading.Lock()
 
 _REQUEST_ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$')
 _JOB_ID = re.compile(r'^[a-f0-9]{32}$')
@@ -140,7 +153,20 @@ HIGGSFIELD_MODELS: dict[str, dict[str, Any]] = {
 
 
 class VideoCloudError(cloud_script.CloudError):
-    """Curated safe error for Premium Video provider operations."""
+    """Curated safe error for Premium Video provider operations.
+
+    ``rejected``: the provider refused, so nothing was started or billed.
+    ``transient``: asking again later may succeed.
+    """
+
+    def __init__(self, message: str, *, rejected: bool = False, transient: bool = False) -> None:
+        super().__init__(message)
+        self.rejected = rejected
+        self.transient = transient
+
+
+class DuplicateSubmission(VideoCloudError):
+    """The same paid request is already on its way, or may already have been billed."""
 
 
 def available() -> bool:
@@ -249,6 +275,12 @@ def _connect(db_path: Path | str) -> sqlite3.Connection:
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
     )''')
+    if 'request_fingerprint' not in {row[1] for row in c.execute('PRAGMA table_info(native_cloud_video_jobs)')}:
+        try:
+            c.execute("ALTER TABLE native_cloud_video_jobs ADD COLUMN request_fingerprint TEXT NOT NULL DEFAULT ''")
+        except sqlite3.OperationalError as exc:  # another connection added it first
+            if 'duplicate column' not in str(exc).lower():
+                raise
     return c
 
 
@@ -378,14 +410,14 @@ def _request_json(method: str, path: str, headers: dict[str, str], payload: dict
         code = response.status
         if code not in (200, 201, 202):
             if code in (401, 403):
-                raise VideoCloudError('Higgsfield rejected the API key or permissions. Check your key in AI Connections.')
+                raise VideoCloudError('Higgsfield rejected the API key or permissions. Check your key in AI Connections.', rejected=True)
             if code == 402:
-                raise VideoCloudError('Insufficient Higgsfield API balance. Top up your Higgsfield developer account.')
+                raise VideoCloudError('Insufficient Higgsfield API balance. Top up your Higgsfield developer account.', rejected=True)
             if code == 429:
-                raise VideoCloudError('Higgsfield rate or concurrency limit reached. No automatic retry was sent.')
+                raise VideoCloudError('Higgsfield rate or concurrency limit reached. No automatic retry was sent.', rejected=True, transient=True)
             if code in (400, 404, 422):
-                raise VideoCloudError('Higgsfield rejected this video model or request parameters.')
-            raise VideoCloudError('Higgsfield could not complete the request. Check provider status and balance; no retry was sent.')
+                raise VideoCloudError('Higgsfield rejected this video model or request parameters.', rejected=True)
+            raise VideoCloudError('Higgsfield could not complete the request. Check provider status and balance; no retry was sent.', transient=True)
         chunks: list[bytes] = []
         size = 0
         while time.monotonic() < deadline:
@@ -397,7 +429,7 @@ def _request_json(method: str, path: str, headers: dict[str, str], payload: dict
             if size > MAX_REPLY_BYTES:
                 raise VideoCloudError('Higgsfield returned an oversized response.')
         else:
-            raise VideoCloudError('Higgsfield request timed out. Check your account usage; no retry was sent.')
+            raise VideoCloudError('Higgsfield request timed out. Check your account usage; no retry was sent.', transient=True)
         if not chunks:
             return {}
         parsed = json.loads(b''.join(chunks))
@@ -407,13 +439,16 @@ def _request_json(method: str, path: str, headers: dict[str, str], payload: dict
     except VideoCloudError:
         raise
     except (OSError, ValueError, http.client.HTTPException):
-        raise VideoCloudError('Could not reach Higgsfield API. Check connection and account usage; no retry was sent.') from None
+        raise VideoCloudError('Could not reach Higgsfield API. Check connection and account usage; no retry was sent.', transient=True) from None
     finally:
         conn.close()
 
 
 def _resolve_public_ips(hostname: str) -> list[str]:
-    infos = socket.getaddrinfo(hostname, 443, type=socket.SOCK_STREAM)
+    try:
+        infos = socket.getaddrinfo(hostname, 443, type=socket.SOCK_STREAM)
+    except OSError:
+        raise VideoCloudError('Could not resolve remote media host.', transient=True) from None
     ips: list[str] = []
     for info in infos:
         addr = info[4][0]
@@ -484,7 +519,7 @@ def _download_asset(url: str, dest: Path) -> int:
         conn.request('GET', target_path, headers={'Accept': 'video/mp4,application/octet-stream,*/*'})
         response = conn.getresponse()
         if response.status != 200:
-            raise VideoCloudError('Could not download the finished video from Higgsfield storage.')
+            raise VideoCloudError('Could not download the finished video from Higgsfield storage.', transient=True)
         with tmp.open('wb') as fh:
             while time.monotonic() < deadline:
                 chunk = response.read1(min(65536, MAX_DOWNLOAD_BYTES + 1 - size))
@@ -495,7 +530,7 @@ def _download_asset(url: str, dest: Path) -> int:
                     raise VideoCloudError('The finished video exceeded the local download size limit.')
                 fh.write(chunk)
             else:
-                raise VideoCloudError('Downloading the finished video timed out.')
+                raise VideoCloudError('Downloading the finished video timed out.', transient=True)
         if size < 16:
             raise VideoCloudError('Higgsfield returned an empty video file.')
         tmp.replace(dest)
@@ -505,7 +540,7 @@ def _download_asset(url: str, dest: Path) -> int:
         raise
     except (OSError, http.client.HTTPException):
         tmp.unlink(missing_ok=True)
-        raise VideoCloudError('Could not download the finished video from Higgsfield storage.') from None
+        raise VideoCloudError('Could not download the finished video from Higgsfield storage.', transient=True) from None
     finally:
         conn.close()
 
@@ -514,6 +549,10 @@ def _job_dir(root: Path | str, job_id: str) -> Path:
     if not _JOB_ID.fullmatch(job_id):
         raise KeyError('Invalid job id')
     return Path(root) / '_cloud_video_jobs' / job_id
+
+
+# Internal states of a request without a provider answer, and how the UI sees them.
+_PUBLIC_STATUS = {'submitting': 'queued', 'uncertain': 'failed'}
 
 
 def _serialize_job(row: sqlite3.Row) -> dict[str, Any]:
@@ -530,7 +569,7 @@ def _serialize_job(row: sqlite3.Row) -> dict[str, Any]:
         'estimated_cost_usd': row['estimated_cost_usd'],
         'cost_cap_usd': row['cost_cap_usd'],
         'request_id': row['request_id'] or '',
-        'status': row['status'],
+        'status': _PUBLIC_STATUS.get(row['status'], row['status']),
         'error': row['error'] or '',
         'has_media': bool(row['local_video_path'] and Path(row['local_video_path']).is_file()),
         'editor_project_id': row['editor_project_id'] or '',
@@ -569,6 +608,50 @@ def _contains_secret(obj: Any, key: str) -> bool:
     if key in blob or (key_secret and len(key_secret) >= 8 and key_secret in blob):
         return True
     return False
+
+
+def _reserve_job(
+    db_path: Path | str, owner: str, est: dict[str, Any], prompt: str, cap: float, revision: str, image: bytes | None,
+) -> str:
+    """Record a paid request before it is sent. Raises DuplicateSubmission instead of billing twice."""
+    fingerprint = hashlib.sha256(json.dumps([
+        est['model_id'], prompt, est['duration_s'], est['resolution'], est['aspect_ratio'],
+        hashlib.sha256(image).hexdigest() if image else '',
+    ]).encode('utf-8')).hexdigest()
+    job_id = uuid.uuid4().hex
+    now = int(time.time())
+    with closing(_connect(db_path)) as c, c:
+        c.execute('BEGIN IMMEDIATE')
+        rows = c.execute(
+            "SELECT status, created_at FROM native_cloud_video_jobs WHERE owner=? AND request_fingerprint=? "
+            "AND status IN ('submitting', 'uncertain', 'queued', 'in_progress')",
+            (owner, fingerprint),
+        ).fetchall()
+        for state, created_at in rows:
+            if state == 'uncertain' or (state == 'submitting' and now - created_at > SUBMIT_TIMEOUT):
+                raise DuplicateSubmission('An earlier identical request may have been billed. Check your Higgsfield usage, '
+                                          'then delete that entry to send it again. Nothing was sent now.')
+            if state == 'submitting' or now - created_at < DUPLICATE_WINDOW:
+                raise DuplicateSubmission('This request was just sent. Nothing was sent twice.')
+        c.execute(
+            '''INSERT INTO native_cloud_video_jobs(
+                id, owner, provider, model_id, model_label, mode, prompt,
+                duration_s, resolution, aspect_ratio, estimated_cost_usd, cost_cap_usd,
+                key_revision, request_id, status, error, local_video_path, editor_project_id,
+                created_at, updated_at, request_fingerprint
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+            (
+                job_id, owner, PROVIDER_ID, est['model_id'], est['label'], est['mode'], prompt,
+                est['duration_s'], est['resolution'], est['aspect_ratio'], est['estimated_cost_usd'], round(cap, 4),
+                revision, '', 'submitting', '', '', '', now, now, fingerprint,
+            ),
+        )
+    return job_id
+
+
+def _forget_reservation(db_path: Path | str, job_id: str, owner: str) -> None:
+    with closing(_connect(db_path)) as c, c:
+        c.execute("DELETE FROM native_cloud_video_jobs WHERE id=? AND owner=? AND status='submitting'", (job_id, owner))
 
 
 def create_job(
@@ -625,49 +708,46 @@ def create_job(
         'aspect_ratio': est['aspect_ratio'],
     }
 
-    if spec['requires_media_upload'] and reference_image is not None:
-        up_reply = _request_json('POST', '/files/generate-upload-url', auth_header, {'content_type': content_type})
-        if _contains_secret(up_reply, key):
-            raise VideoCloudError('Provider response could not be safely processed.')
-        upload_url = up_reply.get('upload_url')
-        public_url = up_reply.get('public_url')
-        if not isinstance(upload_url, str) or not isinstance(public_url, str):
-            raise VideoCloudError('Higgsfield did not return a valid image upload destination.')
-        _validate_https_asset_url(public_url)
-        _upload_asset(upload_url, content_type, reference_image)
-        payload['image_url'] = public_url
+    job_id = _reserve_job(db_path, owner, est, clean_prompt, cap, revision,
+                          reference_image if spec['requires_media_upload'] else None)
+    try:
+        if spec['requires_media_upload'] and reference_image is not None:
+            up_reply = _request_json('POST', '/files/generate-upload-url', auth_header, {'content_type': content_type})
+            if _contains_secret(up_reply, key):
+                raise VideoCloudError('Provider response could not be safely processed.')
+            upload_url = up_reply.get('upload_url')
+            public_url = up_reply.get('public_url')
+            if not isinstance(upload_url, str) or not isinstance(public_url, str):
+                raise VideoCloudError('Higgsfield did not return a valid image upload destination.')
+            _validate_https_asset_url(public_url)
+            _upload_asset(upload_url, content_type, reference_image)
+            payload['image_url'] = public_url
+    except Exception:
+        _forget_reservation(db_path, job_id, owner)  # the paid request was never sent
+        raise
 
-    reply = _request_json('POST', '/' + est['model_id'], auth_header, payload)
-    if _contains_secret(reply, key):
-        raise VideoCloudError('Provider response could not be safely processed.')
-    request_id = reply.get('request_id')
-    if not isinstance(request_id, str) or not _REQUEST_ID.fullmatch(request_id):
-        raise VideoCloudError('Higgsfield did not return a valid request ID.')
+    # From here on the provider may bill, so every outcome except a clear refusal stays on record.
+    try:
+        reply = _request_json('POST', '/' + est['model_id'], auth_header, payload)
+        if _contains_secret(reply, key):
+            raise VideoCloudError('Provider response could not be safely processed.')
+        request_id = reply.get('request_id')
+        if not isinstance(request_id, str) or not _REQUEST_ID.fullmatch(request_id):
+            raise VideoCloudError('Higgsfield did not return a valid request ID.')
+    except Exception as exc:
+        if getattr(exc, 'rejected', False):
+            _forget_reservation(db_path, job_id, owner)
+        else:
+            _update_job(db_path, job_id, owner, status='uncertain', error=UNCERTAIN)
+        raise
     remote_status = str(reply.get('status') or 'queued').lower()
     if remote_status not in ('queued', 'in_progress'):
         remote_status = 'queued'
-
-    job_id = uuid.uuid4().hex
-    now = int(time.time())
-    with closing(_connect(db_path)) as c, c:
-        c.execute(
-            '''INSERT INTO native_cloud_video_jobs(
-                id, owner, provider, model_id, model_label, mode, prompt,
-                duration_s, resolution, aspect_ratio, estimated_cost_usd, cost_cap_usd,
-                key_revision, request_id, status, error, local_video_path, editor_project_id,
-                created_at, updated_at
-            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
-            (
-                job_id, owner, PROVIDER_ID, est['model_id'], est['label'], est['mode'], clean_prompt,
-                est['duration_s'], est['resolution'], est['aspect_ratio'], est['estimated_cost_usd'], round(cap, 4),
-                revision, request_id, remote_status, '', '', '', now, now,
-            ),
-        )
-    return _serialize_job(_get_row(db_path, job_id, owner))
+    return _update_job(db_path, job_id, owner, status=remote_status, request_id=request_id)
 
 
 def _update_job(db_path: Path | str, job_id: str, owner: str, **fields: Any) -> dict[str, Any]:
-    allowed = {'status', 'error', 'local_video_path', 'editor_project_id'}
+    allowed = {'status', 'error', 'request_id', 'local_video_path', 'editor_project_id'}
     updates = {k: v for k, v in fields.items() if k in allowed}
     updates['updated_at'] = int(time.time())
     cols = ', '.join(f'{k}=?' for k in updates)
@@ -689,8 +769,28 @@ def _extract_video_url(reply: dict[str, Any]) -> str:
 
 def poll_job(db_path: Path | str, root: Path | str, job_id: str, owner: str) -> dict[str, Any]:
     row = _get_row(db_path, job_id, owner)
+    with _polling_lock:
+        if job_id in _polling:  # an earlier poll is still downloading this video
+            return _serialize_job(row)
+        _polling.add(job_id)
+    try:
+        return _poll_job(db_path, root, job_id, owner)
+    finally:
+        with _polling_lock:
+            _polling.discard(job_id)
+
+
+def _poll_job(db_path: Path | str, root: Path | str, job_id: str, owner: str) -> dict[str, Any]:
+    row = _get_row(db_path, job_id, owner)
     current_status = row['status']
-    if current_status in ('completed', 'failed', 'nsfw', 'canceled'):
+    now = time.time()
+    if current_status in ('completed', 'failed', 'nsfw', 'canceled', 'uncertain'):
+        return _serialize_job(row)
+    if current_status == 'submitting':
+        if now - row['created_at'] <= SUBMIT_TIMEOUT:
+            return _serialize_job(row)
+        return _update_job(db_path, job_id, owner, status='uncertain', error=UNCERTAIN)
+    if row['error'] and now - row['updated_at'] < POLL_RETRY_AFTER:
         return _serialize_job(row)
     request_id = row['request_id'] or ''
     if not _REQUEST_ID.fullmatch(request_id):
@@ -717,13 +817,22 @@ def poll_job(db_path: Path | str, root: Path | str, job_id: str, owner: str) -> 
             return _update_job(db_path, job_id, owner, status='failed', error='Higgsfield reported a generation failure (not billed).')
         raise VideoCloudError('Higgsfield returned an unrecognized job status.')
     except VideoCloudError as exc:
+        if exc.transient and now - row['created_at'] < POLL_GIVE_UP:
+            # The video is paid for and may well be finished; keep asking.
+            return _update_job(db_path, job_id, owner, error='Could not check Higgsfield. Trying again shortly.')
         return _update_job(db_path, job_id, owner, status='failed', error=str(exc))
+
+
+def _refuse_while_submitting(row: sqlite3.Row) -> None:
+    if row['status'] == 'submitting' and time.time() - row['created_at'] <= SUBMIT_TIMEOUT:
+        raise VideoCloudError('This request is still being sent to Higgsfield. Try again in a moment.')
 
 
 def cancel_job(db_path: Path | str, job_id: str, owner: str) -> dict[str, Any]:
     row = _get_row(db_path, job_id, owner)
-    if row['status'] in ('completed', 'failed', 'nsfw', 'canceled'):
+    if row['status'] in ('completed', 'failed', 'nsfw', 'canceled', 'uncertain'):
         return _serialize_job(row)
+    _refuse_while_submitting(row)
     request_id = row['request_id'] or ''
     if not _REQUEST_ID.fullmatch(request_id):
         return _update_job(db_path, job_id, owner, status='canceled', error='Canceled locally.')
@@ -745,11 +854,19 @@ def resolve_job_media(db_path: Path | str, root: Path | str, job_id: str, owner:
 
 
 def delete_job(db_path: Path | str, root: Path | str, job_id: str, owner: str) -> dict[str, Any]:
-    _get_row(db_path, job_id, owner)
+    _refuse_while_submitting(_get_row(db_path, job_id, owner))
     with closing(_connect(db_path)) as c, c:
         c.execute('DELETE FROM native_cloud_video_jobs WHERE id=? AND owner=?', (job_id, owner))
     shutil.rmtree(_job_dir(root, job_id), ignore_errors=True)
     return {'deleted': True, 'id': job_id}
+
+
+def erase_owner_media(db_path: Path | str, root: Path | str, owner: str) -> None:
+    """Delete the generated files of a closing account; cloud_script.erase_owner drops the rows."""
+    with closing(_connect(db_path)) as c:
+        ids = [row[0] for row in c.execute('SELECT id FROM native_cloud_video_jobs WHERE owner=?', (owner,))]
+    for job_id in ids:
+        shutil.rmtree(_job_dir(root, job_id), ignore_errors=True)
 
 
 def promote_to_editor_project(db_path: Path | str, root: Path | str, job_id: str, owner: str) -> dict[str, Any]:

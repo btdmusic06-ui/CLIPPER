@@ -10,7 +10,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Annotated, Literal
 from concurrent.futures import ThreadPoolExecutor
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request, Response, Depends, Query
+from fastapi import BackgroundTasks, FastAPI, UploadFile, File, Form, HTTPException, Request, Response, Depends, Query
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, ConfigDict
 from starlette.concurrency import run_in_threadpool
@@ -473,6 +473,21 @@ LOGIN_FAILURES_PER_ACCOUNT = 30
 LOGIN_WINDOW_SECONDS = 900.0
 
 
+def _confirm_password(account_id: str, password: str, failure: str) -> None:
+    """Re-check the password of a signed-in account, limited so a stolen session cannot guess it."""
+    key = f'{db_path()}:confirm-password:{account_id}'
+    limited = os.environ.get('CLIPPER_AUTH_RATELIMIT', '1') != '0'
+    if limited:
+        retry = auth.auth_rate_limiter.retry_after(key, limit=LOGIN_FAILURES_PER_IP, window=LOGIN_WINDOW_SECONDS)
+        if retry:
+            raise HTTPException(429, 'Too many incorrect passwords', headers={'Retry-After': str(retry)})
+    if not accounts.verify_by_id(db_path(), account_id, password):
+        if limited:
+            auth.auth_rate_limiter.record(key)
+        raise HTTPException(401, failure)
+    auth.auth_rate_limiter.clear_key(key)
+
+
 @app.post('/auth/login')
 def auth_login(body: Credentials, request: Request, response: Response):
     email = body.email.strip().lower()
@@ -513,8 +528,7 @@ def auth_logout_all(response: Response, account: dict = Depends(current_account)
 
 @app.post('/auth/change-password')
 def auth_change_password(body: ChangePasswordRequest, request: Request, response: Response, account: dict = Depends(current_account)):
-    if not accounts.verify_by_id(db_path(), account['id'], body.current_password):
-        raise HTTPException(401, 'Current password is incorrect')
+    _confirm_password(account['id'], body.current_password, 'Current password is incorrect')
     try:
         accounts.update_password(db_path(), account['id'], body.new_password)
     except ValueError as exc:
@@ -1510,6 +1524,8 @@ async def native_cloud_video_create_job(request: Request, owner=Depends(_native_
             reference_image=reference_image,
         )
         return JSONResponse(job, status_code=202, headers=_CLOUD_PRIVATE)
+    except cloud_video.DuplicateSubmission as exc:
+        raise HTTPException(409, str(exc)) from None
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
     except cloud_script.SecretStoreError as exc:
@@ -1574,6 +1590,8 @@ async def native_cloud_video_delete_job(job_id: str, request: Request, owner=Dep
     try:
         result = await run_in_threadpool(cloud_video.delete_job, db_path(), ROOT, job_id, owner)
         return JSONResponse(result, headers=_CLOUD_PRIVATE)
+    except cloud_video.VideoCloudError as exc:
+        raise HTTPException(409, str(exc)) from None
     except KeyError:
         raise HTTPException(404, 'That Premium Video job was not found.') from None
 
@@ -4319,14 +4337,19 @@ class DeleteAccountRequest(BaseModel):
 
 
 @app.post('/auth/forgot-password')
-def auth_forgot_password(body: ForgotPasswordRequest):
+def auth_forgot_password(body: ForgotPasswordRequest, request: Request, background: BackgroundTasks):
+    if os.environ.get('CLIPPER_AUTH_RATELIMIT', '1') != '0':
+        ok, retry = auth.auth_rate_limiter.check(f'{db_path()}:forgot:{_client_ip(request)}', limit=10, window=900.0)
+        if not ok:
+            raise HTTPException(429, 'Too many password reset requests', headers={'Retry-After': str(retry)})
     email = body.email.strip().lower()
     raw_token = accounts.create_password_reset(db_path(), email)
-    supa_sent = supabase_store.send_password_reset(email) if raw_token else False
+    # Sent after the reply: neither its content nor its timing may tell whether the account exists.
+    if raw_token:
+        background.add_task(supabase_store.send_password_reset, email)
     out: dict = {
         'status': 'ok',
         'message': 'If an account matches that email, a password reset link has been issued.',
-        'email_dispatched': bool(supa_sent),
     }
     if raw_token and os.environ.get('CLIPPER_EXPOSE_RESET_TOKEN', '0') == '1':
         out['reset_token'] = raw_token
@@ -4424,12 +4447,12 @@ def _native_stickman_account_delete(qdb, root, owner):
 @app.delete('/api/account')
 def api_delete_account(body: DeleteAccountRequest, response: Response, account: dict = Depends(current_account)):
     aid = account['id']
-    if not accounts.verify_by_id(db_path(), aid, body.password):
-        raise HTTPException(401, 'Password confirmation failed')
+    _confirm_password(aid, body.password, 'Password confirmation failed')
     qdb = db_path()
     with faceless.soundtrack_account_deletion(qdb, ROOT, aid) as purge_soundtrack, creative_video.account_deletion(qdb, ROOT, aid), _native_stickman_account_delete(qdb, ROOT, aid):
         purge_soundtrack()
         social.forget_owner(qdb, aid)
+        cloud_video.erase_owner_media(qdb, ROOT, aid)
         cloud_script.erase_owner(qdb, aid)
         with closing(db()) as c:
             pids = [r[0] for r in c.execute('SELECT id FROM jobs WHERE owner=?', (aid,))]
@@ -4504,7 +4527,11 @@ async def api_storage_local_put(token: str, request: Request):
     payload = storage.verify_token(token)
     if payload.get('op') != 'put':
         raise HTTPException(403, 'Invalid upload token')
-    data = await request.body()
+    owner = accounts.account(db_path(), payload['owner'])
+    if not owner:
+        raise HTTPException(403, 'Invalid upload token')
+    data = await storage.read_body(request)
+    storage.check_quota(db_path(), payload['owner'], owner.get('plan'), len(data))
     ctype = request.headers.get('content-type') or 'application/octet-stream'
     return storage.put_bytes_private(
         db_path(), ROOT, payload['owner'], payload['key'], data, content_type=ctype
@@ -4530,8 +4557,8 @@ def api_storage_multipart_init(body: InitMultipartRequest, account: dict = Depen
 
 @app.put('/api/storage/uploads/{upload_id}/parts/{part_number}')
 async def api_storage_multipart_part(upload_id: str, part_number: int, request: Request, account: dict = Depends(current_account)):
-    data = await request.body()
-    return storage.upload_part(db_path(), ROOT, account['id'], upload_id, part_number, data)
+    data = await storage.read_body(request)
+    return storage.upload_part(db_path(), ROOT, account['id'], upload_id, part_number, data, plan=account.get('plan'))
 
 
 @app.post('/api/storage/uploads/{upload_id}/complete')
