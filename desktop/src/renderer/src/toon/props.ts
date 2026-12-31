@@ -15,6 +15,8 @@ const turnX = (m: T.Mesh): T.Mesh => {
   return m;
 };
 
+/** How many coins fill the jar. */
+const JAR = 40;
 /** Original props, each about 0.6 across and centred on its own middle. */
 const MAKE = {
   bulb: (g) => {
@@ -216,9 +218,50 @@ const MAKE = {
     ink(mesh(lathe([[0.001, -0.3], [0.15, -0.3], [0.15, -0.23], [0.04, -0.2], [0.035, -0.08], [0.12, -0.02], [0.2, 0.14], [0.21, 0.28], [0.17, 0.28], [0.001, 0.2]], 32), toon({ color: '#f7bd2f', rim: 1 }), g), LINE);
     for (const s of [-1, 1]) part(g, new T.TorusGeometry(0.085, 0.022, 10, 24), '#f7bd2f', [s * 0.23, 0.14, 0]);
   },
+  jar: (g) => {
+    const wall = toon({ color: '#d8f1f4', rim: 1, rough: 0.06, opacity: 0.15 });
+    const glass = mesh(lathe([[0.001, -0.3], [0.19, -0.3], [0.225, -0.26], [0.225, 0.14], [0.17, 0.22], [0.17, 0.27], [0.185, 0.28], [0.185, 0.3], [0.16, 0.3]], 40), wall, g);
+    glass.castShadow = false;
+    glass.renderOrder = 4;
+    part(g, new T.TorusGeometry(0.176, 0.016, 10, 40), '#f7f1e6', [0, 0.285, 0]).rotation.x = Math.PI / 2;
+    const label = canvasTexture(256, 128, (c, w, h) => {
+      c.fillStyle = '#fff6df';
+      c.beginPath();
+      c.roundRect(6, 6, w - 12, h - 12, 22);
+      c.fill();
+      c.strokeStyle = '#e8503a';
+      c.lineWidth = 8;
+      c.stroke();
+      c.fillStyle = '#e8503a';
+      c.font = '900 58px Archivo, sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('SAVE', w / 2, h / 2 + 4);
+    });
+    const tag = mesh(new T.CylinderGeometry(0.229, 0.229, 0.17, 24, 1, true, -0.62, 1.24), toon({ map: label, rim: 0.3 }), g, [0, -0.08, 0]);
+    tag.castShadow = false;
+    const gold = toon({ color: '#f6b92e', rim: 0.8, rough: 0.3 });
+    for (let i = 0; i < JAR; i += 1) {
+      const a = i * 2.39996;
+      const r = 0.045 + 0.095 * Math.sqrt(hash(i + 3));
+      const coin = mesh(new T.CylinderGeometry(0.08, 0.08, 0.022, 22), gold, g, [Math.cos(a) * r, -0.275 + i * 0.0118, Math.sin(a) * r]);
+      coin.rotation.set((hash(i) - 0.5) * 0.7, 0, (hash(i + 20) - 0.5) * 0.7);
+      coin.name = `level${i}`;
+    }
+  },
+  table: (g) => {
+    mesh(lathe([[0.001, -0.04], [0.36, -0.04], [0.385, -0.02], [0.385, 0.0], [0.37, 0.012], [0.001, 0.012]], 56), toon({ color: '#c98a52', rim: 0.6, of: 'wood' }), g);
+    mesh(lathe([[0.22, -0.7], [0.22, -0.675], [0.06, -0.64], [0.034, -0.56], [0.034, -0.1], [0.09, -0.04]], 28), toon({ color: '#3a3340', rim: 0.8, rough: 0.35 }), g);
+  },
 } satisfies Record<string, Make>;
 export type PropName = keyof typeof MAKE;
-export const PROP_NAMES = Object.keys(MAKE) as PropName[];
+/** What the editor offers. Furniture only makes sense where a storyboard puts it. */
+export const PROP_NAMES = (Object.keys(MAKE) as PropName[]).filter((n) => n !== 'table');
+/** Things a hand can hold, and their size there. */
+const IN_HAND: Partial<Record<PropName, number>> = { cup: 0.44, coin: 0.36, phone: 0.46, book: 0.66, key: 0.5, apple: 0.44, gift: 0.56, plant: 0.62, heart: 0.5, star: 0.5, trophy: 0.62, magnet: 0.52, bulb: 0.52, clock: 0.5, globe: 0.55 };
+export const canHold = (name: PropName): boolean => name in IN_HAND;
+/** Where a hand is and how it is turned. */
+export type Held = () => { at: T.Vector3; turn: number; tip: number };
 export const isProp = (name: string): name is PropName => name in MAKE;
 
 /** Where a prop floats, beside the first character's shoulder. */
@@ -277,7 +320,8 @@ class Rain {
 export class Props {
   readonly group = new T.Group();
   private readonly made = new Map<PropName, T.Group>();
-  private shown: Array<{ name: PropName; body: T.Group; at: T.Vector3; since: number; until: number; size: number }> = [];
+  private shown: Array<{ name: PropName; body: T.Group; at: T.Vector3; since: number; until: number; size: number; held: Held | null; still: boolean; toss: { from: T.Vector3; to: T.Vector3; at: number; over: number } | null }> = [];
+  private level = 0;
 
   private readonly rains = new Map<BurstName, Rain>();
   private falling: Array<{ rain: Rain; since: number; size: number }> = [];
@@ -287,8 +331,9 @@ export class Props {
     for (const { rain } of this.falling) rain.group.visible = false;
     this.shown = [];
     this.falling = [];
+    this.level = 0;
   }
-  show(name: PropName, time: number, size: number, at: readonly [number, number, number]): void {
+  show(name: PropName, time: number, size: number, at: readonly [number, number, number], held: Held | null = null, still = false): void {
     let body = this.made.get(name);
     if (!body) {
       body = new T.Group();
@@ -297,9 +342,20 @@ export class Props {
       this.group.add(body);
     }
     // A new prop in the same spot replaces the old one.
-    for (const s of this.shown) if (s.at.distanceTo(v3(...at)) < 0.3 && s.name !== name) s.until = Math.min(s.until, time + 0.16);
+    if (!held && !still) for (const s of this.shown) if (!s.held && !s.still && s.at.distanceTo(v3(...at)) < 0.3 && s.name !== name) s.until = Math.min(s.until, time + 0.16);
     this.shown = this.shown.filter((s) => s.name !== name);
-    this.shown.push({ name, body, at: v3(...at), since: time, until: Infinity, size });
+    this.shown.push({ name, body, at: v3(...at), since: time, until: Infinity, size, held, still, toss: null });
+  }
+  /** Lets go of something so that it flies in an arc and lands at a point. */
+  toss(name: PropName, time: number, over: number, to: readonly [number, number, number]): void {
+    const s = this.shown.find((x) => x.name === name);
+    if (!s) return;
+    s.toss = { from: s.held ? s.held().at.clone() : s.at.clone(), to: v3(...to), at: time, over };
+    s.until = time + over + 0.02;
+  }
+  /** How many coins the jar holds. */
+  fill(count: number): void {
+    this.level = count;
   }
   burst(name: BurstName, time: number, size: number, at: readonly [number, number, number]): void {
     let rain = this.rains.get(name);
@@ -314,13 +370,33 @@ export class Props {
   }
   draw(time: number): void {
     for (const { rain, since, size } of this.falling) rain.draw(time - since, size);
-    for (const { body, at, since, until, size } of this.shown) {
+    for (const { name, body, at, since, until, size, held, still, toss } of this.shown) {
       const age = time - since;
       const out = until === Infinity ? 1 : 1 - smooth(until - 0.16, until, time);
-      const k = Math.max(0, spring(age, 11, 0.5)) * out * size;
+      const k = still ? size : Math.max(0, spring(age, 11, 0.5)) * (toss ? Number(time < until) : out) * size * (held ? IN_HAND[name] ?? 0.5 : 1);
       body.visible = k > 0.01;
       if (!body.visible) continue;
       body.scale.setScalar(k);
+      if (name === 'jar') body.children.forEach((c) => c.name.startsWith('level') && (c.visible = Number(c.name.slice(5)) < this.level));
+      if (still) {
+        body.position.copy(at);
+        body.rotation.set(0, 0, 0);
+        continue;
+      }
+      if (toss && time >= toss.at) {
+        const f = Math.min(1, (time - toss.at) / toss.over);
+        body.position.lerpVectors(toss.from, toss.to, f);
+        body.position.y += 4 * 0.3 * f * (1 - f);
+        body.rotation.set(f * 11, 0.4, 0);
+        continue;
+      }
+      if (held) {
+        const h = held();
+        body.position.copy(h.at);
+        body.rotation.set(-0.95 * h.tip, h.turn + (name === 'cup' ? 2.4 : 0.15), 0, 'YXZ');
+        if (name === 'cup' && h.tip) body.rotation.set(0.95 * h.tip * Math.cos(2.4), h.turn + 2.4, 0.95 * h.tip * Math.sin(2.4), 'YXZ');
+        continue;
+      }
       body.position.copy(at).add(v3(0, Math.sin(age * 2.2) * 0.035, 0));
       body.rotation.set(Math.sin(age * 1.3) * 0.07, Math.sin(age * 1.1) * 0.42 + (1 - smooth(0, 0.55, age)) * 4.5, Math.sin(age * 1.7) * 0.05);
       body.traverse((o) => {

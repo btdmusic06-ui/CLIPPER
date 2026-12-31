@@ -4,7 +4,7 @@ import type { Mood } from './face';
 import { guessVoice, wordsOf, type Aspect, type CueSpec, type Cut, type EventSpec, type Film, type FilmScene, type Look, type PlaceName, type Role, type ShotName } from './film';
 import type { LightName } from './lights';
 import type { MoveName } from './moves';
-import type { PropName } from './props';
+import { canHold, type PropName } from './props';
 
 const has = (text: string, words: string): boolean => new RegExp(`(?:^|[^\\p{L}])(?:${words})(?![\\p{L}])`, 'iu').test(text);
 
@@ -188,9 +188,11 @@ export function figureOf(words: readonly string[]): { text: string; word: number
   }
   return best;
 }
-/** Shows an object: beside one person, or above and between two. */
+/** Shows an object: in the speaker's hand when it fits there, otherwise beside one person or above two. */
 export function propEvent(cast: readonly Role[], name: PropName, word: number): EventSpec {
   const [a, b] = cast;
+  const speaker = cast.find((c) => c.speaks) ?? a;
+  if (speaker && canHold(name)) return { at: `w${word}`, type: 'prop', name, by: speaker.id };
   return { at: `w${word}`, type: 'prop', name, ...(a && b ? { value: 0.85, place: [(a.at[0] + b.at[0]) / 2, 2.2, Math.min(a.at[1], b.at[1])] as const } : {}) };
 }
 

@@ -31,7 +31,7 @@ const AVERAGE = 4.5;
 const FAST = 2.2;
 const STILL_FRAMES = 12;
 
-const TRAVELS = new Set(['collapse', 'stroke', 'gather', 'burst']);
+const TRAVELS = new Set(['collapse', 'stroke', 'gather', 'burst', 'toss']);
 /** Every moment in a scene when something new appears: people act, things happen, words pop up, the camera goes somewhere else. */
 export function newsIn(scene: FilmScene, timing: Timing): number[] {
   const out = [0];

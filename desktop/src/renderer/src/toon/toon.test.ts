@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CAST } from './cast';
 import { act, addPerson, addScene, copyScene, editScene, moveScene, moveTo, propOf, recast, removePerson, removeScene, setProp } from './edit';
 import { heatAt, pistonTop, valveLift } from './engine';
+import { CUP_FILM } from './cup.film';
 import { ENGINE_FILM } from './engine.film';
 import { FPS, guessVoice, matchWords, moment, sceneKey, timeFilm, timeScene, voiceOf, wordsOf, type Film } from './film';
 import { LANTERN } from './lantern.film';
@@ -284,7 +285,7 @@ describe('film check', () => {
     expect(await changed(film, note.fix!(film))).toEqual([note.scene]);
   });
   it('planned films and both samples have no quiet stretches', () => {
-    for (const film of [planFilm(STORY), LANTERN, ENGINE_FILM]) expect(checkStory(film, {}).notes.filter((n) => n.kind === 'wait' || n.kind === 'cuts').map((n) => `${film.title} ${n.scene} ${n.text}`)).toEqual([]);
+    for (const film of [planFilm(STORY), LANTERN, ENGINE_FILM, CUP_FILM]) expect(checkStory(film, {}).notes.filter((n) => n.kind === 'wait' || n.kind === 'cuts').map((n) => `${film.title} ${n.scene} ${n.text}`)).toEqual([]);
   });
   it('counts news in order and inside the scene', () => {
     timeFilm(LANTERN, {}).forEach((t, i) => {

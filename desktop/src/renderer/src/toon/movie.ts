@@ -2,12 +2,12 @@ import * as T from 'three';
 import { Actor, type CastMember } from './actor';
 import { Canyon, Lantern } from './canyon';
 import { EngineSet } from './engine';
-import { FPS, guessVoice, moment, timeFilm, type Film, type FilmScene, type PlaceName, type Shot, type ShotName, type Timing, type Voice } from './film';
+import { FPS, guessVoice, moment, timeFilm, type EventSpec, type Film, type FilmScene, type PlaceName, type Shot, type ShotName, type Timing, type Voice } from './film';
 import { LIGHTS } from './lights';
 import { clamp, mix, smooth, v3, wobble } from './look';
 import { drawOverlay } from './overlay';
 import type { Place } from './place';
-import { isBurst, isProp, PROP_AT, Props } from './props';
+import { isBurst, isProp, PROP_AT, Props, type PropName } from './props';
 import { City, Meadow, StudioSet } from './sets';
 import { Sky } from './sky';
 import { PLAIN, Stage, type Finish } from './stage';
@@ -135,12 +135,6 @@ export class Movie {
     place.reset();
     this.props.reset();
     if ('tint' in place) (place as { tint: string }).tint = spec.tint ?? '#7cc6c0';
-    for (const e of spec.events ?? []) {
-      const at = moment(e.at, timing, 0);
-      const run = (): void => (e.type === 'shake' ? void (this.shake = e.value ?? 1) : e.type === 'lantern' ? void (this.lantern.power = e.value ?? 1) : e.type === 'dropLantern' ? this.dropLantern(e.value ?? 1) : e.type === 'burst' ? this.burst(e.name ?? '', Math.max(0, at), e.value ?? 1, e.place ?? null) : e.type === 'prop' ? this.showProp(e.name ?? '', Math.max(0, at), e.value ?? 1, e.place ?? null) : place.event(e.type, e.value ?? 1, e.place ?? null));
-      if (at <= 0) run();
-      else this.queue.push({ at, run });
-    }
     for (const a of this.actors.values()) {
       a.root.visible = false;
       for (const extra of a.extras) extra.visible = false;
@@ -152,7 +146,10 @@ export class Movie {
       for (const extra of actor.extras) extra.visible = true;
       actor.reset(role.at[0], role.at[1], role.face, role.move, role.mood, (x, z) => place.ground(x, z));
       if (role.speaks) this.speaker = actor;
-      if (role.holds === 'lantern') this.holder = actor;
+      if (role.holds === 'lantern') {
+        this.holder = actor;
+        actor.holding[0] = 'hold';
+      }
       for (const cue of role.cues ?? []) {
         const at = moment(cue.at, timing, 0);
         const until = cue.to ? moment(cue.until, timing, at + 1.5) : undefined;
@@ -162,6 +159,13 @@ export class Movie {
         } });
       }
     });
+    // After the cast is in place, because some things start in someone's hand.
+    for (const e of spec.events ?? []) {
+      const at = moment(e.at, timing, 0);
+      const run = (): void => (e.type === 'shake' ? void (this.shake = e.value ?? 1) : e.type === 'lantern' ? void (this.lantern.power = e.value ?? 1) : e.type === 'dropLantern' ? this.dropLantern(e.value ?? 1) : e.type === 'burst' ? this.burst(e.name ?? '', Math.max(0, at), e.value ?? 1, e.place ?? null) : e.type === 'prop' || e.type === 'stand' ? this.showProp(e, at) : e.type === 'toss' ? this.toss(e, at) : e.type === 'fill' ? this.props.fill(e.value ?? 0) : place.event(e.type, e.value ?? 1, e.place ?? null));
+      if (at <= 0) run();
+      else this.queue.push({ at, run });
+    }
     this.queue.sort((a, b) => a.at - b.at);
     this.shot = typeof spec.shot === 'string' ? SHOTS[spec.shot] : spec.shot;
     this.shotEnd = moment(this.shot.until, timing, timing.seconds);
@@ -188,10 +192,29 @@ export class Movie {
     for (let i = 0; i < 40; i += 1) this.advanceActors(TICK, 0, true);
     for (const role of spec.cast) this.actors.get(role.id)!.settle();
   }
-  private showProp(name: string, time: number, size: number, at: readonly [number, number, number] | null): void {
+  /** Whoever holds an object: the person it names, or the speaker when that person has left. */
+  private keeper(e: EventSpec): Actor | null {
+    const { cast } = this.film.scenes[this.index]!;
+    const role = cast.find((c) => c.id === e.by) ?? cast.find((c) => c.speaks) ?? cast[0];
+    return (e.by && role && this.actors.get(role.id)) || null;
+  }
+  private toss(e: EventSpec, at: number): void {
+    if (!isProp(e.name ?? '') || !e.place) return;
+    this.props.toss(e.name as PropName, at, clamp(e.value ?? 0.5, 0.1, 3), e.place);
+    const keeper = this.keeper(e);
+    if (keeper) keeper.holding[1] = null;
+  }
+  private showProp(e: EventSpec, when: number): void {
+    const name = e.name ?? '';
     if (!isProp(name)) return;
+    // Things that are there from the start do not pop in.
+    const time = when <= 0 && (e.by || e.type === 'stand') ? -2 : Math.max(0, when);
+    const size = e.value ?? 1;
+    const at = e.place;
+    const keeper = e.type === 'prop' ? this.keeper(e) : null;
+    if (keeper) keeper.holding[1] = 'hold';
     const lead = this.film.scenes[this.index]!.cast[0];
-    this.props.show(name, time, size, at ?? [PROP_AT[0] + (lead?.at[0] ?? 0), PROP_AT[1], PROP_AT[2] + (lead?.at[1] ?? 0)]);
+    this.props.show(name, time, size, at ?? [PROP_AT[0] + (lead?.at[0] ?? 0), PROP_AT[1], PROP_AT[2] + (lead?.at[1] ?? 0)], keeper ? () => keeper.held() : null, e.type === 'stand');
   }
   private burst(name: string, time: number, size: number, at: readonly [number, number, number] | null): void {
     if (!isBurst(name)) return;
@@ -201,6 +224,7 @@ export class Movie {
   }
   private dropLantern(kick: number): void {
     this.lantern.drop(0.9 * kick, 2.4 * kick, 0.5 * kick);
+    if (this.holder) this.holder.holding[0] = null;
     this.holder = null;
   }
   private runQueue(time: number): void {

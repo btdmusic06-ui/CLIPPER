@@ -29,7 +29,7 @@ const HOW: Partial<Record<MoveName, readonly [left: GripName, right: GripName]>>
   talk: ['offer', 'offer'], present: ['offer', 'offer'], shrug: ['offer', 'offer'], wave: ['relaxed', 'open'], cheer: ['open', 'open'],
   panic: ['open', 'open'], startle: ['open', 'open'], fall: ['open', 'open'], leap: ['open', 'open'], lift: ['offer', 'offer'], creep: ['open', 'open'],
   run: ['fist', 'fist'], point: ['relaxed', 'point'], proud: ['fist', 'fist'], scared: ['fist', 'fist'], carry: ['hold', 'relaxed'],
-  think: ['relaxed', 'chin'], crank: ['relaxed', 'hold'], reach: ['open', 'relaxed'],
+  drop: ['relaxed', 'open'], think: ['relaxed', 'chin'], crank: ['relaxed', 'hold'], reach: ['open', 'relaxed'],
 };
 export const gripFor = (move: MoveName, side: 0 | 1): GripName => HOW[move]?.[side] ?? 'relaxed';
 

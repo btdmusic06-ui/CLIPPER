@@ -49,6 +49,12 @@ const idle = ({ time, seed, talk }: MoveContext): Partial<Body> => {
     ny: wobble(time * 0.45, seed + 6) * 0.1,
   };
 };
+/** Where the right hand keeps something it holds. */
+export const HOLD = { rx: -0.21, ry: -0.06, rz: 0.33, er: 0.35 } as const;
+/** How far a drink is raised, 0 to 1. */
+export const sipping = (t: number): number => smooth(0.05, 0.5, t) * (1 - smooth(1.25, 1.7, t));
+/** Moves that already say what the right hand does with an object. */
+export const HANDLES: ReadonlySet<string> = new Set(['hold', 'sip', 'drop', 'lift', 'cheer', 'startle']);
 const add = (a: Partial<Body>, b: Partial<Body>): Partial<Body> => {
   const out: Partial<Body> = { ...a };
   for (const key of Object.keys(b) as BodyKey[]) out[key] = (a[key] ?? 0) + b[key]!;
@@ -179,6 +185,19 @@ export const MOVES = {
   },
   think: (c) => add(idle(c), { rx: -0.05, ry: 0.13, rz: 0.24, lx: -0.12, ly: -0.16, lz: 0.22, er: 0.5, el: 0.5, np: -0.1, nr: 0.16, ny: 0.2 }),
   proud: (c) => add(idle(c), { lx: 0.2, ly: -0.32, lz: 0.05, rx: -0.2, ry: -0.32, rz: 0.05, el: 1.05, er: 1.05, sp: -0.16, np: -0.1, flx: 0.15, frx: -0.15 }),
+  /** Showing what is in the right hand. */
+  hold: (c) => add(idle(c), { ...HOLD, lx: 0.25, ly: -0.3, lz: 0.08, st: 0.1, ry: HOLD.ry + 0.03 * Math.sin(c.time * 2.6) + 0.04 * c.talk }),
+  /** Drinking: up to the mouth, a tilt, and down again. */
+  sip: (c) => {
+    const k = sipping(c.t);
+    return add(idle(c), { rx: mix(HOLD.rx, -0.09, k), ry: mix(HOLD.ry, 0.2, k), rz: mix(HOLD.rz, 0.39, k), lx: 0.25, ly: -0.3, lz: 0.08, er: 0.35 + 0.35 * k, np: -0.16 * k, sp: -0.04 * k });
+  },
+  /** Letting something go into whatever is beside the character: back, over, and open. */
+  drop: (c) => {
+    const back = smooth(0, 0.22, c.t) * (1 - smooth(0.24, 0.5, c.t));
+    const over = smooth(0.24, 0.55, c.t);
+    return add(idle(c), { rx: mix(HOLD.rx, -0.44, over) + 0.1 * back, ry: mix(HOLD.ry, 0.17, over) + 0.12 * back, rz: mix(HOLD.rz, 0.3, over) - 0.08 * back, er: 0.55, lx: 0.24, ly: -0.31, lz: 0.05, st: -0.16 * over + 0.1 * back, sr: -0.06 * over, np: 0.12 * over, ny: -0.3 * over });
+  },
   /** Carrying something in the raised left hand. */
   carry: (c) => add(idle(c), { lx: 0.36, ly: 0.12, lz: 0.26, rx: -0.26, ry: -0.33, rz: 0.04, el: 0.25, er: 0.4, st: 0.1 }),
   /** Both hands lift something overhead. */

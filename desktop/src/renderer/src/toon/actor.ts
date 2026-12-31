@@ -2,7 +2,7 @@ import * as T from 'three';
 import { FACE, FACE_KEYS, MOODS, speechAt, type Face, type Mood, type Word } from './face';
 import { gripFor, Hand, type GripName } from './hand';
 import { brush, canvasTexture, clamp, hash, mesh, mix, shade, smooth, toon, v3, wobble } from './look';
-import { BODY, BODY_KEYS, SUDDEN, TRAVEL, poseFor, type Body, type MoveName } from './moves';
+import { BODY, BODY_KEYS, HANDLES, HOLD, SUDDEN, TRAVEL, poseFor, sipping, type Body, type MoveName } from './moves';
 import { capShape, hairShape, hoodShape, jacketShape, seatShape, shoeShape, sleeve, trouser, type HairStyle } from './parts';
 import { disposeAll } from './place';
 import { Chain, Strand } from './strand';
@@ -336,6 +336,7 @@ export class Actor {
     this.mood = mood;
     this.moveAt = -3;
     this.windUp = null;
+    this.holding[0] = this.holding[1] = null;
     this.distance = this.seed * 0.37;
     this.speed = 0;
     this.lift = 0;
@@ -408,6 +409,7 @@ export class Actor {
     const speech = words ? speechAt(words, this.time) : null;
     this.talk = mix(this.talk, speech ? 0.5 + speech.open * 0.6 : 0, 1 - Math.exp(-dt * 9));
     const want = poseFor(this.move, this.context());
+    if (this.holding[1] && !HANDLES.has(this.move)) Object.assign(want, HOLD);
     // A small move the other way first, then the gesture, then the springs settle.
     if (this.windUp && this.time - this.moveAt < 0.11) {
       for (const k of BODY_KEYS) if (k[0] !== 'f' && k !== 'up') want[k] = this.windUp[k] - (want[k] - this.windUp[k]) * 0.24;
@@ -557,7 +559,12 @@ export class Actor {
   grip(side: 'L' | 'R'): T.Vector3 {
     const hand = side === 'L' ? this.handL : this.handR;
     this.root.updateMatrixWorld(true);
-    return hand.localToWorld(v3(0, -0.02, 0));
+    return hand.localToWorld(v3(side === 'L' ? -0.03 : 0.03, -0.085, 0.005));
+  }
+  /** Where an object in the right hand is, which way it faces and how far it tips toward the mouth. */
+  held(): { at: T.Vector3; turn: number; tip: number } {
+    this.root.updateMatrixWorld(true);
+    return { at: this.handR.localToWorld(v3(0.062, -0.075, 0.012)), turn: this.heading, tip: this.move === 'sip' ? sipping(this.time - this.moveAt) : 0 };
   }
   dispose(): void {
     disposeAll(this.root);

@@ -49,8 +49,9 @@ export function hits(film: Film, voices: Readonly<Record<string, Voice>>): Hit[]
       if (e.type === 'fireflies' && t > at(0)) out.push({ at: t, engine: 'chime', level: 0.24 + 0.2 * clamp(e.value ?? 0), duration: 1.9, pitch: (e.value ?? 0) > 0.5 ? 5 : 9 });
       if (e.type === 'tower') out.push({ at: t - 0.55, engine: 'riser', level: 0.2, duration: 0.6 }, { at: t, engine: 'impact', level: 0.42, duration: 1.5, pitch: -3, tone: 0.2 }, { at: t, engine: 'chime', level: 0.4, duration: 2.4 });
       if (e.type === 'spark') out.push({ at: t, engine: 'laser', level: 0.12, duration: 0.12, pitch: 8 }, { at: t + 0.02, engine: 'impact', level: 0.55, duration: 0.8, pitch: -4 });
-      if (e.type === 'prop') out.push({ at: t, engine: 'pop', level: 0.36, duration: 0.22, pitch: 3 }, { at: t, engine: 'swish', level: 0.16, duration: 0.3, pitch: 4 });
+      if (e.type === 'prop' && t > at(0)) out.push({ at: t, engine: 'pop', level: 0.36, duration: 0.22, pitch: 3 }, { at: t, engine: 'swish', level: 0.16, duration: 0.3, pitch: 4 });
       if (e.type === 'burst') for (let k = 0; k < (e.name === 'coins' ? 9 : 2); k += 1) out.push(e.name === 'coins' ? { at: t + 0.45 + k * 0.085 + (k % 3) * 0.02, engine: 'ding', level: 0.13, duration: 0.35, pitch: 6 + ((k * 5) % 9), pan: k % 2 ? 0.35 : -0.35 } : { at: t + k * 0.12, engine: 'pop', level: 0.34, duration: 0.25, pitch: k * 4 });
+      if (e.type === 'toss') out.push({ at: t, engine: 'swish', level: 0.2, duration: 0.3, pitch: 5 }, { at: t + (e.value ?? 0.5), engine: 'ding', level: 0.3, duration: 0.6, pitch: 9 }, { at: t + (e.value ?? 0.5) + 0.09, engine: 'ding', level: 0.14, duration: 0.4, pitch: 14 });
       if (e.type === 'boom') out.push({ at: t, engine: 'impact', level: 0.5, duration: 0.9 });
     }
     for (const role of scene.cast) {

@@ -41,6 +41,8 @@ export interface EventSpec {
   name?: string;
   value?: number;
   place?: Point;
+  /** Who holds the object. Without it the object floats. */
+  by?: string;
 }
 /** A camera move. With `follow`, points are measured from the first character. */
 export interface Shot {
@@ -211,4 +213,4 @@ export async function sceneKey(film: Film, index: number, timing: Timing, size: 
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
 }
 /** Raise this when the drawing changes, so old finished scenes are not reused. */
-export const ENGINE = 2;
+export const ENGINE = 3;
