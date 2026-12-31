@@ -289,7 +289,7 @@ export function Player() {
         {!s.frameReady && !playing && !capturing && !!total ? (
           <div role="status" className="preview-tag">
             {previewDelayed ? 'Preview unavailable. ' : 'Preparing video frame. '}
-            {previewDelayed && <><Button label="Retry video preview" onClick={s.retryPreview}>Retry</Button><Button onClick={() => s.leave(s.host.onBack)}>Back to clips</Button></>}
+            {previewDelayed && <><Button label="Retry video preview" onClick={s.retryPreview}>Retry</Button><Button onClick={() => s.leave(s.host.onBack)}>{s.host.backLabel || 'Back to clips'}</Button></>}
           </div>
         ) : (
           peek && <span className="preview-tag">{peek.change.filter || peek.change.effect}</span>

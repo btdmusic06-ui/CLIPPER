@@ -20,6 +20,12 @@ import {
   Search,
   Sparkles,
   TrendingUp,
+  BarChart2,
+  FlaskConical,
+  KeyRound,
+  Library,
+  Link2,
+  Users,
   Turtle,
   Vibrate,
   Wand2,
@@ -45,6 +51,8 @@ export interface StudioToolEntry {
 
 export const STUDIO_TOOLS: StudioToolEntry[] = [
   { id: 'creative', title: 'Creative Studio', desc: 'Design posts, stories and carousels with real photos, editable templates and image exports.', icon: Palette, view: 'creative', categories: ['image', 'video'], badge: 'New' },
+  { id: 'edit', title: 'Timeline editor', desc: 'Import a video straight to the timeline, or carry on with a project you already started.', icon: Scissors, view: 'edit', categories: ['video'] },
+  { id: 'effects', title: 'Effects in editor', desc: 'Open a finished project with effects, transitions, filters and titles ready to apply.', icon: Wand2, view: 'effects', categories: ['video'] },
   { id: 'shorts', title: 'Long video to shorts', desc: 'Drop a link or upload a video and get captioned short clips ranked by moment.', icon: Scissors, view: 'home', categories: ['video', 'ai'] },
   { id: 'faceless', title: 'Faceless video', desc: 'Turn a script into a narrated video with stock footage, voiceover and captions.', icon: Clapperboard, view: 'faceless', categories: ['video', 'ai'] },
   { id: 'videogen', title: 'AI video', desc: 'Generate short video beats from a prompt or a still image on your GPU.', icon: Sparkles, view: 'videogen', categories: ['video', 'ai'] },
@@ -67,6 +75,12 @@ export const STUDIO_TOOLS: StudioToolEntry[] = [
   { id: 'gallery', title: 'Clip templates', desc: '16 caption and layout looks. Use one on a clip in a click, or for every new clip.', icon: LayoutGrid, view: 'gallery', categories: ['video', 'image'], badge: 'New' },
   { id: 'calendar', title: 'Schedule posts', desc: 'Plan and queue clips for TikTok, YouTube, Instagram and more.', icon: CalendarDays, view: 'calendar', categories: ['publish'] },
   { id: 'audio', title: 'Speech clean-up', desc: 'Reduce background noise and level the voice in a clip.', icon: AudioLines, view: 'producer', tab: 'captions', categories: ['audio'] },
+  { id: 'assets', title: 'Asset library', desc: 'Your logos, intros, B-roll and music, ready for any project.', icon: Library, view: 'assets', categories: ['video', 'image', 'audio'] },
+  { id: 'analytics', title: 'Analytics', desc: 'See project and clip output at a glance.', icon: BarChart2, view: 'analytics', categories: ['publish'] },
+  { id: 'socials', title: 'Social accounts', desc: 'Connect the channels you publish to.', icon: Link2, view: 'socials', categories: ['publish'] },
+  { id: 'teams', title: 'Team workspaces', desc: 'Invite members and manage their roles.', icon: Users, view: 'teams', categories: ['publish'] },
+  { id: 'labs', title: 'CLIPEX Labs', desc: 'Experimental AI tools in one place.', icon: FlaskConical, view: 'labs', categories: ['ai'] },
+  { id: 'api', title: 'MCP & API', desc: 'Connect an AI assistant, API keys and webhooks.', icon: KeyRound, view: 'api', categories: ['publish'] },
 ];
 
 const TABS: Array<{ id: 'all' | ToolCategory; label: string }> = [
@@ -110,7 +124,7 @@ export function AllToolsView({
     <div className="mx-auto max-w-6xl space-y-6 pb-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-white">All tools</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-white">All Tools</h2>
           <p className="mt-1 text-sm text-zinc-400">Everything CLIPEX can make, in one place.</p>
         </div>
         <label className="flex w-full max-w-xs items-center gap-2 rounded-xl border border-white/[0.09] bg-layer-2 px-3 py-2 text-sm text-zinc-300 focus-within:border-white/25">

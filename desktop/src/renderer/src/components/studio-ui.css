@@ -13,27 +13,27 @@
    * Dark palette: warm charcoal, layered neutral work surfaces, cream text,
    * muted stone controls, and a high-contrast warm focus accent.
    */
-  --color-black: #191816;
-  --color-white: #f3eee6;
-  --color-zinc-50: #fbf7f0;
-  --color-zinc-100: #f3eee6;
-  --color-zinc-200: #e4dcd0;
-  --color-zinc-300: #d5cec2;
-  --color-zinc-400: #c3baad;
-  --color-zinc-500: #b9b1a5;
-  --color-zinc-600: #b6ada0;
-  --color-zinc-700: #3d3933;
-  --color-zinc-800: #2b2925;
-  --color-zinc-900: #22211e;
-  --color-zinc-950: #191816;
+  --color-black: #0b0b0d;
+  --color-white: #f5f0e6;
+  --color-zinc-50: #fbf8f1;
+  --color-zinc-100: #f5f0e6;
+  --color-zinc-200: #e4ddd0;
+  --color-zinc-300: #d3cdc1;
+  --color-zinc-400: #bdb6a9;
+  --color-zinc-500: #ada698;
+  --color-zinc-600: #a79f91;
+  --color-zinc-700: #2a2a30;
+  --color-zinc-800: #17171b;
+  --color-zinc-900: #111114;
+  --color-zinc-950: #0b0b0d;
   /* The accent used to be orange; the orange classes now draw it. */
-  --color-orange-50: #f7f0e5;
-  --color-orange-100: #eee4d5;
-  --color-orange-200: #e5d8c6;
-  --color-orange-300: #e1d4c2;
-  --color-orange-400: #d9cbb6;
-  --color-orange-500: #cbbba4;
-  --color-orange-600: #b7a58d;
+  --color-orange-50: #f8eedd;
+  --color-orange-100: #f0dfc0;
+  --color-orange-200: #ead0a3;
+  --color-orange-300: #e6c792;
+  --color-orange-400: #d6b074;
+  --color-orange-500: #c39c5e;
+  --color-orange-600: #a98449;
   --color-sky-300: #9bd0f0;
   --color-sky-400: #6db8e8;
   --color-cyan-300: #93dbe8;

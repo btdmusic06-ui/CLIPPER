@@ -33,7 +33,7 @@ function Header() {
   return (
     <header className="topbar">
       <div className="bar-start" ref={group}>
-        <Button icon="ChevronLeft" size={18} label="Back to clips" onClick={() => s.leave(s.host.onBack)} />
+        <Button icon="ChevronLeft" size={18} label={s.host.backLabel || 'Back to clips'} onClick={() => s.leave(s.host.onBack)} />
         {mobile && phone && !narrow ? (
           <Button label="Desktop view" icon="Monitor" size={18} onClick={() => setMobile(false)} />
         ) : (
@@ -458,6 +458,14 @@ function WorkspaceEditor({ session, host }) {
     return () => window.removeEventListener('resize', on);
   }, []);
   const s = useStudioState(narrow, session, host);
+  // Studio navigation outside the editor (history shortcuts, search) leaves through the same
+  // save-or-confirm step as the editor's own Back button.
+  const leave = useRef(s.leave);
+  leave.current = s.leave;
+  useEffect(() => {
+    host.onLeaveGuard?.((go) => void leave.current(go));
+    return () => host.onLeaveGuard?.(null);
+  }, [host.onLeaveGuard]);
   return (
     <Editor.Provider value={s}>
       <Shell />

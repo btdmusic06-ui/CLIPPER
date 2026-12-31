@@ -122,6 +122,7 @@ export interface Film3DProps {
   nativeCloud?: boolean;
   initialScript?: string;
   initialKind?: 'stickman' | 'freestyle';
+  onKindChange?: (kind: 'stickman' | 'freestyle') => void;
   onOpenAiSettings?: () => void;
   onOpenInEditor?: (projectId: string) => void;
   onNotify: Notify;
@@ -129,12 +130,14 @@ export interface Film3DProps {
 
 export function Film3DView(props: Film3DProps) {
   const [open, setOpen] = useState<SavedFilm | null>(null);
+  // Choosing the other film mode returns to its start page; the open storyboard saves itself.
+  useEffect(() => setOpen(null), [props.initialKind]);
   return open
     ? <Storyboard key={open.film.id} {...props} start={open} onClose={() => setOpen(null)} />
     : <Start {...props} onOpen={(film, voices = {}) => setOpen({ film, voices, saved: 0 })} />;
 }
 
-function Start({ owner, caps, offline, nativeCloud = false, initialScript = '', initialKind = 'stickman', onOpenAiSettings, onNotify, onOpen }: Film3DProps & { onOpen: (film: Film, voices?: Voices) => void }) {
+function Start({ owner, caps, offline, nativeCloud = false, initialScript = '', initialKind = 'stickman', onKindChange, onOpenAiSettings, onNotify, onOpen }: Film3DProps & { onOpen: (film: Film, voices?: Voices) => void }) {
   const [script, setScript] = useState(initialScript);
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState<'stickman' | 'freestyle'>(initialKind);
@@ -265,7 +268,7 @@ function Start({ owner, caps, offline, nativeCloud = false, initialScript = '', 
           <legend className="sr-only">Kind of film</legend>
           {([['stickman', 'Stickman', 'Cinematic 3D characters or Pro Stickman act out your script with lip sync and camera direction.'], ['freestyle', 'Freestyle', 'A narrator over 3D objects and cinematic environments. Good for lessons and product videos.']] as const).map(([id, name, about]) => (
             <label key={id} className={`cursor-pointer rounded-xl border p-3 focus-within:ring-2 focus-within:ring-orange-400 ${kind === id ? 'border-orange-400 bg-orange-400/10' : 'border-white/10 hover:border-white/25'}`}>
-              <input type="radio" name="film-kind" className="sr-only" checked={kind === id} onChange={() => setKind(id)} />
+              <input type="radio" name="film-kind" className="sr-only" checked={kind === id} onChange={() => { setKind(id); onKindChange?.(id); }} />
               <span className="block text-sm font-semibold text-white">{name}</span>
               <span className="mt-0.5 block text-xs text-zinc-400">{about}</span>
             </label>
@@ -379,6 +382,7 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
   const alive = useRef(true);
   const upload = useRef<HTMLInputElement>(null);
   const merge = useRef({ key: '', at: 0 });
+  const unsaved = useRef<(() => Promise<unknown>) | null>(null);
   const heard = useMemo(() => current(film, voices), [film, voices]);
   const live = useRef({ film, voices, heard });
   live.current = { film, voices, heard };
@@ -479,8 +483,11 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
   }, [film, heard, busy]);
   useEffect(() => {
     setSaveState('saving');
+    const save = (): Promise<unknown> => saveFilm(owner, film, voices);
+    unsaved.current = save;
     const id = window.setTimeout(() => {
-      saveFilm(owner, film, voices).then(() => alive.current && setSaveState('saved')).catch((error: unknown) => {
+      unsaved.current = null;
+      save().then(() => alive.current && setSaveState('saved')).catch((error: unknown) => {
         if (!alive.current) return;
         setSaveState('failed');
         onNotify(plain(error), 'error');
@@ -488,6 +495,11 @@ function Storyboard({ owner, caps, offline, start, onClose, onOpenInEditor, onNo
     }, 500);
     return () => window.clearTimeout(id);
   }, [film, voices, owner, onNotify]);
+  // Leaving within the autosave delay must not drop the last change.
+  useEffect(() => () => {
+    unsaved.current?.().catch((error: unknown) => onNotify(plain(error), 'error'));
+    unsaved.current = null;
+  }, [onNotify]);
 
   // Storyboard pictures are drawn while nothing else needs the graphics card.
   useEffect(() => {

@@ -283,6 +283,17 @@ export async function getTracking(id: string, index: number, ratio: string): Pro
   return request(`/projects/${id}/clips/${index}/tracking?ratio=${encodeURIComponent(ratio)}`);
 }
 
+/**
+ * Imports a video as an editable project, without transcription, scoring or clipping.
+ * Uses the engine's manual import, the same one a finished 3D film goes through.
+ */
+export async function importForEditing(video: File, title: string): Promise<{ id: string; status: string }> {
+  const form = new FormData();
+  form.set('video', video);
+  form.set('title', title);
+  return request('/api/films/open-in-editor', { method: 'POST', body: form });
+}
+
 export async function getRevisions(id: string, signal?: AbortSignal): Promise<Revision[]> {
   return request(`/projects/${id}/revisions`, { signal });
 }
