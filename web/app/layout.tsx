@@ -73,6 +73,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className="dark">
       <body className="bg-[#050505] text-white antialiased selection:bg-cyan-400/25 selection:text-white">
+        <aside role="status" aria-label="Xclip maintenance announcement" className="relative z-10 border-b border-amber-300/25 bg-[#201b12] px-4 py-3 text-center text-sm leading-relaxed text-amber-100 sm:px-6">
+          <strong className="font-semibold text-amber-200">Xclip is updating.</strong>{' '}
+          The app is temporarily unavailable while we prepare a major update. Thank you for your patience.
+        </aside>
         <AuthProvider>{children}</AuthProvider>
         <WebLanguageProvider />
         {WEB_STUDIO_ENABLED && <PwaRegister />}
